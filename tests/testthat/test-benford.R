@@ -258,14 +258,8 @@ test_that("benfordClass warns about small sample sizes", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on very small dataset (< 30) -> validation halts with guidance
-    result <- benford(
-        data = benford_small_data,
-        var = values,
-        digits = 1
-    )
-
-    expect_true(!is.null(result))
-    expect_true(.native_notice_has(result, "ERROR", "too few valid observations"))
+    expect_error(benford(data = benford_small_data, var = values, digits = 1),
+                 "too few valid observations")
 
     # Run analysis on small dataset (30 <= N < 100) -> runs with Unreliable concern level
     set.seed(42)
@@ -288,40 +282,24 @@ test_that("benfordClass warns about small sample sizes", {
 # ==============================================================================
 # TEST 6: Edge Case - Data with Zeros
 # ==============================================================================
-test_that("benfordClass correctly handles zeros (should be excluded)", {
+test_that("benfordClass correctly rejects zeros", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on dataset with zero values -> validation flags non-positive values
-    result <- benford(
-        data = benford_with_zeros,
-        var = values,
-        digits = 1
-    )
-
-    # ASSERTION: Result object exists and validation warns about zeros
-    expect_true(!is.null(result))
-    expect_true(.native_notice_has(result, "ERROR", "non-positive values present"))
-    expect_match(.native_notice_text(result), "[1-9][0-9]* zero and 0 negative values")
+    expect_error(benford(data = benford_with_zeros, var = values, digits = 1),
+                 "non-positive values present.*[1-9][0-9]* zero and 0 negative values")
 })
 
 
 # ==============================================================================
 # TEST 7: Edge Case - Data with Negative Numbers
 # ==============================================================================
-test_that("benfordClass correctly handles negative numbers (should be excluded)", {
+test_that("benfordClass correctly rejects negative numbers", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on dataset with negative values -> validation flags non-positive values
-    result <- benford(
-        data = benford_with_negatives,
-        var = values,
-        digits = 1
-    )
-
-    # ASSERTION: Result object exists and validation warns about negative numbers
-    expect_true(!is.null(result))
-    expect_true(.native_notice_has(result, "ERROR", "non-positive values present"))
-    expect_match(.native_notice_text(result), "0 zero and [1-9][0-9]* negative values")
+    expect_error(benford(data = benford_with_negatives, var = values, digits = 1),
+                 "non-positive values present.*0 zero and [1-9][0-9]* negative values")
 })
 
 

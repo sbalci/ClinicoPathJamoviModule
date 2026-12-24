@@ -254,7 +254,9 @@ Visualizes set overlaps across two to seven categorical variables using
 classic and advanced Venn diagrams and UpSet plots (UpSetR and
 ComplexUpset). Reports per-set positive counts, inclusive and exclusive
 intersection tables, case-level membership patterns, and optional saved
-membership group assignments.
+membership group assignments. Use categorical variables or numeric category
+codes. Rows with missing values, including numeric NaN, in a selected set
+variable are omitted. A text category named "NaN" remains a valid level.
 }
 \examples{
 \donttest{

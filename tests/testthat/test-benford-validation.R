@@ -293,7 +293,7 @@ test_that("VAL-benford-C13 Validation guards halt at n<30, zeros, negatives and 
   # Oracle: guard specifications (n=29/30, min_expected<1 at d=2 n=229/230, d=3 n=2301/2302)
   skip_if_not_installed("benford.analysis")
   set.seed(101); x31 <- 10^runif(31, 0, 4)
-  expect_true(.native_notice_has(bf_run(data.frame(v = x31[1:29]), "v", 1), "ERROR", "too few valid observations"))
+  expect_error(bf_run(data.frame(v = x31[1:29]), "v", 1), "too few valid observations")
   expect_identical(bf_row(bf_run(data.frame(v = x31[1:30]), "v", 1), "Assessment")$value, "Limited evidence")
 
   set.seed(104); x230 <- 10^runif(230, 0, 4)
@@ -456,20 +456,22 @@ test_that("VAL-benford-09 (C13) narrow-range warning does not round small positi
   expect_false(grepl("0 to 0", .native_notice_text(r), fixed = TRUE))
 })
 
-test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), blank cells, and surface an ERROR notice", {
+test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), blank cells, and reject unusable input", {
   skip_if_not_installed("benford.analysis")
-  check_hard_stop <- function(r) {
+  check_hard_stop <- function(d, why) {
+    a <- bf_ns$benfordClass$new(options = bf_ns$benfordOptions$new(var = "v", digits = 2), data = d)
+    expect_error(a$run(), why)
+    r <- a$results
     # jamovi Library Review Rule 5: setVisible(FALSE) is option-driven only,
     # never an error mechanism; keep layout intact with blanked cells and NULL state.
     expect_true(isTRUE(r$summary$visible))
     vals <- r$summary$asDF$value
     expect_true(all(is.na(vals) | !nzchar(trimws(as.character(vals)))))
     expect_null(r$plot$state)
-    expect_true(.native_notice_has(r, "ERROR"))
   }
-  check_hard_stop(bf_run(data = data.frame(v = numeric(0)), var = "v", digits = 2))
-  check_hard_stop(bf_run(data = data.frame(v = rep(NA_real_, 50)), var = "v", digits = 2))
-  check_hard_stop(bf_run(data = data.frame(v = c(0, 10^runif(50, 0, 4))), var = "v", digits = 2))
+  check_hard_stop(data.frame(v = numeric(0)), "no rows")
+  check_hard_stop(data.frame(v = rep(NA_real_, 50)), "too few valid")
+  check_hard_stop(data.frame(v = c(0, 10^runif(50, 0, 4))), "non-positive")
 })
 
 test_that("VAL-benford-11 (C16) benford(data = d, var = NULL) returns welcome panel instead of crashing", {
@@ -583,8 +585,8 @@ test_that("IR-benford-06 narrow-range small sample does not emit contradictory 1
 
 test_that("IR-benford-09 small sample <30 discloses non-positive values and nonexistent column raises clear error", {
   skip_if_not_installed("benford.analysis")
-  r_sm <- bf_run(data = data.frame(v = c(-5, -2, 0, seq(1, 1000, length.out = 20))), var = "v")
-  expect_match(.native_notice_text(r_sm), "zero or negative", ignore.case = TRUE)
+  expect_error(bf_run(data = data.frame(v = c(-5, -2, 0, seq(1, 1000, length.out = 20))),
+                      var = "v"), "zero or negative")
 
   expect_error(
     bf_run(data = data.frame(v = 10^seq(0, 3, length.out = 50)), var = "no_such_col"),
@@ -662,7 +664,7 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   # Valid -> invalid data edit must clear stale outputs while keeping layout visible (Rule 5)
   df_cur$population_size[1] <- -5
   ana$.__enclos_env__$private$.data <- NULL
-  ana$run()
+  expect_error(ana$run(), "non-positive")
   sdf_inv <- ana$results$summary$asDF
   expect_null(ana$results$plot$state)
   # the stale text is replaced by the reason it is empty, not by a blank under a title
@@ -671,7 +673,6 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_true(all(is.na(sdf_inv$value) | sdf_inv$value == ""))
   expect_true(all(is.na(sdf_inv$interpretation) | sdf_inv$interpretation == ""))
   expect_true(isTRUE(ana$results$summary$visible))
-  expect_true(.native_notice_has(ana$results, "ERROR"))
 
   # Invalid -> valid recovery must match a fresh run with zero duplicate notices
   df_cur$population_size[1] <- benford_test$population_size[1]
@@ -698,7 +699,7 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_false(.native_notice_has(ana$results, NULL, "less than two orders of magnitude"))
 })
 
-test_that("security-audit #1: a run error carrying markup reaches the banner as plain text", {
+test_that("security-audit #1: a run error carrying markup is rejected as plain text", {
   ns <- asNamespace("ClinicoPath")
   opt_cls <- get("benfordOptions", envir = ns)
   ana_cls <- get("benfordClass", envir = ns)
@@ -706,10 +707,9 @@ test_that("security-audit #1: a run error carrying markup reaches the banner as 
                      data = data.frame(x = 10^seq(0, 3, length.out = 50)))
   ana$init()
   payload <- "<img src=\"x\" onerror='alert(1)'> & check"
-  ana$.__enclos_env__$private$.handleRunError(simpleError(payload))
-  # The banner is the only place the message goes; .renderNativeNotices() strips tags.
-  txt <- .native_notice_text(ana$results)
-  expect_true(.native_notice_has(ana$results, "ERROR", "Benford analysis could not be completed"))
+  failure <- expect_error(ana$.__enclos_env__$private$.handleRunError(simpleError(payload)),
+                          "Benford analysis could not be completed")
+  txt <- conditionMessage(failure)
   expect_false(grepl("<img|onerror", txt))
   expect_match(txt, "& check", fixed = TRUE)
 })
@@ -760,6 +760,8 @@ test_that("security-audit #3: .run() digits backstop rejects invalid digits unde
       an$run(noThrow = TRUE)
     })
     expect_null(an$results$plot$state)
-    expect_match(.native_notice_text(an$results), "invalid number of digits", ignore.case = TRUE)
+    expect_identical(an$status, "error")
+    expect_true(an$errored)
+    expect_error(an$.__enclos_env__$private$.run(), "invalid number of digits")
   }
 })

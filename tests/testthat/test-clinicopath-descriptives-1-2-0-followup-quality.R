@@ -404,9 +404,9 @@ test_that("summarydata and checkdata do not apply the IQR rule when more than tw
 
   r <- .fq_run("summarydata", data.frame(tied = tied), vars = "tied", outliers = TRUE)
   rep_txt <- .fq_txt(r$outlierReport$content)
-  expect_match(rep_txt, "More than two thirds of the values are identical", fixed = TRUE)
+  expect_match(rep_txt, "70 of 100 observed values are identical", fixed = TRUE)
   expect_false(grepl("flagged \\(value", rep_txt))
-  expect_true(any(grepl("more than two thirds of its values tied", .fq_notices(r), fixed = TRUE)))
+  expect_true(any(grepl("70 of 100 observed values are identical", .fq_notices(r), fixed = TRUE)))
 
   r <- .fq_cd(data.frame(tied = tied), "tied", showOutliers = TRUE)
   ms <- r$outlierMethodSummary

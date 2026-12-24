@@ -17,7 +17,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @description Validate the R selection before loading columns.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
             super$init(noThrow = noThrow)
         }
     ),
@@ -81,6 +82,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .rejectClean = function(message) {
             private$.noticeList <- list()
             private$.renderNotices()
+            private$.clearResults()
             jmvcore::reject(message)
         },
 
@@ -185,7 +187,6 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # age filtering so dirty rows cannot stack a Data-Summary warning above
             # this fatal configuration error.
             if (!is.null(female_level) && !is.null(male_level) && identical(as.character(female_level), as.character(male_level))) {
-                private$.clearResults()
                 private$.rejectClean(.fmt(
                     .("The level '{level}' is selected for both sides. Choose two different levels of '{gender}'."),
                     level = female_level, gender = gender))
@@ -518,7 +519,6 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("The current settings produce far more than 200 age bands over an age range ending at {maxAge} years. No table or figure was drawn: that many bands need one table row and two bars each, which takes a long time to render and cannot be read. Increase the bin width, type fewer custom breaks, or choose one of the age group presets - about 25 bands or fewer is readable at the size this plot is drawn."),
                         maxAge = round(max_age, 2))
                 }
-                private$.clearResults()
                 private$.rejectClean(msg)
             }
 
@@ -934,8 +934,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             age_max <- max(ages, na.rm = TRUE)
 
             total_denom <- total_female + total_male
-            f_share <- if (total_denom > 0) round(total_female / total_denom * 100, 1) else 0
-            m_share <- if (total_denom > 0) round(total_male / total_denom * 100, 1) else 0
+            f_share <- .descriptivesPct(total_female / total_denom * 100)
+            m_share <- .descriptivesPct(total_male / total_denom * 100)
 
             # Identify modal age band(s) from combined Female + Male band totals
             band_sums <- plotData2_bands$Female + plotData2_bands$Male
@@ -947,9 +947,13 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 paste(modal_bands, collapse = ", ")
             }
-            modal_pct <- if (total_denom > 0) round(max_band_val / total_denom * 100, 1) else 0
+            modal_pct <- .descriptivesPct(max_band_val / total_denom * 100)
 
-            lead_sent <- if (n_final == 1L) {
+            lead_sent <- if (n_final == 1L && is_weighted) {
+                .fmt(
+                    .("The analyzed cohort included a single observation aged {minAge} years (total weight {wTotal}, {nInit} initial rows)."),
+                    minAge = fmt_num(age_min, 1L), wTotal = fmt_num(total_weight, 2L), nInit = n_initial)
+            } else if (n_final == 1L) {
                 .fmt(
                     .("The analyzed cohort included a single observation aged {minAge} years (initial rows: {nInit})."),
                     minAge = fmt_num(age_min, 1L), nInit = n_initial)
@@ -967,24 +971,37 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     med = fmt_num(qs[2L], 1L), q1 = fmt_num(qs[1L], 1L), q3 = fmt_num(qs[3L], 1L))
             }
 
-            sex_sent <- if (total_male == 0) {
+            sex_sent <- if (is_weighted) {
+                .fmt(
+                    .("The female group contributed {fCount} ({fPct}%) and the male group contributed {mCount} ({mPct}%) of the total weight."),
+                    fCount = fmt_num(total_female, 2L), fPct = f_share,
+                    mCount = fmt_num(total_male, 2L), mPct = m_share)
+            } else if (total_male == 0) {
                 .fmt(
                     .("All analyzed cases were female ({fCount}, 100% of analyzed observations)."),
-                    fCount = fmt_num(total_female, if (is_weighted) 2L else 0L))
+                    fCount = fmt_num(total_female, 0L))
             } else if (total_female == 0) {
                 .fmt(
                     .("All analyzed cases were male ({mCount}, 100% of analyzed observations)."),
-                    mCount = fmt_num(total_male, if (is_weighted) 2L else 0L))
+                    mCount = fmt_num(total_male, 0L))
             } else {
                 .fmt(
                     .("Females accounted for {fCount} ({fPct}%) and males accounted for {mCount} ({mPct}%) of the analyzed cohort."),
-                    fCount = fmt_num(total_female, if (is_weighted) 2L else 0L),
-                    fPct = fmt_num(f_share, 1L),
-                    mCount = fmt_num(total_male, if (is_weighted) 2L else 0L),
-                    mPct = fmt_num(m_share, 1L))
+                    fCount = fmt_num(total_female, 0L),
+                    fPct = f_share,
+                    mCount = fmt_num(total_male, 0L),
+                    mPct = m_share)
             }
 
-            modal_sent <- if (length(modal_bands) == 1L) {
+            modal_sent <- if (is_weighted) {
+                .fmt(
+                    if (length(modal_bands) == 1L) {
+                        .("The age band with the greatest weight was {band} ({bandCount}, {bandPct}% of the total weight).")
+                    } else {
+                        .("The age bands {band} were tied for the greatest weight ({bandCount} each, {bandPct}% of the total weight per band).")
+                    },
+                    band = modal_label, bandCount = fmt_num(max_band_val, 2L), bandPct = modal_pct)
+            } else if (length(modal_bands) == 1L) {
                 .fmt(
                     if (n_displayed_bands == 1L) {
                         .("Only one age band is displayed, {band} ({bandCount}, {bandPct}% of the cohort).")
@@ -992,17 +1009,21 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Across {nBands} displayed age bands, the largest group was {band} ({bandCount}, {bandPct}% of the cohort).")
                     },
                     nBands = n_displayed_bands, band = modal_label,
-                    bandCount = fmt_num(max_band_val, if (is_weighted) 2L else 0L),
-                    bandPct = fmt_num(modal_pct, 1L))
+                    bandCount = fmt_num(max_band_val, 0L),
+                    bandPct = modal_pct)
             } else {
                 .fmt(
                     .("Across {nBands} displayed age bands, the largest groups were tied at {band} ({bandCount} each, {bandPct}% of the cohort per band)."),
                     nBands = n_displayed_bands, band = modal_label,
-                    bandCount = fmt_num(max_band_val, if (is_weighted) 2L else 0L),
-                    bandPct = fmt_num(modal_pct, 1L))
+                    bandCount = fmt_num(max_band_val, 0L),
+                    bandPct = modal_pct)
             }
 
-            pct_sent <- if (pct_base == "total") {
+            pct_sent <- if (is_weighted && pct_base == "total") {
+                .("Table percentages use the total weight of all analyzed observations.")
+            } else if (is_weighted) {
+                .("Table percentages use the total weight within each gender. A column with zero total weight displays zeros.")
+            } else if (pct_base == "total") {
                 .("Table percentages represent shares of all analyzed observations (Female and Male columns together sum to 100%).")
             } else if (total_male == 0) {
                 .("Table percentages represent column shares within the female group (the Female column sums to 100%; no male observations are present, so the Male column is 0).")
@@ -1168,7 +1189,6 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             gender <- self$options$gender
 
             if (identical(age, gender)) {
-                private$.clearResults()
                 private$.rejectClean(.fmt(
                     .("The variable '{column}' is selected for both Age and Gender. Choose a numeric age column for Age and a separate categorical column for Gender."),
                     column = age))
@@ -1259,6 +1279,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 whole_ages = age_whole,
                 last_width = if (using_bin_width_breaks) self$options$bin_width else NULL
             )
+            # Repeated display labels become a single factor level and would merge bins.
+            finite_breaks <- breaks_seq[is.finite(breaks_seq)]
+            if (anyDuplicated(labels) || anyDuplicated(as.character(finite_breaks))) {
+                private$.rejectClean(.("Age boundaries are too close to distinguish in the table. Use more widely spaced breaks."))
+            }
             mydata[["Pop"]] <- factor(raw_bin, levels = seq_along(labels), labels = labels)
 
             band_totals <- as.integer(table(mydata[["Pop"]]))
@@ -1341,6 +1366,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             total_weight <- sum(plotData$n, na.rm = TRUE)
+            if (!is.finite(total_weight))
+                private$.rejectClean(.("The total weight is too large. Rescale all weights by the same factor and try again."))
             if (is_weighted) {
                 w_str <- private$.formatNumber(total_weight, 4L)
                 w_msg <- if (!is.null(w_info$name) && nzchar(w_info$name)) {

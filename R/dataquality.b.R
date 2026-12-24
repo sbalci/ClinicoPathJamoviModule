@@ -15,7 +15,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         #' @description Validate the R selection before loading columns.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
             super$init(noThrow = noThrow)
         }
     ),
@@ -178,19 +179,29 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         list(private$.themeOnly(ggtheme), th)
     },
 
-    # Normalize factors that carry an explicit NA level (e.g. addNA() or
-    # factor(..., exclude = NULL)) so genuine missing values are recognized by
-    # is.na() and naOmit(), while literal "NA" strings remain observed categories.
+    # Match checkdata for both summary tables and plots. Preserve literal "NA"
+    # and the order of nonblank levels, including ordered factors with addNA().
     .normalizeFactorNA = function(df) {
         for (nm in names(df)) {
             col <- df[[nm]]
-            if (is.factor(col) && anyNA(levels(col))) {
-                valid_lvls <- levels(col)[!is.na(levels(col))]
-                df[[nm]] <- factor(
-                    as.character(col),
-                    levels = valid_lvls,
-                    ordered = is.ordered(col)
-                )
+            if (is.factor(col)) {
+                lv <- levels(col)
+                invalid <- is.na(lv) | !nzchar(trimws(lv))
+                if (any(invalid)) {
+                    lv[invalid] <- NA_character_
+                    levels(col) <- lv
+                    df[[nm]] <- col
+                }
+            } else if (is.numeric(col) && any(is.nan(col))) {
+                # Use the same missing key for row comparisons and display.
+                col[is.nan(col)] <- NA_real_
+                df[[nm]] <- col
+            } else if (is.character(col)) {
+                blank <- !is.na(col) & !nzchar(trimws(col))
+                if (any(blank)) {
+                    col[blank] <- NA_character_
+                    df[[nm]] <- col
+                }
             }
         }
         df
@@ -298,15 +309,34 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             return(.("Little's MCAR test was not run because more than 53 varying numeric variables were selected (exceeding naniar::mcar_test's bitmask precision limit). Select 53 or fewer numeric variables."))
         }
 
+        # An entirely missing row contributes no information to the fitted
+        # distribution. Keep it in the descriptive data, but omit it before
+        # the pattern checks and EM fit so all test steps use the same rows.
+        observed <- !is.na(numeric_data)
+        non_empty <- rowSums(observed) > 0L
+        obs_ne <- observed[non_empty, , drop = FALSE]
+        numeric_data <- numeric_data[non_empty, , drop = FALSE]
+        n_eff <- nrow(numeric_data)
+
+        # norm::prelim.norm uses as.integer(1 + sum(missing[j] * 2^(j-1))).
+        # Give the incomplete columns the low bits. More than 31 such columns,
+        # or a row missing all 31, would overflow the signed integer and pool
+        # distinct patterns. The order of the reported variables stays unchanged.
+        incomplete <- vapply(numeric_data, anyNA, logical(1))
+        n_incomplete <- sum(incomplete)
+        if (n_incomplete > 31L ||
+            (n_incomplete == 31L && any(rowSums(is.na(numeric_data)) == 31L))) {
+            return(paste0(
+                .("Little's MCAR test was not run because the calculation cannot encode these missing-data patterns in a signed 32-bit integer. Select at most 30 incomplete numeric variables to avoid this limit."),
+                excluded_note
+            ))
+        }
+
         # Check structural identifiability of Little (1988)'s MVN EM model before
         # invoking naniar::mcar_test(): norm::em.norm() can emit finite-looking
         # chi-square statistics on rank-deficient (n <= p), single-overlap (1
         # complete case), or collinear matrices due to numerical residuals.
-        obs_mat <- !is.na(as.matrix(numeric_data))
-        non_empty <- rowSums(obs_mat) > 0L
-        obs_ne <- obs_mat[non_empty, , drop = FALSE]
         p_num <- ncol(numeric_data)
-        n_eff <- nrow(obs_ne)
 
         pat_keys <- apply(obs_ne, 1L, function(r) paste0(as.integer(r), collapse = ""))
         uniq_pat_rows <- obs_ne[!duplicated(pat_keys), , drop = FALSE]
@@ -354,10 +384,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 cm <- suppressWarnings(stats::cor(sub_var))
                 any(!is.finite(cm)) || rcond(cm) < 1e-8
             }
-            if (check_sub_collinear(stats::na.omit(numeric_data))) {
+            if (check_sub_collinear(jmvcore::naOmit(numeric_data))) {
                 is_collinear <- TRUE
             } else {
-                pat_keys <- apply(!is.na(numeric_data), 1L, function(r) paste0(as.integer(r), collapse = ""))
                 uniq_pats <- unique(pat_keys)
                 for (pk in uniq_pats) {
                     obs_cols <- which(strsplit(pk, "", fixed = TRUE)[[1]] == "1")
@@ -406,7 +435,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         tryCatch({
             # Anonymize column names so a user column named 'miss_pattern'
             # cannot collide with naniar::mcar_test()'s internal column.
-            mcar_input <- stats::setNames(numeric_data, paste0("v", seq_len(ncol(numeric_data))))
+            mcar_input <- stats::setNames(numeric_data[order(!incomplete)], paste0("v", seq_len(p_num)))
             result <- as.data.frame(.quietly(naniar::mcar_test(mcar_input)))[1, , drop = FALSE]
 
             # Guard against zero/negative df or non-finite output (e.g. co-missing
@@ -435,6 +464,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     patterns = as.integer(result$missing.patterns),
                     interp = interpretation
                 ),
+                " ", .fmt(.("Test N = {n} of {total} rows with at least one observed value among eligible numeric variables."),
+                          n = n_eff, total = nrow(data)),
                 scope_note,
                 excluded_note,
                 assumption_note,
@@ -476,6 +507,14 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     # follows the options, so a rejection preserves the configured layout.
     .resetQualityOutputs = function(selected) {
         qs <- self$results$qualitySummary
+        vars <- unique(as.character(self$options$vars))
+        if (!identical(as.character(unlist(qs$rowKeys, use.names = FALSE)), vars)) {
+            # On a reused instance .init() may still describe a previous
+            # selection. Rebuild labels in the new order, even on rejection.
+            .deleteTableRows(qs)
+            for (v in vars)
+                qs$addRow(rowKey = v, values = list(variable = .descriptivesCellText(v)))
+        }
         qs$setNote("flags", NULL)
         qs$setNote("iqr_zero", NULL)
         for (i in seq_len(qs$rowCount)) {
@@ -981,10 +1020,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             qs$setVisible(TRUE)
             qs$setNote("flags", paste(
                 .("The Rows column counts every row, including those with a missing value; %Duplicates and %Outliers are percentages of the non-missing values."),
+                .("Empty and whitespace-only labels count as missing. The literal label 'NA' counts as an observed value."),
+                .("Numeric NA and NaN count as the same missing value when comparing rows."),
                 .("Flags: constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables."),
                 .("The constant flag identifies variables with no variation at all; it does not screen for the broader near-zero variance case (very low but non-zero variation), for which caret::nearZeroVar() is the appropriate tool."),
                 .("The high-cardinality flag is applied to categorical and text variables only (>50 unique values and >50% of non-missing observations); numeric, date/time, and logical variables are deliberately not flagged."),
-                .("A high %Duplicates is expected for categorical variables with few levels (a binary variable in n=500 reads about 99.6%) and only signals a problem for identifier variables."),
+                .("A high %Duplicates is expected for categorical variables with few levels. Repeated identifiers may represent legitimate visits or specimens."),
                 .fmt(.("Read %Outliers rather than the raw count: under Tukey's 1.5{times}IQR rule (computed with Hyndman-Fan type-7 quartiles, which can differ from boxplot hinges in small samples), the asymptotic Normal outside rate is 0.698% (n -> Inf), whereas finite Normal samples have higher expected rates (~2% at n=30 and ~3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). The rule is not applied to variables with 10 or fewer non-missing values, and the >5% summary warning requires at least 2 flagged values and IQR > 0."), times = "\u00d7")
             ), init = FALSE)
             if (length(iqr_zero_vars) > 0L) {
@@ -1673,32 +1714,42 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                                 if (has_recommendations) paste0(" ", h(mcar$advice)), "</p>")
         }
 
+        # Entirely unobserved fields have no data from which to estimate an
+        # imputation model. Separate them before offering any such guidance.
+        empty_vars <- unlist(lapply(summary_rows, function(r) if (r$n > 0 && r$missing == r$n) r$variable))
+        if (length(empty_vars) > 0L) {
+            has_recommendations <- TRUE
+            recs_html <- paste0(recs_html,
+                "<p>", h(.("No observed values at all (cannot be imputed; exclude from the analysis): {vars}"),
+                          vars = esc(paste(empty_vars, collapse = ", "))), ". ",
+                h(.("Check the source records, import settings and reasons for noncollection before reselecting these fields.")), "</p>")
+            high_missing_vars <- setdiff(high_missing_vars, empty_vars)
+        }
+
         # High missingness recommendations
         if (length(high_missing_vars) > 0L) {
             has_recommendations <- TRUE
             pct_incomplete <- ceiling((n_total - as.integer(n_complete)) / n_total * 100)  # n_total > 0: empty data is rejected
             m_rec <- max(51L, as.integer(pct_incomplete))
             mice_code <- paste0("<code>mice::mice(data, m=", m_rec, ")</code>")
-            # A variable with no observed value has nothing to impute from.
-            empty_vars <- unlist(lapply(summary_rows, function(r) if (r$n > 0 && r$missing == r$n) r$variable))
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
                 "<h4 style='color: inherit; margin-top: 0;'>", h(.("High Missingness (>50%)")), "</h4>",
                 "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(high_missing_vars), collapse = ", "), "</p>",
-                if (length(empty_vars) > 0L) paste0("<p>", h(.("No observed values at all (cannot be imputed; exclude from the analysis): {vars}"),
-                                                             vars = esc(paste(empty_vars, collapse = ", "))), "</p>") else "",
                 "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ol style='line-height: 1.8;'>",
                 li(.("Investigate root cause:"), .("Why is data missing? (not collected, measurement failure, data entry error)")),
                 li(.("Consider exclusion:"), .("Variables with >50% missing often provide limited information")),
-                "<li><strong>", h(.("If retaining, use imputation:")), "</strong>",
+                if (length(empty_vars) == 0L) paste0(
+                "<li><strong>", h(.("If retaining, assess whether imputation is justified:")), "</strong>",
                 "<ul>",
                 "<li>", h(.("Multiple imputation (mice package): {code} (uses variable-type-appropriate defaults such as pmm for numeric, logreg/polyreg for unordered factors, and polr for ordered factors; White, Royston & Wood 2011 recommend setting m at least equal to the percentage of incomplete cases, here ~{pct}%)"),
                           code = mice_code, pct = m_rec), "</li>",
                 lip(.("Review Little's MCAR test when available, but do not infer MAR solely from this test")),
                 lip(.("Report imputation method and sensitivity analysis in your manuscript")),
                 "</ul></li>",
-                li(.("Alternative:"), .("Restrict to complete cases but report potential selection bias")),
+                li(.("Alternative:"), .("Restrict to complete cases but report potential selection bias"))
+                ) else lip(.("Reassess completeness after resolving the entirely unobserved fields.")),
                 "</ol>",
                 "<p style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin-top: 10px; color: inherit;'>",
                 "<strong>", h(.("Warning:")), "</strong> ",
@@ -1765,12 +1816,10 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     "<h4 style='color: inherit; margin-top: 0;'>", dup_head, "</h4>",
                     "<p><strong>", h(.("Actions:")), "</strong></p>",
                     "<ol style='line-height: 1.8;'>",
-                    li(.("Review patient identifiers:"), .("Check if duplicates represent same patient (data entry error), repeated specimens/visits, or distinct patients sharing missing values (NA)")),
+                    li(.("Verify the study key and unit of observation:"), .("Check which patient, visit, specimen or lesion each row represents against source records.")),
                     na_dup_li,
-                    li(.("If same patient:"), .("Merge records, keeping most complete/recent data")),
-                    li(.("If different patients:"), .("Check for ID assignment errors or add patient ID to the selection before deduplicating")),
-                    "<li><strong>", h(.("Remove confirmed duplicates only:")), "</strong> ",
-                    h(.("Use {code} after verifying patient identifiers"), code = "<code>dplyr::distinct()</code>"), "</li>",
+                    lip(.("Retain separate observations for the same patient. Matching selected values alone do not establish a duplicate.")),
+                    lip(.("Reconcile only confirmed duplicate entries for the same observation according to the study protocol. Document any changes.")),
                     "</ol>",
                     "</div>"
                 )
@@ -1787,7 +1836,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     "<ul style='line-height: 1.8;'>",
                     li(.("For categorical variables:"), .("High repetition is expected (e.g., many patients sharing 'Male' or 'Stage II')")),
                     li(.("For continuous variables:"), .("Check whether repeated values reflect normal rounding or sensor/entry artifacts")),
-                    li(.("For ID variables:"), .("Repeated identifiers likely indicate duplicate records - enable 'Compare whole rows' under duplicate detection to audit row signatures")),
+                    li(.("For ID variables:"), .("Verify the study key and unit of observation. Repeated identifiers can represent different visits, specimens or lesions.")),
                     "</ul>",
                     "</div>"
                 )
@@ -1891,7 +1940,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 "</p>",
                 "<p><strong>", h(.("Recommended actions:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                li(.("Address cumulative missingness:"), .("Consider multiple imputation or narrowing the variable set rather than relying on listwise deletion")),
+                if (length(empty_vars) == 0L)
+                    li(.("Address cumulative missingness:"), .("Consider multiple imputation or narrowing the variable set rather than relying on listwise deletion")),
                 li(.("Avoid complex models on complete cases:"), .("With fewer than 20 complete cases, multivariable regression estimates are unreliable; follow formal sample-size criteria (Riley et al. 2020)")),
                 li(.("Prefer exact descriptive methods:"), .("Use exact tests and report both total N and complete-case N transparently")),
                 "</ul>",

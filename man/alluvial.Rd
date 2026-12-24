@@ -38,7 +38,9 @@ the values used for the Alluvial Diagram.}
 
 \item{condensationvar}{The starting variable for counting distinct paths as
 axes are added. The ratio is 100 times the number of distinct paths divided
-by the number of unweighted rows. A value of 100 means every path is
+by the number of analyzed rows. Dataset frequencies expand rows unless an
+explicit GG Alluvial weight is selected. With an explicit weight, the
+denominator counts source rows once. A value of 100 means every path is
 unique.}
 
 \item{excl}{Exclude missing values from the analysis.}
@@ -82,8 +84,10 @@ Default).}
 
 \item{plotSubtitle}{Subtitle for the plot (shown below the title).}
 
-\item{weight}{Optional weight variable for flow thickness. If not provided,
-counts are used.}
+\item{weight}{Optional GG Alluvial weight for flow thickness. When dataset
+weights are active, select the same frequency column to apply it once or
+turn off dataset weighting. With this weight selected, the condensation
+panel counts each analyzed source row once.}
 
 \item{sankeyStyle}{Apply Sankey diagram styling (narrow nodes, sigmoid
 curves).}

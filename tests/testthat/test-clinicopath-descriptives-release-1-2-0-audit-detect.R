@@ -98,8 +98,9 @@ test_that("benford: an unexpected error is reported as R gave it, not guessed fr
   ana <- .rel_get("benfordClass")$new(options = .rel_get("benfordOptions")$new(var = "x", digits = 2L),
                                       data = data.frame(x = 10^seq(0, 3, length.out = 50)))
   ana$init()
-  ana$.__enclos_env__$private$.handleRunError(simpleError("NA/NaN argument in a helper"))
-  txt <- .aud_txt(ana$results)
+  failure <- expect_error(ana$.__enclos_env__$private$.handleRunError(
+    simpleError("NA/NaN argument in a helper")), "Benford analysis could not be completed")
+  txt <- conditionMessage(failure)
   expect_match(txt, "The error reported was: NA/NaN argument in a helper", fixed = TRUE)
   expect_false(grepl("missing or non-numeric values", txt, fixed = TRUE))
   expect_false(grepl("Error: ", txt, fixed = TRUE))
@@ -113,8 +114,9 @@ test_that("benford: the About panel does not call MAD the primary measure, and t
   expect_false(grepl("Primary measure of conformity", expl, fixed = TRUE))
   expect_match(expl, "enters the Assessment only at the sample sizes given below", fixed = TRUE)
 
-  r0 <- benford(data = data.frame(v = numeric(0)), var = "v", digits = 1)
-  txt0 <- .aud_txt(r0)
+  failure <- expect_error(benford(data = data.frame(v = numeric(0)), var = "v", digits = 1),
+                          "no rows to analyze")
+  txt0 <- conditionMessage(failure)
   expect_match(txt0, "contains zero rows", fixed = TRUE)
   expect_false(grepl("missing for all rows", txt0, fixed = TRUE))
 })
@@ -198,7 +200,7 @@ test_that("categorize: a run that stops early keeps the user's name on the saved
   expect_identical(title_of(), "mycat")
   an$.__enclos_env__$private$.data <- data.frame(x = rep(5, 10))
   an$.__enclos_env__$private$.init()
-  an$.__enclos_env__$private$.run()
+  expect_error(an$.__enclos_env__$private$.run(), "zero variability")
   expect_true(an$results$addtodata$isNotFilled())
   expect_identical(title_of(), "mycat")
 })

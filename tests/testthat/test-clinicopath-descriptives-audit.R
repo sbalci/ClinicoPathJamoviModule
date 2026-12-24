@@ -229,27 +229,23 @@ test_that("alluvial rejects invalid weight roles before aggregation", {
     axis_b = factor(c("m", "n")),
     count = c(NA_real_, NA_real_)
   )
-  missing_result <- audit_get("alluvial")(
+  expect_error(audit_get("alluvial")(
     data = all_missing,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
     weight = "count"
-  )
-  expect_null(missing_result$plot$state)
-  expect_match(audit_native_notice_text(missing_result), "No Valid Weights")
+  ), "No Valid Weights")
 
   reused <- data.frame(
     axis_a = c(1, 2),
     axis_b = factor(c("m", "n"))
   )
-  reused_result <- audit_get("alluvial")(
+  expect_error(audit_get("alluvial")(
     data = reused,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
     weight = "axis_a"
-  )
-  expect_null(reused_result$plot$state)
-  expect_match(audit_native_notice_text(reused_result), "Weight Variable Reused")
+  ), "Weight Variable Reused")
 })
 
 test_that("HTML table backends escape data-derived labels", {
@@ -1164,8 +1160,8 @@ test_that("dataquality and outlierdetection translate whole sentences, not words
   expect_true(grepl(paste("\u00ab<strong>What we found:</strong> In a random subsample of 5000 observations",
                           "drawn from the 12000-observation dataset across 1 variable,"), sub, fixed = TRUE))
   # the caveat is its own sentence: the one before it has closed
-  expect_true(grepl(".\u00bb \u00ab<strong>Because only 5000 of 12000", sub, fixed = TRUE))
-  expect_false(grepl("Because only", full, fixed = TRUE))
+  expect_true(grepl(".\u00bb \u00ab<strong>Only 5000 of 12000 complete cases were analyzed.", sub, fixed = TRUE))
+  expect_false(grepl("Outliers in unsampled rows", full, fixed = TRUE))
 })
 
 test_that("outlierdetection mahalanobis_robust and all-methods run without bigutilsr and match Maronna-Zamar OGK", {
@@ -1227,7 +1223,11 @@ test_that("outputs left unfilled by a stopped or gated analysis say why", {
   # benford stops on zero and negative values
   set.seed(3)
   positive <- stats::rlnorm(400, 5, 2)
-  stopped <- run("benford", data.frame(v = c(positive, 0, -1)), var = "v")
+  failed <- audit_get("benfordClass")$new(
+    options = audit_get("benfordOptions")$new(var = "v"),
+    data = data.frame(v = c(positive, 0, -1)))
+  expect_error(failed$run(), "non-positive values")
+  stopped <- failed$results
   for (item in panels) {
     expect_true(isTRUE(stopped[[item]]$visible), info = item)
     expect_match(as.character(stopped[[item]]$content), "Not computed", fixed = TRUE, info = item)
@@ -1687,13 +1687,13 @@ test_that("reportcat separates the row count from weighted counts and percentage
   }
   int <- run(c(15, 9, 8))
   expect_match(int$text$content, "3 rows (weighted total 32)", fixed = TRUE)
-  expect_match(int$reportSentences$content, "15 of 24 weighted valid cases", fixed = TRUE)
-  expect_match(int$reportSentences$content, "8 of 32 weighted cases", fixed = TRUE)
+  expect_match(int$reportSentences$content, "largest share of valid weight (15 of 24, 62.5%)", fixed = TRUE)
+  expect_match(int$reportSentences$content, "8 of 32 total weight (25.0%)", fixed = TRUE)
   expect_match(int$text1$content, "percentage of total weight", fixed = TRUE)
   small <- run(c(0.001, 0.002, 0.001))
   expect_match(small$text$content, "weighted total 0.004", fixed = TRUE)
-  expect_match(small$reportSentences$content, "0.002 of 0.003 weighted valid cases", fixed = TRUE)
-  expect_match(small$reportSentences$content, "0.001 of 0.004 weighted cases", fixed = TRUE)
+  expect_match(small$reportSentences$content, "largest share of valid weight (0.002 of 0.003, 66.7%)", fixed = TRUE)
+  expect_match(small$reportSentences$content, "0.001 of 0.004 total weight (25.0%)", fixed = TRUE)
   expect_match(small$reportSentences$content, "66.7%", fixed = TRUE)
 })
 
@@ -1789,11 +1789,11 @@ test_that("creatinine plausibility and grade are invariant to explicit SI units"
     expect_match(r$qualityText$content, "Grade A", fixed = TRUE)
     expect_match(r$qualityText$content, "0 plausibility checks failed: creatinine rule", fixed = TRUE)
   }
-  for (v in c(0.03, 1)) {
+  for (v in c(0.02652, 0.029, 0.03, 0.884)) {
     r <- check(c(v, rep(0.08, 50)), "mmol")
     expect_match(r$qualityText$content, "0 plausibility checks failed: creatinine rule", fixed = TRUE)
   }
-  for (v in c(0.029, 1.001)) {
+  for (v in c(0.02651, 0.88401, 1, 1.001)) {
     r <- check(c(v, rep(0.08, 50)), "mmol")
     expect_match(r$qualityText$content, "1 plausibility check failed: creatinine rule", fixed = TRUE)
     expect_true(any(grepl("mmol/L", r$patterns$asDF$description, fixed = TRUE)))

@@ -312,7 +312,7 @@ test_that("low expected counts escalate only when a chi-square will actually be 
   expect_true(.native_notice_has(nejm, "STRONG_WARNING", "Low expected counts"))
 })
 
-test_that("INFO notes render below the table, errors above it", {
+test_that("INFO notes render below the table and a single group rejects", {
   data("histopathology", package = "ClinicoPath")
   # Grade is numeric 1-4: the coded-category note is INFO -> bottom `notes` item
   res <- crosstable(data = histopathology, vars = c("Age", "Grade"), group = "Group", sty = "gtsummary")
@@ -320,11 +320,8 @@ test_that("INFO notes render below the table, errors above it", {
   expect_match(res$notes$content, "coded categories")
   expect_match(res$notes$content, "Publication-ready style")
   expect_false(grepl("coded categories", .native_notice_text(res)))
-  # a one-level grouping variable is an ERROR -> top `notices` item, nothing below
   one <- data.frame(g = factor(rep("A", 30)), x = rnorm(30))
-  err <- crosstable(data = one, vars = "x", group = "g")
-  expect_true(.native_notice_has(err, "ERROR", "Only one group"))
-  expect_false(err$notes$visible)
+  expect_error(crosstable(data = one, vars = "x", group = "g"), "Only one group")
 })
 
 test_that("numeric codes are labelled as such in the SMD table", {
@@ -412,9 +409,9 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
     expect_gt(nchar(ct_main_content(res, sty)), 0)
   }
   # finalfit is the one engine that cannot hold the single-valued row
-  only <- crosstable(data = d, vars = "one", group = "grp", sty = "finalfit")
-  expect_match(.native_notice_text(only), "Nothing left to tabulate")
-  expect_false(grepl("Table generation failed", .native_notice_text(only)))
+  err <- expect_error(crosstable(data = d, vars = "one", group = "grp", sty = "finalfit"),
+                      "Nothing left to tabulate")
+  expect_false(grepl("Table generation failed", conditionMessage(err)))
   expect_gt(nchar(as.character(crosstable(data = d, vars = "one", group = "grp", sty = "arsenal")$tablestyle1$content)), 0)
 })
 

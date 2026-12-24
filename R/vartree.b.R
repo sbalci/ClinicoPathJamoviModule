@@ -18,8 +18,14 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         #' @description Validate the R selection before loading columns.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
-            super$init(noThrow = noThrow)
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
+            .descriptivesWithWeights(private, super$init(noThrow))
+        },
+        #' @description Expand dataset weights only for the current run.
+        #' @param noThrow Whether execution errors are stored in the results.
+        run = function(noThrow = FALSE) {
+            .descriptivesWithWeights(private, super$run(noThrow), self$options)
         }
     ),
     private = list(
@@ -112,6 +118,23 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             x <- gsub("\uE003", "^", x, fixed = TRUE)
             x <- gsub("\uE004", "%%", x, fixed = TRUE)
             x
+        },
+
+        # Normalize only values whose squared deviations risk overflowing or
+        # underflowing. Center first for large values close to one another.
+        .summarySD = function(x) {
+            if (length(x) < 2L) return(NA_real_)
+            ordinary <- stats::sd(x)
+            if (is.finite(ordinary) && ordinary > sqrt(.Machine$double.xmin))
+                return(ordinary)
+            centered <- x - mean(x)
+            if (!all(is.finite(centered))) centered <- x
+            scale <- max(abs(centered))
+            if (scale == 0) return(0)
+            result <- stats::sd(centered / scale) * scale
+            if (!is.finite(result))
+                jmvcore::reject(.("The standard deviation is too large to display. Rescale the summary variable and try again."))
+            result
         },
 
         # Format a continuous summary statistic with scale-aware or fixed precision,
@@ -260,7 +283,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             pcts <- vapply(seq_len(n_groups), function(i) {
                 if (use_valid_1var && is_1var_real_na[i]) return(NA_real_)
                 if (denom <= 0) return(NA_real_)
-                as.numeric(private$.formatPct(counts[i], denom, pctdigits))
+                round(100 * counts[i] / denom, digits = pctdigits)
             }, numeric(1))
 
             # Extract exact variable values (a genuine NA carries the missing-value label).
@@ -349,7 +372,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         )
                     } else {
                         m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
-                        s_v <- if (length(w_fin) > 1L) stats::sd(w_fin) else NA_real_
+                        s_v <- private$.summarySD(w_fin)
                         # An SD needs two observations; print the mean alone below that.
                         paste0(
                             lbl_mean, "=", private$.formatSummaryNum(m_v, digits_mode, grp_scale), mv_sfx,
@@ -484,6 +507,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results$todo$setContent(" ")
                 self$results$todo$setVisible(FALSE)
                 self$results$text1$setVisible(TRUE)
+                self$results$reportSentence$setVisible(isTRUE(self$options$showInterpretation))
+                self$results$interpretation$setVisible(isTRUE(self$options$showInterpretation))
             }
 
             # Error Message - Check for empty dataset
@@ -725,6 +750,30 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             myvars1 <- myvars
 
+            # Empty category names cannot serve as environment keys or visible
+            # node labels. Preserve their rows and keep them distinct from NA.
+            split_labels <- unique(unlist(lapply(mydata[myvars1], function(x) {
+                if (is.factor(x)) levels(x) else as.character(x)
+            }), use.names = FALSE))
+            if ("" %in% split_labels) {
+                labels <- c(split_labels, .("(Blank)"))
+                blank <- make.unique(labels, sep = " ")[length(labels)]
+                for (nm in unique(myvars1)) {
+                    col <- mydata[[nm]]
+                    if (is.factor(col)) {
+                        levels(col)[levels(col) == ""] <- blank
+                    } else if (is.character(col)) {
+                        col[!is.na(col) & col == ""] <- blank
+                    }
+                    mydata[[nm]] <- col
+                }
+                if (perc_active && percvar %in% myvars1 && identical(perc_level, ""))
+                    perc_level <- blank
+                private$.addNotice("INFO", .("Blank Category Labels"), .fmt(
+                    .("Empty text labels are shown as '{label}' and counted as a separate category. Missing values follow the missing-value exclusion setting."),
+                    label = blank))
+            }
+
             # Complexity & observed combinations (distinguishing real NA from literal "NA")
             encoded_all <- lapply(myvars1, function(v) private$.encodeKeyCol(mydata[[v]]))
             observed_levels <- lapply(encoded_all, unique)
@@ -900,22 +949,29 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             metrics <- tree_info$metrics
 
             # Small-subgroup warnings based on actual displayed nodes & finite summary counts
-            small_summary_nodes <- !is.null(summaryvar) &&
-                !is.na(metrics$min_summary_n) && metrics$min_summary_n < 3L
+            has_summary <- !metrics$all_hidden && !is.na(metrics$min_summary_n)
+            missing_summary <- !metrics$all_hidden && isTRUE(metrics$empty_summary)
+            if (missing_summary) {
+                private$.addNotice("WARNING", .("Unavailable Continuous Summaries"), .fmt(
+                    .("At least one displayed node has no finite values for '{variable}'. Its summary is unavailable. The node count still includes those rows."),
+                    variable = summary_label))
+            }
+            small_summary_nodes <- has_summary && metrics$min_summary_n < 3L
             if (small_summary_nodes) {
                 if (identical(summarystat, "medianiqr")) {
                     private$.addNotice('WARNING', .('Median and IQR Shown for Very Small Subgroups'), .fmt(
                         .("At least one displayed subgroup has a non-missing count of only {n} for '{variable}', and Median and IQR (Q1, Q3) are printed there in the same form as for large nodes. For a single case the quartiles collapse to that one value, and a summary over two cases carries very low precision. Summaries describe only the non-missing values of '{variable}' within each node. Read the node count and mv=N next to each summary before using it."),
                         n = metrics$min_summary_n, variable = summary_label))
                 } else {
-                    private$.addNotice('WARNING', .('Mean and SD Shown for Very Small Subgroups'), .fmt(
-                        .("At least one displayed subgroup has a non-missing count of only {n} for '{variable}', and Mean and SD are printed there in the same form as for large nodes. SD is undefined for a single case and is left out there, and a summary over two cases carries almost no precision. Summaries describe only the non-missing values of '{variable}' within each node. Read the node count and mv=N next to each summary before using it."),
+                    private$.addNotice('WARNING', .('Mean Shown for Very Small Subgroups'), .fmt(
+                        .("The smallest number of finite values used to calculate a mean for '{variable}' is {n}. A mean based on one or two observations is sensitive to individual values. SD is omitted when only one observation is available."),
                         n = metrics$min_summary_n, variable = summary_label))
                 }
             }
 
             # Pattern Table is gated on Pattern mode (matching .u.yaml enable and .r.yaml visible)
             ptable_active <- use_pattern && isTRUE(self$options$ptable)
+            self$results$text2$setVisible(ptable_active)
             shows_tree_pct <- isTRUE(self$options$pct)
             shows_ptable_pct <- ptable_active
             min_pct_n_eff <- if (shows_tree_pct || shows_ptable_pct) metrics$min_shown_pct_n else 0L
@@ -1163,6 +1219,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     prune_threshold = if (useprunesmaller) xprunesmaller else NULL,
                     vp = isTRUE(self$options$vp),
                     next_var = stats::setNames(as.list(c(vtree_vars[-1L], NA_character_)), vtree_vars),
+                    summary_sd = private$.summarySD,
                     fmt_num = private$.formatSummaryNum,
                     fmt_pct = private$.formatPct,
                     lbl_mean = private$.protectVtreeMarkup(.("mean")),
@@ -1229,7 +1286,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 ))
                             } else {
                                 m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
-                                s_v <- if (length(w_fin) > 1L) stats::sd(w_fin) else NA_real_
+                                s_v <- args$summary_sd(w_fin)
                                 parts <- c(parts, paste0(
                                     "\n\n", args$sum_label, "\n",
                                     args$lbl_mean, "=", args$fmt_num(m_v, args$digits_mode, node_scale), mv_sfx,
@@ -1290,6 +1347,10 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ptable = FALSE
             )
 
+            # vtree serializes numeric graph attributes in DOT, whose syntax
+            # requires decimal points regardless of the user's display locale.
+            old_decimal <- options(OutDec = ".")
+            on.exit(options(old_decimal), add = TRUE)
             results <- private$.quietVtree(
                 vtree_args,
                 onError = function(e) {
@@ -1376,6 +1437,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 error = function(e) jmvcore::reject(.fmt(
                     .("The variable tree could not be rendered to SVG: {reason}."),
                     reason = conditionMessage(e))))
+            options(old_decimal)
 
             # Cap rendered width proportionally (downward only)
             maxwidth <- suppressWarnings(as.integer(self$options$maxwidth))
@@ -1443,9 +1505,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     perc_spec_drawn = isTRUE(perc_active),
                     summarystat = summarystat,
                     pattern_mode = pattern_mode,
-                    has_summary_drawn = !is.na(metrics$min_summary_n)
+                    has_summary_drawn = has_summary,
+                    missing_summary = missing_summary
                 )
-                clinical_summary <- private$.generateClinicalSummary(summarystat = summarystat)
+                clinical_summary <- private$.generateClinicalSummary(
+                    summarystat = summarystat, has_summary_drawn = has_summary)
                 about_section <- private$.generateAboutSection(summarystat = summarystat)
                 glossary <- private$.generateTreeGlossary()
 
@@ -1464,16 +1528,17 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     use_sequence = use_sequence,
                     summarystat = summarystat,
                     all_hidden = isTRUE(metrics$all_hidden),
-                    has_summary_drawn = !is.na(metrics$min_summary_n)
+                    singleton = isTRUE(metrics$min_summary_n == 1L),
+                    has_summary_drawn = has_summary,
+                    missing_summary = missing_summary
                 )
                 self$results$reportSentence$setContent(report_sentence)
 
-                enhanced_content <- paste0(
-                    about_section,
-                    "<br><br>", clinical_summary,
-                    "<br><br>", interpretation,
-                    "<br><br>", glossary
-                )
+                enhanced_content <- if (metrics$all_hidden) {
+                    .("All branches are hidden. Lower the minimum count to see the tree and its interpretation.")
+                } else {
+                    paste(about_section, clinical_summary, interpretation, glossary, sep = "<br><br>")
+                }
                 self$results$interpretation$setContent(enhanced_content)
                 self$results$text1$setContent(results1)
             } else {
@@ -1494,17 +1559,19 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Accurate Pattern / Sequence mode explanations (mutually exclusive)
-            if (use_pattern) {
-                private$.addNotice('INFO', .('Pattern Mode'), .('Pattern mode: Displays each unique ordered combination of the selected variables as a single chain without directional arrows, ordered by frequency. Useful for cross-sectional covariate profiles. Enable Pattern table for a tabular listing.'))
-            } else if (use_sequence) {
-                private$.addNotice('INFO', .('Sequence Mode'), .('Sequence mode: Displays each unique ordered combination of the selected variables with directional arrows connecting consecutive steps, ordered by frequency. Useful for temporal clinical pathways (such as diagnosis to treatment to outcome).'))
+            if (use_pattern && !metrics$all_hidden) {
+                private$.addNotice('INFO', .('Pattern Mode'),
+                    .('Pattern mode orders visible combinations by frequency, without directional arrows. Enable Pattern table for a tabular listing.'))
+            } else if (use_sequence && !metrics$all_hidden) {
+                private$.addNotice('INFO', .('Sequence Mode'),
+                    .('Sequence mode orders visible combinations by frequency. Arrows follow the selected variable order and do not establish a time sequence in the data.'))
             }
         },
 
         # Enhanced interpretation generation grounded in the active options
         .generateInterpretation = function(small_nodes = FALSE, perc_spec_drawn = FALSE,
                                            summarystat = "meansd", pattern_mode = FALSE,
-                                           has_summary_drawn = TRUE) {
+                                           has_summary_drawn = TRUE, missing_summary = FALSE) {
             show_c <- isTRUE(self$options$showcount)
             show_p <- isTRUE(self$options$pct)
             node_desc <- if (show_c && show_p) {
@@ -1537,10 +1604,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$summaryvar)) {
                 stat_lbl <- if (identical(summarystat, "medianiqr")) .("median, IQR") else .("mean, SD")
                 summary_bullet <- if (!isTRUE(has_summary_drawn)) {
-                    .("No displayed nodes met the minimum-size threshold, so no continuous summaries are shown in the tree")
-                } else if (isTRUE(small_nodes)) {
-                    .fmt(.("Statistical summaries ({stat}) are shown for the continuous variable, including in nodes with only one or two non-missing observations"),
-                         stat = stat_lbl)
+                    .("No finite values are available for a continuous summary at the displayed nodes.")
+                } else if (isTRUE(small_nodes) || isTRUE(missing_summary)) {
+                    if (identical(summarystat, "medianiqr"))
+                        .("Medians and quartiles require at least one finite observation per node. With one value, both quartiles equal the median.")
+                    else
+                        .("A mean requires at least one finite observation per node. An SD requires at least two.")
                 } else {
                     .fmt(.("Statistical summaries ({stat}) are shown for the continuous variable"),
                          stat = stat_lbl)
@@ -1590,7 +1659,9 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                          summaryvar = NULL, summarylocation = "leafonly",
                                          literal_na = "NA", na_label = "NA") {
             empty_pruned <- list(nodes = 0L, cases = 0L, labels = character(0), min_shown = 0L, min_shown_pct = 0L)
-            empty_metrics <- list(min_shown_n = 0L, min_shown_pct_n = 0L, min_summary_n = NA_integer_, all_hidden = FALSE)
+            empty_metrics <- list(min_shown_n = 0L, min_shown_pct_n = 0L,
+                                  min_summary_n = NA_integer_, empty_summary = FALSE,
+                                  all_hidden = FALSE)
             vars <- vars[vars %in% names(data)]
             if (nrow(data) == 0L || length(vars) == 0L) {
                 return(list(pruned = empty_pruned, metrics = empty_metrics))
@@ -1606,16 +1677,25 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             pruned_labels <- character(0)
             min_shown_n <- Inf
             min_shown_pct_n <- Inf
+            # Track unavailable summaries separately. Zero finite observations
+            # yield an NA placeholder, not a small but estimable summary.
             min_summary_n <- Inf
+            empty_summary <- FALSE
+            record_summary <- function(x) {
+                n <- sum(is.finite(x))
+                if (n == 0L)
+                    empty_summary <<- TRUE
+                else
+                    min_summary_n <<- min(min_summary_n, n)
+            }
+            if (!is.null(summaryvar) && identical(summarylocation, "allnodes"))
+                record_summary(data[[summaryvar]])
             shown_depth1 <- 0L
 
             if (isTRUE(pattern)) {
                 encoded <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
                 keys <- do.call(paste, c(encoded, sep = sep_key))
                 groups <- split(seq_len(nrow(data)), keys)
-                if (!is.null(summaryvar) && identical(summarylocation, "allnodes")) {
-                    min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]])))
-                }
                 for (k_name in names(groups)) {
                     idx <- groups[[k_name]]
                     cnt <- length(idx)
@@ -1635,7 +1715,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     min_shown_n <- min(min_shown_n, cnt)
                     if (!exempt) min_shown_pct_n <- min(min_shown_pct_n, cnt)
                     if (!is.null(summaryvar)) {
-                        min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]][idx])))
+                        record_summary(data[[summaryvar]][idx])
                     }
                 }
                 ms <- if (is.finite(min_shown_n)) as.integer(min_shown_n) else 0L
@@ -1650,6 +1730,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     min_shown_n = ms,
                     min_shown_pct_n = msp,
                     min_summary_n = if (is.finite(min_summary_n)) as.integer(min_summary_n) else NA_integer_,
+                    empty_summary = empty_summary,
                     all_hidden = (shown_depth1 == 0L)
                 )
                 return(list(pruned = pruned_out, metrics = metrics_out))
@@ -1675,10 +1756,6 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
                 FALSE
-            }
-
-            if (!is.null(summaryvar) && identical(summarylocation, "allnodes")) {
-                min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]])))
             }
 
             for (d in seq_along(vars)) {
@@ -1730,7 +1807,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                         is_terminal <- (d == length(vars)) || stopped_here || all_children_hidden
                         if (identical(summarylocation, "allnodes") || is_terminal) {
-                            min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]][idx])))
+                            record_summary(data[[summaryvar]][idx])
                         }
                     }
                 }
@@ -1748,6 +1825,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 min_shown_n = ms,
                 min_shown_pct_n = msp,
                 min_summary_n = if (is.finite(min_summary_n)) as.integer(min_summary_n) else NA_integer_,
+                empty_summary = empty_summary,
                 all_hidden = (shown_depth1 == 0L)
             )
             list(pruned = pruned_out, metrics = metrics_out)
@@ -1809,7 +1887,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         # Generate clinical summary with practical guidance
-        .generateClinicalSummary = function(summarystat = "meansd") {
+        .generateClinicalSummary = function(summarystat = "meansd", has_summary_drawn = TRUE) {
             count_bullet <- if (isTRUE(self$options$showcount)) {
                 .("Case counts (n) are shown as text within each node (not encoded by node size) and reflect rows in the dataset, not unique patients if multiple specimens per patient are present")
             } else {
@@ -1824,11 +1902,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paste0("\u2022 ", count_bullet, "<br>")
             )
 
-            if (!is.null(self$options$summaryvar)) {
+            if (!is.null(self$options$summaryvar) && has_summary_drawn) {
                 stat_msg <- if (identical(summarystat, "medianiqr")) {
-                    .("Statistical summaries show median and interquartile interval (Q1, Q3; R type 7 quartiles) for continuous measures")
+                    .("Medians and quartiles (Q1, Q3, R type 7) use finite measurements within each subgroup.")
                 } else {
-                    .("Statistical summaries show mean and standard deviation for continuous measures")
+                    .("Means use finite measurements. Standard deviations require at least two such measurements.")
                 }
                 summary_parts <- c(summary_parts, paste0("\u2022 ", stat_msg, "<br>"))
             }
@@ -1862,8 +1940,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                            eff_prunebelow = NULL, eff_follow = NULL,
                                            all_labels = NULL,
                                            use_pattern = FALSE, use_sequence = FALSE,
-                                           summarystat = "meansd", all_hidden = FALSE,
-                                           has_summary_drawn = TRUE) {
+                                           summarystat = "meansd", all_hidden = FALSE, singleton = FALSE,
+                                           has_summary_drawn = TRUE, missing_summary = FALSE) {
             quoted <- paste0("'", self$options$vars, "'")
             if (n_vars == 1L) {
                 var_text <- quoted[1]
@@ -1923,17 +2001,28 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     nodes = pruned$nodes, threshold = prune_threshold, cases = pruned$cases))
             }
 
-            if (isTRUE(use_pattern)) {
-                sentence <- paste(sentence, .("Pattern mode displayed each unique ordered variable combination without directional arrows."))
-            } else if (isTRUE(use_sequence)) {
-                sentence <- paste(sentence, .("Sequence mode displayed each unique ordered variable combination with directional arrows."))
+            if (isTRUE(use_pattern) || isTRUE(use_sequence)) {
+                shown <- observed_combinations - if (is.null(pruned)) 0L else pruned$nodes
+                mode_text <- if (isTRUE(use_pattern))
+                    .("Pattern mode displayed {shown} of {total} observed combinations without directional arrows.")
+                else
+                    .("Sequence mode displayed {shown} of {total} observed combinations with directional arrows.")
+                sentence <- paste(sentence, .fmt(mode_text, shown = shown, total = observed_combinations))
             }
 
             if (!is.null(self$options$summaryvar)) {
                 if (isTRUE(all_hidden)) {
                     sentence <- paste(sentence, .("No nodes met the minimum-size threshold, so no continuous summaries were displayed."))
                 } else if (!isTRUE(has_summary_drawn)) {
-                    sentence <- paste(sentence, .("No leaf nodes met the minimum-size threshold, so no continuous summaries were displayed."))
+                    sentence <- paste(sentence, .fmt(
+                        .("No finite values of '{variable}' were available for summaries at the displayed nodes."),
+                        variable = self$options$summaryvar))
+                } else if (missing_summary || (singleton && identical(summarystat, "meansd"))) {
+                    text <- if (identical(summarystat, "medianiqr"))
+                        .("Medians and quartiles for '{variable}' were available only at nodes with at least one finite value.")
+                    else
+                        .("Means for '{variable}' required one or more finite values per node. Standard deviations required at least two.")
+                    sentence <- paste(sentence, .fmt(text, variable = self$options$summaryvar))
                 } else {
                     stat_lbl <- if (identical(summarystat, "medianiqr")) .("median, IQR") else .("mean, SD")
                     is_allnodes <- identical(self$options$summarylocation, "allnodes")

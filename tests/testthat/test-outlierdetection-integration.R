@@ -297,16 +297,11 @@ test_that("Empty dataset produces informative error", {
         value = numeric(0)
     )
 
-    # Run analysis (should handle gracefully)
-    result <- outlierdetection(
-        data = testData,
-        vars = "value",
-        method_category = "univariate",
-        univariate_methods = "zscore_robust"
+    expect_error(
+      outlierdetection(data = testData, vars = "value", method_category = "univariate",
+                       univariate_methods = "zscore_robust"),
+      "no rows"
     )
-
-    # Should return result object with error message in interpretation
-    expect_s3_class(result, "outlierdetectionResults")
 })
 
 

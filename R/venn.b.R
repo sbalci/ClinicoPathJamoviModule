@@ -88,9 +88,9 @@ vennClass <- if (requireNamespace('jmvcore'))
         private = list(
             .name_mapping = list(),
             .safe_lookup = character(0),
+            .membershipSelection = NULL,
+            .refreshMembership = FALSE,
 
-            # Notice collection helpers. A single Preformatted (plain-text) output item
-            # renders notices literally with no HTML markup or injection surface. ====
             .noticeList = list(),
 
             # Quote/backtick non-syntactic variable names and safely escape all
@@ -124,22 +124,16 @@ vennClass <- if (requireNamespace('jmvcore'))
                 super$.sourcifyOption(option)
             },
 
-            # Normalize factor columns whose missing values were encoded as explicit
-            # NA levels (addNA() / factor(exclude = NULL)) or literal "NaN" levels
-            # produced when the generated R wrapper calls as.factor() on numeric
-            # columns containing NaN (VAL-venn-08, IND-venn-01).
-            .normalizeMissingFactorLevels = function(col, true_level = NULL) {
+            # Preserve text labels, including "NaN". Numeric NaN would become
+            # a string on factor conversion, so mark missing values first.
+            .normalizeMissingFactorLevels = function(col) {
+                if (is.numeric(col))
+                    col[is.nan(col)] <- NA
                 if (!is.factor(col))
-                    return(col)
+                    return(as.factor(col))
                 lvls <- levels(col)
-                drop_mask <- is.na(lvls)
-                if ("NaN" %in% lvls &&
-                    (is.null(true_level) || !identical(as.character(true_level), "NaN"))) {
-                    drop_mask <- drop_mask | (lvls == "NaN")
-                }
-                if (any(drop_mask)) {
-                    col <- factor(col, levels = lvls[!drop_mask])
-                }
+                if (anyNA(lvls))
+                    return(factor(col, levels = lvls[!is.na(lvls)]))
                 col
             },
 
@@ -336,18 +330,37 @@ vennClass <- if (requireNamespace('jmvcore'))
                 private$.noticeList <- list()
                 private$.renderNotices()
 
-                # summary's rows are laid by .init() and only filled here with setRow(),
-                # so re-entering .run() (a panel toggle such as showGlossary is not in the
-                # top-level clearWith) can no longer append a second copy of every row -
-                # the old addRow() fill gave 9 rows for 3 variables after three runs. The
-                # counts are blanked here rather than next to the fill loop so the early
-                # returns below cannot leave the previous run's counts on screen
-                # underneath the error panel. Do not deleteRows(): that removes the
-                # .init() scaffold and setRow() then fails with "rowKey not found".
-                for (slot in names(private$.summaryRowVars()))
-                    self$results$summary$setRow(rowKey = slot, values = list(
-                        trueCount = "", falseCount = "",
-                        totalCount = "", truePercentage = ""))
+                # On reuse in R, synchronize the scaffold before any validation return.
+                # In jamovi .init and clearWith normally supply the current structure.
+                selected <- private$.summaryRowVars()
+                summary <- self$results$summary
+                if (!identical(as.character(unlist(summary$rowKeys)), as.character(names(selected)))) {
+                    .deleteTableRows(summary)
+                    for (slot in names(selected))
+                        summary$addRow(rowKey = slot, values = list(
+                            variable = .descriptivesCellText(selected[[slot]])))
+                }
+                for (slot in names(selected))
+                    summary$setRow(rowKey = slot, values = list(
+                        variable = .descriptivesCellText(selected[[slot]]),
+                        trueCount = "", falseCount = "", totalCount = "", truePercentage = ""))
+
+                current <- make.names(c("Row", "Group", unname(selected)), unique = TRUE)
+                for (column in self$results$membershipTable$columns)
+                    column$setVisible(column$name %in% current)
+
+                # jamovi owns output invalidation. Only clear an output previously
+                # written by this same direct R instance when its selection changes.
+                if (isTRUE(private$.dataProvided) && !is.null(private$.membershipSelection) &&
+                    !identical(private$.membershipSelection, private$.membershipInputs())) {
+                    private$.refreshMembership <- TRUE
+                    private$.membershipSelection <- NULL
+                    output <- self$results$membershipGroups
+                    if (self$options$membershipGroups && !output$isNotFilled()) {
+                        output$setRowNums(integer())
+                        output$setValues(character())
+                    }
+                }
 
                 # Invalidate computed output before any validation return, including
                 # reused-object runs where the client has not applied clearWith.
@@ -358,11 +371,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                 self$results$summary$setNote("levels", NULL)
                 .deleteTableRows(self$results$membershipTable)
                 self$results$membershipTable$setNote("truncated", NULL)
-                # Clear every existing scaffold row even when a required slot is unset.
-                for (i in seq_len(self$results$summary$rowCount))
-                    self$results$summary$setRow(rowNo = i, values = list(
-                        trueCount = "", falseCount = "",
-                        totalCount = "", truePercentage = ""))
 
                 # These panels depend only on the help options. Populate them even
                 # on a fresh run while the user is choosing variables and levels.
@@ -563,24 +571,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     # This prevents dropping cases with NAs in unrelated columns
                     selected_data <- original_data[, selected_vars, drop = FALSE]
 
-                    # Normalize explicit NA levels (addNA()) and literal "NaN" levels
-                    # produced by the wrapper's as.factor() on numeric NaN columns so
-                    # naOmit() excludes them and the exclusion warning discloses them
-                    # like any other missing value (VAL-venn-08, IND-venn-01).
-                    selected_true_map <- stats::setNames(
-                        list(var1true, var2true, var3true, var4true, var5true, var6true, var7true),
-                        paste0("var", 1:7)
-                    )
-                    selected_var_slots <- list(var1, var2, var3, var4, var5, var6, var7)
-                    for (si in seq_along(selected_var_slots)) {
-                        nm <- selected_var_slots[[si]]
-                        if (!is.null(nm) && nm %in% names(selected_data)) {
-                            selected_data[[nm]] <- private$.normalizeMissingFactorLevels(
-                                selected_data[[nm]],
-                                true_level = selected_true_map[[si]]
-                            )
-                        }
-                    }
+                    # Missingness does not depend on the chosen positive level.
+                    for (nm in selected_vars)
+                        selected_data[[nm]] <- private$.normalizeMissingFactorLevels(selected_data[[nm]])
 
                     # Apply naOmit ONLY to selected variables, not entire dataset.
                     # Record complete-case mask BEFORE naOmit so surviving row indices
@@ -647,6 +640,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     name_mapping <- list()
 
                     # Process each variable with robust error handling for problematic names
+                    selected_var_slots <- list(var1, var2, var3, var4, var5, var6, var7)
+                    selected_true_map <- list(var1true, var2true, var3true, var4true,
+                                              var5true, var6true, var7true)
                     for (si in seq_along(selected_var_slots)) {
                         var_name <- selected_var_slots[[si]]
                         if (!is.null(var_name)) {
@@ -1113,10 +1109,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                         if (is.null(var_data)) {
                             jmvcore::reject(sprintf(.("Variable '%s' was not found in the dataset."), var_value))
                         }
-                        # Strip explicit NA factor levels (addNA()) and literal "NaN"
-                        # levels produced by wrapper as.factor(NaN) BEFORE checking
-                        # all(is.na()) (VAL-venn-08, IND-venn-01).
-                        var_data <- private$.normalizeMissingFactorLevels(var_data, true_level = var_true_value)
+                        var_data <- private$.normalizeMissingFactorLevels(var_data)
                         # Checked before the level, or an all-missing variable would
                         # report "Available levels: " with an empty list, which names
                         # the symptom rather than the problem.
@@ -1233,7 +1226,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                 largest_vars <- summaryData$Variable[!is.na(summaryData$TrueCount) &
                                                      summaryData$TrueCount == largest_count]
                 largest_var <- paste(largest_vars, collapse = ", ")
-                largest_pct <- round((largest_count / total_n) * 100, 1)
+                largest_pct <- .descriptivesPct((largest_count / total_n) * 100)
                 
                 # Calculate 2-way intersection if we have 2+ variables
                 intersection_analysis <- ""
@@ -1246,7 +1239,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                     var1_data <- as.logical(data[[col1]])
                     var2_data <- as.logical(data[[col2]])
                     both_true <- sum(var1_data & var2_data, na.rm = TRUE)
-                    both_pct <- round((both_true / total_n) * 100, 1)
+                    both_pct <- .descriptivesPct((both_true / total_n) * 100)
                     
                     has_level <- "Level" %in% names(summaryData)
                     lvl1 <- if (has_level) summaryData$Level[1] else NA_character_
@@ -1340,13 +1333,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                                 htmltools::htmlEscape(lvl),
                                 summaryData$TrueCount[i],
                                 total_n,
-                                round((summaryData$TrueCount[i] / total_n) * 100, 1))
+                                .descriptivesPct((summaryData$TrueCount[i] / total_n) * 100))
                     else
                         sprintf(.("%s was positive in %s of %s cases (%s%%)."),
                                 htmltools::htmlEscape(summaryData$Variable[i]),
                                 summaryData$TrueCount[i],
                                 total_n,
-                                round((summaryData$TrueCount[i] / total_n) * 100, 1))
+                                .descriptivesPct((summaryData$TrueCount[i] / total_n) * 100))
                 })
 
                 # Generate intersection analysis for clinical reporting
@@ -1362,7 +1355,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                     var1_data <- as.logical(data[[col1]])
                     var2_data <- as.logical(data[[col2]])
                     both_positive <- sum(var1_data & var2_data, na.rm = TRUE)
-                    both_pct <- round((both_positive / total_n) * 100, 1)
+                    both_pct <- .descriptivesPct((both_positive / total_n) * 100)
 
                     # "Only" has to mean positive for THIS set and no other selected set.
                     # var1_data & !var2_data ignores sets 3..7, so with three or more
@@ -1394,8 +1387,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                         sprintf(.("Co-occurrence of %s and %s was observed in %s cases (%s%%)."),
                                 lbl1, lbl2, both_positive, both_pct)
                     }
-                    excl1_pct <- round((var1_only / total_n) * 100, 1)
-                    excl2_pct <- round((var2_only / total_n) * 100, 1)
+                    excl1_pct <- .descriptivesPct((var1_only / total_n) * 100)
+                    excl2_pct <- .descriptivesPct((var2_only / total_n) * 100)
                     excl1_sentence <- if (identical(as.integer(var1_only), 1L)) {
                         sprintf(.("1 case (%s%%) met only %s."), excl1_pct, lbl1)
                     } else {
@@ -1433,9 +1426,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     positivity_clause <- paste0(
                         " ",
                         sprintf(.("Across the selected variables, the average share of positive cases was %s%% (range across variables: %s%% to %s%%); overlap between variables is shown in the diagram and depends on how common each variable is."),
-                                round(mean(per_var_pct), 1),
-                                round(min(per_var_pct), 1),
-                                round(max(per_var_pct), 1)))
+                                .descriptivesPct(mean(per_var_pct)),
+                                .descriptivesPct(min(per_var_pct)),
+                                .descriptivesPct(max(per_var_pct))))
                 }
                 opener_sentence <- if (identical(as.integer(total_n), 1L)) {
                     .("Analysis of 1 case produced the following set membership counts.")
@@ -2444,17 +2437,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                 })
             },
 
-            # Write the per-case group back into the dataset as a new column.
-            # `type: Output` options are client-driven: jmvtools emits
-            # OptionOutput$new("membershipGroups") with no value argument and leaves
-            # the name out of the generated wrapper's formals, so this runs from
-            # jamovi ONLY - no example or asSource() call can enter it. It was
-            # wrapped in try(silent = TRUE), which left the single
-            # unreachable-by-example path in the analysis with no safety net at all:
-            # the write failed, no column appeared, and nothing said why.
+            .membershipInputs = function() {
+                slots <- paste0("var", 1:7)
+                keys <- c(slots, paste0(slots, "true"), "membershipGroups")
+                lapply(keys, function(key) self$options[[key]])
+            },
+
+            # Only a client-enabled output may write a column. Respect the framework's
+            # filled state unless this same R instance changed its own inputs.
             .writeMembershipGroups = function(group_labels, row_numbers) {
                 if (is.null(group_labels) || !self$options$membershipGroups ||
-                    !self$results$membershipGroups$isNotFilled())
+                    (!private$.refreshMembership && !self$results$membershipGroups$isNotFilled()))
                     return(invisible(NULL))
 
                 tryCatch({
@@ -2463,6 +2456,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                         output_rows <- seq_along(group_labels)
                     self$results$membershipGroups$setRowNums(output_rows)
                     self$results$membershipGroups$setValues(group_labels)
+                    private$.refreshMembership <- FALSE
+                    if (isTRUE(private$.dataProvided))
+                        private$.membershipSelection <- private$.membershipInputs()
                 }, error = function(e) {
                     private$.addNotice(
                         "WARNING",
@@ -2580,7 +2576,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                             column <- NULL
                             try({ column <- table$getColumn(safe_col_names[i]) }, silent = TRUE)
                             if (!is.null(column)) {
-                                try({ column$title <- col_titles[i] }, silent = TRUE)
+                                column$setTitle(col_titles[i])
+                                column$setVisible(TRUE)
                             }
                         }
                     }
@@ -2689,14 +2686,14 @@ vennClass <- if (requireNamespace('jmvcore'))
                 largest_vars <- intersection_data$Variable[!is.na(intersection_data$TrueCount) &
                                                            intersection_data$TrueCount == largest_count]
                 largest_var <- htmltools::htmlEscape(paste(largest_vars, collapse = "', '"))
-                largest_pct <- round((largest_count / total_n) * 100, 1)
+                largest_pct <- .descriptivesPct((largest_count / total_n) * 100)
 
                 # Calculate average marginal positivity and range across selected
                 # variables without unsourced qualitative band labels (IND-venn-06).
                 per_var_pct <- (intersection_data$TrueCount / total_n) * 100
-                mean_positivity_pct <- round(mean(per_var_pct, na.rm = TRUE), 1)
-                min_positivity_pct <- round(min(per_var_pct, na.rm = TRUE), 1)
-                max_positivity_pct <- round(max(per_var_pct, na.rm = TRUE), 1)
+                mean_positivity_pct <- .descriptivesPct(mean(per_var_pct, na.rm = TRUE))
+                min_positivity_pct <- .descriptivesPct(min(per_var_pct, na.rm = TRUE))
+                max_positivity_pct <- .descriptivesPct(max(per_var_pct, na.rm = TRUE))
 
                 is_single_total <- identical(as.integer(total_n), 1L)
                 key_finding_sentence <- if (largest_count == 0L) {
@@ -2901,7 +2898,8 @@ vennClass <- if (requireNamespace('jmvcore'))
             #' @description Validate the R selection before loading columns.
             #' @param noThrow Whether initialization errors are stored in the results.
             init = function(noThrow = FALSE) {
-                private$.data <- .descriptivesInput(private$.data, self$options)
+                if (identical(self$status, "none"))
+                    private$.data <- .descriptivesInput(private$.data, self$options)
                 super$init(noThrow = noThrow)
             },
             #' @description

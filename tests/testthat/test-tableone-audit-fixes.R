@@ -17,7 +17,7 @@ test_that("empty R selections reach onboarding without inventing a dataset", {
   }
   expect_match(tableone(d)$todo$content, "Welcome")
   expect_match(tableone(d[FALSE, , drop = FALSE])$todo$content, "Welcome")
-  expect_match(.native_notice_text(tableone(d[FALSE, , drop = FALSE], "x")), "no rows to summarize", fixed = TRUE)
+  expect_error(tableone(d[FALSE, , drop = FALSE], "x"), "no rows to summarize")
   expect_identical(tableone(d)$about$content, "<div></div>")
   expect_error(tableone(1:5), "data frame")
 })
@@ -40,8 +40,9 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
       expect_match(result$tablestyle1$content, "20.50 (11.69)", fixed = TRUE)
     }
   }
-  result <- tableone(d, "VisitDate", showSummary = TRUE, showReportSentence = TRUE)
-  expect_match(.native_notice_text(result), "Nothing to summarize")
+  a <- tableone_audit_analysis(d, vars = "VisitDate", showSummary = TRUE, showReportSentence = TRUE)
+  expect_error(a$run(), "Nothing to summarize")
+  result <- a$results
   expect_identical(result$reportSentence$content, "<div></div>")
   expect_identical(result$summary$content, "<div></div>")
   expect_match(result$assumptions$content, "Data quality check not performed")
@@ -64,7 +65,8 @@ test_that("real protobuf style restoration cannot retain obsolete reports", {
     for (name in c("summary", "reportSentence", "assumptions")) {
       expect_true(restored$results[[name]]$.__enclos_env__$private$.stale, info = name)
     }
-    restored$run()
+    if (style == "t4") expect_error(restored$run(), "No selected categorical")
+    else restored$run()
     expect_identical(restored$results$tablestyle1$content, "")
     if (style == "t4") {
       expect_match(tableone_freq_text(restored$results), "Not tabulated")
@@ -99,10 +101,12 @@ test_that("all no-table and failed-engine paths clear restored outputs", {
     restored$init()
     restored$postInit()
     restored$results$fromProtoBuf(saved, c("vars", "excl", "showAbout"), character())
-    if (label == "no_complete") {
-      expect_error(restored$run(), "0 of 2 retained")
-    } else {
+    if (label == "unselected") {
       restored$run()
+    } else {
+      expected <- switch(label, no_complete = "0 of 2 retained", empty = "no rows",
+                         "Nothing to summarize")
+      expect_error(restored$run(), expected)
     }
     expect_identical(restored$results$tablestyle1$content, "")
     for (name in c("summary", "reportSentence", "about")) {
@@ -187,14 +191,21 @@ test_that("a failed frequency table shows no rows for its variable and withholds
   ok <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group", sty = "t4")
   expect_identical(ok$frequencyTable$getColumn("percent")$format, "pc")
   expect_equal(ok$frequencyTable$asDF$percent, c(2 / 3, 1 / 3, 1))
+  original <- janitor::adorn_totals
   testthat::local_mocked_bindings(
-    adorn_totals = function(...) stop("totals unavailable"),
+    adorn_totals = function(dat, ...) {
+      if ("A" %in% dat[[1]]) stop("totals unavailable")
+      original(dat, ...)
+    },
     .package = "janitor"
   )
-  result <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group",
+  d <- data.frame(Group = factor(c("A", "A", "B")), Site = factor(c("X", "Y", "X")))
+  expect_error(tableone(d, "Group", sty = "t4"), "totals unavailable")
+  result <- tableone(d, c("Group", "Site"),
                      sty = "t4", showSummary = TRUE, showReportSentence = TRUE)
   expect_match(tableone_freq_text(result), "totals unavailable")
-  expect_equal(result$frequencyTable$rowCount, 0)
+  expect_identical(unique(result$frequencyTable$asDF$variable), "Site")
+  expect_equal(result$frequencyTable$rowCount, 3)
   expect_match(.native_notice_text(result), "output is incomplete")
   expect_identical(result$summary$content, "<div></div>")
   expect_identical(result$reportSentence$content, "<div></div>")

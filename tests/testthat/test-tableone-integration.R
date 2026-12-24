@@ -218,15 +218,8 @@ test_that("Empty dataset is handled gracefully", {
         var2 = numeric(0)
     )
 
-    # Should not crash, should show welcome message
-    result <- tableone(
-        data = testData,
-        vars = c("var1", "var2"),
-        sty = "t1",
-        excl = FALSE
-    )
-
-    expect_s3_class(result, "tableoneResults")
+    expect_error(tableone(data = testData, vars = c("var1", "var2"), sty = "t1"),
+                 "no rows to summarize")
 })
 
 

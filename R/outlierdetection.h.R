@@ -477,13 +477,11 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' @param vars Continuous variables to analyze for outliers. The module will
 #'   detect outliers based on the selected variables using the chosen detection
 #'   methods.
-#' @param method_category Category of outlier detection methods to use.
-#'   CLINICAL GUIDANCE: Univariate methods analyze each variable separately
-#'   (ideal for lab values, vital signs). Multivariate methods consider
-#'   relationships between variables (useful for correlated biomarkers).
-#'   Composite combines multiple approaches for robust detection (recommended
-#'   for most clinical data). Examples: Use univariate for hemoglobin levels,
-#'   multivariate for complete blood count panels.
+#' @param method_category Univariate methods screen each variable separately.
+#'   Multivariate methods screen combinations of measurements. Composite and
+#'   all-methods screening use the proportion of available methods that flag
+#'   each row. Review flagged values against source records and the study
+#'   protocol before exclusion.
 #' @param univariate_methods Specific univariate method for outlier detection
 #'   when univariate category is selected.
 #' @param multivariate_methods Specific multivariate method for outlier
@@ -497,45 +495,42 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   Default 0.5 means observations  classified as outliers by at least half of
 #'   the methods are considered outliers. Applies to the composite and
 #'   all-methods categories.
-#' @param zscore_threshold Threshold for Z-score based methods. CLINICAL
-#'   EXAMPLES: 3.0 = 99.7 percent confidence (standard screening for most lab
-#'   values), 3.29 = 99.9 percent confidence (stringent, for critical values
-#'   like cardiac enzymes), 2.5 = 98.8 percent confidence (sensitive detection
-#'   for research). Recommended: 3.29 for clinical quality control. Applies to
-#'   the univariate Z-score methods and to the Z-score component of the
+#' @param zscore_threshold Absolute Z-score screening threshold. For a
+#'   standard normal variable, about 0.1 percent of values lie beyond 3.29 in
+#'   either direction combined. Observed flag rates depend on sample size,
+#'   distribution and number of variables. The default has no diagnostic or
+#'   clinical decision meaning. Applies to the univariate Z-score methods and to
+#'   the Z-score component of the composite and all-methods categories.
+#' @param iqr_multiplier Extends the lower and upper quartiles by this
+#'   multiple of the IQR. The default 1.7 gives wider fences than Tukey's 1.5.
+#'   Skewed distributions may place many valid observations beyond either fence.
+#'   Applies to the univariate IQR method and to the IQR component of the
 #'   composite and all-methods categories.
-#' @param iqr_multiplier Multiplier for IQR-based outlier detection. CLINICAL
-#'   EXAMPLES: 1.5 = Tukey's standard (sensitive, may flag ~0.7 percent of
-#'   normal data), 1.7 = conservative (recommended for clinical screening), 2.0
-#'   = very conservative (for critical biomarkers). Useful for non-normal
-#'   distributions common in clinical data. Applies to the univariate IQR method
-#'   and to the IQR component of the composite and all-methods categories.
-#' @param confidence_level Confidence level for interval-based methods (ETI,
-#'   HDI). Default 99.9 percent identifies the most extreme observations. The
-#'   highest density interval needs at least 2 / (1 - level) observations to
-#'   place any observation outside its bounds (below that, the interval covers
-#'   the entire observed range and can flag zero observations regardless of
-#'   extreme values), so the 0.999 default requires at least 2000 complete
-#'   cases; below that, lower the level or use the equal-tailed interval. Does
-#'   not apply to the composite category, which uses no interval method.
-#' @param show_outlier_table Display a comprehensive table of outlier
-#'   detection results including outlier scores, distances, and classification
-#'   for each observation.
+#' @param confidence_level Target share of observed values covered by the
+#'   interval (ETI, HDI). This controls screening of individual observations. It
+#'   does not define a confidence interval for the mean. The highest density
+#'   interval needs at least 2 / (1 - level) observations to place any
+#'   observation outside its bounds (below that, the interval covers the entire
+#'   observed range and can flag zero observations regardless of extreme
+#'   values), so the 0.999 default requires at least 2000 complete cases; below
+#'   that, lower the level or use the equal-tailed interval. Does not apply to
+#'   the composite category, which uses no interval method.
+#' @param show_outlier_table Display up to 100 flagged observations, strongest
+#'   first, with available scores, distances and method flags.
 #' @param show_method_comparison Compare results across different detection
 #'   methods when using composite approach.
-#' @param show_exclusion_summary Provide summary of observations recommended
-#'   for exclusion and impact analysis.
+#' @param show_exclusion_summary Summarize flags and remaining observations.
+#'   Verify each flagged value before deciding whether to exclude a row.
 #' @param show_visualization Generate plots showing outlier detection results
 #'   and distribution of outlier scores.
 #' @param show_interpretation Display detailed interpretation of outlier
 #'   detection results and methodological notes.
-#' @param sampleThreshold Row count above which a random subsample is analyzed
-#'   instead of the full dataset. Datasets at or below this size are always
-#'   analyzed in full. Raise it to analyze a large dataset completely at the
-#'   cost of speed.
-#' @param sampleSize Number of rows retained when subsampling. Outliers among
-#'   the rows that are not sampled cannot be detected, so the reported count is
-#'   a lower bound; larger values recover more of them at the cost of speed.
+#' @param sampleThreshold Number of complete cases above which random
+#'   subsampling may start. All complete cases are analyzed when this threshold
+#'   or the requested sample size covers them.
+#' @param sampleSize Number of complete cases retained when subsampling.
+#'   Counts and rates apply only to sampled rows. Fitting the rules on all
+#'   complete cases can change the limits and flag more or fewer observations.
 #' @param seed Random seed for the random subsample drawn when the dataset
 #'   exceeds the subsampling threshold, and for the randomized detection methods
 #'   (MCD draws random subsets; ICS simulates its cutoff). The outlier table

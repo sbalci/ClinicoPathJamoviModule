@@ -36,11 +36,27 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @description Validate the R selection before loading columns.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
-            super$init(noThrow = noThrow)
+            # jmvcore expands dataset weights before .run() in auto mode.
+            # GG Alluvial sums its own weights over the original source rows.
+            private$.weightsSupport <- if (private$.usesWeight()) "full" else "auto"
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
+            .descriptivesWithWeights(private, super$init(noThrow))
+        },
+        #' @description Expand dataset weights only for the current run.
+        #' @param noThrow Whether execution errors are stored in the results.
+        run = function(noThrow = FALSE) {
+            private$.weightsSupport <- if (private$.usesWeight()) "full" else "auto"
+            .descriptivesWithWeights(private, super$run(noThrow), self$options)
         }
     ),
     private = list(
+
+        .usesWeight = function() {
+            weight <- self$options$weight
+            identical(self$options$engine, "ggalluvial") &&
+                length(weight) == 1L && !is.na(weight) && nzchar(weight)
+        },
 
         # Notice collection: every notice is a native jmvcore::Notice rendered by
         # .renderNativeNotices() (plain text, no HTML). ====
@@ -118,6 +134,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }, character(1))
         },
 
+        .reject = function(title, content) {
+            # No optional panel can re-use a failed main analysis.
+            private$.noticeList <- list()
+            private$.renderNotices()
+            jmvcore::reject(paste0(title, ": ", content))
+        },
+
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
                 identical(notice$type, type) &&
@@ -147,13 +170,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.null(weight_var) || weight_var == "")
                 return(TRUE)
             if (!weight_var %in% names(data)) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Weight Variable Not Found"),
                     .fmt(.("Weight variable '{weight}' does not exist in the data."),
                                     weight = weight_var)
                 )
-                return(FALSE)
             }
 
             # A whole-number column typed Nominal/Ordinal in jamovi arrives as a factor
@@ -166,52 +187,43 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Validate weight type
             if (!is.numeric(weight_col)) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Invalid Weight Variable"),
                     .fmt(
                         .("'{weight}' must be numeric (current type: {type}). Select a numeric variable containing counts, frequencies, or sampling weights."),
                         weight = weight_var, type = class(weight_col)[1])
                 )
-                return(FALSE)
             }
 
             # Check NaN explicitly BEFORE !is.na(): in R, is.na(NaN) is TRUE, so
             # filtering by !is.na() first silently misclassifies arithmetic failures
             # (0/0) as ordinary missing data instead of non-finite weights.
             if (any(is.nan(weight_col))) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Non-finite Weights"),
                     .("Weights must be finite numeric values or missing.")
                 )
-                return(FALSE)
             }
 
             non_missing <- !is.na(weight_col)
             if (!any(non_missing)) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("No Valid Weights"),
                     .("The weight variable contains only missing values.")
                 )
-                return(FALSE)
             }
 
             if (any(!is.finite(weight_col[non_missing]))) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Non-finite Weights"),
                     .("Weights must be finite numeric values or missing.")
                 )
-                return(FALSE)
             }
 
             # Check for negative weights
             n_negative <- sum(weight_col < 0, na.rm = TRUE)
             if (n_negative > 0) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Negative Weights Detected"),
                     .fmt(
                         if (n_negative == 1L) {
@@ -221,16 +233,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         },
                         weight = weight_var, n = n_negative)
                 )
-                return(FALSE)
             }
 
             if (!any(weight_col > 0, na.rm = TRUE)) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("No Positive Weights"),
                     .("The weight variable must contain at least one positive value.")
                 )
-                return(FALSE)
             }
 
             return(TRUE)
@@ -338,10 +347,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(data_clean)
         },
 
-        # Shared validation helper. Setup prompts and errors share one
-        # notices panel; the analysis used to split these between an HTML
-        # "Data Validation" panel and the notices, so a user had two places to
-        # look for why no plot appeared.
+        # Keep setup prompts nonfatal. Reject invalid configured analyses.
         .validateAlluvialInputs = function() {
             if (is.null(self$options$vars) || length(self$options$vars) == 0)
                 return(FALSE)
@@ -357,23 +363,19 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (anyDuplicated(self$options$vars) > 0) {
                 dups <- unique(self$options$vars[duplicated(self$options$vars)])
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Duplicate Variables"),
                     .fmt(
                         .("Each variable can appear only once in an alluvial diagram. Remove the repeated selection of: {variables}."),
                         variables = paste(dups, collapse = ", "))
                 )
-                return(FALSE)
             }
 
             if (nrow(self$data) == 0) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("No Data Available"),
                     .("Data contains no (complete) rows. Check your data for missing values or filtering.")
                 )
-                return(FALSE)
             }
 
             # Defense-in-depth backstops for integer bounds and closed enums
@@ -412,14 +414,12 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .validateVariableTypes = function(vars) {
             for (var in vars) {
                 if (!(var %in% names(self$data))) {
-                    private$.addNotice(
-                        "ERROR",
+                    private$.reject(
                         .("Variable Not Found"),
                         .fmt(
                             .("Variable '{variable}' was not found in the data. Make sure every selected variable still exists in the dataset."),
                             variable = var)
                     )
-                    return(FALSE)
                 }
 
                 var_data <- self$data[[var]]
@@ -431,24 +431,20 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (is.numeric(var_data)) {
                     if (any(is.nan(var_data)) ||
                             any(!is.finite(var_data[!is.na(var_data)]))) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("Non-finite Variable Values"),
                             .fmt(
                                 .("Variable '{variable}' contains non-finite numeric values (NaN or Inf). Select a categorical variable or clean the values before plotting."),
                                 variable = var)
                         )
-                        return(FALSE)
                     }
                     if (private$.countCategories(var_data) > private$.maxNumericCategories) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("Continuous Variable Not Allowed"),
                             .fmt(
                                 .("Variable '{variable}' has {n} unique values and appears continuous, so it has no meaningful strata. Alluvial diagrams need categorical data: group the values first with the categorize analysis or Data > Transform."),
                                 variable = var, n = private$.countCategories(var_data))
                         )
-                        return(FALSE)
                     }
                 }
 
@@ -926,12 +922,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # error raised from the render callback (which cannot populate
             # results elements).
             if (engine == "ggalluvial" && !requireNamespace("ggalluvial", quietly = TRUE)) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("GG Alluvial Engine Not Available"),
                     .("The 'GG Alluvial' plot engine needs the R package 'ggalluvial', which is not installed on this computer, so no alluvial plot can be drawn. What to do next: switch the 'Plot engine' option to 'Easy Alluvial' - it is already installed and shows the same category flows (weighted flows and a separate fill variable are only available in GG Alluvial); or install the package by running install.packages(\"ggalluvial\") in R, then restart jamovi and run the analysis again.")
                 )
-                return(NULL)
             }
 
             # Marginal histograms are drawn by assembling the diagram and the
@@ -980,36 +974,30 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (engine == "ggalluvial" && !is.null(requested_fill) &&
                     length(requested_fill) > 0 && nzchar(requested_fill)) {
                 if (!requested_fill %in% names(self$data)) {
-                    private$.addNotice(
-                        "ERROR",
+                    private$.reject(
                         .("Fill Variable Not Found"),
                         .fmt(.("Fill variable '{variable}' does not exist in the data."),
                                         variable = requested_fill)
                     )
-                    return(NULL)
                 }
                 fill_col <- self$data[[requested_fill]]
                 if (is.numeric(fill_col)) {
                     if (any(is.nan(fill_col)) || any(!is.finite(fill_col[!is.na(fill_col)]))) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("Non-finite Fill Values"),
                             .fmt(
                                 .("Fill variable '{variable}' contains non-finite numeric values (NaN or Inf). Select a categorical variable or clean the values before plotting."),
                                 variable = requested_fill)
                         )
-                        return(NULL)
                     }
                     n_fill_num <- private$.countCategories(fill_col)
                     if (n_fill_num > private$.maxNumericCategories) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("Continuous Fill Variable Not Allowed"),
                             .fmt(
                                 .("Fill variable '{variable}' has {n} unique numeric values and appears continuous. Choose a categorical variable or group the values first with the categorize analysis or Data > Transform."),
                                 variable = requested_fill, n = n_fill_num)
                         )
-                        return(NULL)
                     }
                 }
                 fill_var <- requested_fill
@@ -1017,13 +1005,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (weighted &&
                     weight_var %in% unique(c(plot_vars, fill_var))) {
-                private$.addNotice(
-                    "ERROR",
+                private$.reject(
                     .("Weight Variable Reused"),
                     .fmt(.("Weight variable '{weight}' must be different from the axis and fill variables."),
                                     weight = weight_var)
                 )
-                return(NULL)
             }
 
             vars_to_select <- plot_vars
@@ -1098,12 +1084,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 mydata <- mydata[keep_cc, , drop = FALSE]
                 row_idx <- row_idx[keep_cc]
                 if (nrow(mydata) == 0) {
-                    private$.addNotice(
-                        "ERROR",
+                    private$.reject(
                         .("No Complete Data"),
                         .("All observations have missing values in one or more selected variables. Cannot generate plot.")
                     )
-                    return(NULL)
                 }
                 if (weighted) {
                     keep_w <- !is.na(mydata[[weight_var]])
@@ -1121,20 +1105,16 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     mydata <- mydata[keep_w, , drop = FALSE]
                     row_idx <- row_idx[keep_w]
                     if (nrow(mydata) == 0) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("No Valid Weights"),
                             .("No observations with non-missing weights remain.")
                         )
-                        return(NULL)
                     }
                     if (!any(mydata[[weight_var]] > 0, na.rm = TRUE)) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("No Positive Weights"),
                             .("The weight variable must contain at least one positive value among the remaining observations.")
                         )
-                        return(NULL)
                     }
                     pos_w <- mydata[[weight_var]] > 0
                     n_weight_zero <- sum(!pos_w)
@@ -1170,20 +1150,16 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     mydata <- mydata[keep_w, , drop = FALSE]
                     row_idx <- row_idx[keep_w]
                     if (nrow(mydata) == 0) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("No Valid Weights"),
                             .("No observations with non-missing weights remain.")
                         )
-                        return(NULL)
                     }
                     if (!any(mydata[[weight_var]] > 0, na.rm = TRUE)) {
-                        private$.addNotice(
-                            "ERROR",
+                        private$.reject(
                             .("No Positive Weights"),
                             .("The weight variable must contain at least one positive value among the remaining observations.")
                         )
-                        return(NULL)
                     }
                     pos_w <- mydata[[weight_var]] > 0
                     n_weight_zero <- sum(!pos_w)
@@ -1233,7 +1209,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (weighted) {
                 w_sum <- tapply(flow_rows[[weight_var]], group_id, sum)
                 flows$w <- as.numeric(w_sum[as.character(seq_len(nrow(flows)))])
-                flows$wpct <- flows$w / sum(flows$w)
+                total_weight <- sum(flows$w)
+                if (!is.finite(total_weight))
+                    private$.reject(.("Non-finite Weights"),
+                        .("The total weight is too large. Rescale all weights by the same factor and try again."))
+                flows$wpct <- flows$w / total_weight
                 flows <- flows[order(-flows$w, -flows$n, flows$path), , drop = FALSE]
                 # Purely relative tolerance (flows$w[1] > 0 is guaranteed) so
                 # tie detection remains invariant under tiny positive weight scales.
@@ -1422,6 +1402,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             width_text <- if (has_weight) {
                 .fmt(.("Ribbon width: the total of the weight variable '{weight}' over the rows following that path (each row contributes its weight once; patient-level counts require one row per patient or per-patient weights)."),
                                 weight = weight_var)
+            } else if (!is.null(attr(self$data, "jmv-weights", exact = TRUE))) {
+                .("Dataset weights are active. Ribbon widths, flow table counts and condensation ratios use rows after jamovi expands the dataset frequencies.")
             } else {
                 .("Ribbon width: the number of rows following that path (each row counts once; patient-level counts require one row per patient).")
             }
@@ -1598,6 +1580,14 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(NULL)
             }
 
+            if (!cond_var %in% names(self$data)) {
+                private$.addNotice("STRONG_WARNING", .("Variable Not Found"), .fmt(
+                    .("Condensation variable '{variable}' does not exist in the data. Select a valid variable from the available list."),
+                    variable = cond_var))
+                self$results$plot2$setVisible(FALSE)
+                return(NULL)
+            }
+
             # The axis variables the main diagram actually draws.
             plot_vars <- utils::head(self$options$vars, self$options$maxvars)
             vars_name <- unique(c(cond_var, plot_vars))
@@ -1770,22 +1760,17 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 html$setContent(" ")
                 html$setVisible(FALSE)
 
-                # Use shared validation logic. Each failure jamovi can reach raises its
-                # own ERROR notice (too few or duplicate variables, no rows, a continuous
-                # variable, a variable not in the data); the out-of-range option backstops
-                # return FALSE silently, because jamovi enforces option types and bounds.
+                # .run() has already cleared the tables, notices and both plots.
                 if (!private$.validateAlluvialInputs())
                     return()
 
-                # Validate condensation variable if provided
-                if (!is.null(self$options$condensationvar) &&
-                    length(self$options$condensationvar) > 0 &&
-                    !(self$options$condensationvar %in% names(self$data))) {
-
-                    private$.addNotice("ERROR", .("Variable Not Found"), .fmt(
-                        .("Condensation variable '{variable}' does not exist in the data. Select a valid variable from the available list."),
-                        variable = self$options$condensationvar))
-                    return()
+                if (private$.usesWeight() && !is.null(attr(self$data, "jmv-weights", exact = TRUE))) {
+                    if (!.descriptivesSameWeights(self$data, self$options$weight)) {
+                        private$.reject(.("Conflicting Weights"),
+                            .("The dataset weights and GG Alluvial weight variable differ. Turn off dataset weighting or select the same frequency column in both places."))
+                    }
+                    private$.addNotice("INFO", .("Weight Applied Once"),
+                        .("The same frequency column is selected for the dataset and GG Alluvial. Each row contributes its weight once. The row counts and condensation panel use the original rows."))
                 }
 
                 main_state <- private$.prepareMainPlotState()

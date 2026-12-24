@@ -26,6 +26,7 @@ This enhanced implementation provides three complementary approaches:
 \subsection{Public methods}{
   \itemize{
     \item \href{#method-chisqposttestClass-init}{\code{chisqposttestClass$init()}}
+    \item \href{#method-chisqposttestClass-run}{\code{chisqposttestClass$run()}}
     \item \href{#method-chisqposttestClass-asSource}{\code{chisqposttestClass$asSource()}}
     \item \href{#method-chisqposttestClass-clone}{\code{chisqposttestClass$clone()}}
   }
@@ -53,7 +54,6 @@ This enhanced implementation provides three complementary approaches:
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="postInit"><a href='../../jmvcore/html/Analysis.html#method-Analysis-postInit'><code>jmvcore::Analysis$postInit()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="print"><a href='../../jmvcore/html/Analysis.html#method-Analysis-print'><code>jmvcore::Analysis$print()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="readDataset"><a href='../../jmvcore/html/Analysis.html#method-Analysis-readDataset'><code>jmvcore::Analysis$readDataset()</code></a></span></li>
-  <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="run"><a href='../../jmvcore/html/Analysis.html#method-Analysis-run'><code>jmvcore::Analysis$run()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="serialize"><a href='../../jmvcore/html/Analysis.html#method-Analysis-serialize'><code>jmvcore::Analysis$serialize()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
@@ -75,6 +75,25 @@ This enhanced implementation provides three complementary approaches:
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{noThrow}}{Whether initialization errors are stored in the results.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-chisqposttestClass-run"></a>}}
+\if{latex}{\out{\hypertarget{method-chisqposttestClass-run}{}}}
+\subsection{\code{chisqposttestClass$run()}}{
+  Retain the unexpanded input when reusing a weighted analysis.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{chisqposttestClass$run(noThrow = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{noThrow}}{Whether run errors are stored in the results.}
     }
     \if{html}{\out{</div>}}
   }

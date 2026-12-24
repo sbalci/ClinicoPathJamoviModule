@@ -355,10 +355,14 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param vars Variables to assess for data quality. In the jamovi interface,
 #'   leaving this empty shows the welcome panel; R callers must supply at least
 #'   one variable name (the analysis does not fall back to the whole dataset).
-#' @param check_duplicates If TRUE, analyzes duplicate values within each
-#'   variable or across the entire dataset.
-#' @param check_missing If TRUE, provides detailed missing value statistics
-#'   and patterns.
+#'   Empty and whitespace-only text or factor labels count as missing. The
+#'   literal label "NA" remains an observed category.
+#' @param check_duplicates If TRUE, analyzes repeated values within each
+#'   variable or matching rows across the selected columns. Verify the study key
+#'   and unit of observation before treating matches as duplicate records.
+#' @param check_missing If TRUE, reports missing value statistics and
+#'   patterns. Little's MCAR test uses varying numeric columns only. The test is
+#'   withheld when the missingness patterns exceed the supported integer range.
 #' @param row_level_duplicates Granularity of the duplicate check. If TRUE,
 #'   checks for duplicate rows across all selected variables (requires at least
 #'   two variables). If FALSE, checks for duplicate values within each variable

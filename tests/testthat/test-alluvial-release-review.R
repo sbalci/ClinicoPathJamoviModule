@@ -115,12 +115,8 @@ test_that("a continuous variable is refused with an actionable message", {
   set.seed(4); n <- 120
   d <- data.frame(grp = factor(sample(c("X", "Y"), n, TRUE)), lab = rnorm(n, 100, 20))
 
-  res <- al(d, vars = c("grp", "lab"))
-  warn <- al_txt(.native_notice_text(res))
-  expect_true(.native_notice_has(res, "ERROR", "Continuous Variable Not Allowed"))
-  expect_null(res$plot$state)
-  expect_match(warn, "lab")
-  expect_match(warn, "categorize")
+  expect_error(al(d, vars = c("grp", "lab")),
+               "Continuous Variable Not Allowed.*lab.*categorize")
 })
 
 test_that("the condensation plot handles special-character names and tied variables cleanly", {
@@ -235,11 +231,8 @@ test_that("NaN in a numeric axis variable is rejected rather than plotted as a l
     CatAxis = factor(c("A", "B", "A", "B", "A", "B"))
   )
   for (excl_flag in c(FALSE, TRUE)) {
-    res <- al(d, vars = c("NumAxis", "CatAxis"), excl = excl_flag, showFlowTable = TRUE)
-    expect_null(res$plot$state)
-    expect_equal(nrow(res$flowTable$asDF), 0L)
-    expect_match(al_txt(.native_notice_text(res)), "Non-finite Variable Values")
-    expect_match(al_txt(.native_notice_text(res)), "NaN or Inf")
+    expect_error(al(d, vars = c("NumAxis", "CatAxis"), excl = excl_flag, showFlowTable = TRUE),
+                 "Non-finite Variable Values.*NaN or Inf")
   }
 })
 

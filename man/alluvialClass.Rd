@@ -32,6 +32,7 @@ Features:
 \subsection{Public methods}{
   \itemize{
     \item \href{#method-alluvialClass-init}{\code{alluvialClass$init()}}
+    \item \href{#method-alluvialClass-run}{\code{alluvialClass$run()}}
     \item \href{#method-alluvialClass-clone}{\code{alluvialClass$clone()}}
   }
 }
@@ -59,7 +60,6 @@ Features:
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="postInit"><a href='../../jmvcore/html/Analysis.html#method-Analysis-postInit'><code>jmvcore::Analysis$postInit()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="print"><a href='../../jmvcore/html/Analysis.html#method-Analysis-print'><code>jmvcore::Analysis$print()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="readDataset"><a href='../../jmvcore/html/Analysis.html#method-Analysis-readDataset'><code>jmvcore::Analysis$readDataset()</code></a></span></li>
-  <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="run"><a href='../../jmvcore/html/Analysis.html#method-Analysis-run'><code>jmvcore::Analysis$run()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="serialize"><a href='../../jmvcore/html/Analysis.html#method-Analysis-serialize'><code>jmvcore::Analysis$serialize()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
@@ -81,6 +81,25 @@ Features:
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{noThrow}}{Whether initialization errors are stored in the results.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-alluvialClass-run"></a>}}
+\if{latex}{\out{\hypertarget{method-alluvialClass-run}{}}}
+\subsection{\code{alluvialClass$run()}}{
+  Expand dataset weights only for the current run.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{alluvialClass$run(noThrow = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{noThrow}}{Whether execution errors are stored in the results.}
     }
     \if{html}{\out{</div>}}
   }

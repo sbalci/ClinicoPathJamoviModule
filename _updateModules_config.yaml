@@ -77,6 +77,11 @@ modes:
   # The small verified tests below are selected by analysis and namespace-translated.
   copy_test_files: false
   verified_test_files:
+    checkdata: ["test-cpd-repair-input.R"]
+    dataquality: ["test-cpd-repair-quality.R", "test-cpd-submission-quality.R"]
+    alluvial: ["test-cpd-repair-displays.R", "test-cpd-submission-plots.R"]
+    chisqposttest: ["test-cpd-repair-tables.R", "test-cpd-submission-statistics.R"]
+    crosstable: ["test-clinicopath-descriptives-release-1-2-0-audit-tables.R", "test-cpd-submission-tables.R"]
     advancedraincloud: ["test-jjstatsplot-module-audit-A-20261129.R", "test-jjstatsplot-restart-audit.R"]
     jjbetweenstats: ["test-jjstatsplot-release-1-1-7-A.R", "test-jjstatsplot-release-comparison-repairs.R", "test-jjstatsplot-module-comparison-audit.R", "test-jjstatsplot-low-C-audit.R"]
     jjbarstats: ["test-jjstatsplot-release-1-1-7-B.R", "test-jjstatsplot-release-categorical-repairs.R", "test-jjstatsplot-module-categorical-audit.R"]
@@ -293,10 +298,12 @@ modules:
     #   robustbase  - outlierdetection's MCD path goes through performance, whose
     #                 backend is MASS::cov.mcd; robustbase::covMcd was never called
     #                 (2026-09-07 /check-module --profile=release)
+    #   purrr       - reportcat and summarydata now use lapply
     prune_imports:
       - "vcd"
       - "DescTools"
       - "robustbase"
+      - "purrr"
     # Used under requireNamespace() in outlierdetection, so the usage scan that
     # drives the import sync cannot see them; declare them explicitly. jamovi
     # installs Imports on first run and cannot fetch a missing package on demand,

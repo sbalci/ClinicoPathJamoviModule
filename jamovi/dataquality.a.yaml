@@ -46,7 +46,8 @@ options:
             Variables to assess for data quality. In the jamovi interface,
             leaving this empty shows the welcome panel; R callers must supply
             at least one variable name (the analysis does not fall back to the
-            whole dataset).
+            whole dataset). Empty and whitespace-only text or factor labels count
+            as missing. The literal label "NA" remains an observed category.
 
     - name: check_duplicates
       title: "Duplicate detection"
@@ -54,8 +55,9 @@ options:
       default: false
       description:
         R: >
-          If TRUE, analyzes duplicate values within each variable or across
-          the entire dataset.
+          If TRUE, analyzes repeated values within each variable or matching rows
+          across the selected columns. Verify the study key and unit of observation
+          before treating matches as duplicate records.
 
     - name: check_missing
       title: "Missing value analysis"
@@ -63,7 +65,9 @@ options:
       default: false
       description:
         R: >
-          If TRUE, provides detailed missing value statistics and patterns.
+          If TRUE, reports missing value statistics and patterns. Little's MCAR test
+          uses varying numeric columns only. The test is withheld when the missingness
+          patterns exceed the supported integer range.
 
     # Renamed from `complete_cases_only` (module 1.0.8.10): that name suggested a
     # complete-case restriction it never performed. Saved analyses that used the

@@ -116,7 +116,7 @@ test_that("axis and condensation variables share one continuous-variable cutoff"
   res25 <- al(dc, vars = c("A", "B"), condensationvar = "k25")
   expect_null(res25$plot2$state)
   expect_true(.native_notice_has(res25, "STRONG_WARNING", "appears continuous"))
-  expect_null(al(dc, vars = c("A", "k25"))$plot$state)
+  expect_error(al(dc, vars = c("A", "k25")), "Continuous Variable Not Allowed")
 })
 
 test_that("a high-cardinality fill variable is flagged", {

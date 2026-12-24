@@ -177,8 +177,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
         inherit = crosstableBase,
         private = list(
 
-            # Notice collection helpers. Every error and warning is a native
-            # jmvcore::Notice banner (.renderNativeNotices()); INFO methodology
+            # Configured failures reject. Warnings use native jmvcore::Notice
+            # banners (.renderNativeNotices()). INFO methodology
             # notes go to the `notes` Preformatted item below the tables. There is
             # no HTML notice panel: the former errorNotice and dataQualityNotice
             # items were a second presentation of the same messages. ====
@@ -259,13 +259,16 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 data
             },
 
-            # .reportTableError ----
-            # Route a table-builder failure to an ERROR banner instead of
-            # surfacing a raw R error. The banner is plain text, so the engine's
-            # message cannot inject markup.
+            # Pass dynamic labels as a value so braces remain literal.
+            .rejectTable = function(title, detail) {
+                private$.clearComputedResults()
+                jmvcore::reject("{}", code = NULL, .noticeText(c(title, detail)))
+            },
+
             .reportTableError = function(e) {
-                private$.addNotice("ERROR", "",
-                    .fmt(.("Table generation failed: {err}"), err = conditionMessage(e)))
+                if (identical(e$code, "restart")) stop(e)
+                private$.rejectTable("", .fmt(.("Table generation failed: {err}"),
+                                             err = conditionMessage(e)))
             },
 
             # .validateAnalysisAssumptions ----
@@ -279,6 +282,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 add <- function(type, text) acc$messages[[length(acc$messages) + 1]] <- list(type = type, text = text)
                 group_sizes <- integer(0)
                 sparse_pearson <- character()
+                blocked_anova <- character()
 
                 .display <- function(name) {
                     if (!is.null(name_mapping) && name %in% names(name_mapping) && !is.na(name_mapping[[name]]))
@@ -370,7 +374,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                     g_ns <- as.numeric(table(g_ok))
                                     g_sds <- as.numeric(tapply(x_ok, g_ok, stats::sd))
                                     valid_g <- g_ns >= 2 & is.finite(g_sds)
-                                    if (sum(valid_g) >= 2 && min(g_sds[valid_g]) == 0 && max(g_sds[valid_g]) > 0) {
+                                    # A model fit can turn exact within-arm constants into
+                                    # a tiny positive residual from floating-point noise.
+                                    # Check the observations before calling either engine.
+                                    if (length(g_ns) >= 2L && length(unique(x_ok)) > 1L &&
+                                        all(x_ok == x_ok[match(g_ok, g_ok)])) {
+                                        blocked_anova <- c(blocked_anova, var)
+                                    } else if (sum(valid_g) >= 2 && min(g_sds[valid_g]) == 0 && max(g_sds[valid_g]) > 0) {
                                         add("STRONG_WARNING", sprintf(
                                             .("Unequal group variances in %s (one group has zero variance while another varies). The %s style uses pooled-variance ANOVA when Mean (SD) is selected, which assumes equal variances and can inflate false-positive rates; consider switching to Median (Q1, Q3) (Kruskal-Wallis) or using the Publication-ready style."),
                                             .display(var), private$.styleTitle(sty)
@@ -417,6 +427,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 return(list(
                     messages = acc$messages,
                     sparse_pearson = sparse_pearson,
+                    blocked_anova = blocked_anova,
                     group_sizes = group_sizes
                 ))
             },
@@ -609,11 +620,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         existing[out[i]] <- titles[i]
                     }
                 }
-                # A group that is itself called "Total" sits beside the all-rows
-                # column, so that column takes another title (as in arsenal).
-                if ("Total" %in% level_names)
-                    table$getColumn("total")$setTitle(
-                        if (.("Overall") %in% level_names) .("All groups") else .("Overall"))
+                table$getColumn("total")$setTitle(private$.aggregateLabel(titles))
                 out
             },
 
@@ -707,7 +714,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
             .clearComputedResults = function(clear_method_note = TRUE) {
                 for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
-                               "summary", "qvalueExplanation", "testInformation"))
+                               "summary", "qvalueExplanation"))
                     self$results$get(name)$setContent(" ")
                 .deleteTableRows(self$results$finalfitTable)
                 self$results$finalfitTable$setNote("missing_n", NULL)
@@ -721,7 +728,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     self$results$todo2$setVisible(FALSE)
                 }
                 self$results$qvalueExplanation$setVisible(FALSE)
-                self$results$testInformation$setVisible(FALSE)
                 tab <- self$results$smdTable
                 for (key in unique(self$options$vars)) {
                     if (isTRUE(self$options$showSMD))
@@ -827,10 +833,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                 # Check if data has complete rows.
                 if (nrow(self$data) == 0) {
-                    private$.clearComputedResults()
-                    private$.addNotice("ERROR", "",
+                    private$.rejectTable("",
                         .("The data has no rows to analyze. If a row filter is active, it excludes every row; widen or remove it."))
-                    return()
                 }
 
                 # Performance safeguards for large datasets
@@ -884,17 +888,14 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                 # Refuse when the grouping variable is also selected in dependent variables.
                 if (mygroup %in% myvars) {
-                    private$.clearComputedResults()
                     group_label <- .crosstableDisplayName(mygroup, original_names_mapping)
-                    private$.addNotice(
-                        "ERROR",
+                    private$.rejectTable(
                         .("Grouping variable also selected as a dependent variable"),
                         sprintf(
                             .("The grouping variable '%s' is also included in Dependent variables, so it cannot be compared against itself. Remove '%s' from Dependent variables or choose a different Grouping variable."),
                             group_label, group_label
                         )
                     )
-                    return()
                 }
 
                 # Exclude missing data if requested, and say how much went. A
@@ -925,13 +926,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         )
                         myvars <- setdiff(myvars, all_missing_pre)
                         if (length(myvars) == 0L) {
-                            private$.clearComputedResults()
-                            private$.addNotice(
-                                "ERROR",
+                            private$.rejectTable(
                                 .("Nothing left to tabulate"),
                                 .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
                             )
-                            return()
                         }
                         mydata <- mydata[, c(myvars, mygroup), drop = FALSE]
                         for (nm in names(mydata)) {
@@ -941,13 +939,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     }
                     mydata <- jmvcore::naOmit(mydata)
                     if (nrow(mydata) == 0L) {
-                        private$.clearComputedResults()
-                        private$.addNotice(
-                            "ERROR",
+                        private$.rejectTable(
                             .("No complete rows"),
                             .("Every row has a missing value in at least one of the selected variables or the grouping variable, so missing-value exclusion leaves no rows to tabulate. Switch off Missing-value exclusion to summarize each variable on its own non-missing values, or remove the variables with the most missing values.")
                         )
-                        return()
                     }
                     n_dropped <- nrow(data_before_exclusion) - nrow(mydata)
                     if (n_dropped > 0) {
@@ -1054,13 +1049,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (length(dropped_vars) > 0) {
                     myvars <- setdiff(myvars, dropped_vars)
                     if (length(myvars) == 0) {
-                        private$.clearComputedResults()
-                        private$.addNotice(
-                            "ERROR",
+                        private$.rejectTable(
                             .("Nothing left to tabulate"),
                             .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
                         )
-                        return()
                     }
                 }
 
@@ -1087,7 +1079,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # sees a complete-looking table containing no comparison.
                 group_sizes <- validation_results$group_sizes
                 if (length(group_sizes) < 2) {
-                    private$.clearComputedResults()
                     group_label <- .crosstableDisplayName(mygroup, original_names_mapping)
                     present <- if (length(group_sizes) == 1)
                         sprintf(
@@ -1096,15 +1087,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         )
                     else
                         .("No level of it has any rows left.")
-                    private$.addNotice(
-                        "ERROR",
+                    private$.rejectTable(
                         .("Only one group - nothing to compare"),
                         sprintf(
                             .("The grouping variable '%s' has fewer than two groups among the rows being analyzed, so there is nothing to compare across and no significance test can be computed. %s Rows dropped by a row filter or by the missing-value setting are not counted here. Widen or remove the row filter, switch off missing-value exclusion, or choose a grouping variable that has at least two levels present in the data."),
                             group_label, present
                         )
                     )
-                    return()
                 }
 
                 # Emit style-specific methodology INFO notes (coded categories,
@@ -1116,9 +1105,19 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # p-values it displayed, or NULL after reporting its error. The
                 # finalfit engine fills its native Table itself and returns no HTML.
                 private$.clearComputedResults(clear_method_note = FALSE)
+                blocked <- validation_results$blocked_anova
+                anova_note <- NULL
+                if (length(blocked)) {
+                    labels <- vapply(blocked, .crosstableDisplayName, character(1),
+                                     name_mapping = original_names_mapping)
+                    anova_note <- .fmt(
+                        .("ANOVA was omitted for {variables} because there is no within-group variation to estimate the residual variance. Only descriptive results are shown for these variables."),
+                        variables = paste(labels, collapse = ", "))
+                    private$.addNotice("STRONG_WARNING", "", anova_note)
+                }
                 built <- switch(sty,
-                    arsenal   = private$.tableArsenal(mydata, myvars, mygroup, original_names_mapping),
-                    finalfit  = private$.tableFinalfit(mydata, myvars, mygroup, original_names_mapping),
+                    arsenal   = private$.tableArsenal(mydata, myvars, mygroup, original_names_mapping, blocked),
+                    finalfit  = private$.tableFinalfit(mydata, myvars, mygroup, original_names_mapping, blocked),
                     gtsummary = private$.tableGtsummary(mydata, myvars, mygroup, original_names_mapping),
                     private$.tableTangram(mydata, myvars, mygroup, original_names_mapping)
                 )
@@ -1173,7 +1172,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         n_missing_group = n_missing_group,
                         style_display = style_display,
                         pvalues = built$pvalues,
-                        method_note = built$method_note
+                        method_note = c(anova_note, built$method_note),
+                        blocked = blocked
                     ))
                 }
 
@@ -1322,21 +1322,32 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # pvalues is data.frame(display, p, p_text, q): the per-variable
             # p-values the rendered table shows, consumed by .summarySentence().
             # ----------------------------------------------------------------
-            # arsenal and finalfit build their grids as data frames with one
-            # column per group level, next to columns of their own ("Total",
-            # "label", "p", ...) and, in finalfit, next to the selected variables.
-            # A level with one of those names collides with the engine's column:
-            # a "Total" resection group printed the whole cohort's statistics
-            # under its own header in arsenal and stopped finalfit. Such levels
-            # get a neutral token for the engine call; the caller puts the user's
-            # label back. The list is what collides in arsenal 3.6 / finalfit 1.1.
-            .maskGroupLevels = function(mydata, mygroup) {
+            # Select the aggregate caption in the active language, then check
+            # it against *every* stratum, including the fallback captions.
+            .aggregateLabel = function(groups, overall = FALSE) {
+                candidates <- c(if (!overall) .("Total"), .("Overall"), .("All groups"))
+                free <- setdiff(candidates, groups)
+                if (length(free)) return(free[1L])
+                utils::tail(make.unique(c(groups, .("All groups")), sep = " "), 1L)
+            },
+
+            # Engines reserve aggregate names and metadata column names. Give
+            # conflicting strata internal codes, preserving their factor order.
+            .maskGroupLevels = function(mydata, mygroup, mask_all = FALSE) {
                 g <- as.factor(mydata[[mygroup]])
-                hit <- levels(g) %in% c("Total", "label", "levels", "p", ".", "variable", "term",
-                                        "test", "p.value", "group.term", "group.label",
-                                        "strata.term", "variable.type", names(mydata))
-                map <- stats::setNames(levels(g)[hit],
-                                       sprintf("crosstablegrouplevel%dx", which(hit)))
+                hit <- mask_all | levels(g) %in% c("Total", "Overall", "label", "levels", "p",
+                    ".", "variable", "term", "test", "p.value", "group.term", "group.label",
+                    "strata.term", "variable.type", names(mydata))
+                # Restoring text in rendered HTML must not touch a genuine
+                # category label, column name or user-facing variable label.
+                labels <- unlist(lapply(mydata, function(x)
+                    c(attr(x, "label", exact = TRUE), levels(x),
+                      if (is.character(x)) unique(x))), use.names = FALSE)
+                prefix <- "crosstablegrouplevel"
+                while (any(grepl(prefix, c(labels, names(mydata)), fixed = TRUE)))
+                    prefix <- paste0(prefix, "x")
+                tokens <- sprintf("%s%08dx", prefix, which(hit))
+                map <- stats::setNames(levels(g)[hit], tokens)
                 if (any(hit)) {
                     levels(g)[hit] <- names(map)
                     mydata[[mygroup]] <- g
@@ -1344,9 +1355,20 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 list(data = mydata, map = map)
             },
 
-            .tableArsenal = function(mydata, myvars, mygroup, name_mapping) {
+            .restoreGroups = function(html, map) {
+                for (token in names(map))
+                    html <- gsub(token, htmltools::htmlEscape(map[[token]]), html, fixed = TRUE)
+                html
+            },
+
+            .tableArsenal = function(mydata, myvars, mygroup, name_mapping, blocked = character()) {
                 private$.checkpoint()
                 cat_test_choice <- if (self$options$pcat == "fisher") "fe" else "chisq"
+                categories <- unlist(lapply(mydata[myvars], function(x)
+                    if (is.character(x)) unique(x) else levels(x)), use.names = FALSE)
+                missing <- .("N-Miss")
+                if (missing %in% categories)
+                    missing <- utils::tail(make.unique(c(categories, .("Missing (NA)"))), 1L)
                 arsenal_control <- arsenal::tableby.control(
                     test = TRUE,
                     total = TRUE,
@@ -1361,7 +1383,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     # or single-arm variables are wrapped in notest() below.
                     test.always = TRUE,
                     numeric.stats = if (self$options$cont == "mean") c("Nmiss", "meansd") else c("Nmiss", "median", "q1q3"),
-                    stats.labels = list(meansd = "Mean (SD)", median = "Median", q1q3 = "Q1, Q3")
+                    stats.labels = list(
+                        meansd = .("Mean (SD)"), median = .("Median"), q1q3 = .("Q1, Q3"),
+                        Nmiss = missing, Nmiss2 = missing,
+                        total = private$.aggregateLabel(levels(as.factor(mydata[[mygroup]]))))
                 )
 
                 escaped_group <- .crosstableEscapeVariableNames(mygroup)
@@ -1371,7 +1396,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     ok <- !is.na(mydata[[v]]) & !is.na(mydata[[mygroup]])
                     n_dist <- length(unique(mydata[[v]][ok]))
                     n_grp  <- length(unique(mydata[[mygroup]][ok]))
-                    untestable <- n_dist < 2L || n_grp < 2L
+                    untestable <- n_dist < 2L || n_grp < 2L || v %in% blocked
                     # A measurement too small for one decimal ("0.0 (0.0)") carries
                     # its own digits; arsenal reads them from the term, which then
                     # has to name the test the control would have chosen anyway.
@@ -1390,11 +1415,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 )
 
                 masked <- private$.maskGroupLevels(mydata, mygroup)
-                # A group that is itself called "Total" sits beside the all-groups
-                # column, so that column takes another name.
-                if ("Total" %in% masked$map)
-                    arsenal_control$stats.labels$total <-
-                        if (.("Overall") %in% levels(mydata[[mygroup]])) .("All groups") else .("Overall")
                 arsenal_data <- private$.htmlSafeTableData(masked$data)
                 fexact <- new.env(parent = emptyenv())
                 fexact$failed <- FALSE
@@ -1450,15 +1470,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     capture.output(tablearsenal),
                     collapse = "\n"
                 )
-                for (token in names(masked$map))
-                    tablearsenal <- gsub(token, htmltools::htmlEscape(masked$map[[token]]),
-                                         tablearsenal, fixed = TRUE)
+                tablearsenal <- private$.restoreGroups(tablearsenal, masked$map)
                 list(html = tablearsenal, pvalues = pvalues,
                      method_note = if (fexact$failed)
                          .fmt(.("Fisher p-values were estimated by Monte Carlo simulation with 10,000 draws (random seed {seed})."), seed = 20260101L) else NULL)
             },
 
-            .tableFinalfit = function(mydata, myvars, mygroup, name_mapping) {
+            .tableFinalfit = function(mydata, myvars, mygroup, name_mapping, blocked = character()) {
                 myvars_term <- myvars
                 private$.checkpoint()
                 # Asking the engine for p-values aborts the entire grid on
@@ -1531,9 +1549,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (is.null(tablefinalfit)) return(NULL)
                 restored <- match(names(tablefinalfit), names(masked$map))
                 names(tablefinalfit)[!is.na(restored)] <- masked$map[restored[!is.na(restored)]]
-                pvalues <- private$.pvaluesFromFinalfit(mydata, myvars, mygroup, name_mapping)
+                pvalues <- private$.pvaluesFromFinalfit(mydata, myvars, mygroup, name_mapping, blocked)
                 private$.fillFinalfitTable(tablefinalfit, pvalues, mydata, myvars, mygroup)
-                unavailable <- which(!is.finite(pvalues$p))
+                unavailable <- which(!is.finite(pvalues$p) & !(myvars %in% blocked))
                 note <- NULL
                 if (length(unavailable)) {
                     failed <- pvalues$display[unavailable]
@@ -1669,6 +1687,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         gts_digits <- c(gts_digits, rlang::new_formula(rlang::call2("all_of", v), d))
                 }
 
+                # Keep the missing-value row distinct from real category labels.
+                category_labels <- unlist(lapply(mydata_subset[cat_vars], levels), use.names = FALSE)
+                missing_label <- .("(Missing)")
+                if (missing_label %in% category_labels)
+                    missing_label <- utils::tail(make.unique(c(category_labels, .("Missing (NA)"))), 1L)
+
                 tablegtsummary <- tryCatch(
                   mydata_subset %>%
                   tbl_summary(
@@ -1678,7 +1702,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                       all_categorical() ~ "{n}/{N} ({p}%)"
                     ),
                     digits       = gts_digits,
-                    missing_text = "(Missing)",
+                    missing_text = missing_label,
                     type = list(
                         dplyr::all_of(cat_vars) ~ "categorical",
                         dplyr::all_of(cont_vars) ~ "continuous"
@@ -1718,7 +1742,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     is_fdr <- p_adjust_method %in% c("BH", "BY")
 
                     # Set column header based on method type
-                    adjusted_col_header <- if (is_fdr) "**q-value**" else "**adjusted p**"
+                    adjusted_col_header <- paste0("**",
+                        if (is_fdr) .("q-value") else .("adjusted p"), "**")
 
                     tablegtsummary <- tablegtsummary %>%
                       add_q(
@@ -1727,24 +1752,20 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                       ) %>%
                       modify_header(
                         all_stat_cols() ~ "**{level}**\nN = {n} ({style_percent(p)}%)",
-                        p.value      ~ "**p-value**",
+                        p.value      ~ paste0("**", .("p-value"), "**"),
                         q.value      ~ adjusted_col_header
                       )
                 } else {
                     tablegtsummary <- tablegtsummary %>%
                       modify_header(
                         all_stat_cols() ~ "**{level}**\nN = {n} ({style_percent(p)}%)",
-                        p.value      ~ "**p-value**"
+                        p.value      ~ paste0("**", .("p-value"), "**")
                       )
                 }
 
-                # add_overall() titles its column "Overall"; a group of that name
-                # would share the header, so the all-rows column takes another.
-                if ("Overall" %in% levels(mydata_subset[[mygroup]]))
-                    tablegtsummary <- tablegtsummary %>%
-                      modify_header(stat_0 ~ paste0("**", .("All groups"), "**\nN = {n} ({style_percent(p)}%)"))
-
+                caption <- private$.aggregateLabel(levels(mydata_subset[[mygroup]]), overall = TRUE)
                 tablegtsummary <- tablegtsummary %>%
+                  modify_header(stat_0 ~ paste0("**", caption, "**\nN = {n} ({style_percent(p)}%)")) %>%
                   bold_labels()
 
                 pvalues <- private$.pvaluesFromGtsummary(tablegtsummary, name_mapping)
@@ -1875,16 +1896,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                     self$results$qvalueExplanation$setContent(qvalue_explanation)
                     self$results$qvalueExplanation$setVisible(TRUE)
-                    # One explanation panel: the former second guide
-                    # (testInformation) repeated these sections word for word.
-                    self$results$testInformation$setContent(" ")
-                    self$results$testInformation$setVisible(FALSE)
                 } else {
-                    # No adjustment - hide both explanations
                     self$results$qvalueExplanation$setContent(" ")
                     self$results$qvalueExplanation$setVisible(FALSE)
-                    self$results$testInformation$setContent(" ")
-                    self$results$testInformation$setVisible(FALSE)
                 }
 
                 list(html = table_html, pvalues = pvalues,
@@ -1919,11 +1933,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                   error = function(e) NA_integer_)
                     sprintf("%s[%d]", term, if (is.na(d)) 1L else max(1L, d))
                 }, character(1))
+                # Tangram assigns the pooled measurements to its Overall key.
+                masked <- private$.maskGroupLevels(mydata, mygroup, mask_all = TRUE)
                 tabletangram <- tryCatch(tangram::html5(
                     tangram::tangram(
                         paste(.crosstableEscapeVariableNames(mygroup), "~",
                               paste(tangram_terms, collapse = " + ")),
-                        mydata,
+                        masked$data,
                         transform = tangram::hmisc,
                         id = "tbl3",
                         test = TRUE,
@@ -1934,6 +1950,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     id = "tbl3"
                 ), error = function(e) { private$.reportTableError(e); NULL })
                 if (is.null(tabletangram)) return(NULL)
+                tabletangram <- private$.restoreGroups(tabletangram, masked$map)
                 # Grammar of the engine's own footnote ("non-missing value.").
                 tabletangram <- sub("non-missing value.", "non-missing values.", tabletangram, fixed = TRUE)
                 # A single-valued or one-arm variable has no test; tangram writes
@@ -1942,7 +1959,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                      tabletangram, perl = TRUE)
                 legend <- paste0(
                     "<p style='color: inherit;'>",
-                    .("Continuous variables show the lower quartile, the median and the upper quartile. Categorical variables show the proportion followed by the count over the group total."),
+                    .("Continuous variables show the lower quartile, the median and the upper quartile. Categorical variables show the proportion followed by the count over the number of non-missing observations in that group for that variable."),
                     "</p><p style='color: inherit;'>",
                     .("The F statistic of a continuous variable is a one-way analysis of variance on the ranks. It approximates the Wilcoxon rank-sum test for two groups and the Kruskal-Wallis test for three or more, which is what the table footnote names, so its p-value can differ slightly from the exact form of those tests. Categorical variables are tested with Pearson's chi-square test without continuity correction."),
                     "</p>")
@@ -1982,12 +1999,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     p = df$p.value)
             },
 
-            .pvaluesFromFinalfit = function(mydata, myvars, mygroup, name_mapping) {
+            .pvaluesFromFinalfit = function(mydata, myvars, mygroup, name_mapping, blocked = character()) {
                 # Preserve finalfit's test choices, including its low-cardinality
                 # numeric rule and the continuity correction for 2 x 2 tables.
                 g <- mydata[[mygroup]]
                 p_num <- vapply(myvars, function(v) {
                     private$.checkpoint()
+                    if (v %in% blocked) return(NA_real_)
                     x <- mydata[[v]]
                     ok <- !is.na(x) & !is.na(g)
                     tryCatch({
@@ -2079,7 +2097,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # ----------------------------------------------------------------
             .summarySentence = function(mydata, myvars, mygroup, name_mapping, group_sizes,
                                         n_dropped, style_display, pvalues, n_missing_group = 0L,
-                                        sparse_pearson = character(), method_note = NULL) {
+                                        sparse_pearson = character(), method_note = NULL, blocked = character()) {
                 # Assembled as plain text and HTML-escaped ONCE at the end: that
                 # covers the user's variable names and the "<" in "p < 0.05"
                 # alike, with no double escaping.
@@ -2133,7 +2151,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         n_missing_group, n_all, base::format(round(100 * n_missing_group / n_all, 1), nsmall = 1),
                         group_label))
                 }
-                uses_cat <- vapply(mydata[myvars], .crosstableUsesCatTest, logical(1), sty = sty)
+                test_vars <- setdiff(myvars, blocked)
+                if (!length(test_vars)) {
+                    text <- htmltools::htmlEscape(paste(c(parts, method_note), collapse = " "))
+                    return(paste0("<p>", text, "</p>"))
+                }
+                uses_cat <- vapply(mydata[test_vars], .crosstableUsesCatTest, logical(1), sty = sty)
                 parts <- c(parts, if (all(uses_cat))
                     .fmt(.("Categorical variables were compared with {test}."), test = cat_test)
                 else if (!any(uses_cat))
@@ -2330,7 +2353,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             #' @description Validate the R selection before loading columns.
             #' @param noThrow Whether initialization errors are stored in the results.
             init = function(noThrow = FALSE) {
-                private$.data <- .descriptivesInput(private$.data, self$options)
+                if (identical(self$status, "none"))
+                    private$.data <- .descriptivesInput(private$.data, self$options)
                 super$init(noThrow = noThrow)
             },
             #' @description

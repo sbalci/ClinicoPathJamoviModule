@@ -15,7 +15,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
     inherit = summarydataBase,
     public = list(
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
             super$init(noThrow = noThrow)
         }
     ),
@@ -274,7 +275,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         minimum = qs[1], q1 = qs[2], median = qs[3], q3 = qs[4], maximum = qs[5]))
                 num_scale <- suppressWarnings(max(abs(numeric_data), na.rm = TRUE))
                 mean_x <- private$.fmtNum(center, decimal_places, scale = num_scale)
-                sd_x <- private$.fmtNum(spread, decimal_places, scale = num_scale)
+                # SD is a spread. A large measurement origin must not suppress it.
+                sd_x <- private$.fmtNum(spread, decimal_places, scale = spread)
                 median_x <- private$.fmtNum(qs[3], decimal_places, scale = num_scale)
                 q1_x <- private$.fmtNum(qs[2], decimal_places, scale = num_scale)
                 q3_x <- private$.fmtNum(qs[4], decimal_places, scale = num_scale)
@@ -362,8 +364,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     skew_num <- NA_real_
                     kurt_num <- NA_real_
                     if (length(valid_data) >= 3 && n_unique > 1) {
-                        max_abs <- max(abs(valid_data))
-                        scaled_data <- if (is.finite(max_abs) && max_abs > 0) valid_data / max_abs else valid_data
+                        scaled_data <- private$.scaledDifferences(valid_data)$x
                         centered <- scaled_data - mean(scaled_data)
                         dev_scale <- max(abs(centered))
                         moments_x <- if (is.finite(dev_scale) && dev_scale > 0) centered / dev_scale else centered
@@ -553,7 +554,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             if (length(wide_vars) == 1L) {
                 fallback_reasons <- c(fallback_reasons, private$.fmtVar(
                     .("{variable} has values far from the bulk of its data, so its inline histogram would need {bars} bars; a numeric summary table is shown instead. Check the variable for sentinel codes such as 999 before analysis."),
-                    wide_vars, bars = as.integer(ceiling(hist_bars[[wide_vars]])), escape = FALSE))
+                    wide_vars, bars = format(ceiling(hist_bars[[wide_vars]]), scientific = FALSE, trim = TRUE), escape = FALSE))
             } else if (length(wide_vars) > 1L) {
                 fallback_reasons <- c(fallback_reasons, private$.fmtVar(
                     .("{variable} have values far from the bulk of their data, so their inline histograms would need more than 200 bars each; a numeric summary table is shown instead. Check these variables for sentinel codes such as 999 before analysis."),
@@ -592,14 +593,13 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 safe_sds <- vapply(var_list, function(v) private$.safeSd(dataset[[v]]), numeric(1))
                 summary_table <- clean_data |>
                     gtExtras::gt_plt_summary(title = .("Continuous Variable Summary"))
-                # Prevent unscaled stats::sd() overflow (e.g., finite 1e200 inputs)
-                # from displaying "Inf" in the SD column when the true SD is finite.
+                # Use the same stable SD as the native table, including finite
+                # values where a large measurement origin obscures the spread.
                 if (is.data.frame(summary_table[["_data"]]) &&
                     all(c("name", "SD") %in% names(summary_table[["_data"]]))) {
                     row_map <- match(summary_table[["_data"]][["name"]], names(clean_data))
-                    raw_sd <- summary_table[["_data"]][["SD"]]
                     mapped_sd <- ifelse(is.na(row_map), NA_real_, safe_sds[row_map])
-                    fix_idx <- which(!is.finite(raw_sd) & is.finite(mapped_sd))
+                    fix_idx <- which(is.finite(mapped_sd))
                     if (length(fix_idx) > 0L)
                         summary_table[["_data"]][["SD"]][fix_idx] <- mapped_sd[fix_idx]
                 }
@@ -611,6 +611,10 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         decimals = dp,
                         use_seps = FALSE
                     ) |>
+                    # Keep small positive counts distinguishable from no missing
+                    # values, and incomplete variables distinguishable from empty ones.
+                    gt::fmt(columns = "n_missing", fns = function(x)
+                        paste0(.descriptivesPct(100 * x, trim = FALSE), "%")) |>
                     # gt_plt_summary() writes its headers and subtitle in English.
                     gt::cols_label(
                         name = .("Column"), value = .("Plot Overview"), n_missing = .("Missing"),
@@ -648,7 +652,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             private$.fmtVar(
                                 .("{variable} has {percent}% missing values (99% or more), so its inline distribution plot was omitted from the visual summary table; review the numeric summaries instead."),
                                 v,
-                                percent = formatC(100 * mean(is.na(v_data)), format = "f", digits = 1),
+                                percent = private$.fmtPct(100 * mean(is.na(v_data))),
                                 escape = FALSE
                             )
                         )
@@ -705,33 +709,29 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             }
         }
         },
-        # Compute (and cache per run) the Shapiro-Wilk test for a numeric vector.
-        # Returns the htest object, or NULL when the test is not applicable
-        # (n outside 3-5000, constant data, or an error). Shared by the diagnostics
-        # text and the report sentences so the test runs at most once per variable.
-        # Format a statistic at the user's chosen precision. round() alone is not
-        # enough for display: round(2.1460, 4) prints as "2.146", so a line could
-        # read "Mean 0.2574 +/- 2.146" with two different precisions in it. Fixed
-        # notation keeps every number on a line comparable.
+        # Remove a common offset before scaling to preserve small representable
+        # differences. Anchor at zero across signs to avoid subtraction overflow.
+        .scaledDifferences = function(v) {
+            v <- as.numeric(v)
+            anchor <- if (all(v > 0)) min(v) else if (all(v < 0)) max(v) else 0
+            delta <- v - anchor
+            scale <- max(abs(delta))
+            list(x = if (is.finite(scale) && scale > 0) delta / scale else delta,
+                 scale = scale)
+        },
+
         # Scale-normalized sample standard deviation (Bessel-corrected, n - 1).
-        # Avoids intermediate (x - mean)^2 overflow to Inf on finite extreme-scale
-        # inputs (e.g., 1e200) while remaining mathematically identical to stats::sd().
         .safeSd = function(x) {
             v <- as.numeric(x)
             v <- v[!is.na(v)]
             n <- length(v)
             if (n < 2L || any(!is.finite(v))) return(NA_real_)
-            s_x <- max(abs(v))
-            if (s_x == 0) return(0)
-            vs <- v / s_x
-            d <- vs - mean(vs)
-            sc <- max(abs(d))
-            if (sc == 0) return(0)
-            s_x * sc * sqrt(sum((d / sc)^2) / (n - 1))
+            scaled <- private$.scaledDifferences(v)
+            scaled$scale * stats::sd(scaled$x)
         },
 
-        # `scale` is the largest absolute observed value of the variable being
-        # described. With it, a non-zero statistic that would round to zero at
+        # `scale` is the largest absolute observed value for location statistics
+        # and the SD itself for spread. A non-zero statistic that rounds to zero at
         # `dp` decimals (an allele fraction of 0.002, an SD of 0.0004) keeps two
         # significant digits instead of printing "0.00"; a value that is only
         # floating-point noise relative to that scale still prints as zero.
@@ -794,7 +794,9 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         # table row; gt writes a negative sign as U+2212.
         .gtSubPrecision = function(tbl, columns, scale, dp) {
             for (col in columns) {
-                tiny <- which(private$.subPrecision(tbl[["_data"]][[col]], dp, scale))
+                values <- tbl[["_data"]][[col]]
+                ref <- if (identical(col, "SD")) values else scale
+                tiny <- which(private$.subPrecision(values, dp, ref))
                 if (length(tiny) > 0L)
                     tbl <- gt::fmt(tbl, columns = gt::all_of(col), rows = tiny,
                                    fns = function(x) sub("^-", "\u2212", private$.fmtTiny(x)))
@@ -853,8 +855,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 while (pct != thr && digits < 6L && round(pct, digits) == thr)
                     digits <- digits + 1L
             }
-            out <- trimws(formatC(pct, format = "f", digits = digits))
-            sub("^-0(\\.0+)?$", "0\\1", out)
+            .descriptivesPct(pct, digits = digits, trim = FALSE)
         },
 
         # Single source of truth for the normality verdict.
@@ -879,6 +880,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                      short = .("evidence of departure from normality"))
         },
 
+        # Share one test per variable between diagnostics and report sentences.
         .shapiroResult = function(x, key = NULL) {
             if (is.null(private$.shapiroCache))
                 private$.shapiroCache <- list()
@@ -887,7 +889,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             valid <- x[!is.na(x)]
             result <- NULL
             if (length(valid) >= 3 && length(valid) <= 5000 && length(unique(valid)) > 1)
-                result <- tryCatch(shapiro.test(valid), error = function(e) NULL)
+                result <- tryCatch(shapiro.test(private$.scaledDifferences(valid)$x),
+                                   error = function(e) NULL)
             if (!is.null(key))
                 private$.shapiroCache[[key]] <- list(value = result)
             result
@@ -994,7 +997,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             row_scale <- pmax(abs(stats_matrix["min", ]), abs(stats_matrix["max", ]))
             rnd <- function(k) {
                 v <- stats_matrix[k, ]
-                ifelse(private$.subPrecision(v, dp, row_scale), v, round(v, dp))
+                ref <- if (identical(k, "sd")) v else row_scale
+                ifelse(private$.subPrecision(v, dp, ref), v, round(v, dp))
             }
 
             summary_stats <- data.frame(
@@ -1232,17 +1236,17 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     outlier_results[[var]] <- list(outliers = integer(0), method = "zero_iqr")
                     next
                 }
-                # More than two thirds of the values tied with IQR > 0 (a
-                # zero-inflated count whose Q3 sits just above the zeros): the
-                # fences lie close to the tied value and flag a large share of
-                # the remaining observations. Same rule as outlierdetection.
                 # A constant variable has no other observations for a rule to flag.
                 if (length(unique(var_data_clean)) == 1L) {
                     outlier_results[[var]] <- list(outliers = integer(0), method = "constant")
                     next
                 }
-                if (max(tabulate(match(var_data_clean, unique(var_data_clean)))) > 2 / 3 * length(var_data_clean)) {
-                    outlier_results[[var]] <- list(outliers = integer(0), method = "tied")
+                # The tie guard is a screening policy. It does not determine how
+                # many observations would have been outside the fences.
+                modal_count <- max(tabulate(match(var_data_clean, unique(var_data_clean))))
+                if (modal_count > 2 / 3 * length(var_data_clean)) {
+                    outlier_results[[var]] <- list(outliers = integer(0), method = "tied",
+                                                 count = modal_count, total = length(var_data_clean))
                     next
                 }
 
@@ -1313,21 +1317,16 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         "<p><strong>", safe_var, ":</strong> ",
                         .("All observed values are identical, so no value can be flagged as an outlier."), "</p>")
                 } else if (result$method == "tied") {
+                    reason <- .fmt(
+                        .("{count} of {total} observed values are identical. The 1.5{times}IQR rule was skipped because this exceeds two thirds."),
+                        count = result$count, total = result$total, times = "\u{D7}")
                     private$.addNotice(
-                        "WARNING",
-                        .("Heavily tied values in outlier detection"),
-                        private$.fmtVar(
-                            .("{variable} has more than two thirds of its values tied, so the 1.5{times}IQR outlier rule was not applied to it: the fences lie close to the tied value and would flag a large share of the other observations."),
-                            var,
-                            times = "\u{D7}",
-                            escape = FALSE
-                        )
+                        "WARNING", .("Heavily tied values in outlier detection"),
+                        private$.fmtVar(.("{variable}. {reason}"), var,
+                                        reason = reason, escape = FALSE)
                     )
                     report_html <- paste0(report_html,
-                        "<p><strong>", safe_var, ":</strong> ",
-                        .fmt(
-                            .("More than two thirds of the values are identical, so the 1.5{times}IQR rule was not applied: its fences lie close to the tied value and would flag a large share of the other observations."),
-                            times = "\u{D7}"), "</p>")
+                        "<p><strong>", safe_var, ":</strong> ", reason, "</p>")
                 } else if (length(result$outliers) == 0) {
                     report_html <- paste0(report_html,
                         "<p><strong>", safe_var, ":</strong> ",
@@ -1382,7 +1381,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 n <- length(var_clean)
                 var_scale <- max(abs(var_clean))
                 mean_val <- private$.fmtNum(mean(var_clean), scale = var_scale)
-                sd_val <- private$.fmtNum(private$.safeSd(var_clean), scale = var_scale)
+                spread <- private$.safeSd(var_clean)
+                sd_val <- private$.fmtNum(spread, scale = spread)
                 median_val <- private$.fmtNum(median(var_clean), scale = var_scale)
                 quartiles_val <- unname(stats::quantile(var_clean, probs = c(0.25, 0.75), na.rm = TRUE, type = 7))
                 q1_val <- private$.fmtNum(quartiles_val[1], scale = var_scale)

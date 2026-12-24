@@ -254932,3 +254932,339 @@ msgstr "Bunun anlamı: iki değerlendiricinin verdiği tüm pozitif kararların 
 
 msgid "Ties in the predicted risks of %1$s leave only %2$s risk group(s) for the Hosmer-Lemeshow test, which needs at least %3$s. This happens when the marker has very few distinct values or is heavily tied."
 msgstr "%1$s öngörülen risklerindeki bağlar, Hosmer-Lemeshow testi için yalnızca %2$s risk grubu bırakıyor; test en az %3$s grup gerektirir. Bu durum belirtecin çok az farklı değere sahip olduğu veya yoğun bağlar içerdiği durumlarda görülür."
+
+msgid "Compare denominators across nine analyses. Explore LVI and PNI overlap, then compare grade by group with expected counts, residuals and Holm tests."
+msgstr "Dokuz analizde kullanılan paydaları karşılaştırın. LVI ve PNI birlikteliğini inceleyin. Ardından beklenen sayılar, artıklar ve Holm düzeltmeli testlerle gruplara göre derece dağılımını karşılaştırın."
+
+msgid "Compare four table styles and see why complete-case selection retains 123 of 150 records in the laboratory panel."
+msgstr "Dört tablo biçimini karşılaştırın. Laboratuvar verilerinde yalnızca eksiksiz kayıtlar seçildiğinde 150 kaydın neden 123’ünün kaldığını inceleyin."
+
+msgid "Compare two plots of 485 recorded ages by sex. Change the age bands."
+msgstr "Yaşı kaydedilmiş 485 kişinin cinsiyete göre yaş dağılımını iki grafikte karşılaştırın. Yaş aralıklarını değiştirin."
+
+msgid "Explore one leading digit for population size and two for PSA. Check exclusions and the effect of sampling noise."
+msgstr "Nüfus büyüklüğünün ilk basamağını ve PSA değerlerinin ilk iki basamağını inceleyin. Dışlanan değerleri ve örnekleme değişkenliğinin etkisini değerlendirin."
+
+msgid "Compare a categorical site code, age and ALT. Explore rare categories, numeric flags and the limits of plausibility checks."
+msgstr "Merkez kodu, yaş ve ALT sonuçlarını karşılaştırın. Nadir kategorileri, işaretlenen sayısal değerleri ve klinik uygunluk kontrollerinin sınırlarını inceleyin."
+
+msgid "Investigate why only 21 of 205 rows are complete across the selected variables. Inspect missingness patterns, duplicates and data types."
+msgstr "Seçilen değişkenlerde 205 satırın neden yalnızca 21’inin eksiksiz olduğunu araştırın. Eksik veri örüntülerini, yinelenen kayıtları ve veri türlerini inceleyin."
+
+msgid "Compare valid and total percentages for a biomarker measured in 120 of 300 records. Identify two empty variables."
+msgstr "300 kaydın 120’sinde ölçülen bir biyobelirteç için geçerli kayıtlar ve tüm kayıtlar üzerinden hesaplanan yüzdeleri karşılaştırın. İki boş değişkeni belirleyin."
+
+msgid "Compare distributions, split tied ages into quantile groups and inspect three outlier methods on two laboratory variables."
+msgstr "Dağılımları karşılaştırın, eşit yaş değerlerini birlikte tutarak yaşları kantillere göre gruplandırın ve iki laboratuvar değişkeni üzerinde üç aykırı değer saptama yöntemini inceleyin."
+
+msgid "Compare IQR and consensus screening for 238 recorded response values and account for the 12 missing measurements."
+msgstr "Kaydedilmiş 238 yanıt değerinde çeyrekler arası aralık ve yöntemler arası uzlaşıya dayalı taramaları karşılaştırın. Eksik 12 ölçümü de hesaba katın."
+
+msgid "(Blank)"
+msgstr "(Boş)"
+
+msgid "<strong>Only %d of %d complete cases were analyzed.</strong> Outliers in unsampled rows cannot be detected in this run. Fitting the rules to all complete cases may flag more or fewer observations."
+msgstr "<strong>Eksiksiz %2$d gözlemden yalnızca %1$d tanesi analiz edildi.</strong> Bu analizde örnekleme alınmayan satırlardaki aykırı değerler saptanamaz. Kurallar tüm eksiksiz gözlemlerle yeniden hesaplandığında daha çok veya daha az gözlem işaretlenebilir."
+
+msgid "A high %Duplicates is expected for categorical variables with few levels. Repeated identifiers may represent legitimate visits or specimens."
+msgstr "Az sayıda düzeyi olan kategorik değişkenlerde yinelenen değer yüzdesinin yüksek olması beklenir. Aynı kimlik numarası farklı başvurulara veya örneklere ait olabilir."
+
+msgid "A mean requires at least one finite observation per node. An SD requires at least two."
+msgstr "Ortalama için düğüm başına en az bir, standart sapma için en az iki sonlu gözlem gerekir."
+
+msgid "All analyzed variables are complete among rows with positive weight."
+msgstr "Ağırlığı pozitif olan satırlarda analiz edilen tüm değişkenler eksiksizdir."
+
+msgid "All branches are hidden. Lower the minimum count to see the tree and its interpretation."
+msgstr "Tüm dallar gizlendi. Ağacı ve yorumunu görmek için en düşük gözlem sayısını azaltın."
+
+msgid "Applying frequency weights to {rows} source rows gives a total of {n} before exclusions."
+msgstr "{rows} kaynak satıra frekans ağırlıkları uygulandığında dışlamalar öncesindeki toplam {n} olur."
+
+msgid "Applying frequency weights to 1 source row gives a total of {n} before exclusions."
+msgstr "1 kaynak satıra frekans ağırlıkları uygulandığında dışlamalar öncesindeki toplam {n} olur."
+
+msgid "At least one displayed node has no finite values for '{variable}'. Its summary is unavailable. The node count still includes those rows."
+msgstr "Gösterilen düğümlerden en az birinde '{variable}' için sonlu değer yok. Bu düğüm için özet hesaplanamıyor. İlgili satırlar düğüm sayısına dahildir."
+
+msgid "At least one selected value is missing in {incomplete} of {rows} source rows."
+msgstr "{rows} kaynak satırın {incomplete} tanesinde seçilen değerlerden en az biri eksiktir."
+
+msgid "Blank Category Labels"
+msgstr "Boş kategori etiketleri"
+
+msgid "check source records and import settings to establish why every value is missing"
+msgstr "tüm değerlerin neden eksik olduğunu belirlemek için kaynak kayıtları ve içe aktarma ayarlarını kontrol edin"
+
+msgid "Check the source records, import settings and reasons for noncollection before reselecting these fields."
+msgstr "Bu alanları yeniden seçmeden önce kaynak kayıtlarını, içe aktarma ayarlarını ve verilerin toplanmama nedenlerini inceleyin."
+
+msgid "Check which patient, visit, specimen or lesion each row represents against source records."
+msgstr "Kaynak kayıtlardan her satırın hangi hastaya, başvuruya, örneğe veya lezyona ait olduğunu kontrol edin."
+
+msgid "Conflicting Weights"
+msgstr "Çelişen ağırlıklar"
+
+msgid "Counts and the active dataset weights differ. Turn off dataset weights or clear Counts before rerunning the analysis."
+msgstr "Sayımlar ile etkin veri kümesi ağırlıkları farklı. Analizi yeniden çalıştırmadan önce veri kümesi ağırlıklarını kapatın veya Sayımlar seçimini temizleyin."
+
+msgid "Counts represent replicated observations under frequency weights. Check the unit of observation before interpreting totals as patient counts."
+msgstr "Sayımlar, frekans ağırlıklarına göre yinelenen gözlemleri temsil eder. Toplamları hasta sayısı olarak yorumlamadan önce gözlem birimini kontrol edin."
+
+msgid "Empty and whitespace-only labels count as missing. The literal label 'NA' counts as an observed value."
+msgstr "Boş veya yalnızca boşluk karakterlerinden oluşan etiketler eksik sayılır. 'NA' metin etiketi gözlenen bir değerdir."
+
+msgid "Empty text labels are shown as '{label}' and counted as a separate category. Missing values follow the missing-value exclusion setting."
+msgstr "Boş metin etiketleri '{label}' olarak gösterilir ve ayrı bir kategori olarak sayılır. Eksik değerler için eksik değerleri dışlama ayarı geçerlidir."
+
+msgid "Every selected variable is empty or all-missing among rows with positive weight. Check the weights and selected variables."
+msgstr "Ağırlığı pozitif olan satırlarda seçilen tüm değişkenler boş veya tamamen eksik. Ağırlıkları ve seçilen değişkenleri kontrol edin."
+
+msgid "Excluded {vars} because no category was recorded among rows with positive weight."
+msgstr "Ağırlığı pozitif olan satırlarda hiçbir kategori kaydedilmediği için {vars} dışlandı."
+
+msgid "For {variable}, '{category}' accounted for the largest share of valid weight ({n} of {valid}, {percent})."
+msgstr "{variable} için geçerli ağırlık toplamında en büyük pay '{category}' kategorisine aitti ({valid} içinde {n}, {percent})."
+
+msgid "For {variable}, {categories} tied for the largest share of valid weight ({n} of {valid} each, {percent} each)."
+msgstr "{variable} için geçerli ağırlık toplamında en büyük payı {categories} kategorileri eşit olarak paylaştı (her biri {valid} içinde {n}, {percent})."
+
+msgid "For {variable}, {k} categories tied for the largest share of valid weight ({n} of {valid} each, {percent} each). The first five are {categories}."
+msgstr "{variable} için geçerli ağırlık toplamında en büyük payı {k} kategori eşit olarak paylaştı (her biri {valid} içinde {n}, {percent}). İlk beş kategori {categories}."
+
+msgid "For {variable}, all recorded values among rows with positive weight fell in '{category}' ({n} of {valid} total valid weight, {percent})."
+msgstr "{variable} için ağırlığı pozitif olan satırlardaki tüm kayıtlı değerler '{category}' kategorisindeydi (toplam geçerli ağırlık {valid} içinde {n}, {percent})."
+
+msgid "For each analyzed variable, missing values account for {rate} of total weight."
+msgstr "Analiz edilen her değişkende eksik değerlerin toplam ağırlıktaki payı {rate} düzeyindedir."
+
+msgid "Frequency counts used once"
+msgstr "Frekanslar bir kez kullanıldı"
+
+msgid "Frequency-weighted sample"
+msgstr "Frekans ağırlıklı örneklem"
+
+msgid "High missing data rate after applying frequency weights. Before exclusions, {missing} weighted cases have at least one missing value. Results may not represent the full sample. Report missing-data patterns and review the missing-data strategy."
+msgstr "Frekans ağırlıkları uygulandıktan sonra eksik veri oranı yüksek. Dışlamalar öncesinde en az bir değeri eksik olan gözlemlerin ağırlıklı sayısı {missing}. Sonuçlar örneklemin tamamını temsil etmeyebilir. Eksik veri örüntülerini bildirin ve eksik verileri ele alma yönteminizi gözden geçirin."
+
+msgid "If retaining, assess whether imputation is justified:"
+msgstr "Bu alanları tutacaksanız eksik değer atamasının uygun olup olmadığını değerlendirin."
+
+msgid "Little's MCAR test was not run because the calculation cannot encode these missing-data patterns in a signed 32-bit integer. Select at most 30 incomplete numeric variables to avoid this limit."
+msgstr "Eksik veri örüntüleri işaretli 32 bitlik bir tam sayı ile kodlanamadığından Little'ın MCAR testi çalıştırılmadı. Bu sınıra takılmamak için eksik değer içeren en fazla 30 sayısal değişken seçin."
+
+msgid "Mean Shown for Very Small Subgroups"
+msgstr "Çok küçük alt gruplar için ortalama gösterildi"
+
+msgid "Means for '{variable}' required one or more finite values per node. Standard deviations required at least two."
+msgstr "'{variable}' için ortalama hesaplanırken her düğümde en az bir sonlu değer gerekiyordu. Standart sapma için en az iki değer gerekiyordu."
+
+msgid "Means use finite measurements. Standard deviations require at least two such measurements."
+msgstr "Ortalamalar sonlu ölçümlerden hesaplanır. Standart sapma için bu tür en az iki ölçüm gerekir."
+
+msgid "Medians and quartiles (Q1, Q3, R type 7) use finite measurements within each subgroup."
+msgstr "Ortancalar ve çeyrekler (Q1, Q3, R tip 7) her alt gruptaki sonlu ölçümlerden hesaplanır."
+
+msgid "Medians and quartiles for '{variable}' were available only at nodes with at least one finite value."
+msgstr "'{variable}' için ortancalar ve çeyrekler yalnızca en az bir sonlu değerin bulunduğu düğümlerde hesaplanabildi."
+
+msgid "Medians and quartiles require at least one finite observation per node. With one value, both quartiles equal the median."
+msgstr "Ortanca ve çeyrekler için düğüm başına en az bir sonlu gözlem gerekir. Tek değer olduğunda her iki çeyrek de ortancaya eşittir."
+
+msgid "Missing values accounted for {n} of {total} total weight ({percent})."
+msgstr "Eksik değerlerin toplam {total} ağırlık içindeki payı {n} idi ({percent})."
+
+msgid "Moderate missing data after applying frequency weights. Before exclusions, {missing} weighted cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases."
+msgstr "Frekans ağırlıkları uygulandıktan sonra orta düzeyde eksik veri var. Dışlamalar öncesinde en az bir değeri eksik olan gözlemlerin ağırlıklı sayısı {missing}. Eksik veri örüntülerini bildirin ve eksiksiz gözlemlerle eksik gözlemleri karşılaştırın."
+
+msgid "No finite values are available for a continuous summary at the displayed nodes."
+msgstr "Gösterilen düğümlerde sürekli değişkeni özetlemek için sonlu değer yok."
+
+msgid "No finite values of '{variable}' were available for summaries at the displayed nodes."
+msgstr "Gösterilen düğümlerde '{variable}' değişkenini özetlemek için sonlu değer yoktu."
+
+msgid "No observed values are available. Check the source records, import settings and data collection procedures before using this variable."
+msgstr "Gözlenen değer yok. Bu değişkeni kullanmadan önce kaynak kayıtları, içe aktarma ayarlarını ve veri toplama yöntemlerini kontrol edin."
+
+msgid "Not assessed - the unit label is unsupported or ambiguous. Verify the recorded units before applying a plausibility rule."
+msgstr "Birim etiketi desteklenmediği veya belirsiz olduğu için değerlendirilmedi. Makullük kuralını uygulamadan önce kayıtlı birimleri doğrulayın."
+
+msgid "Observed integer frequency counts for aggregated contingency table data. When specified, each row is treated as a category combination with its observed case count. If the same frequency column is active as dataset weights, it is applied once. Clear either selection if they differ. Do not supply survey or sampling weights: standard Pearson chi-square tests require unweighted case frequencies."
+msgstr "Toplulaştırılmış çapraz tablo verileri için gözlenen tam sayı frekansları. Seçildiğinde her satır, gözlenen olgu sayısıyla birlikte bir kategori birleşimini temsil eder. Aynı frekans sütunu veri kümesi ağırlığı olarak da etkinse yalnızca bir kez uygulanır. Sütunlar farklıysa seçimlerden birini temizleyin. Anket veya örnekleme ağırlıklarını kullanmayın. Standart Pearson ki-kare testleri ağırlıksız olgu frekansları gerektirir."
+
+msgid "Only sampled rows were screened. Fitting the rules to all complete cases can change which rows are flagged and how many."
+msgstr "Yalnızca örnekleme alınan satırlar tarandı. Kurallar tüm eksiksiz gözlemlerle yeniden hesaplandığında işaretlenen satırlar ve sayıları değişebilir."
+
+msgid "Optional GG Alluvial weight for flow thickness. When dataset weights are active, select the same frequency column to apply it once or turn off dataset weighting. The condensation panel ignores this option."
+msgstr "Akış kalınlığı için isteğe bağlı GG Alluvial ağırlığı. Veri kümesi ağırlıkları etkinken aynı frekans sütununu seçerek ağırlığı bir kez uygulayın veya veri kümesi ağırlıklarını kapatın. Yoğunlaştırma paneli bu seçeneği kullanmaz."
+
+msgid "Pattern mode displayed {shown} of {total} observed combinations without directional arrows."
+msgstr "Örüntü görünümünde gözlenen {total} birleşimden {shown} tanesi yön okları olmadan gösterildi."
+
+msgid "Pattern mode orders visible combinations by frequency, without directional arrows. Enable Pattern table for a tabular listing."
+msgstr "Örüntü görünümünde görünen birleşimler yön okları olmadan sıklığa göre sıralanır. Listeyi tablo olarak görmek için Örüntü tablosunu etkinleştirin."
+
+msgid "Plausibility check: Creatinine outside 3-100 mg/L range. Verify the measurement units."
+msgstr "Makullük kontrolü. Kreatinin 3–100 mg/L aralığı dışında. Ölçüm birimlerini doğrulayın."
+
+msgid "Reassess completeness after resolving the entirely unobserved fields."
+msgstr "Tamamen eksik alanların durumunu açıklığa kavuşturduktan sonra verilerin eksiksizliğini yeniden değerlendirin."
+
+msgid "Reconcile only confirmed duplicate entries for the same observation according to the study protocol. Document any changes."
+msgstr "Çalışma protokolüne göre yalnızca aynı gözlem için yinelendiği doğrulanmış kayıtları uzlaştırın. Yapılan değişiklikleri belgeleyin."
+
+msgid "Retain separate observations for the same patient. Matching selected values alone do not establish a duplicate."
+msgstr "Aynı hastaya ait farklı gözlemleri ayrı tutun. Yalnızca seçilen değerlerin eşleşmesi kaydın yinelendiğini göstermez."
+
+msgid "Sequence mode displayed {shown} of {total} observed combinations with directional arrows."
+msgstr "Dizi görünümünde gözlenen {total} birleşimden {shown} tanesi yön oklarıyla gösterildi."
+
+msgid "Sequence mode orders visible combinations by frequency. Arrows follow the selected variable order and do not establish a time sequence in the data."
+msgstr "Dizi görünümünde görünen birleşimler sıklığa göre sıralanır. Oklar seçilen değişkenlerin sırasını izler ve verilerde zamansal bir sıra olduğunu göstermez."
+
+msgid "Table One summarizes baseline characteristics for a complete-case frequency-weighted sample of {n}. {frequency} Variables included {variables}. {missing}"
+msgstr "Tablo Bir, eksiksiz gözlemlerden oluşan ve frekans ağırlıklı büyüklüğü {n} olan örneklemin başlangıç özelliklerini özetler. {frequency} İncelenen değişkenler {variables}. {missing}"
+
+msgid "Table One summarizes baseline characteristics for a frequency-weighted sample of {n}. {frequency} Variables included {variables}. {missing}"
+msgstr "Tablo Bir, frekans ağırlıklı büyüklüğü {n} olan örneklemin başlangıç özelliklerini özetler. {frequency} İncelenen değişkenler {variables}. {missing}"
+
+msgid "The analysis provides counts and valid-case percentages, a visual summary table, clinical interpretation, data quality guidance and report sentences. Calculate uncertainty intervals separately using a method appropriate for the sampling design and any weights."
+msgstr "Analiz sayımları, geçerli gözlem yüzdelerini, görsel özet tablosunu, klinik yorumu, veri kalitesine ilişkin önerileri ve rapor cümlelerini sunar. Belirsizlik aralıklarını örnekleme tasarımına ve kullanılan ağırlıklara uygun bir yöntemle ayrıca hesaplayın."
+
+msgid "The count and rate apply only to the subsample. Screening all complete cases may flag more or fewer observations."
+msgstr "Sayı ve oran yalnızca alt örneklem için geçerlidir. Tüm eksiksiz gözlemler tarandığında daha çok veya daha az gözlem işaretlenebilir."
+
+msgid "The Counts column matches the active dataset weights. Each frequency contributes once to the contingency table."
+msgstr "Sayımlar sütunu etkin veri kümesi ağırlıklarıyla eşleşiyor. Her frekans çapraz tabloya bir kez katkıda bulunur."
+
+msgid "The dataset weights and GG Alluvial weight variable differ. Turn off dataset weighting or select the same frequency column in both places."
+msgstr "Veri kümesi ağırlıkları ile GG Alluvial ağırlık değişkeni farklı. Veri kümesi ağırlıklarını kapatın veya her iki yerde de aynı frekans sütununu seçin."
+
+msgid "The grade does not rule out problems in the flagged observations."
+msgstr "Verilen derece işaretlenen gözlemlerde sorun olasılığını dışlamaz."
+
+msgid "The heuristic grade remains A despite a failed clinical plausibility check. Verify the flagged values and units before analysis."
+msgstr "Klinik makullük kontrolünde sorun saptanmasına rağmen sezgisel derece A olarak kaldı. Analizden önce işaretlenen değerleri ve birimleri doğrulayın."
+
+msgid "The percentage of total weight with missing values ranges from {min} to {max} across analyzed variables (mean {avg}). The highest percentage occurs in {var}."
+msgstr "Eksik değerlerin toplam ağırlıktaki payı analiz edilen değişkenlerde {min} ile {max} arasında değişmektedir (ortalama {avg}). En yüksek yüzde {var} değişkenindedir."
+
+msgid "The same frequency column is selected for the dataset and GG Alluvial. Each row contributes its weight once. The row counts and condensation panel use the original rows."
+msgstr "Veri kümesi ve GG Alluvial için aynı frekans sütunu seçildi. Her satırın ağırlığı bir kez uygulanır. Satır sayıları ve yoğunlaştırma paneli kaynak satırları kullanır."
+
+msgid "The smallest number of finite values used to calculate a mean for '{variable}' is {n}. A mean based on one or two observations is sensitive to individual values. SD is omitted when only one observation is available."
+msgstr "'{variable}' ortalamasının hesaplanmasında kullanılan en az sonlu değer sayısı {n}. Bir veya iki gözleme dayanan ortalama tek tek değerlerden kolayca etkilenir. Yalnızca bir gözlem olduğunda standart sapma gösterilmez."
+
+msgid "Unavailable Continuous Summaries"
+msgstr "Hesaplanamayan sürekli değişken özetleri"
+
+msgid "Variable '{var}' has only 1 observed category among rows with positive weight ({n} unweighted valid rows; weighted total {wt_n}). It cannot distinguish groups within these rows."
+msgstr "'{var}' değişkeninde ağırlığı pozitif olan satırlarda yalnızca 1 kategori gözlendi (ağırlıksız geçerli satır sayısı {n}, ağırlıklı toplam {wt_n}). Bu değişken söz konusu satırlarda grupları ayırt edemez."
+
+msgid "Variable '{var}' has only 1 observed category among rows with positive weight (1 unweighted valid row; weighted total {wt_n}). It cannot distinguish groups within these rows."
+msgstr "'{var}' değişkeninde ağırlığı pozitif olan satırlarda yalnızca 1 kategori gözlendi (ağırlıksız 1 geçerli satır, ağırlıklı toplam {wt_n}). Bu değişken söz konusu satırlarda grupları ayırt edemez."
+
+msgid "Verify the study key and unit of observation:"
+msgstr "Çalışmadaki kayıt anahtarını ve gözlem birimini doğrulayın."
+
+msgid "Verify the study key and unit of observation. Repeated identifiers can represent different visits, specimens or lesions."
+msgstr "Çalışmadaki kayıt anahtarını ve gözlem birimini doğrulayın. Aynı kimlik numarası farklı başvurulara, örneklere veya lezyonlara ait olabilir."
+
+msgid "Visualizes set overlaps across two to seven categorical variables using classic and advanced Venn diagrams and UpSet plots (UpSetR and ComplexUpset). Reports per-set positive counts, inclusive and exclusive intersection tables, case-level membership patterns, and optional saved membership group assignments. Use categorical variables or numeric category codes. Rows with missing values, including numeric NaN, in a selected set variable are omitted. A text category named \"NaN\" remains a valid level."
+msgstr "Klasik ve gelişmiş Venn diyagramları ile UpSet grafikleri (UpSetR ve ComplexUpset) kullanarak iki ila yedi kategorik değişken arasındaki küme örtüşmelerini görselleştirir. Her kümedeki pozitif gözlem sayılarını, kapsayıcı ve dışlayıcı kesişim tablolarını, gözlem düzeyinde üyelik örüntülerini ve isteğe bağlı olarak kaydedilen üyelik gruplarını bildirir. Kategorik değişkenleri veya sayısal kategori kodlarını kullanın. Seçilen küme değişkenlerinden herhangi birinde sayısal NaN dahil eksik değer bulunan satırlar dışlanır. \"NaN\" adlı metin kategorisi geçerli bir düzey olarak kalır."
+
+msgid "Weight Applied Once"
+msgstr "Ağırlık bir kez uygulandı"
+
+msgid "Weighted complete cases before exclusion"
+msgstr "Dışlama öncesi ağırlıklı eksiksiz gözlemler"
+
+msgid "Weighted missing data before exclusion"
+msgstr "Dışlama öncesi ağırlıklı eksik veriler"
+
+msgid "Weighted percentages describe rows with positive weight. For uncertainty intervals, account for how the weights were defined and how observations were sampled."
+msgstr "Ağırlıklı yüzdeler ağırlığı pozitif olan satırları tanımlar. Belirsizlik aralıkları için ağırlıkların nasıl tanımlandığını ve gözlemlerin nasıl örneklendiğini dikkate alın."
+
+msgid "MCAR: Little's MCAR test is multivariate and cannot be computed from a single variable. Runs and dropout checks describe the position of missing values in row order. To request the test, open Multi-Variable Visual Quality, select at least two varying numeric variables and enable Missing value analysis. The report explains when the test cannot be run."
+msgstr "MCAR. Little'ın MCAR testi çok değişkenlidir ve tek değişkenden hesaplanamaz. Diziler ve izlem kaybı kontrolleri eksik değerlerin satır sırasındaki konumunu gösterir. Testi istemek için Çok Değişkenli Görsel Kalite analizini açın, değişkenlik gösteren en az iki sayısal değişken seçin ve Eksik değer analizini etkinleştirin. Test yapılamadığında nedeni raporda açıklanır."
+
+msgid "Dataset weights are active. Ribbon widths, flow table counts and condensation ratios use rows after jamovi expands the dataset frequencies."
+msgstr "Veri kümesi ağırlıkları etkin. Şerit genişlikleri, akış tablosu sayımları ve yoğunlaştırma oranları, jamovi veri kümesindeki frekansları satırlara açtıktan sonra elde edilen satırları kullanır."
+
+msgid "{count} of {total} observed values are identical. The 1.5{times}IQR rule was skipped because this exceeds two thirds."
+msgstr "Gözlenen {total} değerin {count} tanesi aynı. Bu oran üçte ikiyi aştığı için 1,5{times}IQR kuralı uygulanmadı."
+
+msgid "{variable}. {reason}"
+msgstr "{variable}. {reason}"
+
+msgid "adjusted p"
+msgstr "düzeltilmiş p"
+
+msgid "Age boundaries are too close to distinguish in the table. Use more widely spaced breaks."
+msgstr "Yaş sınırları tabloda ayırt edilemeyecek kadar yakın. Aralıkları genişletin."
+
+msgid "ANOVA was omitted for {variables} because there is no within-group variation to estimate the residual variance. Only descriptive results are shown for these variables."
+msgstr "Grup içinde değişkenlik olmadığı için hata varyansı tahmin edilemedi. Bu nedenle {variables} için ANOVA uygulanmadı. Bu değişkenler için yalnızca betimsel sonuçlar gösterilir."
+
+msgid "Continuous variables show the lower quartile, the median and the upper quartile. Categorical variables show the proportion followed by the count over the number of non-missing observations in that group for that variable."
+msgstr "Sürekli değişkenler için alt çeyrek, medyan ve üst çeyrek gösterilir. Kategorik değişkenler için önce oran, ardından sayı ve payda gösterilir. Payda, o grupta ilgili değişken için değeri kaydedilmiş gözlemlerin sayısıdır."
+
+msgid "Creatinine falls outside the 0.02652-0.884 mmol/L plausibility range. Verify the measurement units."
+msgstr "Kreatinin değeri 0,02652-0,884 mmol/L aralığının dışında. Ölçüm birimlerini doğrulayın."
+
+msgid "Creatinine falls outside the 26.52-884 {mu}mol/L plausibility range. Verify the measurement units."
+msgstr "Kreatinin değeri 26,52-884 {mu}mol/L aralığının dışında. Ölçüm birimlerini doğrulayın."
+
+msgid "Each variable is summarized using its recorded values. Denominators can differ by variable. The Missing column shows the missing percentage for each variable."
+msgstr "Her değişken kaydedilmiş değerlerine göre özetlenir. Paydalar değişkene göre farklılık gösterebilir. Eksik sütunu her değişkenin eksik değer yüzdesini gösterir."
+
+msgid "Extensive missing data: %s%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation before analysis."
+msgstr "Eksik değer oranı çok yüksek (%s%%). Sonuçlar güvenilir olmayabilir. Analizden önce eksik veri mekanizmalarını (MCAR/MAR/MNAR) araştırın ve değer atama yöntemini planlayın."
+
+msgid "Numeric NA and NaN count as the same missing value when comparing rows."
+msgstr "Satırlar karşılaştırılırken sayısal NA ve NaN aynı eksik değer sayılır."
+
+msgid "Optional GG Alluvial weight for flow thickness. When dataset weights are active, select the same frequency column to apply it once or turn off dataset weighting. With this weight selected, the condensation panel counts each analyzed source row once."
+msgstr "Akış kalınlığı için isteğe bağlı GG Alluvial ağırlığı. Veri kümesi ağırlıkları etkinse ağırlığın bir kez uygulanması için aynı frekans sütununu seçin veya veri kümesi ağırlıklarını kapatın. Bu ağırlık seçildiğinde yoğunlaştırma panelinde incelenen her kaynak satır bir kez sayılır."
+
+msgid "q-value"
+msgstr "q-değeri"
+
+msgid "Q1, Q3"
+msgstr "Q1, Q3"
+
+msgid "Severe missing data: %s%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) before analysis."
+msgstr "Eksik değer oranı ciddi düzeyde (%s%%). Sonuçlar güvenilir olmayabilir. Analizden önce eksik veri mekanizmalarını (MCAR/MAR/MNAR) araştırın."
+
+msgid "Start with this variable. The chart shows distinct paths per 100 rows. Lower values mean more rows share paths. Dataset frequencies expand rows unless you select an explicit GG Alluvial weight. In that case, each analyzed source row counts once."
+msgstr "Bu değişkenle başlayın. Grafik 100 satır başına farklı yol sayısını gösterir. Düşük değerler daha fazla satırın aynı yolu izlediği anlamına gelir. GG Alluvial için ayrıca bir ağırlık seçmezseniz satırlar veri kümesi frekanslarına göre çoğaltılır. Ayrı bir ağırlık seçerseniz incelenen her kaynak satır bir kez sayılır."
+
+msgid "Substantial missing data: %s%% missing values. Consider sensitivity analysis with multiple imputation methods."
+msgstr "Eksik değer oranı yüksek (%s%%). Birden fazla değer atama yöntemiyle duyarlılık analizi yapmayı düşünün."
+
+msgid "Table percentages use the total weight of all analyzed observations."
+msgstr "Tablodaki yüzdelerin paydası, incelenen tüm gözlemlerin toplam ağırlığıdır."
+
+msgid "Table percentages use the total weight within each gender. A column with zero total weight displays zeros."
+msgstr "Tablodaki yüzdeler her cinsiyetin kendi toplam ağırlığına göre hesaplanır. Toplam ağırlığı sıfır olan sütunda sıfırlar gösterilir."
+
+msgid "Test N = {n} of {total} rows with at least one observed value among eligible numeric variables."
+msgstr "Testte {total} satırın uygun sayısal değişkenlerde en az bir gözlemi bulunan {n} tanesi kullanıldı."
+
+msgid "The age band with the greatest weight was {band} ({bandCount}, {bandPct}% of the total weight)."
+msgstr "En fazla ağırlığa sahip yaş grubu {band} idi ({bandCount}, toplam ağırlığın %{bandPct} kadarı)."
+
+msgid "The age bands {band} were tied for the greatest weight ({bandCount} each, {bandPct}% of the total weight per band)."
+msgstr "{band} yaş grupları en yüksek ağırlığı paylaştı (her biri {bandCount}, grup başına toplam ağırlığın %{bandPct} kadarı)."
+
+msgid "The analyzed cohort included a single observation aged {minAge} years (total weight {wTotal}, {nInit} initial rows)."
+msgstr "İncelenen kohortta {minAge} yaşında tek gözlem vardı (toplam ağırlık {wTotal}, başlangıçta {nInit} satır)."
+
+msgid "The female group contributed {fCount} ({fPct}%) and the male group contributed {mCount} ({mPct}%) of the total weight."
+msgstr "Toplam ağırlığın {fCount} kadarı (%{fPct}) kadınlara, {mCount} kadarı (%{mPct}) erkeklere aitti."
+
+msgid "The standard deviation is too large to display. Rescale the summary variable and try again."
+msgstr "Standart sapma gösterilemeyecek kadar büyük. Özet değişkenini yeniden ölçeklendirip tekrar deneyin."
+
+msgid "The total weight is too large. Rescale all weights by the same factor and try again."
+msgstr "Toplam ağırlık çok büyük. Tüm ağırlıkları aynı katsayıyla yeniden ölçeklendirip tekrar deneyin."

@@ -38,8 +38,10 @@ chisqposttest(
 
 \item{counts}{Observed integer frequency counts for aggregated contingency
 table data. When specified, each row is treated as a category combination
-with its observed case count. Do not supply survey or sampling weights:
-standard Pearson chi-square tests require unweighted case frequencies.}
+with its observed case count. If the same frequency column is active as
+dataset weights, it is applied once. Clear either selection if they differ.
+Do not supply survey or sampling weights: standard Pearson chi-square tests
+require unweighted case frequencies.}
 
 \item{posthoc}{Method for p-value adjustment in post-hoc tests. IMPORTANT:
 Selecting 'None' DISABLES all pairwise comparisons entirely (not just

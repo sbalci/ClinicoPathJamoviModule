@@ -13,7 +13,9 @@ description:
         classic and advanced Venn diagrams and UpSet plots (UpSetR and
         ComplexUpset). Reports per-set positive counts, inclusive and exclusive
         intersection tables, case-level membership patterns, and optional saved
-        membership group assignments.
+        membership group assignments. Use categorical variables or numeric category
+        codes. Rows with missing values, including numeric NaN, in a selected set
+        variable are omitted. A text category named "NaN" remains a valid level.
     R:
         dontrun: true
         usage: |
@@ -47,7 +49,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             A string naming the primary variable from `data` for the diagram.
@@ -79,7 +81,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             A string naming the secondary variable from `data` used in the diagram.
@@ -107,7 +109,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             An optional variable from `data` to include in the diagram.
@@ -135,7 +137,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             An optional variable from `data` for additional overlap analysis.
@@ -164,7 +166,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             Fifth variable for 5-set overlap analysis (enable `show_ggVennDiagram`,
@@ -193,7 +195,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             Sixth variable for 6-set overlap analysis (enable `show_ggVennDiagram`,
@@ -222,7 +224,7 @@ options:
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
+      permitted: [ factor, numeric ]
       description:
           R: >
             Seventh variable for 7-set overlap analysis (enable `show_ggVennDiagram`,

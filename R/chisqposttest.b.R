@@ -26,8 +26,20 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @description Initialize safely when the supplied data has no selected variables.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            private$.data <- .descriptivesInput(private$.data, self$options)
-            super$init(noThrow = noThrow)
+            # In auto mode jmvcore expands frequencies before .run() sees them.
+            # With Counts, compare the unexpanded rows and aggregate just once.
+            private$.weightsSupport <- if (is.null(self$options$counts)) "auto" else "full"
+            if (identical(self$status, "none"))
+                private$.data <- .descriptivesInput(private$.data, self$options)
+            .descriptivesWithWeights(private, super$init(noThrow))
+        },
+
+        #' @description Retain the unexpanded input when reusing a weighted analysis.
+        #' @param noThrow Whether run errors are stored in the results.
+        run = function(noThrow = FALSE) {
+            # Counts may have changed after an explicit init() call.
+            private$.weightsSupport <- if (is.null(self$options$counts)) "auto" else "full"
+            .descriptivesWithWeights(private, super$run(noThrow), self$options)
         },
 
         #' @description
@@ -134,20 +146,20 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (isTRUE(all.equal(x, round(x)))) sprintf("%.0f", x) else sprintf("%.1f", x)
         },
 
-        # Format p-values for narrative prose without rounding a significant
-        # p < alpha onto "= alpha" (e.g. p = 0.049996 must not print "= 0.050"
-        # alongside "statistically significant at alpha = 0.05").
+        # Keep both sides of the decision boundary consistent across text and export.
+        .decisionP = function(p, alpha, places) {
+            for (digits in places:19L) {
+                label <- formatC(p, format = "f", digits = digits, decimal.mark = ".")
+                if (is.null(alpha) || !is.finite(alpha) ||
+                        (as.numeric(label) < alpha) == (p < alpha)) break
+            }
+            label
+        },
+
         .fmtPval = function(p, alpha = NULL) {
             if (!is.finite(p)) return("= NA")
             if (p < 0.001) return("< 0.001")
-            if (!is.null(alpha) && is.finite(alpha) && p < alpha && round(p, 3) >= alpha) {
-                d <- max(4L, min(6L, as.integer(ceiling(-log10(max(alpha - p, 1e-6)))) + 1L))
-                if (round(p, d) < alpha) {
-                    return(sprintf(paste0("= %.", d, "f"), p))
-                }
-                return(sprintf("< %g", alpha))
-            }
-            sprintf("= %.3f", p)
+            paste("=", private$.decisionP(p, alpha, 3L))
         },
 
         # Format integer replicate counts with thousands separators (prettyNum
@@ -162,13 +174,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # literal "&lt;" in table cells; insert a space after "<" before tag chars).
         .safeTableLabel = function(x) {
             gsub("<([A-Za-z/!?])", "< \\1", as.character(x))
-        },
-
-        # Format format.pval() output with "=" only when format.pval() did not
-        # already prepend "<" (prevents malformed "p = <2e-16" double operators).
-        .fmtPvalEq = function(p, digits = 3) {
-            s <- format.pval(p, digits = digits)
-            if (startsWith(trimws(s), "<")) s else paste("=", s)
         },
 
         # Display label for the machine key kept in result$test_used. Every
@@ -1154,7 +1159,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 summary_text = summary_text,
                 effect_size = cramers_v,
                 effect_interpretation = effect_interpretation,
-                effect_sentence = effect_sentence,
                 n_significant_pairs = n_significant_pairs,
                 significant = is.null(chiSqTest$approximation_warning) && chiSqTest$omnibus_p < alpha
             ))
@@ -1573,6 +1577,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!is.null(counts) && !(counts %in% names(data))) {
                 tpl <- .("The counts variable '%s' does not exist in the data. Please select a valid numeric variable for counts.")
                 jmvcore::reject(sprintf(tpl, counts))
+            }
+            if (!is.null(counts) && !is.null(attr(data, "jmv-weights", exact = TRUE))) {
+                if (!.descriptivesSameWeights(data, counts))
+                    jmvcore::reject(.("Counts and the active dataset weights differ. Turn off dataset weights or clear Counts before rerunning the analysis."))
+                private$.addNotice("INFO", .("Frequency counts used once"),
+                    .("The Counts column matches the active dataset weights. Each frequency contributes once to the contingency table."))
             }
 
             # Missing values are handled in ONE place, .buildContingencyTable().
@@ -2088,7 +2098,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # notation (a double count of 100000 printed as "1e+05").
             num <- function(x, digits) formatC(x, format = "f", digits = digits)
             cnt <- function(x) base::format(x, scientific = FALSE, trim = TRUE)
-            pval <- function(p) if (p < 1e-4) "< 0.0001" else formatC(p, format = "f", digits = 4)
+            # Increase precision only when rounding would change the decision.
+            pval <- function(p, with_sign = FALSE) {
+                if (p < 1e-4) return("< 0.0001")
+                label <- private$.decisionP(p, self$options$sig, 4L)
+                if (with_sign) paste("=", label) else label
+            }
             n_cells <- length(contTable)
             shown_cells <- min(n_cells, private$.cellDisplayLimit)
 
@@ -2242,7 +2257,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             category = .("Pairwise Comparisons"),
                             measure = .fmt(.("{comparison}: raw p-value"), comparison = comp_safe),
                             value = pval(p_value),
-                            interpretation = sprintf(.("Raw p %s"), private$.fmtPvalEq(p_value, digits = 4))
+                            interpretation = sprintf(.("Raw p %s"), pval(p_value, with_sign = TRUE))
                         )
                         row_index <- row_index + 1L
 
@@ -2316,6 +2331,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$posthocTable$setNote("phici", NULL)
             self$results$posthocTable$setNote("twolevel", NULL)
             self$results$posthocTable$setNote("norows", NULL)
+            self$results$posthocTable$setNote("homogeneous", NULL)
+            self$results$exportTable$setNote("displayLimit", NULL)
             panels <- c("assumptionsCheck", "clinicalSummary", "educationalOverview",
                         "residualsGuidance", "residualsAnalysis", "multipleTestingInfo",
                         "detailedComparisons", "reportSentences", "glossaryPanel")
@@ -2335,34 +2352,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 self$results[[name]]$setContent("<div></div>")
         },
 
-        # Main analysis method - Core implementation
-        .run = function() {
-            # Reset the notice buffer: without this the same notice is appended once
-            # per run cycle and the panel grows a duplicate on every option change.
-            private$.noticeList <- list()
-            private$.renderNotices()
-
-            # The aggregated-counts panel is visible:(counts) in the .r.yaml, so it is
-            # written here, before any early return, whenever a counts variable is
-            # set. Explicitly distinguish observed frequency counts from survey weights.
-            if (!is.null(self$options$counts)) {
-                weight_info <- htmltools::div(
-                    style = "padding: 10px; background-color: rgba(33, 181, 248, 0.14); border-left: 4px solid #0277bd; margin: 10px 0; color: inherit;",
-                    htmltools::h5(.("Aggregated Frequency Counts"), style = "color: inherit; margin-top: 0;"),
-                    htmltools::p(.("The data is being treated as observed integer frequency counts (each row supplies the case count for a category combination). Do not enter survey or sampling weights here: standard chi-square tests require unweighted case counts and are invalid for probability-weighted survey data."))
-                )
-                self$results$weightedDataInfo$setContent(as.character(weight_info))
-            }
-
-            # Clear before validation so a rejected run never retains old estimates.
-            private$.clearComputedResults()
-            if (!private$.handleInitialSetup()) {
-                return()
-            }
-
-            # Prepare and validate data
-            data_info <- private$.prepareAndValidateData()
-            # Defense-in-depth option domain backstops (guard callers bypassing init())
+        .checkSettings = function() {
             if (!is.numeric(self$options$sig) || length(self$options$sig) != 1L ||
                 !is.finite(self$options$sig) || self$options$sig < 0.001 || self$options$sig > 0.1)
                 jmvcore::reject(.("Significance level must be a finite number between 0.001 and 0.1."))
@@ -2383,83 +2373,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 self$options$seed != floor(self$options$seed) ||
                 self$options$seed > .Machine$integer.max)
                 jmvcore::reject(.("Random seed must be a finite integer between 1 and 2147483647."))
+        },
 
-            data <- data_info$data
-            rows <- data_info$rows
-            cols <- data_info$cols
-            counts <- data_info$counts
-
-            # Create contingency table
-            contTable <- private$.buildContingencyTable(data, rows, cols, counts, show_warnings = TRUE)
-            # The "Exclude missing values" checkbox is inert: listwise deletion is
-            # unconditional (see .buildContingencyTable). Only say so when the user
-            # has actually cleared the box, so the notice never appears unprompted.
-            if (!isTRUE(self$options$excl))
-                private$.addNotice(
-                    "WARNING",
-                    .("The 'Missing-value exclusion (always applied)' box has no effect"),
-                    .("Rows with a missing value on the row, column or counts variable are always excluded before the contingency table is built, whether or not this box is ticked. Counting missing values as a category of their own would add a row or a column to the table and change the degrees of freedom of the chi-square test."))
-
-            # Perform main chi-square test
-            chiSqTest <- private$.performChiSquareTest(contTable, rows, cols)
-            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the heatmap draws these r x c adjusted
-            #   standardized residuals and one critical value - the numbers the residuals table uses - so a
-            #   redraw rebuilds no table, runs no test and reads no dataset (requiresData: false).
-            # Warn whenever residuals table OR residual plot ignores a custom cutoff
-            if ((isTRUE(self$options$showResiduals) || isTRUE(self$options$plot)) &&
-                !identical(self$options$residualsCriterion, "fixed") &&
-                !isTRUE(all.equal(self$options$residualsCutoff, 2.0))) {
-                bonf_crit <- private$.calculateResidualsCriticalValue(contTable, self$options$sig, NULL)
-                private$.addNotice(
-                    "WARNING",
-                    .("The residual cutoff box is not in use"),
-                    sprintf(
-                        .("'Residual significance criterion' is set to the Bonferroni-corrected z, so cells are flagged at \u00b1%.3f and the 'Residual significance cutoff' value of %.2f is ignored. Set the criterion to 'Fixed cutoff' to use the value in the box."),
-                        bonf_crit, self$options$residualsCutoff))
-            }
-
-            if (isTRUE(self$options$plot)) {
-                cutoff_value <- if (identical(self$options$residualsCriterion, "fixed"))
-                    self$options$residualsCutoff else NULL
-                self$results$plot$setState(list(
-                    stdres = unclass(chiSqTest$stdres),
-                    critical = private$.calculateResidualsCriticalValue(contTable, self$options$sig, cutoff_value)))
-            }
-            # With a forced Fisher omnibus the chi-square approximation warnings below
-            # would call the p-value in the table unreliable and tell the user to select
-            # the test that is already in use.
-            pearson_omnibus <- identical(chiSqTest$omnibus_method, "chisq")
-
-            pairwise_results <- NULL
-            need_pairwise <- self$options$posthoc != "none"
-            if (need_pairwise && chiSqTest$omnibus_p < self$options$sig)
-                pairwise_results <- private$.robustPairwiseTests(
-                    contTable, self$options$posthoc, self$options$testSelection,
-                    row_var_name = rows, col_var_name = cols)
-
-            # Validate assumptions and show warnings
-            assumptions <- private$.validateAssumptions(contTable, chiSqTest)
-            chiSqTest$pair_warning <- private$.pairwiseWarning(pairwise_results)
-            if (!is.null(chiSqTest$pair_warning)) {
-                private$.addNotice("STRONG_WARNING", .("Sparse pairwise comparisons"),
-                                   chiSqTest$pair_warning)
-                assumptions$warning_msg <- c(assumptions$warning_msg, chiSqTest$pair_warning)
-                if (assumptions$warning_level %in% c("none", "mild"))
-                    assumptions$warning_level <- "moderate"
-                self$results$posthocTable$setNote("sparse",
-                    .rocLabel(private$.safeTableLabel(chiSqTest$pair_warning), note = TRUE),
-                    init = FALSE)
-            }
-            # Keep copy-ready text and the export consistent with the strong
-            # approximation notices. The selected test and post-hoc gate stand.
-            if (pearson_omnibus && (assumptions$total_n < 20 ||
-                assumptions$prop_low_5 > 0.2 || assumptions$low_expected_1 > 0)) {
-                chiSqTest$approximation_warning <- .("The chi-square approximation is unreliable for this table. Treat the overall p-value as exploratory.")
-            }
-            if (self$options$showAssumptionsCheck) {
-                private$.displayAssumptionsCheck(assumptions, chiSqTest)
-            }
-
+        .assumptionNotices = function(assumptions, chiSqTest, pairwise_results, pearson_omnibus) {
             # Emit assumption notices once in the notices panel (no duplicate HTML banner in todo)
             # Small sample size warning
             if (pearson_omnibus && assumptions$total_n < 20) {
@@ -2541,6 +2457,115 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("The overall p-value is from Fisher's exact test"),
                     .fmt(.("{k} of {m} cells have an expected count below 5. The overall p-value is from Fisher's exact test, so the large-sample limits of the chi-square approximation do not apply to it. The standardized residuals and Cram\u00E9r's V still come from the chi-square statistic and are approximate for a table this sparse."),
                          k = assumptions$low_expected_5, m = length(chiSqTest$expected)))
+        },
+
+        # Main analysis method - Core implementation
+        .run = function() {
+            # Reset the notice buffer: without this the same notice is appended once
+            # per run cycle and the panel grows a duplicate on every option change.
+            private$.noticeList <- list()
+            private$.renderNotices()
+
+            # The aggregated-counts panel is visible:(counts) in the .r.yaml, so it is
+            # written here, before any early return, whenever a counts variable is
+            # set. Explicitly distinguish observed frequency counts from survey weights.
+            if (!is.null(self$options$counts)) {
+                weight_info <- htmltools::div(
+                    style = "padding: 10px; background-color: rgba(33, 181, 248, 0.14); border-left: 4px solid #0277bd; margin: 10px 0; color: inherit;",
+                    htmltools::h5(.("Aggregated Frequency Counts"), style = "color: inherit; margin-top: 0;"),
+                    htmltools::p(.("The data is being treated as observed integer frequency counts (each row supplies the case count for a category combination). Do not enter survey or sampling weights here: standard chi-square tests require unweighted case counts and are invalid for probability-weighted survey data."))
+                )
+                self$results$weightedDataInfo$setContent(as.character(weight_info))
+            }
+
+            # Clear before validation so a rejected run never retains old estimates.
+            private$.clearComputedResults()
+            if (!private$.handleInitialSetup()) {
+                return()
+            }
+
+            # Prepare and validate data
+            data_info <- private$.prepareAndValidateData()
+            # Defense-in-depth option domain backstops (guard callers bypassing init())
+            private$.checkSettings()
+
+            data <- data_info$data
+            rows <- data_info$rows
+            cols <- data_info$cols
+            counts <- data_info$counts
+
+            # Create contingency table
+            contTable <- private$.buildContingencyTable(data, rows, cols, counts, show_warnings = TRUE)
+            # The "Exclude missing values" checkbox is inert: listwise deletion is
+            # unconditional (see .buildContingencyTable). Only say so when the user
+            # has actually cleared the box, so the notice never appears unprompted.
+            if (!isTRUE(self$options$excl))
+                private$.addNotice(
+                    "WARNING",
+                    .("The 'Missing-value exclusion (always applied)' box has no effect"),
+                    .("Rows with a missing value on the row, column or counts variable are always excluded before the contingency table is built, whether or not this box is ticked. Counting missing values as a category of their own would add a row or a column to the table and change the degrees of freedom of the chi-square test."))
+
+            # Perform main chi-square test
+            chiSqTest <- private$.performChiSquareTest(contTable, rows, cols)
+            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the heatmap draws these r x c adjusted
+            #   standardized residuals and one critical value - the numbers the residuals table uses - so a
+            #   redraw rebuilds no table, runs no test and reads no dataset (requiresData: false).
+            # Warn whenever residuals table OR residual plot ignores a custom cutoff
+            if ((isTRUE(self$options$showResiduals) || isTRUE(self$options$plot)) &&
+                !identical(self$options$residualsCriterion, "fixed") &&
+                !isTRUE(all.equal(self$options$residualsCutoff, 2.0))) {
+                bonf_crit <- private$.calculateResidualsCriticalValue(contTable, self$options$sig, NULL)
+                private$.addNotice(
+                    "WARNING",
+                    .("The residual cutoff box is not in use"),
+                    sprintf(
+                        .("'Residual significance criterion' is set to the Bonferroni-corrected z, so cells are flagged at \u00b1%.3f and the 'Residual significance cutoff' value of %.2f is ignored. Set the criterion to 'Fixed cutoff' to use the value in the box."),
+                        bonf_crit, self$options$residualsCutoff))
+            }
+
+            if (isTRUE(self$options$plot)) {
+                cutoff_value <- if (identical(self$options$residualsCriterion, "fixed"))
+                    self$options$residualsCutoff else NULL
+                self$results$plot$setState(list(
+                    stdres = unclass(chiSqTest$stdres),
+                    critical = private$.calculateResidualsCriticalValue(contTable, self$options$sig, cutoff_value)))
+            }
+            # With a forced Fisher omnibus the chi-square approximation warnings below
+            # would call the p-value in the table unreliable and tell the user to select
+            # the test that is already in use.
+            pearson_omnibus <- identical(chiSqTest$omnibus_method, "chisq")
+
+            pairwise_results <- NULL
+            need_pairwise <- self$options$posthoc != "none"
+            if (need_pairwise && chiSqTest$omnibus_p < self$options$sig)
+                pairwise_results <- private$.robustPairwiseTests(
+                    contTable, self$options$posthoc, self$options$testSelection,
+                    row_var_name = rows, col_var_name = cols)
+
+            # Validate assumptions and show warnings
+            assumptions <- private$.validateAssumptions(contTable, chiSqTest)
+            chiSqTest$pair_warning <- private$.pairwiseWarning(pairwise_results)
+            if (!is.null(chiSqTest$pair_warning)) {
+                private$.addNotice("STRONG_WARNING", .("Sparse pairwise comparisons"),
+                                   chiSqTest$pair_warning)
+                assumptions$warning_msg <- c(assumptions$warning_msg, chiSqTest$pair_warning)
+                if (assumptions$warning_level %in% c("none", "mild"))
+                    assumptions$warning_level <- "moderate"
+                self$results$posthocTable$setNote("sparse",
+                    .rocLabel(private$.safeTableLabel(chiSqTest$pair_warning), note = TRUE),
+                    init = FALSE)
+            }
+            # Keep copy-ready text and the export consistent with the strong
+            # approximation notices. The selected test and post-hoc gate stand.
+            if (pearson_omnibus && (assumptions$total_n < 20 ||
+                assumptions$prop_low_5 > 0.2 || assumptions$low_expected_1 > 0)) {
+                chiSqTest$approximation_warning <- .("The chi-square approximation is unreliable for this table. Treat the overall p-value as exploratory.")
+            }
+            if (self$options$showAssumptionsCheck) {
+                private$.displayAssumptionsCheck(assumptions, chiSqTest)
+            }
+
+            private$.assumptionNotices(assumptions, chiSqTest, pairwise_results, pearson_omnibus)
 
             # Show educational overview if requested
             if (self$options$showEducational) {
@@ -2553,9 +2578,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.handleResidualsAnalysis(chiSqTest, contTable, rows, cols)
             }
             
-            # Generate and display clinical summary (reuses shared pairwise_results)
-            if (self$options$showClinicalSummary) {
+            if (self$options$showClinicalSummary || self$options$copyReadySentences) {
                 clinical_summary <- private$.generateClinicalSummary(chiSqTest, contTable, pairwise_results, rows, cols)
+            }
+            if (self$options$showClinicalSummary) {
                 private$.displayClinicalSummary(clinical_summary)
             }
             
@@ -2567,7 +2593,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             
             # Generate report-ready sentences if requested
             if (self$options$copyReadySentences) {
-                clinical_summary <- private$.generateClinicalSummary(chiSqTest, contTable, pairwise_results, rows, cols)
                 sentences <- private$.generateReportSentences(chiSqTest, contTable, clinical_summary, assumptions, pairwise_results)
                 private$.displayReportSentences(sentences)
             }
@@ -2638,12 +2663,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             summary_content <- htmltools::div(
                 style = summary_style,
                 htmltools::h4(.("Clinical Summary"), style = "margin-top: 0; color: inherit;"),
-                htmltools::p(clinical_summary$summary_text),
-                htmltools::div(
-                    style = "margin-top: 10px; font-size: 12px; color: inherit; opacity: 0.75;",
-                    htmltools::strong(.("Effect size interpretation:")), " ",
-                    clinical_summary$effect_sentence
-                )
+                htmltools::p(clinical_summary$summary_text)
             )
             
             self$results$clinicalSummary$setContent(as.character(summary_content))

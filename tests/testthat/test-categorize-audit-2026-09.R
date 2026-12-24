@@ -8,18 +8,16 @@ test_that("median split names the tied extreme instead of 'Insufficient break po
   skip_if_not_installed("jmvReadWrite")
   # zero-inflated count: 70% at the minimum
   d <- data.frame(nodes = c(rep(0, 70), 1:30))
-  r <- categorize(data = d, var = "nodes", method = "median")
-  n <- ca_txt(.native_notice_text(r))
+  failure <- expect_error(categorize(data = d, var = "nodes", method = "median"))
+  n <- conditionMessage(failure)
   expect_match(n, "Median split is not possible")
   expect_match(n, "equals the minimum")
   expect_match(n, "70% of the observations are tied")
   expect_false(grepl("Insufficient break points", n))
-  expect_equal(r$freqTable$rowCount, 0)
 
   # ceiling effect: 60% at the maximum
   d <- data.frame(score = c(1:40, rep(100, 60)))
-  r <- categorize(data = d, var = "score", method = "median")
-  expect_match(ca_txt(.native_notice_text(r)), "equals the maximum")
+  expect_error(categorize(data = d, var = "score", method = "median"), "equals the maximum")
 
   # an ordinary median split is untouched
   r <- categorize(data = data.frame(x = 1:100), var = "x", method = "median")
@@ -44,16 +42,19 @@ test_that("a decimal-comma manual entry is echoed back as the break points it pa
   expect_equal(r$breakpointsTable$asDF$value, c(0, 2.5, 10))
 
   # the unparsable-entry error carries the same hint
-  r <- categorize(data = d, var = "x", method = "manual", breaks = "2,5 7,5")
-  expect_match(ca_txt(.native_notice_text(r)), "Invalid manual break points.*decimal separator")
+  expect_error(categorize(data = d, var = "x", method = "manual", breaks = "2,5 7,5"),
+               "Invalid manual break points.*decimal separator")
 })
 
 test_that("plot state is set only after every validation check has passed", {
   skip_if_not_installed("jmvReadWrite")
   d <- data.frame(x = c(0, 0.25, 0.5, 0.75, 1))
   # near-coincident break points are rejected by .validateBreaks()
-  r <- categorize(data = d, var = "x", method = "manual", breaks = "0, 1e-12, 1")
-  expect_match(ca_txt(.native_notice_text(r)), "too close together")
+  ns <- asNamespace("ClinicoPath")
+  opts <- ns$categorizeOptions$new(var = "x", method = "manual", breaks = "0, 1e-12, 1")
+  a <- ns$categorizeClass$new(options = opts, data = d)
+  expect_error(a$run(), "too close together")
+  r <- a$results
   expect_null(r$plot$state)
   expect_equal(r$freqTable$rowCount, 0)
 

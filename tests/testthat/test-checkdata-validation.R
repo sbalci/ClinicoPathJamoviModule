@@ -664,7 +664,7 @@ test_that("C25/C29/C33/C34 explicit ASCII unit-token override, visibility contra
 })
 
 test_that("VAL-checkdata-22 (C25) Unicode Creatinine (U+00B5/U+03BC mol/L) enforces SI unit range on mistyped mg/dL values", {
-  # Oracle: explicit SI unit label (U+00B5 micro sign or U+03BC Greek mu) requires 30-1000 umol/L range
+  # Oracle: explicit SI unit label (U+00B5 micro sign or U+03BC Greek mu) requires 26.52-884 umol/L range
   # even when mistyped mg/dL values have median <= 20
   for (nm in c("Creatinine (\u00b5mol/L)", "Creatinine (\u03bcmol/L)")) {
     d <- stats::setNames(data.frame(c(0.8, 1.0, 1.2, rep(1.0, 15)), check.names = FALSE), nm)

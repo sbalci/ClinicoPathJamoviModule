@@ -96,10 +96,8 @@ test_that("collapsed quantile bins are reported, not silently accepted", {
 })
 
 test_that("a constant variable is refused with a clear message", {
-  res <- ca(data.frame(v = rep(50, 10)), var = "v", method = "equal", nbins = 3)
-  msg <- ca_txt(.native_notice_text(res))
-  expect_match(msg, "zero variability")
-  expect_equal(nrow(res$freqTable$asDF), 0L)
+  expect_error(ca(data.frame(v = rep(50, 10)), var = "v", method = "equal", nbins = 3),
+               "zero variability")
 })
 
 # ---------------------------------------------------------------------------

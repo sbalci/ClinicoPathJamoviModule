@@ -68,7 +68,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var1true <- jmvcore::OptionLevel$new(
                 "var1true",
                 var1true,
@@ -82,7 +83,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var2true <- jmvcore::OptionLevel$new(
                 "var2true",
                 var2true,
@@ -96,7 +98,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var3true <- jmvcore::OptionLevel$new(
                 "var3true",
                 var3true,
@@ -110,7 +113,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var4true <- jmvcore::OptionLevel$new(
                 "var4true",
                 var4true,
@@ -124,7 +128,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var5true <- jmvcore::OptionLevel$new(
                 "var5true",
                 var5true,
@@ -138,7 +143,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var6true <- jmvcore::OptionLevel$new(
                 "var6true",
                 var6true,
@@ -152,7 +158,8 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ordinal",
                     "nominal"),
                 permitted=list(
-                    "factor"))
+                    "factor",
+                    "numeric"))
             private$..var7true <- jmvcore::OptionLevel$new(
                 "var7true",
                 var7true,
@@ -919,7 +926,9 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' classic and advanced Venn diagrams and UpSet plots (UpSetR and 
 #' ComplexUpset). Reports per-set positive counts, inclusive and exclusive 
 #' intersection tables, case-level membership patterns, and optional saved 
-#' membership group assignments.
+#' membership group assignments. Use categorical variables or numeric category 
+#' codes. Rows with missing values, including numeric NaN, in a selected set 
+#' variable are omitted. A text category named "NaN" remains a valid level.
 #' 
 #'
 #' @examples
@@ -1154,13 +1163,6 @@ venn <- function(
             `if`( ! missing(var6), var6, NULL),
             `if`( ! missing(var7), var7, NULL))
 
-    for (v in var1) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var2) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var3) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var4) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var5) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var6) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
-    for (v in var7) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
 
     options <- vennOptions$new(
         var1 = var1,

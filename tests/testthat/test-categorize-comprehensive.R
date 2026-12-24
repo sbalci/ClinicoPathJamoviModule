@@ -557,21 +557,8 @@ test_that("Missing values are handled correctly", {
 test_that("All identical values trigger expected error", {
   data <- data.frame(value = rep(50, 10))
 
-  # The analysis catches zero variability itself and reports a clear message in
-  # its panel rather than letting cut()'s cryptic "breaks are not unique" reach
-  # the user. expect_error() here asserted the WORSE behaviour.
-  res <- categorize(
-    data = data,
-    var = "value",
-    method = "equal",
-    nbins = 3
-  )
-  # Errors now render in the dedicated `notices` item; `todo` carries the
-  # welcome text only and is blanked once a variable is chosen.
-  msg <- gsub("<[^>]*>", " ", as.character(.native_notice_text(res)))
-  expect_match(msg, "zero variability")
-  expect_match(msg, "constant")
-  expect_equal(nrow(res$freqTable$asDF), 0L)
+  expect_error(categorize(data = data, var = "value", method = "equal", nbins = 3),
+               "zero variability.*constant")
 })
 
 test_that("Very small sample sizes work", {
@@ -614,20 +601,8 @@ test_that("Custom labels mismatch is handled", {
 test_that("Invalid manual breaks are detected", {
   data <- data.frame(value = 1:100)
 
-  # This should trigger a warning or error
-  result <- categorize(
-    data = data,
-    var = "value",
-    method = "manual",
-    breaks = "abc, def, ghi"  # Non-numeric breaks
-  )
-
-  # Should handle error gracefully
-  expect_true(inherits(result, "categorizeResults"))
-
-  # Breakpoints table should be empty or show warning
-  break_table <- extract_table_data(result, "breakpointsTable")
-  # May be NULL or empty
+  expect_error(categorize(data = data, var = "value", method = "manual", breaks = "abc, def, ghi"),
+               "Invalid manual break points")
 })
 
 test_that("Non-numeric variable triggers error", {

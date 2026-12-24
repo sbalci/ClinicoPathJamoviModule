@@ -204,9 +204,13 @@ test_that("C15/C16: t4 (janitor) matches all-row Percent, recorded Valid Percent
   expect_identical(tbls[[4]]$validPercent, tbls[[4]]$percent)
 
   for (k in c(19L, 20L, 21L)) {
-    rk <- .val_tableone(data.frame(g = factor(paste0("L", seq_len(k)))), "g", sty = "t4")
-    has_tbl <- rk$frequencyTable$rowCount > 0
-    expect_identical(has_tbl, k <= 20L, info = paste("k =", k))
+    d <- data.frame(g = factor(paste0("L", seq_len(k))))
+    if (k > 20L) {
+      expect_error(.val_tableone(d, "g", sty = "t4"), "No selected categorical")
+    } else {
+      rk <- .val_tableone(d, "g", sty = "t4")
+      expect_equal(rk$frequencyTable$rowCount, k + 1L)
+    }
   }
 })
 

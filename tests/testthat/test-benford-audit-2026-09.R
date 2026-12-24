@@ -22,14 +22,11 @@ test_that("repaired number splices render as whole English sentences", {
   # must be unchanged and carry no jmvcore miss marker.
   skip_if_not_installed("benford.analysis")
 
-  few <- benford(data = data.frame(v = bf_benford_data(20, 12)), var = "v", digits = 1)
-  expect_true(.native_notice_has(few, "ERROR",
-    "Only 20 valid observations are available; a leading-digit distribution needs at least 30"))
-
-  bad <- benford(data = data.frame(v = c(bf_benford_data(40, 13), 0, 0, 0, -1, -2)),
-                 var = "v", digits = 1)
-  expect_true(.native_notice_has(bad, "ERROR",
-    "The selected variable contains 3 zero and 2 negative values."))
+  expect_error(benford(data = data.frame(v = bf_benford_data(20, 12)), var = "v", digits = 1),
+    "Only 20 valid observations are available; a leading-digit distribution needs at least 30")
+  bad <- data.frame(v = c(bf_benford_data(40, 13), 0, 0, 0, -1, -2))
+  expect_error(benford(data = bad, var = "v", digits = 1),
+               "The selected variable contains 3 zero and 2 negative values.", fixed = TRUE)
 
   ok <- benford(data = data.frame(v = bf_benford_data(400, 14)), var = "v", digits = 1)
   for (item in c("explanation", "todo", "reportSentence", "text", "text2"))

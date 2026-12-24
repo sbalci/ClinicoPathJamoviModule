@@ -52,7 +52,8 @@ options:
             The single variable to assess. Any type is accepted; numeric variables
             additionally receive outlier detection and the numeric distribution
             summary, while factor and character variables receive the categorical
-            summary instead.
+            summary instead. Empty and whitespace-only labels count as missing.
+            The literal label "NA" remains an observed category.
 
     - name: showOutliers
       title: Outlier analysis
@@ -110,7 +111,12 @@ options:
       default: true
       description:
           R: >
-            Perform context-specific validation for clinical variables (age, lab values, etc.). Heuristic ranges may need adjustment.
+            Screen age in years, weight in kilograms, height in cm or m, hemoglobin
+            in g/L or g/dL, and creatinine in mg/L, mg/dL, umol/L or mmol/L.
+            Names and unit labels determine which heuristic checks apply. Without
+            labels, the checks assume years and kilograms and infer height and
+            laboratory units from the median. Confirm units and relevance to the
+            study population before acting on flags.
 
     - name: outlierTransform
       title: Outlier-detection transformation
@@ -139,7 +145,9 @@ options:
             values sit rather than a test of the mechanism; enable this to state that
             limitation explicitly in the Quality Assessment Summary (and, when Data
             patterns is also enabled, as a row of that table). No formal MCAR test is
-            performed by this analysis.
+            performed by this analysis. To request the test, open Multi-Variable
+            Visual Quality, select at least two varying numeric variables and enable
+            Missing value analysis. The report explains when the test cannot be run.
 
     - name: cvMinMean
       title: Minimum mean for CV calculation

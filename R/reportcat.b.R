@@ -128,7 +128,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     x <- mydata[[var]]
                     if (is.factor(x)) {
                         old_levels <- levels(x)
-                        non_na_blank <- !is.na(old_levels) & !nzchar(trimws(old_levels))
+                        non_na_blank <- !is.na(old_levels) & private$.blankLabel(old_levels)
                         blank_mask <- is.na(old_levels) | non_na_blank
                         if (any(blank_mask)) {
                             if (any(non_na_blank) &&
@@ -144,7 +144,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             mydata[[var]] <- x
                         }
                     } else if (is.character(x)) {
-                        is_blank_char <- !is.na(x) & !nzchar(trimws(x))
+                        is_blank_char <- !is.na(x) & private$.blankLabel(x)
                         if (any(is_blank_char)) {
                             blank_recoded_vars <- c(blank_recoded_vars, var)
                             x[is_blank_char] <- NA_character_
@@ -195,6 +195,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 })]
 
                 if (length(empty_vars) == length(myvars)) {
+                    if (wt$weighted)
+                        jmvcore::reject(
+                            .("Every selected variable is empty or all-missing among rows with positive weight. Check the weights and selected variables."),
+                            code = "all_empty")
                     jmvcore::reject(
                         .fmt(
                             .("Every selected variable was empty or all-missing, so there is nothing to summarize: {vars}. Select at least one variable that has observed categories."),
@@ -287,6 +291,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Summarize a single categorical variable as formatted HTML lines
+        # PCRE horizontal and vertical whitespace include nonbreaking spaces.
+        # Keep internal spaces and nonblank labels exactly as recorded.
+        .blankLabel = function(x) !nzchar(trimws(x, whitespace = "[\\h\\v]")),
+
         .summarizeVariable = function(myvar, mydata, wt) {
             x <- mydata[[myvar]]
             total_obs <- wt$total
@@ -471,7 +479,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                  misuse, fallback_reason, wt, raw_n) {
             notices <- list()
             if (length(empty_vars) > 0L) {
-                excl_msg <- if (length(empty_vars) == 1L) {
+                excl_msg <- if (wt$weighted) {
+                    .fmt(.("Excluded {vars} because no category was recorded among rows with positive weight."),
+                         vars = paste(empty_vars, collapse = ", "))
+                } else if (length(empty_vars) == 1L) {
                     .fmt(
                         .("1 selected variable was empty or all-missing and was excluded: {vars}."),
                         vars = empty_vars
@@ -931,6 +942,9 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .resetOutputs = function() {
             .deleteTableRows(self$results$frequencies)
             self$results$frequencies$setNote("base", NULL)
+            keys <- names(self$results$frequencies$notes)
+            for (key in grep("^omitted:", keys, value = TRUE))
+                self$results$frequencies$setNote(key, NULL)
             self$results$frequencies$setVisible(FALSE)
             for (item in c("todo", "text", "text1", "clinicalSummary",
                            "reportSentences", "assumptions")) {
@@ -1086,7 +1100,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
             }
             if (n_excluded > 0L) {
-                excl_phrase <- if (n_excluded == 1L) {
+                excl_phrase <- if (wt$weighted) {
+                    glue::glue(.("Excluded {vars} because no category was recorded among rows with positive weight."),
+                               vars = paste(htmltools::htmlEscape(excluded_vars), collapse = ", "))
+                } else if (n_excluded == 1L) {
                     glue::glue(.("1 selected variable was excluded as empty or all-missing: {vars}."),
                                vars = htmltools::htmlEscape(excluded_vars))
                 } else {
@@ -1097,7 +1114,24 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 base_desc <- paste(base_desc, excl_phrase)
             }
 
-            quality_desc <- if (raw_max == 0 && n_excluded == 0L) {
+            quality_desc <- if (wt$weighted) {
+                selected <- unique(c(variables, excluded_vars))
+                incomplete <- sum(!stats::complete.cases(data[selected]))
+                source_desc <- glue::glue(
+                    .("At least one selected value is missing in {incomplete} of {rows} source rows."),
+                    incomplete = private$.formatCount(incomplete, is_int = TRUE), rows = raw_str)
+                weight_desc <- if (raw_max == 0) {
+                    .("All analyzed variables are complete among rows with positive weight.")
+                } else if (identical(min_missing, max_missing)) {
+                    glue::glue(.("For each analyzed variable, missing values account for {rate} of total weight."),
+                               rate = max_missing)
+                } else {
+                    glue::glue(
+                        .("The percentage of total weight with missing values ranges from {min} to {max} across analyzed variables (mean {avg}). The highest percentage occurs in {var}."),
+                        min = min_missing, max = max_missing, avg = avg_missing, var = worst_var)
+                }
+                paste(source_desc, weight_desc)
+            } else if (raw_max == 0 && n_excluded == 0L) {
                 .("No missing values in any of the selected variables.")
             } else if (raw_max == 0 && n_excluded > 0L) {
                 if (n_excluded == 1L) {
@@ -1109,9 +1143,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
             } else if (n_vars == 1L) {
-                base_q <- if (wt$weighted)
-                    glue::glue(.("Missing values account for {rate} of total weight."), rate = max_missing)
-                else glue::glue(.("Missing values: {rate} of cases."), rate = max_missing)
+                base_q <- glue::glue(.("Missing values: {rate} of cases."), rate = max_missing)
                 if (n_excluded > 0L) {
                     excl_note <- if (n_excluded == 1L) {
                         .("1 additional selected variable was 100.0% missing and excluded.")
@@ -1156,7 +1188,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 quality = .("Data Completeness"),
                 quality_desc = quality_desc,
                 clinical_use = .("Clinical Applications"),
-                use_desc = .("After reviewing any warnings in this output, these descriptive summaries can be used for baseline characteristics tables, data quality assessment, and exploratory reporting in clinical research (point counts and percentages only; compute Wilson or exact confidence intervals separately where precision bounds are required).")
+                use_desc = if (wt$weighted)
+                    .("Weighted percentages describe rows with positive weight. For uncertainty intervals, account for how the weights were defined and how observations were sampled.")
+                else
+                    .("After reviewing any warnings in this output, these descriptive summaries can be used for baseline characteristics tables, data quality assessment, and exploratory reporting in clinical research (point counts and percentages only; compute Wilson or exact confidence intervals separately where precision bounds are required).")
             )
 
             return(interpretation)
@@ -1193,7 +1228,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             )
                         } else if (wt$weighted) {
                             glue::glue(
-                                .("For {variable}, all observed cases fell in '{category}' (n = {n} of {valid} weighted valid cases, {percent})."),
+                                .("For {variable}, all recorded values among rows with positive weight fell in '{category}' ({n} of {valid} total valid weight, {percent})."),
                                 variable = esc_var, category = esc_cat, n = n_str, valid = valid_str, percent = most_common_pct
                             )
                         } else {
@@ -1207,7 +1242,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         esc_cats <- paste0("'", htmltools::htmlEscape(most_common[1:5]), "'", collapse = ", ")
                         if (wt$weighted) {
                             glue::glue(
-                                .("For {variable}, {k} categories were equally the most frequent (n = {n} of {valid} weighted valid cases each, {percent} each); the first 5 are {categories}."),
+                                .("For {variable}, {k} categories tied for the largest share of valid weight ({n} of {valid} each, {percent} each). The first five are {categories}."),
                                 variable = esc_var, k = length(most_common), categories = esc_cats, n = n_str, valid = valid_str, percent = most_common_pct
                             )
                         } else {
@@ -1225,7 +1260,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             )
                         } else if (wt$weighted) {
                             glue::glue(
-                                .("For {variable}, {categories} were equally the most frequent categories (n = {n} of {valid} weighted valid cases each, {percent} each)."),
+                                .("For {variable}, {categories} tied for the largest share of valid weight ({n} of {valid} each, {percent} each)."),
                                 variable = esc_var, categories = esc_cats, n = n_str, valid = valid_str, percent = most_common_pct
                             )
                         } else {
@@ -1243,7 +1278,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             )
                         } else if (wt$weighted) {
                             glue::glue(
-                                .("For {variable}, the most common category was '{category}' (n = {n} of {valid} weighted valid cases, {percent})."),
+                                .("For {variable}, '{category}' accounted for the largest share of valid weight ({n} of {valid}, {percent})."),
                                 variable = esc_var, category = esc_cat, n = n_str, valid = valid_str, percent = most_common_pct
                             )
                         } else {
@@ -1265,7 +1300,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             )
                         } else if (wt$weighted) {
                             glue::glue(
-                                .("Missing data: {n} of {total} weighted cases ({percent})."),
+                                .("Missing values accounted for {n} of {total} total weight ({percent})."),
                                 n = miss_str, total = total_str, percent = missing_pct
                             )
                         } else {
@@ -1346,7 +1381,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 how_2 = .("Review the variable summaries and data quality metrics"),
                 how_3 = .("Use the copy-ready sentences for clinical reports if needed"),
                 output_title = .("Outputs Provided"),
-                output_desc = .("Variable-by-variable summaries with counts and valid-case percentages, visual summary table, clinical interpretation, data quality guidance, and copy-ready report sentences (for uncertainty intervals on proportions, compute Wilson or exact binomial CIs separately).")
+                output_desc = .("The analysis provides counts and valid-case percentages, a visual summary table, clinical interpretation, data quality guidance and report sentences. Calculate uncertainty intervals separately using a method appropriate for the sampling design and any weights.")
             )
 
             return(about_content)
@@ -1448,12 +1483,12 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         wt_n_str <- private$.formatCount(n_valid_wt, is_int = wt$is_int)
                         if (n_valid_unwt == 1L) {
                             glue::glue(
-                                .("Variable '{var}' has only 1 observed category (1 unweighted valid row; weighted total {wt_n}). A constant (zero-variance) variable cannot stratify or serve as a predictor in downstream analyses."),
+                                .("Variable '{var}' has only 1 observed category among rows with positive weight (1 unweighted valid row; weighted total {wt_n}). It cannot distinguish groups within these rows."),
                                 var = esc_var, wt_n = wt_n_str
                             )
                         } else {
                             glue::glue(
-                                .("Variable '{var}' has only 1 observed category ({n} unweighted valid rows; weighted total {wt_n}). A constant (zero-variance) variable cannot stratify or serve as a predictor in downstream analyses."),
+                                .("Variable '{var}' has only 1 observed category among rows with positive weight ({n} unweighted valid rows; weighted total {wt_n}). It cannot distinguish groups within these rows."),
                                 var = esc_var, n = unwt_str, wt_n = wt_n_str
                             )
                         }

@@ -345,6 +345,8 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "vars",
                     "condensationvar",
+                    "weight",
+                    "engine",
                     "excl",
                     "maxvars",
                     "colorPalette",
@@ -394,7 +396,9 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   the values used for the Alluvial Diagram.
 #' @param condensationvar The starting variable for counting distinct paths as
 #'   axes are added. The ratio is 100 times the number of distinct paths divided
-#'   by the number of unweighted rows. A value of 100 means every path is
+#'   by the number of analyzed rows. Dataset frequencies expand rows unless an
+#'   explicit GG Alluvial weight is selected. With an explicit weight, the
+#'   denominator counts source rows once. A value of 100 means every path is
 #'   unique.
 #' @param excl Exclude missing values from the analysis.
 #' @param marg Include marginal plots.
@@ -423,8 +427,10 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   using a perceptually uniform palette (when Color palette is set to
 #'   Default).
 #' @param plotSubtitle Subtitle for the plot (shown below the title).
-#' @param weight Optional weight variable for flow thickness. If not provided,
-#'   counts are used.
+#' @param weight Optional GG Alluvial weight for flow thickness. When dataset
+#'   weights are active, select the same frequency column to apply it once or
+#'   turn off dataset weighting. With this weight selected, the condensation
+#'   panel counts each analyzed source row once.
 #' @param sankeyStyle Apply Sankey diagram styling (narrow nodes, sigmoid
 #'   curves).
 #' @param curveType Curve style for flows. Requires ggalluvial engine.

@@ -27,7 +27,8 @@ checkdata(
 \item{var}{The single variable to assess. Any type is accepted; numeric
 variables additionally receive outlier detection and the numeric
 distribution summary, while factor and character variables receive the
-categorical summary instead.}
+categorical summary instead. Empty and whitespace-only labels count as
+missing. The literal label "NA" remains an observed category.}
 
 \item{showOutliers}{Detect potential outliers using three methods - z-score
 (|z| > 3, reachable from n = 11 by Shiffler's bound), the IQR fence (1.5 x
@@ -50,8 +51,12 @@ distributions.}
 \item{rareCategoryThreshold}{Percentage threshold for flagging rare
 categories (important for chi-squared assumptions and modeling).}
 
-\item{clinicalValidation}{Perform context-specific validation for clinical
-variables (age, lab values, etc.). Heuristic ranges may need adjustment.}
+\item{clinicalValidation}{Screen age in years, weight in kilograms, height
+in cm or m, hemoglobin in g/L or g/dL, and creatinine in mg/L, mg/dL,
+umol/L or mmol/L. Names and unit labels determine which heuristic checks
+apply. Without labels, the checks assume years and kilograms and infer
+height and laboratory units from the median. Confirm units and relevance to
+the study population before acting on flags.}
 
 \item{outlierTransform}{Apply transformation before outlier detection to
 handle skewed distributions (especially right-skewed lab values).}
@@ -62,7 +67,10 @@ be computed from a single variable, so this analysis reports heuristics
 about where the missing values sit rather than a test of the mechanism;
 enable this to state that limitation explicitly in the Quality Assessment
 Summary (and, when Data patterns is also enabled, as a row of that table).
-No formal MCAR test is performed by this analysis.}
+No formal MCAR test is performed by this analysis. To request the test,
+open Multi-Variable Visual Quality, select at least two varying numeric
+variables and enable Missing value analysis. The report explains when the
+test cannot be run.}
 
 \item{cvMinMean}{Suppress coefficient of variation when absolute mean is
 below this threshold (avoids instability).}

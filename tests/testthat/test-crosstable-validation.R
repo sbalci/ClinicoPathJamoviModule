@@ -405,8 +405,8 @@ test_that("C28 VAL-crosstable-05 grouping variable included in vars is cleanly r
   # Oracle: explicit error refusal across all styles
   d <- val_ct_tiny()
   for (sty in c("gtsummary", "arsenal", "finalfit", "nejm")) {
-    res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "grp"), group = "grp", sty = sty))
-    expect_true(.native_notice_has(res, "ERROR"), info = sty)
+    expect_error(crosstable(data = d, vars = c("x_cont", "grp"), group = "grp", sty = sty),
+                 "Grouping variable also selected", info = sty)
   }
 })
 
@@ -592,7 +592,7 @@ test_that("VAL-crosstable-13 AUD-crosstable-09 VAL-crosstable-18 quantile type, 
   expect_match(rg$notes$content, "independent observations")
   expect_match(rg$notes$content, "unweighted and assume independent observations")
   expect_identical(rg$qvalueExplanation$title, "Multiple Testing Adjustment Explanation")
-  expect_identical(rg$testInformation$title, "Multiple Testing Adjustment Guide")
+  expect_false("testInformation" %in% names(rg$items))
 })
 
 test_that("R reserved-word column names (In, Repeat, Function) succeed across all 6 styles", {

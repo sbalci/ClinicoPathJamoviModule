@@ -109,6 +109,20 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             sprintf("= %.4f", p)
         },
 
+        # Compare the endpoints directly at the 100-fold boundary. Subtracting
+        # logarithms can turn 6..600 into 1.9999999999999998 decades. Keep the
+        # displayed span and both gates on the same side of the threshold, even
+        # when a narrower range rounds up to 2 or the endpoint ratio overflows.
+        .decades = function(x) {
+            ends <- range(x)
+            span <- diff(log10(ends))
+            # Allow only roundoff from the two recorded endpoints and division.
+            # For example, 100 * 0.07 rounds above 7. An infinite ratio is
+            # safely above the threshold, while the log span remains finite.
+            if (ends[2] / ends[1] >= 100 * (1 - 2 * .Machine$double.eps)) max(2, span)
+            else min(2 - .Machine$double.eps, span)
+        },
+
         # Span of the data in orders of magnitude, for the two-decade precondition.
         # The raw range let one stray value open the gate: 399 platelet-like values
         # plus a single 2 read "Departure detected" in 60 of 60 simulated samples.
@@ -129,8 +143,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             q <- stats::quantile(lg, c(0.25, 0.75), names = FALSE)
             reach <- 3 * (q[2] - q[1])
             keep <- lg >= q[1] - reach & lg <= q[2] + reach
-            if (diff(range(lg)) < 2 || mean(!keep) > 0.05) keep <- rep(TRUE, length(lg))
-            list(span = diff(range(lg[keep])), min = min(x[keep]), max = max(x[keep]),
+            if (private$.decades(x) < 2 || mean(!keep) > 0.05) keep <- rep(TRUE, length(lg))
+            list(span = private$.decades(x[keep]), min = min(x[keep]), max = max(x[keep]),
                  strays = sort(x[!keep]))
         },
 
@@ -366,14 +380,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .validate = function() {
-            if (is.null(self$options$var)) {
-                return(FALSE)
-            }
-
             if (nrow(self$data) == 0) {
-                private$.addNotice("ERROR", .("Analysis stopped: no rows to analyze"),
+                private$.rejectAnalysis(.("Analysis stopped: no rows to analyze"),
                     .("The dataset passed to this analysis contains zero rows, so no leading digits could be extracted and nothing below was computed. Check whether a row filter is excluding every case."))
-                return(FALSE)
             }
 
             # Enhanced validation with clinical guidance
@@ -412,10 +421,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     ""
                 }
-                private$.addNotice("ERROR", .("Analysis stopped: too few valid observations"),
+                private$.rejectAnalysis(.("Analysis stopped: too few valid observations"),
                     paste0(.fmt(.("Only {n} valid observations are available; a leading-digit distribution needs at least 30 (and 100 or more before the tests carry useful power), so nothing below was computed. Select a variable with more recorded values, or pool comparable measurements before running this analysis."),
                                 n = valid_count), nonpos_notice))
-                return(FALSE)
             }
 
             # Check for positive values only (Benford's Law requirement)
@@ -423,10 +431,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 zero_count <- sum(non_na_data == 0)
                 negative_count <- sum(non_na_data < 0)
 
-                private$.addNotice("ERROR", .("Analysis stopped: non-positive values present"),
+                private$.rejectAnalysis(.("Analysis stopped: non-positive values present"),
                     .fmt(.("The selected variable contains {zeros} zero and {negatives} negative values. A leading digit is undefined for these, so nothing below was computed. Filter them out, analyze increases and decreases separately if the variable is a change score, or choose a naturally positive measurement."),
                             zeros = zero_count, negatives = negative_count))
-                return(FALSE)
             }
 
             # Check for multiple orders of magnitude (Benford's Law requirement)
@@ -945,22 +952,28 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     value = "", interpretation = ""))
         },
 
-        # Show/hide every computed output in one place. With no variable
-        # selected the six labelled summary rows, the empty Preformatted and
-        # Html sections and the empty plot box would otherwise frame the
-        # "Getting Started" panel that is trying to explain what to select.
-        # This is option-driven visibility (variable chosen or not), set
-        # explicitly on BOTH branches, not a failure signal.
-        # The three text outputs of a run that stopped. They stay in place
-        # (rule 5: a failure never hides an output) and say why they are empty,
-        # so a title is not left with nothing under it.
-        .markNotComputed = function() {
+        # Clear all prior data before validation, including when the variable
+        # was removed, and discard any partial output after a computation error.
+        .clearComputed = function() {
+            .deleteTableRows(self$results$digitDistribution)
+            self$results$digitDistribution$setNote("precision", NULL, init = FALSE)
+            .deleteTableRows(self$results$binMembership)
+            self$results$text$setContent("")
+            self$results$text2$setContent("")
+            self$results$reportSentence$setContent("<div></div>")
+            self$results$plot$setState(NULL)
+            private$.blankSummaryRows()
+        },
+
+        .rejectAnalysis = function(title, content) {
             msg <- .("Not computed because the analysis stopped. The reason is given above.")
             self$results$text$setContent(msg)
             self$results$text2$setContent(msg)
             self$results$reportSentence$setContent(paste0("<p><em>", msg, "</em></p>"))
+            jmvcore::reject(.noticeText(paste(title, content)))
         },
 
+        # Visibility follows selection, never whether a computation succeeded.
         .setComputedVisible = function(visible) {
             r <- self$results
             for (item in list(r$summary, r$explanation, r$todo,
@@ -1123,8 +1136,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.noticeList <- list()
             private$.renderNotices()
 
-            .deleteTableRows(self$results$digitDistribution)
-            .deleteTableRows(self$results$binMembership)
+            private$.clearComputed()
 
             # Welcome message when no variable selected
             if (is.null(self$options$var)) {
@@ -1136,26 +1148,10 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$welcome$setVisible(FALSE)
             private$.setComputedVisible(TRUE)
 
-            # Clear every computed output BEFORE validation so data-only edits
-            # (filters, cell edits) cannot leave stale results above an error.
-            self$results$text$setContent("")
-            self$results$text2$setContent("")
-            self$results$reportSentence$setContent("<div></div>")
-            self$results$plot$setState(NULL)
-            private$.blankSummaryRows()
-
             self$results$explanation$setContent(private$.generateClinicalExplanation())
             self$results$todo$setContent(private$.generateGuidelinesHtml())
 
-            # Validate inputs. Per jamovi Library Review Rule 5, setVisible(FALSE)
-            # is strictly option-driven (var selected vs NULL) and never used as
-            # an error mechanism; stale values were already blanked above, so the
-            # layout stays in place beside the notices without
-            # collapsing the results pane during live edits.
-            if (!private$.validate()) {
-                private$.markNotComputed()
-                return()
-            }
+            private$.validate()
 
             mydata <- self$data
             var <- jmvcore::toNumeric(mydata[[self$options$var]])
@@ -1165,10 +1161,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             digits <- self$options$digits %||% 2
             if (!is.numeric(digits) || length(digits) != 1L || !is.finite(digits) ||
                 digits != floor(digits) || digits < 1 || digits > 3) {
-                private$.addNotice("ERROR", .("Analysis stopped: invalid number of digits"),
+                private$.rejectAnalysis(.("Analysis stopped: invalid number of digits"),
                     .("Number of digits must be a whole number between 1 and 3."))
-                private$.markNotComputed()
-                return()
             }
             digits <- as.integer(digits)
 
@@ -1240,12 +1234,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # values, so an error here is unexpected: report R's message as it is
         # rather than guess a cause from English words in it.
         .handleRunError = function(e) {
-            .deleteTableRows(self$results$digitDistribution)
-            .deleteTableRows(self$results$binMembership)
-            private$.blankSummaryRows()
-            private$.markNotComputed()
-            self$results$plot$setState(NULL)
-            private$.addNotice("ERROR", .("Benford analysis could not be completed"),
+            private$.clearComputed()
+            private$.rejectAnalysis(.("Benford analysis could not be completed"),
                 .fmt(.("No results below were produced for this variable. The error reported was: {msg}"),
                      msg = conditionMessage(e)))
         },
@@ -1273,9 +1263,10 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             min_c <- min(cleaned_data)
             max_c <- max(cleaned_data)
+            group_mark <- if (identical(getOption("OutDec"), ",")) " " else ","
             ratio_val <- max_c / min_c
             ratio_txt <- if (is.finite(ratio_val)) {
-                base::format(round(ratio_val, 2), big.mark = ",", trim = TRUE, scientific = FALSE)
+                base::format(round(ratio_val, 2), big.mark = group_mark, trim = TRUE, scientific = FALSE)
             } else {
                 sprintf("10^%.1f", log10(max_c) - log10(min_c))
             }
@@ -1301,10 +1292,10 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             enhanced_text <- paste0(
                 "\n", .("Data summary:"), "\n",
                 "  ", .fmt(.("Total observations: {n}"),
-                              n = base::format(length(cleaned_data), big.mark = ",")), "\n",
+                              n = base::format(length(cleaned_data), big.mark = group_mark)), "\n",
                 "  ", .fmt(.("Data range: {min} to {max}"),
-                              min = base::format(min_c, big.mark = ",", scientific = FALSE),
-                              max = base::format(max_c, big.mark = ",", scientific = FALSE)), "\n",
+                              min = base::format(min_c, big.mark = group_mark, scientific = FALSE),
+                              max = base::format(max_c, big.mark = group_mark, scientific = FALSE)), "\n",
                 "  ", .fmt(.("Range ratio: {ratio}x"),
                               ratio = ratio_txt), "\n",
                 "\n", dist_table, "\n",

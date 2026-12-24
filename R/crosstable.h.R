@@ -127,7 +127,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         tablestyle4 = function() private$.items[["tablestyle4"]],
         summary = function() private$.items[["summary"]],
         qvalueExplanation = function() private$.items[["qvalueExplanation"]],
-        testInformation = function() private$.items[["testInformation"]],
         smdTable = function() private$.items[["smdTable"]],
         notes = function() private$.items[["notes"]]),
     private = list(),
@@ -270,17 +269,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "sty",
                     "p_adjust",
                     "excl")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="testInformation",
-                title="Multiple Testing Adjustment Guide",
-                visible=FALSE,
-                clearWith=list(
-                    "vars",
-                    "group",
-                    "sty",
-                    "p_adjust",
-                    "excl")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="smdTable",
@@ -416,7 +404,6 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$testInformation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$smdTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$notes} \tab \tab \tab \tab \tab a preformatted \cr
 #' }

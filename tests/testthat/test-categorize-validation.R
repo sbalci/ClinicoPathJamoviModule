@@ -155,15 +155,10 @@ test_that("C06: median split matches exact min/median/max and refuses tied extre
   expect_equal(r1$breakpointsTable$asDF$value, c(10, 22.5, 60), tolerance = 1e-12)
   expect_equal(r1$freqTable$asDF$n[1:2], c(5L, 5L))
 
-  r_min <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(0, 7), 1, 2, 3)),
-                                    var = "x", method = "median", showplot = FALSE))
-  expect_equal(r_min$freqTable$rowCount, 0L)
-  expect_match(.val_strip(.native_notice_text(r_min)), "equals the minimum")
-
-  r_max <- .val_quiet(categorize_fn(data = data.frame(x = c(1, 2, 3, rep(10, 7))),
-                                    var = "x", method = "median", showplot = FALSE))
-  expect_equal(r_max$freqTable$rowCount, 0L)
-  expect_match(.val_strip(.native_notice_text(r_max)), "equals the maximum")
+  expect_error(categorize_fn(data = data.frame(x = c(rep(0, 7), 1, 2, 3)),
+                             var = "x", method = "median", showplot = FALSE), "equals the minimum")
+  expect_error(categorize_fn(data = data.frame(x = c(1, 2, 3, rep(10, 7))),
+                             var = "x", method = "median", showplot = FALSE), "equals the maximum")
 })
 
 test_that("C07: jenks exact breaks match independent Fisher-Jenks DP when nbins < n_unique", {
@@ -434,7 +429,7 @@ test_that("C17 (VAL-categorize-06): reused analysis clears stale addtodata Outpu
   expect_true(an$results$addtodata$isFilled())
   an$.__enclos_env__$private$.data <- data.frame(x = rep(5, 10))
   an$.__enclos_env__$private$.init()
-  an$.__enclos_env__$private$.run()
+  expect_error(an$.__enclos_env__$private$.run(), "zero variability")
   expect_true(an$results$addtodata$isNotFilled())
   # And recovers cleanly when valid data return
   an$.__enclos_env__$private$.data <- data.frame(x = 1:10)
@@ -704,9 +699,8 @@ test_that("F09/F10: trailing commas, negative rownames, HTML cells, subnormal pl
   categorize_fn <- .val_fn("categorize")
 
   # Trailing commas rejected symmetrically
-  r_tc <- .val_quiet(categorize_fn(data = data.frame(x = 1:30), var = "x", method = "manual",
-                                   breaks = "10, 20,", showplot = FALSE))
-  expect_match(.val_strip(.native_notice_text(r_tc)), "Invalid manual break points")
+  expect_error(categorize_fn(data = data.frame(x = 1:30), var = "x", method = "manual",
+                             breaks = "10, 20,", showplot = FALSE), "Invalid manual break points")
   r_tl <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "equal",
                                    nbins = 2, labels = "custom", customlabels = "Low, High,", showplot = FALSE))
   expect_match(.val_strip(.native_notice_text(r_tl)), "mismatch")
@@ -893,7 +887,8 @@ test_that("Security Cat-I: backend option backstops reject out-of-range/invalid 
     an$init(noThrow = TRUE)
     an$run(noThrow = TRUE)
     expect_equal(an$results$freqTable$rowCount, 0, info = paste(opt_nm, bad_val))
-    expect_true(.native_notice_has(an$results, "ERROR"), info = paste(opt_nm, bad_val))
+    expect_identical(an$status, "error", info = paste(opt_nm, bad_val))
+    expect_true(an$errored, info = paste(opt_nm, bad_val))
   }
 
   check_rejects("nbins", 1L)

@@ -483,15 +483,9 @@ test_that("tableone handles missing data in all variables", {
 # ═══════════════════════════════════════════════════════════
 
 test_that("janitor style explains why continuous variables are not tabulated", {
-  # janitor (t4) tabulates one row per distinct value, so on a continuous
-  # variable it produced a row per patient labelled "41.9504137110896". It now
-  # skips numeric measurements and says which, rather
-  # than emitting an unreadable table (or, previously, signalling a condition).
-  res <- tableone(
-    data = tableone_test,
-    vars = c("Age", "TumorSize"),  # Continuous vars
-    sty = "t4"                     # Janitor style
-  )
+  expect_error(tableone(data = tableone_test, vars = c("Age", "TumorSize"), sty = "t4"),
+               "No selected categorical")
+  res <- tableone(data = tableone_test, vars = c("Age", "TumorSize", "Sex"), sty = "t4")
   txt <- tableone_freq_text(res)
   expect_match(txt, "Not tabulated")
   expect_match(txt, "not categorical")

@@ -176,7 +176,7 @@ test_that("vartree: a one-observation summary leaves the SD out instead of print
   expect_identical(sum(grepl("SD=", tree, fixed = TRUE)), 3L)
 
   notice <- .rel_notice_text(res)
-  expect_match(notice, "SD is undefined for a single case and is left out there", fixed = TRUE)
+  expect_match(notice, "SD is omitted when only one observation is available", fixed = TRUE)
   expect_no_match(notice, "SD=NA", fixed = TRUE)
   expect_no_match(notice, "independently of the missing-value exclusion setting", fixed = TRUE)
 })

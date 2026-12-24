@@ -121,17 +121,6 @@ items:
           - p_adjust
           - excl
 
-    - name: testInformation
-      title: "Multiple Testing Adjustment Guide"
-      type: Html
-      visible: false
-      clearWith:
-          - vars
-          - group
-          - sty
-          - p_adjust
-          - excl
-
     - name: smdTable
       title: "Standardized Mean Differences (Balance)"
       type: Table

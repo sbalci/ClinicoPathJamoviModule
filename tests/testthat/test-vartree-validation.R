@@ -295,7 +295,7 @@ test_that("C15: guard boundaries fire at exact threshold - 1 / threshold / thres
   set.seed(20260101)
   for (mn in c(2L, 3L, 4L)) {
     d <- data.frame(G = factor(c(rep("Big", 60), rep("Small", mn))), X = stats::rnorm(60 + mn, 50, 10))
-    expect_identical(grepl("Mean and SD Shown for Very Small Subgroups",
+    expect_identical(grepl("Mean Shown for Very Small Subgroups",
                            as.character(.native_notice_text(.vt_call(d, vars = "G", summaryvar = "X"))), fixed = TRUE),
                      mn < 3L)
   }
@@ -611,7 +611,7 @@ test_that("C15: VAL-vartree-19 small mean/SD warning fires on sparse non-missing
   d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))),
                   Age = c(seq(40, 69), 55, rep(NA_real_, 29)))
   res <- .vt_call(d, vars = "Stage", summaryvar = "Age", summarylocation = "leafonly")
-  expect_match(as.character(.native_notice_text(res)), "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Mean Shown for Very Small Subgroups", fixed = TRUE)
 })
 
 test_that("C17: VAL-vartree-20 legend=TRUE renders a legend even with default varnames=FALSE", {
@@ -849,7 +849,7 @@ test_that("IR-vartree-05: medianiqr small-subgroup warning does not mislabel as 
   not_txt <- as.character(.native_notice_text(.vt_call(d, vars = "G", summaryvar = "Val",
                                    summarystat = "medianiqr")))
   expect_match(not_txt, "Median and IQR Shown for Very Small Subgroups", fixed = TRUE)
-  expect_false(grepl("Mean and SD Shown for Very Small Subgroups", not_txt, fixed = TRUE))
+  expect_false(grepl("Mean Shown for Very Small Subgroups", not_txt, fixed = TRUE))
   expect_false(grepl("SD=NA", not_txt, fixed = TRUE))
 })
 
@@ -1016,7 +1016,8 @@ test_that("RF-review: non-finite summaryvar warns, excludes Inf/NaN, and prints 
   nt_m <- as.character(.native_notice_text(r_mean))
   fl_m <- vapply(.vt_nodes(r_mean), `[[`, character(1), "text_flat")
   expect_match(nt_m, "Non-Finite Summary Values", fixed = TRUE)
-  expect_match(nt_m, "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(nt_m, "Unavailable Continuous Summaries", fixed = TRUE)
+  expect_false(grepl("Mean Shown for Very Small Subgroups", nt_m, fixed = TRUE))
   expect_true(any(grepl("WithInf, 4", fl_m, fixed = TRUE) & grepl("mean=20.0 mv=1", fl_m, fixed = TRUE) &
                     grepl("SD=10.0 mv=1", fl_m, fixed = TRUE)))
   expect_true(any(grepl("OnlyInf, 2", fl_m, fixed = TRUE) & grepl("mean=NA mv=2", fl_m, fixed = TRUE)))

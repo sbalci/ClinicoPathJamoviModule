@@ -177,7 +177,7 @@ test_that("crosstable NEJM, Lancet and Hmisc: the table says what its cells cont
     res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "arm", sty = "nejm")
     text <- .rel_text(res$tablestyle4$content)
     expect_match(text, "lower quartile, the median and the upper quartile", fixed = TRUE)
-    expect_match(text, "proportion followed by the count over the group total", fixed = TRUE)
+    expect_match(text, "count over the number of non-missing observations in that group", fixed = TRUE)
 })
 
 test_that("crosstable SMD: a categorical variable has no signed SMD, only its size", {

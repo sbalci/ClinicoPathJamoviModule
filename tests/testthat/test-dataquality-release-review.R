@@ -14,8 +14,9 @@ test_that("Little's MCAR test is actually reachable", {
   desc <- read.dcf("../../DESCRIPTION")
   imports <- trimws(strsplit(desc[1, "Imports"], ",")[[1]])
   suggests <- trimws(strsplit(desc[1, "Suggests"], ",")[[1]])
-  expect_true("naniar" %in% imports)
-  expect_false("naniar" %in% suggests)
+  # The descriptive sibling specifies a minimum naniar version.
+  expect_true("naniar" %in% sub(" .*", "", imports))
+  expect_false("naniar" %in% sub(" .*", "", suggests))
 
   set.seed(3)
   d <- data.frame(x = c(rnorm(50), rep(NA, 10)),

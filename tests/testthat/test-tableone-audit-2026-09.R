@@ -18,22 +18,16 @@ test_that("a catalogue placeholder typo degrades the sentence instead of abortin
 
 test_that("assumptions panel is never a visible empty heading", {
   skipped <- "Data quality check not performed"
-  # no rows
-  expect_match(tableone(data.frame(x = numeric()), "x")$assumptions$content, "no rows")
-  # nothing summarisable
-  expect_match(tableone(data.frame(x = rep(NA_real_, 40)), "x")$assumptions$content,
-               "could be summarized")
+  expect_error(tableone(data.frame(x = numeric()), "x"), "no rows")
+  expect_error(tableone(data.frame(x = rep(NA_real_, 40)), "x"), "Nothing to summarize")
   # listwise deletion emptied the frame
   expect_error(tableone(data.frame(x = c(NA, 2), y = c(1, NA)), c("x", "y"),
                         excl = TRUE), "left no cases")
-  # janitor: nothing tabulable
-  expect_match(tableone(data.frame(x = 1:40), "x", sty = "t4")$assumptions$content,
-               "could be tabulated")
-  for (content in list(
-    tableone(data.frame(x = numeric()), "x")$assumptions$content,
-    tableone(data.frame(x = 1:40), "x", sty = "t4")$assumptions$content)) {
-    expect_match(content, skipped)
-  }
+  # The failed object retains useful feedback about the excluded measurement.
+  a <- tableone_audit_2026_analysis(data.frame(x = 1:40), vars = "x", sty = "t4")
+  expect_error(a$run(), "No selected categorical")
+  expect_match(a$results$assumptions$content, "could be tabulated")
+  expect_match(a$results$assumptions$content, skipped)
   # success path still produces the real check
   ok <- tableone(data.frame(x = 1:40), "x")$assumptions$content
   expect_match(ok, "Data Quality Check")
@@ -44,11 +38,17 @@ test_that("assumptions panel is never a visible empty heading", {
 
 test_that("a failed janitor table withholds the data quality check with a reason", {
   skip_if_not_installed("janitor")
+  original <- janitor::adorn_totals
   testthat::local_mocked_bindings(
-    adorn_totals = function(...) stop("totals unavailable"),
+    adorn_totals = function(dat, ...) {
+      if ("A" %in% dat[[1]]) stop("totals unavailable")
+      original(dat, ...)
+    },
     .package = "janitor"
   )
-  result <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group", sty = "t4")
+  d <- data.frame(Group = factor(c("A", "A", "B")), Site = factor(c("X", "Y", "X")))
+  expect_error(tableone(d, "Group", sty = "t4"), "totals unavailable")
+  result <- tableone(d, c("Group", "Site"), sty = "t4")
   expect_match(result$assumptions$content, "withheld")
   expect_match(result$assumptions$content, "Data quality check not performed")
 })

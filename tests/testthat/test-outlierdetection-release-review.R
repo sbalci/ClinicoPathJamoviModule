@@ -55,8 +55,9 @@ test_that("the plain-language summary states the real dataset size", {
 
   expect_false(grepl("In your dataset of 5000 observations", txt, fixed = TRUE))
   expect_match(txt, "12000-observation dataset")
-  # sampling must be presented as a LOWER BOUND, not a complete answer
-  expect_match(txt, "lower bound")
+  # Fitting the same rules to the full data can change the flags in either direction.
+  expect_no_match(txt, "lower bound")
+  expect_match(txt, "more or fewer")
   expect_match(txt, "cannot be detected")
 })
 

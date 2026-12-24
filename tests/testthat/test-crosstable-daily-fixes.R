@@ -61,7 +61,7 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_gt(nchar(a$results$summary$content), 20)
   set("vars", NULL); run()
   for (item in c("tablestyle1", "tablestyle3", "tablestyle4",
-                 "summary", "qvalueExplanation", "testInformation", "todo2")) {
+                 "summary", "qvalueExplanation", "todo2")) {
     expect_false(grepl("[[:alnum:]]", a$results$get(item)$content), info = item)
   }
   expect_equal(a$results$finalfitTable$rowCount, 0)
@@ -76,13 +76,13 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_false(grepl("[[:alnum:]]", a$results$summary$content))
   expect_equal(a$results$smdTable$rowCount, 0)
   set("showSummary", TRUE); set("showSMD", TRUE); run()
-  # A normal validation return after a valid table must not retain its claims.
+  # Rejecting a new selection must clear the old comparison.
   p$.data$grp <- factor(rep("A", nrow(d)))
-  run()
+  expect_error(run(), "Only one group")
   expect_false(grepl("[[:alnum:]]", a$results$summary$content))
   expect_false(grepl("[[:alnum:]]", a$results$tablestyle3$content))
   expect_true(all(is.na(a$results$smdTable$asDF$smd)))
-  expect_match(.native_notice_text(a$results), "Only one group")
+  expect_false(a$results$notes$visible)
 })
 
 test_that("VAL-crosstable-03 restored options cannot insert executable syntax", {
@@ -116,7 +116,7 @@ test_that("VAL-crosstable-03 restored options cannot insert executable syntax", 
 test_that("VAL-crosstable-04 FDR prose states an expected upper bound and BY dependence", {
   for (method in c("BH", "BY")) {
     r <- ct_daily_run(ct_daily_data(), p_adjust = method)
-    text <- paste(r$qvalueExplanation$content, r$testInformation$content)
+    text <- r$qvalueExplanation$content
     expect_match(text, "at most", fixed = TRUE)
     expect_match(text, "repeated", fixed = TRUE)
     expect_false(grepl("expect ~5%", text, fixed = TRUE))

@@ -9,10 +9,9 @@ plots, and interpretation based on selected options
 }
 \description{
 Advanced outlier detection using multiple statistical methods from the easystats performance package.
-This function provides comprehensive outlier detection through univariate methods (Z-scores, IQR, confidence intervals),
+This function screens data using univariate methods (Z-scores, IQR, empirical intervals),
 multivariate methods (Mahalanobis distance, MCD, ICS, OPTICS, LOF), and composite scoring across multiple algorithms.
-Complements existing data quality assessment modules with state-of-the-art outlier detection capabilities.
-Perfect for clinical research data quality control and preprocessing.
+Use flags to guide review of source records and the study context before any exclusion.
 }
 \details{
 The outlier detection module supports four main categories of methods:
@@ -22,8 +21,8 @@ The outlier detection module supports four main categories of methods:
 \item \strong{Robust Z-Score (MAD-based):} Uses median absolute deviation for robust standardization
 \item \strong{Standard Z-Score:} Classical z-score based on mean and standard deviation
 \item \strong{Interquartile Range (IQR):} Tukey's method using quartiles and IQR multiplier
-\item \strong{Equal-Tailed Interval (ETI):} Symmetric confidence interval approach
-\item \strong{Highest Density Interval (HDI):} Bayesian credible interval method
+\item \strong{Equal-Tailed Interval (ETI):} Empirical quantiles with equal tail probabilities
+\item \strong{Highest Density Interval (HDI):} Short interval covering the requested share of the data
 }
 
 \strong{Multivariate Methods:}
@@ -49,12 +48,12 @@ The outlier detection module supports four main categories of methods:
 }
 }
 
-\section{Threshold Recommendations}{
+\section{Default screening settings}{
 
 \itemize{
-\item \strong{Z-Score:} 3.29 (99.9 percent confidence, ~0.1 percent outliers)
+\item \strong{Z-Score:} 3.29 (about 0.1 percent in both tails combined for a standard normal variable)
 \item \strong{IQR Multiplier:} 1.7 (more conservative than Tukey's 1.5)
-\item \strong{Confidence Level:} 0.999 (99.9 percent for interval methods)
+\item \strong{Interval Level:} 0.999 (target coverage of 99.9 percent for interval methods)
 \item \strong{Composite Threshold:} 0.5 (outliers detected by 50 percent or more of methods)
 }
 }
@@ -84,11 +83,11 @@ The outlier detection module supports four main categories of methods:
 \section{Statistical Considerations}{
 
 \itemize{
-\item \strong{Sample Size:} Minimum 30 observations recommended for robust results
-\item \strong{Distribution:} Robust methods handle non-normal distributions better
+\item \strong{Sample Size:} Small samples can limit or prevent detection.
+\item \strong{Distribution:} Skewness and ties can change the rate of flags even for robust methods.
 \item \strong{Missing Data:} Complete cases analysis performed automatically
 \item \strong{Correlations:} Multivariate methods account for variable relationships
-\item \strong{False Positives:} Conservative thresholds reduce over-detection
+\item \strong{Sampling:} Fitting the rules on all complete cases may flag more or fewer rows than a subsample.
 }
 }
 

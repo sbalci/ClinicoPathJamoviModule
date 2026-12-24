@@ -118,7 +118,7 @@ test_that("categorize handles NAs and edge cases", {
     
     # Test with single value (should fail or handle gracefully)
     data_single <- data.frame(val = rep(1, 10))
-    expect_error(categorize(data = data_single, var = "val"), NA)
+    expect_error(categorize(data = data_single, var = "val"), "zero variability")
     
     # Test with invalid variable name
     expect_error(categorize(data = data_na, var = "nonexistent")) # Should error because variable is missing
@@ -290,16 +290,13 @@ test_that("categorize review follow-ups: non-finite values, tiny n, single manua
   expect_match(r$summaryText$content, "N \\(missing\\):</strong> 2")
 
   # one non-missing value is reported as such, not as "constant"
-  r <- categorize(data = data.frame(x = c(5, NA, NA)), var = "x")
-  expect_match(txt(.native_notice_text(r)), "has 1 non-missing observation")
-  r <- categorize(data = data.frame(x = rep(7, 10)), var = "x")
-  expect_match(txt(.native_notice_text(r)), "zero variability")
+  expect_error(categorize(data = data.frame(x = c(5, NA, NA)), var = "x"),
+               "has 1 non-missing observation")
+  expect_error(categorize(data = data.frame(x = rep(7, 10)), var = "x"), "zero variability")
 
-  # a single manual break with exclusion on gets a specific message ...
-  r <- categorize(data = data.frame(x = 1:20), var = "x", method = "manual",
-                  breaks = "10", excludeoutofrange = TRUE)
-  expect_match(txt(.native_notice_text(r)), "at least two distinct break points")
-  expect_equal(r$freqTable$rowCount, 0)
+  expect_error(categorize(data = data.frame(x = 1:20), var = "x", method = "manual",
+                          breaks = "10", excludeoutofrange = TRUE),
+               "at least two distinct break points")
   # ... and without exclusion the same entry still yields two categories
   r <- categorize(data = data.frame(x = 1:20), var = "x", method = "manual", breaks = "10")
   expect_equal(r$freqTable$asDF$n, c(10, 10))

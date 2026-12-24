@@ -366,8 +366,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # "Age_at_biopsy") do not silently disable other rules.
         .ruleDisqualifiers = list(
             age = c(
-                "gestational", "months", "month", "mo", "mos", "days", "day",
-                "weeks", "week", "wk", "wks", "block", "slide", "archive",
+                "gestational", "block", "slide", "archive",
                 "storage", "passage", "specimen", "organ"
             ),
             weight = c(
@@ -377,17 +376,16 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "biopsy", "pancreas", "adrenal", "testis", "breast", "colon",
                 "stomach", "parathyroid", "thymus", "fetus", "mass", "resection",
                 "node", "tissue", "sample", "survey", "case", "ipw", "freq",
-                "frequency", "inverse", "gram", "grams", "g", "mg", "lbs", "lb",
-                "oz", "pound", "pounds"
+                "frequency", "inverse"
             ),
             height = c(
                 "birth", "fetal", "foetal", "specimen", "tumor", "tumour",
-                "biopsy", "mm", "inch", "inches", "ft", "feet", "foot"
+                "biopsy"
             ),
             hemoglobin = c(
                 "a1c", "hba1c", "f", "s", "a2", "c", "d", "e", "hbf", "hbs",
                 "hba2", "hbc", "hbd", "hbe", "fetal", "foetal", "variant",
-                "electrophoresis", "mmol"
+                "electrophoresis"
             ),
             creatinine = c(
                 "clearance", "egfr", "gfr", "urine", "urinary", "ucr", "spot",
@@ -770,6 +768,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             min(1, sum(probs[abs(r_vals - expected_runs) >= obs_dist - 1e-12]))
         },
 
+        .mcarExplanation = function() {
+            .("MCAR: Little's MCAR test is multivariate and cannot be computed from a single variable. Runs and dropout checks describe the position of missing values in row order. To request the test, open Multi-Variable Visual Quality, select at least two varying numeric variables and enable Missing value analysis. The report explains when the test cannot be run.")
+        },
+
         # Enhanced missing data pattern analysis
         # IMPROVED: Uses exact discrete runs p-value at small n, p<0.001 formatting,
         # and exact hypergeometric dropout testing alongside the Wilson 95% CI.
@@ -784,7 +786,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             patterns <- list()
 
             if (isTRUE(self$options$mcarTest)) {
-                patterns$mcar_not_applicable <- .("Little's MCAR test is a multivariate test and cannot be computed for a single variable - it compares means across missingness patterns using the other variables in the dataset. The runs and dropout results below are heuristics about where the missing values sit, not a test of the missingness mechanism. To test MCAR formally, run naniar::mcar_test() on the full dataset.")
+                patterns$mcar_not_applicable <- private$.mcarExplanation()
             }
 
             # Pattern 1: HEURISTIC runs test for row-order randomness
@@ -911,15 +913,15 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (missing_pct > 50) {
                 patterns$severe <- .fmt(
                     .("Severe missing data ({pct}%) - major quality concern; analysis may be biased"),
-                    pct = sprintf("%.1f", missing_pct))
+                    pct = .descriptivesPct(missing_pct, trim = FALSE))
             } else if (missing_pct > 30) {
                 patterns$extensive <- .fmt(
                     .("Extensive missing data ({pct}%) - investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation"),
-                    pct = sprintf("%.1f", missing_pct))
+                    pct = .descriptivesPct(missing_pct, trim = FALSE))
             } else if (missing_pct > 15) {
                 patterns$substantial <- .fmt(
                     .("Substantial missing data ({pct}%) - investigate MCAR/MAR/MNAR mechanisms"),
-                    pct = sprintf("%.1f", missing_pct))
+                    pct = .descriptivesPct(missing_pct, trim = FALSE))
             }
 
             return(patterns)
@@ -1038,20 +1040,50 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             clinical_issues <- list()
             matched_rules <- character()
             tokens <- private$.nameTokens(var_name)
+            # Normalize common long forms and compact lab labels before deciding
+            # whether the median may be used. The measurements stay unchanged.
+            tokens <- sub("^met(er|re)s?$", "m", tokens)
+            tokens <- sub("^centimet(er|re)s?$", "cm", tokens)
+            tokens <- sub("^millimet(er|re)s?$", "mm", tokens)
+            tokens <- sub("^lit(er|re)s?$", "l", tokens)
+            tokens <- sub("^decilit(er|re)s?$", "dl", tokens)
+            tokens <- sub("^millilit(er|re)s?$", "ml", tokens)
+            tokens <- sub("^milligrams?$", "mg", tokens)
+            tokens <- sub("^grams?$", "g", tokens)
+            tokens <- sub("^micromoles?$", "umol", tokens)
+            tokens <- sub("^millimoles?$", "mmol", tokens)
+            tokens <- unlist(strsplit(sub("^(mg|g|umol|mmol)(d?l|ml)$", "\\1 \\2", tokens), " "))
+            lab_mass <- intersect(tokens, c("g", "mg", "umol", "mmol", "mol", "nmol", "ng", "ug"))
+            lab_volume <- intersect(tokens, c("l", "dl", "ml", "ul"))
+            lab_unit <- if (length(lab_mass) == 1L && length(lab_volume) == 1L)
+                paste0(lab_mass, "/", lab_volume) else ""
+            lab_label <- length(lab_mass) + length(lab_volume) > 0L
 
             # Helper combining common + rule-specific disqualifiers
             match_rule <- function(rule_key, words) {
                 disq <- c(private$.commonDisqualifiers, private$.ruleDisqualifiers[[rule_key]])
-                # "Height (in)" is inches and is left alone; "Height in cm" is the
-                # preposition, so "in" disqualifies only when no metric unit is named.
-                if (rule_key == "height" && !any(tokens %in% c(
-                        "cm", "m", "meter", "meters", "metre", "metres",
-                        "centimeter", "centimeters", "centimetre", "centimetres")))
-                    disq <- c(disq, "in")
-                private$.nameMatches(var_name, words, disqualifiers = disq)
+                if (!private$.nameMatches(var_name, words, disqualifiers = disq))
+                    return(FALSE)
+                # A recognized but unsupported or conflicting unit must never
+                # silently fall back to an assumption based on the sample.
+                unsupported <- grepl("%", var_name, fixed = TRUE) || switch(rule_key,
+                    age = any(tokens %in% c(
+                        "months", "month", "mo", "mos", "m", "days", "day", "d",
+                        "weeks", "week", "wk", "wks", "hours", "hour", "h", "hr", "hrs",
+                        "minutes", "minute", "min", "mins", "seconds", "second", "sec", "s")),
+                    weight = any(tokens %in% c("g", "mg", "lbs", "lb", "oz", "ounce",
+                                               "ounces", "pound", "pounds", "stone", "st")),
+                    height = any(tokens %in% c("mm", "inch", "inches", "ft", "feet", "foot")) ||
+                        ("in" %in% tokens && !any(tokens %in% c("cm", "m"))) ||
+                        all(c("cm", "m") %in% tokens),
+                    hemoglobin = lab_label && !lab_unit %in% c("g/l", "g/dl"),
+                    creatinine = lab_label && !lab_unit %in% c("mg/l", "mg/dl", "umol/l", "mmol/l"))
+                if (unsupported)
+                    private$.clinical_skip_reason <- "unit"
+                !unsupported
             }
 
-            # Age-specific validations (unit-agnostic)
+            # Age-specific validations in years.
             if (match_rule("age", c("age"))) {
                 matched_rules <- c(matched_rules, "age")
                 if (any(clean_var < 0)) {
@@ -1098,8 +1130,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (match_rule("hemoglobin", c("hemoglobin", "haemoglobin", "hgb", "hb"))) {
                 matched_rules <- c(matched_rules, "hemoglobin")
                 # g/dL is common in US, g/L in SI (multiply by 10)
-                is_g_l <- ("l" %in% tokens && !("dl" %in% tokens)) ||
-                    (!("dl" %in% tokens) && stats::median(clean_var, na.rm = TRUE) > 25)
+                is_g_l <- lab_unit == "g/l" ||
+                    (!lab_label && stats::median(clean_var, na.rm = TRUE) > 25)
                 if (is_g_l) {
                     # Likely g/L
                     if (any(clean_var < 30) || any(clean_var > 200)) {
@@ -1117,32 +1149,29 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # commonly means complete response, not creatinine.
             if (match_rule("creatinine", c("creatinine", "creat", "scr"))) {
                 matched_rules <- c(matched_rules, "creatinine")
-                # Normalize only the plausibility check. Descriptive statistics
-                # and displayed measurements stay in the recorded units.
-                is_mmol_l <- "mmol" %in% tokens && !("dl" %in% tokens)
-                is_si <- !("dl" %in% tokens) && (is_mmol_l || "umol" %in% tokens ||
-                    stats::median(clean_var, na.rm = TRUE) > 20)
-                if (is_si) {
-                    umol_l <- if (is_mmol_l) clean_var * 1000 else clean_var
-                    if (any(umol_l < 30) || any(umol_l > 1000)) {
-                        clinical_issues$creatinine_range <- if (is_mmol_l) {
-                            .("Creatinine falls outside the 0.03-1 mmol/L plausibility range. Verify the measurement units.")
-                        } else {
-                            .fmt(.("Plausibility check: Creatinine outside 30-1000 {mu}mol/L range (assumed SI units, threshold: 30-1000) - verify units"), mu = "\u{B5}")
-                        }
-                    }
-                } else {
-                    # Likely mg/dL
-                    if (any(clean_var < 0.3) || any(clean_var > 10)) {
-                        clinical_issues$creatinine_range <- .("Plausibility check: Creatinine outside 0.3-10 mg/dL range (assumed traditional units, threshold: 0.3-10) - verify accuracy")
-                    }
+                # The existing 0.3-10 mg/dL heuristic is the reference for all
+                # units. National Kidney Foundation conversion for creatinine:
+                # 1 mg/dL = 88.4 micromol/L. Normalize this check only.
+                if (!lab_label && stats::median(clean_var, na.rm = TRUE) > 20)
+                    lab_unit <- "umol/l"
+                scale <- switch(lab_unit, "mg/l" = 10, "umol/l" = 88.4,
+                                "mmol/l" = 88.4 / 1000, 1)
+                mg_dl <- clean_var / scale
+                # A rounded SI conversion can move an exact endpoint by one ulp.
+                tol <- 2 * .Machine$double.eps
+                if (any(mg_dl < 0.3 * (1 - tol) | mg_dl > 10 * (1 + tol))) {
+                    clinical_issues$creatinine_range <- switch(lab_unit,
+                        "mmol/l" = .("Creatinine falls outside the 0.02652-0.884 mmol/L plausibility range. Verify the measurement units."),
+                        "umol/l" = .fmt(.("Creatinine falls outside the 26.52-884 {mu}mol/L plausibility range. Verify the measurement units."), mu = "\u{B5}"),
+                        "mg/l" = .("Plausibility check: Creatinine outside 3-100 mg/L range. Verify the measurement units."),
+                        .("Plausibility check: Creatinine outside 0.3-10 mg/dL range (assumed traditional units, threshold: 0.3-10) - verify accuracy"))
                 }
             }
 
             if (length(matched_rules) > 0L) {
                 private$.clinical_assessed <- TRUE
                 private$.clinical_rule <- paste(matched_rules, collapse = ", ")
-            } else {
+            } else if (!nzchar(private$.clinical_skip_reason)) {
                 private$.clinical_skip_reason <- "no_rule"
             }
 
@@ -1824,6 +1853,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             for (name in c("outliers", "duplicates", "patterns")) {
                 table <- self$results[[name]]
                 .deleteTableRows(table)
+            }
+            # A reused analysis can run again without rebuilding fixed rows in
+            # .init(). Clear their data-dependent notes as well as dynamic ones.
+            for (name in c("outliers", "duplicates", "patterns", "missingVals",
+                           "outlierMethodSummary", "distribution")) {
+                table <- self$results[[name]]
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
             for (name in c("todo", "noOutliers", "naturalSummary",
@@ -1980,7 +2015,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_complete <- n_total - n_missing
             n_unique <- length(unique(stats::na.omit(variable)))
             missing_pct_raw <- 100 * n_missing / n_total
-            missing_pct <- round(missing_pct_raw, 1)
+            missing_text <- .descriptivesPct(missing_pct_raw, trim = FALSE)
+            complete_text <- .descriptivesPct(100 * n_complete / n_total, trim = FALSE)
             unique_pct_raw <- if (n_complete > 0) 100 * n_unique / n_complete else 0
             unique_pct <- round(unique_pct_raw, 1)
             
@@ -2005,7 +2041,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
 
             self$results$missingVals$setRow(rowKey="missing_vals", values=list(
-                value=sprintf("%d (%.1f%%)", n_missing, missing_pct),
+                value=sprintf("%d (%s%%)", n_missing, missing_text),
                 interpretation=private$.interpretMissing(missing_pct_raw, n_missing)
             ))
 
@@ -2021,7 +2057,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .("Poor completeness")
             }
             self$results$missingVals$setRow(rowKey="complete_cases", values=list(
-                value=sprintf("%d (%.1f%%)", n_complete, 100-missing_pct),
+                value=sprintf("%d (%s%%)", n_complete, complete_text),
                 interpretation=comp_interp
             ))
 
@@ -2447,7 +2483,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 missing_penalty <- 5
             }
             component_scores$missing <- list(penalty = missing_penalty, max_penalty = 40,
-                                             description = .fmt(.("Missing {pct}%"), pct = sprintf("%.1f", missing_pct)))
+                                             description = .fmt(.("Missing {pct}%"), pct = missing_text))
             quality_score <- quality_score - missing_penalty
 
             # Component 2: Outlier assessment (max penalty: 30 points)
@@ -2547,6 +2583,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     not_numeric = .("Not assessed - this is not a numeric variable"),
                     option_off  = .("Not assessed - the Clinical plausibility checks option is switched off"),
                     no_complete = .("Not assessed - no complete observations"),
+                    unit        = .("Not assessed - the unit label is unsupported or ambiguous. Verify the recorded units before applying a plausibility rule."),
                     no_rule     = .("Not assessed - no plausibility rule matches this variable name (implemented rules: age, weight, height, hemoglobin, creatinine)"),
                     .("Not assessed"))
             } else if (length(penalizable_clinical) == 1L) {
@@ -2609,7 +2646,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # The grade fell because few values are complete, not because of the
             # recorded values: the sample-size deduction is the only one apart
             # from at most the 5-point missing-data step.
-            size_driven <- sample_penalty > 0 && (100 - quality_score - sample_penalty) <= 5
+            size_driven <- sample_penalty > 0 && clinical_penalty == 0 && outliers_found == 0 &&
+                (100 - quality_score - sample_penalty) <= 5
 
             # Collect structured quality threshold notices for native rendering
             # in priority order (STRONG_WARNING -> WARNING -> INFO).
@@ -2622,16 +2660,16 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # missingVals, patterns, and Component 1 (>50% Severe, >30% Extensive, >15% Substantial)
             if (missing_pct_raw > 50) {
                 quality_notices_html$severeMissing <- .noticeBox("STRONG_WARNING", sprintf(
-                    .("Severe missing data: %.1f%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) before analysis."),
-                    missing_pct))
+                    .("Severe missing data: %s%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) before analysis."),
+                    missing_text))
             } else if (missing_pct_raw > 30) {
                 quality_notices_html$severeMissing <- .noticeBox("STRONG_WARNING", sprintf(
-                    .("Extensive missing data: %.1f%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation before analysis."),
-                    missing_pct))
+                    .("Extensive missing data: %s%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation before analysis."),
+                    missing_text))
             } else if (missing_pct_raw > 15) {
                 quality_notices_html$substantialMissing <- .noticeBox("WARNING", sprintf(
-                    .("Substantial missing data: %.1f%% missing values. Consider sensitivity analysis with multiple imputation methods."),
-                    missing_pct))
+                    .("Substantial missing data: %s%% missing values. Consider sensitivity analysis with multiple imputation methods."),
+                    missing_text))
             }
 
             # Outlier rate notices (gated on outliers_scored; skewness-confounded
@@ -2842,7 +2880,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .("Variable characteristics"), ":\n",
                 "\u{2022} ", .("Variable Type:"), " ", var_type_desc, "\n",
                 "\u{2022} ", .fmt(.("Total Observations: {n}"), n = n_total), "\n",
-                "\u{2022} ", .fmt(.("Complete Cases: {n} ({pct}%)"), n = n_complete, pct = sprintf("%.1f", 100 - missing_pct)), "\n",
+                "\u{2022} ", .fmt(.("Complete Cases: {n} ({pct}%)"), n = n_complete, pct = complete_text), "\n",
                 "\u{2022} ", .fmt(.("Unique Values: {n} ({pct}% of complete cases)"), n = n_unique, pct = sprintf("%.1f", unique_pct)), "\n\n")
 
             # Completeness assessment
@@ -2850,7 +2888,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 quality_text,
                 .("Completeness assessment"), ":\n",
                 "\u{2022} ", .fmt(.("Missing Data Rate: {pct}% ({nmiss}/{ntot} observations)"),
-                                  pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total), "\n",
+                                  pct = missing_text, nmiss = n_missing, ntot = n_total), "\n",
                 "\u{2022} ", .("Completeness Grade:"), " ", private$.interpretMissing(missing_pct_raw, n_missing), "\n")
 
             # Add missing pattern information if available
@@ -3037,6 +3075,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # 5-10% costs 10 points and leaves the score at 90).
                     if (length(quality_issues) > 0) {
                         paste0("\u{2022} ", .("The concerns listed above cost too few points to lower the grade; review them before analysis"), "\n")
+                    } else if (outliers_found > 0) {
+                        paste0("\u{2022} ", .("The grade does not rule out problems in the flagged observations."), "\n")
                     } else {
                         paste0("\u{2022} ", .("No issue was found by the checks that ran; the grade does not assess distribution shape"), "\n",
                                "\u{2022} ", .("Few quality concerns based on automated checks"), "\n")
@@ -3091,7 +3131,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Specific actionable recommendations (header printed only when non-empty)
             specific_actions <- character()
 
-            if (missing_pct_raw > 15) {
+            if (n_complete == 0L) {
+                specific_actions <- c(specific_actions,
+                    paste0("\u{2022} ", .("No observed values are available. Check the source records, import settings and data collection procedures before using this variable.")))
+            } else if (missing_pct_raw > 15) {
                 specific_actions <- c(specific_actions,
                     paste0("\u{2022} ", .("Missing data: Investigate missing data mechanisms (MCAR/MAR/MNAR)")),
                     paste0("\u{2022} ", .("Missing data: Consider multiple imputation methods for sensitivity analysis")))
@@ -3211,11 +3254,11 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Missingness: Pattern tests are heuristic (assume chronological row order); cannot definitively prove MCAR vs MAR vs MNAR mechanisms.")
                 }
                 quality_text <- paste0(quality_text, "\u{2022} ", miss_lim, "\n")
-                if (missing_pct_raw > 15) {
+                if (n_complete > 0L && missing_pct_raw > 15) {
                     quality_text <- paste0(
                         quality_text,
                         "  ", .fmt(.("Warning: High missingness ({pct}%) may bias complete-case analysis; consider imputation."),
-                                   pct = round(missing_pct, 1)), "\n")
+                                   pct = missing_text), "\n")
                 }
                 limitations_added <- TRUE
             }
@@ -3252,7 +3295,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Missingness-mechanism limitation.
             if (isTRUE(self$options$mcarTest)) {
-                mcar_lim <- .("MCAR: Little's MCAR test is multivariate and cannot be computed from a single variable - it compares means across missingness patterns using the other variables in the dataset. The runs and dropout results reported here are heuristics about where the missing values sit, not a test of the missingness mechanism. To test MCAR formally, run naniar::mcar_test() on the full dataset.")
+                mcar_lim <- private$.mcarExplanation()
                 quality_text <- paste0(
                     quality_text,
                     paste(strwrap(paste0("\u{2022} ", mcar_lim), width = 78, exdent = 2), collapse = "\n"), "\n")
@@ -3295,28 +3338,28 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Sample characteristics (3-way branch: numeric, categorical, other/date/logical)
                 char_sentence <- if (is_numeric && n_total == 1) {
                     .fmt(.("This numeric variable contains 1 observation with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (is_numeric) {
                     .fmt(.("This numeric variable contains {n} observations with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         n = n_total, pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         n = n_total, pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (is_categorical && n_unique == 1 && n_total == 1) {
                     .fmt(.("This categorical variable contains 1 observation in 1 category with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (is_categorical && n_unique == 1) {
                     .fmt(.("This categorical variable contains {n} observations in 1 category with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         n = n_total, pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         n = n_total, pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (is_categorical) {
                     .fmt(.("This categorical variable contains {n} observations across {nuniq} unique categories with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         n = n_total, nuniq = n_unique, pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         n = n_total, nuniq = n_unique, pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (n_unique == 1 && n_total == 1) {
                     .fmt(.("This non-numeric variable (date, date-time, or logical) contains 1 observation (1 distinct value) with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else if (n_unique == 1) {
                     .fmt(.("This non-numeric variable (date, date-time, or logical) contains {n} observations (1 distinct value) with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         n = n_total, pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         n = n_total, pct = missing_text, nmiss = n_missing, ntot = n_total)
                 } else {
                     .fmt(.("This non-numeric variable (date, date-time, or logical) contains {n} observations ({nuniq} distinct values) with {pct}% missing data ({nmiss}/{ntot} cases)."),
-                         n = n_total, nuniq = n_unique, pct = sprintf("%.1f", missing_pct), nmiss = n_missing, ntot = n_total)
+                         n = n_total, nuniq = n_unique, pct = missing_text, nmiss = n_missing, ntot = n_total)
                 }
                 summary_html <- paste0(summary_html, "<p>", htmltools::htmlEscape(char_sentence), " ")
 
@@ -3367,6 +3410,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Quality interpretation
                 interp_sentence <- if (!is.null(review_msg)) {
                     review_msg
+                } else if (quality_grade == "A" && clinical_penalty > 0) {
+                    .("The heuristic grade remains A despite a failed clinical plausibility check. Verify the flagged values and units before analysis.")
                 } else if (quality_grade == "A" && outliers_scored && outliers_found > 0 && outlier_penalty > 0) {
                     .fmt(.("The scored components earned the top grade, although the outlier screen flagged values and deducted {pts} points. Verify the flagged values before analysis."),
                          pts = outlier_penalty)
@@ -3401,7 +3446,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Skewness is not part of the grade, so a grade A must not hide it.
                 if (is_numeric && !is.null(skewness) && is.finite(skewness) && abs(skewness) >= 1)
                     recommendations <- c(recommendations, .("check that the highly skewed distribution suits the intended analysis"))
-                if (missing_pct_raw > 15) recommendations <- c(recommendations, .("investigate missing data mechanisms"))
+                if (n_complete == 0L)
+                    recommendations <- c(recommendations, .("check source records and import settings to establish why every value is missing"))
+                else if (missing_pct_raw > 15)
+                    recommendations <- c(recommendations, .("investigate missing data mechanisms"))
                 if (outliers_found > 0) {
                     if (outliers_skew_confounded && skew_check_sqrt) {
                         recommendations <- c(recommendations, .("re-run outlier screening with Square root transform for this right-skewed variable"))

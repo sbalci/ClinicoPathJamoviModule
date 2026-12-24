@@ -86,6 +86,8 @@ items:
       clearWith:
           - vars
           - condensationvar
+          - weight
+          - engine
           - excl
           - maxvars
           - colorPalette

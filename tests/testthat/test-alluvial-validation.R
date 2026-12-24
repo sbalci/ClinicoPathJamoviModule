@@ -266,7 +266,7 @@ test_that("C23-C29: missing labels, numeric categorical coercion, and guard boun
     d20 <- data.frame(A = factor(rep(c("a", "b"), 10)), num = 1:20)
     d21 <- data.frame(A = factor(rep(c("a", "b"), length.out = 21)), num = 1:21)
     expect_false(is.null(.val_al(d20, vars = c("A", "num"))$plot$state))
-    expect_null(.val_al(d21, vars = c("A", "num"))$plot$state)
+    expect_error(.val_al(d21, vars = c("A", "num")), "Continuous Variable Not Allowed")
 
     f_nom <- factor(c(10, 20, 30, 40)); attr(f_nom, "values") <- c(10L, 20L, 30L, 40L)
     d_nom <- data.frame(A = factor(c("a", "b", "a", "b")), B = factor(c("x", "y", "y", "x")), w = f_nom)
@@ -352,13 +352,12 @@ test_that("C32/C25 (VAL-alluvial-04): missing notices do not double-count overla
 })
 
 test_that("C25 (VAL-alluvial-05): all-zero weights remaining after excl=TRUE are refused with ERROR", {
-    # Oracle: remaining complete rows have sum(w) == 0 -> must refuse with ERROR and NULL state.
+    # Oracle: remaining complete rows have sum(w) == 0 -> must reject with an actionable error.
     d <- data.frame(A = factor(c(NA, "a", "b", "a")),
                     B = factor(c("x", "x", "y", "y")),
                     w = c(10, 0, 0, 0))
-    r <- .val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
-    expect_null(r$plot$state)
-    expect_true(.native_notice_has(r, "ERROR", "No Positive Weights"))
+    expect_error(.val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE),
+                 "No Positive Weights")
 })
 
 test_that("C10 (VAL-alluvial-06): zero-weight paths omitted by ggalluvial are excluded from flowTable and disclosed", {
@@ -388,9 +387,8 @@ test_that("C11 (VAL-alluvial-07): small positive weights (<0.05) do not print as
 test_that("C25 (VAL-alluvial-08): NaN weights are refused as Non-finite Weights", {
     # Oracle: IEEE-754 NaN is non-finite, not missing data.
     d <- data.frame(A = factor(c("a", "b", "a", "b")), B = factor(c("x", "y", "y", "x")), w = c(1, NaN, 3, 4))
-    r <- .val_al(d, vars = c("A", "B"), engine = "ggalluvial", weight = "w")
-    expect_null(r$plot$state)
-    expect_match(.native_notice_text(r), "Non-finite Weights")
+    expect_error(.val_al(d, vars = c("A", "B"), engine = "ggalluvial", weight = "w"),
+                 "Non-finite Weights")
 })
 
 test_that("C16 (VAL-alluvial-09): easyalluvial non-default colorPalette updates borders and preserves neutral non-fill strata", {
@@ -421,9 +419,8 @@ test_that("C21 (VAL-alluvial-10): condensation panel under weighted ggalluvial d
 test_that("C31 (VAL-alluvial-11): duplicate variable in vars is refused cleanly", {
     # Oracle: duplicate axis variable selection does not define >=2 distinct axes.
     d <- .val_tiny_clean()
-    r <- .val_al(d, vars = c("Stage", "Stage"), engine = "easyalluvial")
-    expect_null(r$plot$state)
-    expect_true(.native_notice_has(r, "ERROR"))
+    expect_error(.val_al(d, vars = c("Stage", "Stage"), engine = "easyalluvial"),
+                 "Duplicate Variables")
 })
 
 test_that("C16 (VAL-alluvial-12): enhancedGradients provides distinct styling from flat plasma fill", {
@@ -612,9 +609,8 @@ test_that("REV-alluvial-07: continuous numeric fillGgalluvial (>20 unique values
         Grade = factor(rep(c("G1", "G2"), 25)),
         Age   = seq(20.1, 70.0, length.out = 50)
     )
-    r <- .val_al(d, vars = c("Stage", "Grade"), engine = "ggalluvial", fillGgalluvial = "Age")
-    expect_null(r$plot$state)
-    expect_true(.native_notice_has(r, "ERROR", "Continuous Fill Variable Not Allowed"))
+    expect_error(.val_al(d, vars = c("Stage", "Grade"), engine = "ggalluvial", fillGgalluvial = "Age"),
+                 "Continuous Fill Variable Not Allowed")
 })
 
 test_that("REV-alluvial-08 & 12: weighted flowTable/notice label rows accurately and suppress redundant Flow table hint", {

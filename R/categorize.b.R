@@ -660,6 +660,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             code <- paste0(
                 "# Categorize continuous variable\n",
                 "x <- data$", varname, "\n",
+                "# Use the recorded numeric values of jamovi-coded factors\n",
+                "x <- jmvcore::toNumeric(x)\n",
                 "# Match the analysis: infinite observations are treated as missing\n",
                 "x[is.infinite(x)] <- NA\n\n")
 
@@ -1197,18 +1199,10 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Get data ----
             varname <- self$options$var
 
-            # Errors and notices use native jmvcore::Notice banners; `todo`
-            # keeps the welcome text only, so a warning never appears under
-            # "Instructions".
-            .emitError <- function(msg) {
-                .renderNativeNotices(self, list(list(type = "ERROR", content = msg)))
-            }
-
             if (!(varname %in% names(self$data))) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     .("Variable '{var}' not found in dataset. Please select a valid variable from the data."),
                     var = varname))
-                return()
             }
 
             # A whole-number column jamovi typed Nominal/Ordinal arrives as a
@@ -1218,10 +1212,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Check if numeric
             if (!is.numeric(x)) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     .("Variable '{var}' is not numeric. Categorization requires a continuous numeric variable."),
                     var = varname))
-                return()
             }
 
             # Inf/-Inf cannot lie in any interval, and they made sd() return
@@ -1239,16 +1232,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Basic sanity checks: enough observations, then variability
             if (length(x_clean) < 2) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     if (length(x_clean) == 1L) .("Variable '{var}' has {n} non-missing observation. At least two are needed to form categories.") else .("Variable '{var}' has {n} non-missing observations. At least two are needed to form categories."),
                     var = varname, n = length(x_clean)))
-                return()
             }
             if (min(x_clean) == max(x_clean)) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     .("Variable '{var}' has zero variability (constant value). Cannot create categories from a constant variable."),
                     var = varname))
-                return()
             }
 
             n_total <- length(x)
@@ -1270,32 +1261,28 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             valid_methods <- c("equal", "quantile", "manual", "meansd", "median", "jenks")
             if (!is.character(method) || length(method) != 1L || is.na(method) ||
                 !(method %in% valid_methods)) {
-                .emitError(.("Invalid binning method selected."))
-                return()
+                jmvcore::reject(.("Invalid binning method selected."))
             }
             if (method %in% c("equal", "quantile", "jenks")) {
                 if (!is.numeric(nbins) || length(nbins) != 1L || !is.finite(nbins) ||
                     nbins < 2 || nbins > 20 || nbins != floor(nbins)) {
-                    .emitError(
+                    jmvcore::reject(
                         .("Number of categories must be an integer between 2 and 20."))
-                    return()
                 }
                 nbins <- as.integer(nbins)
             }
             if (method == "meansd") {
                 if (!is.numeric(sdmult) || length(sdmult) != 1L || !is.finite(sdmult) ||
                     sdmult < 0.5 || sdmult > 3) {
-                    .emitError(
+                    jmvcore::reject(
                         .("SD multiplier must be a finite number between 0.5 and 3."))
-                    return()
                 }
             }
             if (method == "jenks") {
                 seed_val <- self$options$seed
                 if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
                     seed_val != floor(seed_val)) {
-                    .emitError(.("Random seed must be a finite integer."))
-                    return()
+                    jmvcore::reject(.("Random seed must be a finite integer."))
                 }
                 if (abs(seed_val) > .Machine$integer.max)
                     jmvcore::reject(.("Choose a random seed between -2147483647 and 2147483647."))
@@ -1304,8 +1291,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             label_opt <- self$options$labels
             if (!is.character(label_opt) || length(label_opt) != 1L || is.na(label_opt) ||
                 !(label_opt %in% valid_labels)) {
-                .emitError(.("Invalid category label style selected."))
-                return()
+                jmvcore::reject(.("Invalid category label style selected."))
             }
 
             # Only the manual method can have break points that do not span the
@@ -1327,16 +1313,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 manual_vals <- private$.parseManualBreaks(manual_breaks)
                 if (is.null(manual_vals)) {
-                    .emitError(
+                    jmvcore::reject(
                         .("Invalid manual break points. Please enter comma-separated numeric values (e.g., 0, 25, 50, 75, 100) and use a period as the decimal separator (2.5, not 2,5)."))
-                    return()
                 }
                 # One break point defines no interval once the data range is
                 # no longer added around it.
                 if (exclude_oor && length(unique(manual_vals)) < 2) {
-                    .emitError(
+                    jmvcore::reject(
                         .("Out-of-range value exclusion needs at least two distinct break points, because a single break point defines no interval. Enter two or more, or turn the exclusion off so the data minimum and maximum supply the outer bounds."))
-                    return()
                 }
             }
 
@@ -1351,10 +1335,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Median split is not possible: the median ({median}) equals the minimum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly below the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary above the tied value.")
                     else
                         .("Median split is not possible: the median ({median}) equals the maximum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly above the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary below the tied value.")
-                    .emitError(.fmt(tpl,
+                    jmvcore::reject(.fmt(tpl,
                         median = base::format(med),
                         pct = round(100 * mean(x_clean == med), 1)))
-                    return()
                 }
             }
 
@@ -1377,10 +1360,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Validate breaks with detailed error messages
             validation <- private$.validateBreaks(breaks)
             if (!validation$valid) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     .("Break point validation failed: {reason}"),
                     reason = validation$message))
-                return()
             }
 
             # Check if custom labels match number of categories
@@ -1521,10 +1503,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # the count beside it. .generateLabels() now guarantees unique
             # labels; this catches anything it cannot.
             if (nlevels(x_cat) != n_categories) {
-                .emitError(.fmt(
+                jmvcore::reject(.fmt(
                     .("Category labels collided: {nbreaks} break points define {nint} intervals but only {ncat} distinct categories were produced, so two or more intervals would be merged into one row. The frequency table and the added variable would not match the break points, so no results are shown. Choose a different label style (Numbered or Lettered), or reduce the number of categories so the boundaries are further apart."),
                     nbreaks = length(breaks), nint = n_categories, ncat = nlevels(x_cat)))
-                return()
             }
 
             # Cache the computed breaks in plot state so the render callback

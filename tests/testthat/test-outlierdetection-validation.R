@@ -257,10 +257,10 @@ test_that("C21 metamorphic invariances, option wiring, and RNG restoration hold"
 
 test_that("C22 boundary/degenerate inputs and jamovi integer-nominal factors behave safely", {
   # Oracle: refusal on empty/constant/Inf/labeled-nominal; exact numeric values on integer-nominal with values attr
-  r0 <- od_call(data = data.frame(x = numeric(0)), vars = "x", show_outlier_table = TRUE)
-  expect_equal(nrow(r0$outlier_table$asDF), 0L)
-  expect_match(.native_notice_text(r0), "Empty Dataset")
-
+  expect_error(
+    od_call(data = data.frame(x = numeric(0)), vars = "x", show_outlier_table = TRUE),
+    "no rows"
+  )
   expect_error(od_call(data = data.frame(x = rep(7, 20)), vars = "x"), "constant values")
   expect_error(od_call(data = data.frame(x = c(Inf, 1:15)), vars = "x"), "infinite")
 
@@ -576,13 +576,11 @@ test_that("IR-outlierdetection-04 Report Sentence omits failed LOF and does not 
   expect_false(grepl("\\bLOF\\b", rep_txt))
 })
 
-test_that("IR-outlierdetection-05 extreme large scale 1e160 (sd overflow) refuses explicitly", {
-  d_ovf <- data.frame(x = c(10, 10, 11, 9, 10.5, 9.5, 10.2, 9.8, 10.1, 9.9, 50) * 1e160)
-  expect_error(
-    od_call(data = d_ovf, vars = "x", method_category = "univariate",
-            univariate_methods = "zscore", zscore_threshold = 2.5),
-    regexp = "overflow|Rescale"
-  )
+test_that("IR-outlierdetection-05 standard Z uses finite centered coordinates at 1e160", {
+  x <- c(10, 10, 11, 9, 10.5, 9.5, 10.2, 9.8, 10.1, 9.9, 50)
+  fit <- od_call(data = data.frame(x = x * 1e160), vars = "x", method_category = "univariate",
+                 univariate_methods = "zscore", zscore_threshold = 2.5, show_visualization = TRUE)
+  expect_equal(fit$plot$state$score, as.numeric(abs(x - mean(x)) / stats::sd(x) > 2.5))
 })
 
 test_that("IR-outlierdetection-08 valid -> n=0 lifecycle transition hides stale dynamic outlier_table columns", {
@@ -597,7 +595,7 @@ test_that("IR-outlierdetection-08 valid -> n=0 lifecycle transition hides stale 
   expect_gt(a$results$outlier_table$rowCount, 0L)
 
   a$.__enclos_env__$private$.data <- d[0, , drop = FALSE]
-  suppressWarnings(suppressMessages(a$run()))
+  expect_error(a$run(), "no rows")
   vis_cols <- names(a$results$outlier_table$columns)[
     vapply(a$results$outlier_table$columns, function(cc) isTRUE(cc$visible), logical(1))
   ]

@@ -290,7 +290,7 @@ test_that("reportcat prints fractional weighted counts to four significant digit
   r <- .q_rc(d, "sex", w)
   s <- .q_txt(r$reportSentences$content)
   top <- names(sums)[which.max(sums)]
-  expect_match(s, sprintf("'%s' (n = %s of %s weighted valid cases", top,
+  expect_match(s, sprintf("'%s' accounted for the largest share of valid weight (%s of %s,", top,
                           base::format(max(sums), digits = 4), base::format(sum(w), digits = 4)), fixed = TRUE)
   shown <- paste(s, .q_txt(r$text$content), .q_txt(r$clinicalSummary$content), paste(.q_notices(r), collapse = " "))
   expect_false(grepl("[0-9]\\.[0-9]{5,}", shown))

@@ -73,7 +73,6 @@ A results object containing:
 \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
-\code{results$testInformation} \tab \tab \tab \tab \tab a html \cr
 \code{results$smdTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$notes} \tab \tab \tab \tab \tab a preformatted \cr
 }

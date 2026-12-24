@@ -311,29 +311,23 @@ test_that("weighted alluvial rejects unusable or reused weights", {
         axis_b = factor(c("m", "n", "m")),
         count = c(NA_real_, NA_real_, NA_real_)
     )
-    missing_result <- alluvial(
+    expect_error(alluvial(
         data = all_missing,
         vars = c("axis_a", "axis_b"),
         engine = "ggalluvial",
         weight = "count"
-    )
-
-    expect_null(missing_result$plot$state)
-    expect_match(.native_notice_text(missing_result), "No Valid Weights")
+    ), "No Valid Weights")
 
     reused <- data.frame(
         axis_a = c(1, 2, 1),
         axis_b = factor(c("m", "n", "m"))
     )
-    reused_result <- alluvial(
+    expect_error(alluvial(
         data = reused,
         vars = c("axis_a", "axis_b"),
         engine = "ggalluvial",
         weight = "axis_a"
-    )
-
-    expect_null(reused_result$plot$state)
-    expect_match(.native_notice_text(reused_result), "Weight Variable Reused")
+    ), "Weight Variable Reused")
 })
 
 test_that("reversed flow direction renders", {

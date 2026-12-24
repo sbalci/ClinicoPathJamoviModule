@@ -71,7 +71,7 @@ test_that("crosstable 7/13: one adjustment panel, and q-values are not called la
     d <- data.frame(g = factor(rep(c("A", "B"), 20)), x = rnorm(40), y = rnorm(40))
     r <- .r3_ct(data = d, vars = c("x", "y"), group = "g", p_adjust = "BH")
     expect_true(r$qvalueExplanation$visible)
-    expect_false(r$testInformation$visible)
+    expect_false("testInformation" %in% names(r$items))
     expect_false(grepl("Q-values are larger than raw p-values", r$qvalueExplanation$content, fixed = TRUE))
     expect_match(r$qvalueExplanation$content, "greater than or equal to raw p-values", fixed = TRUE)
 })
@@ -79,7 +79,8 @@ test_that("crosstable 7/13: one adjustment panel, and q-values are not called la
 test_that("crosstable 9: no complete row is reported as such, with the working remedy", {
     d <- data.frame(g = factor(rep(c("A", "B"), 10)), a = c(rep(NA, 10), 1:10), b = c(1:10, rep(NA, 10)))
     expect_equal(sum(stats::complete.cases(d)), 0L)
-    txt <- .r3_notices(.r3_ct(data = d, vars = c("a", "b"), group = "g", excl = TRUE))
+    txt <- conditionMessage(expect_error(
+        .r3_ct(data = d, vars = c("a", "b"), group = "g", excl = TRUE)))
     expect_match(txt, "No complete rows", fixed = TRUE)
     expect_match(txt, "Switch off Missing-value exclusion", fixed = TRUE)
     expect_false(grepl("no non-missing values", txt, fixed = TRUE))
@@ -142,7 +143,7 @@ test_that("crosstable 16: a variable named label works in the Clinical summary s
 
 test_that("crosstable 18: an empty (filtered) dataset is not called incomplete", {
     d <- data.frame(g = factor(c("A", "B")), x = c(1, 2))[0, ]
-    txt <- .r3_notices(.r3_ct(data = d, vars = "x", group = "g"))
+    txt <- conditionMessage(expect_error(.r3_ct(data = d, vars = "x", group = "g")))
     expect_match(txt, "no rows to analyze", fixed = TRUE)
     expect_false(grepl("no complete rows", txt, fixed = TRUE))
 })
@@ -169,10 +170,18 @@ test_that("tableone 2/3: dropped variables and a failed frequency table are nati
     expect_match(txt, "Not included: NeverMeasured; Gone. Every value of these variables is missing", fixed = TRUE)
     expect_false(isTRUE(r$todo$visible))
     skip_if_not_installed("janitor")
-    testthat::local_mocked_bindings(adorn_totals = function(...) stop("totals unavailable"),
-                                    .package = "janitor")
-    r2 <- .r3_t1(data = data.frame(Group = factor(c("A", "A", "B"))), vars = "Group", sty = "t4",
-                 showSummary = TRUE)
+    original <- janitor::adorn_totals
+    testthat::local_mocked_bindings(
+        adorn_totals = function(dat, ...) {
+            if ("A" %in% dat[[1]]) stop("totals unavailable")
+            original(dat, ...)
+        },
+        .package = "janitor"
+    )
+    d2 <- data.frame(Group = factor(c("A", "A", "B")), Site = factor(c("X", "Y", "X")))
+    expect_error(.r3_t1(data = d2, vars = "Group", sty = "t4"), "totals unavailable")
+    r2 <- .r3_t1(data = d2, vars = c("Group", "Site"), sty = "t4", showSummary = TRUE)
+    expect_identical(unique(r2$frequencyTable$asDF$variable), "Site")
     expect_match(.r3_notices(r2), "Some frequency tables could not be produced", fixed = TRUE)
 })
 
@@ -187,7 +196,7 @@ test_that("tableone 4/11/12: summary wording points up, states the denominator, 
     d <- data.frame(a = c(NA, 2:20), b = c(1:19, NA), c = NA_real_)
     s <- .r3_text(.r3_t1(data = d, vars = c("a", "b", "c"), showSummary = TRUE)$summary$content)
     expect_false(grepl("Consider enabling missing-value exclusion", s, fixed = TRUE))
-    expect_match(s, "the denominators in the table above can differ by variable", fixed = TRUE)
+    expect_match(s, "Denominators can differ by variable", fixed = TRUE)
     expect_match(s, "20 cases with 2 summarized variables", fixed = TRUE)
     s2 <- .r3_text(.r3_t1(data = d, vars = c("a", "b"), excl = TRUE, showSummary = TRUE,
                           showReportSentence = TRUE)$summary$content)
@@ -236,8 +245,7 @@ test_that("tableone 9: a long label does not push the Missing column into a seco
 })
 
 test_that("tableone 10: an empty (filtered) dataset is not told to load a dataset", {
-    r <- .r3_t1(data = data.frame(x = numeric(0)), vars = "x")
-    txt <- paste(.r3_notices(r), r$todo$content)
+    txt <- conditionMessage(expect_error(.r3_t1(data = data.frame(x = numeric(0)), vars = "x")))
     expect_match(txt, "If a row filter is active", fixed = TRUE)
     expect_false(grepl("Please load a dataset", txt, fixed = TRUE))
 })

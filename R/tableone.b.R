@@ -263,11 +263,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # A loaded dataset with no rows is a row filter that excludes everything.
             if (is.null(self$data) || nrow(self$data) == 0) {
-                private$.addNotice("ERROR",
-                    .("The data has no rows to summarize. If a row filter is active, it excludes every row; widen or remove it."))
                 private$.setAssumptionsSkipped(
                     .("No data quality check was performed because the dataset has no rows."))
-                return(invisible(NULL))
+                jmvcore::reject(.("The data has no rows to summarize. If a row filter is active, it excludes every row; widen or remove it."),
+                                code = "no_rows")
             }
 
             private$.checkpoint()
@@ -351,11 +350,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             if (length(selected_vars) == 0) {
-                private$.addNotice("ERROR",
-                    .("Nothing to summarize: no selected variable has recorded values in a supported storage type. Select at least one numeric, categorical, text or logical variable with recorded values."))
                 private$.setAssumptionsSkipped(
                     .("No data quality check was performed because no selected variable could be summarized; the message at the top of the results explains why."))
-                return(invisible(NULL))
+                jmvcore::reject(.("Nothing to summarize: no selected variable has recorded values in a supported storage type. Select at least one numeric, categorical, text or logical variable with recorded values."),
+                                code = "no_usable_variables")
             }
 
             # Decide which variables can be tabulated BEFORE listwise deletion and
@@ -389,7 +387,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     private$.setFrequencyNotes(frequency_skipped, has_rows = FALSE)
                     private$.setAssumptionsSkipped(
                         .("No data quality check was performed because no selected variable could be tabulated in the Simple frequency tables style; the Frequency Tables panel below explains why."))
-                    return(invisible(NULL))
+                    jmvcore::reject(private$.noFrequencyVariables(), code = "no_frequency_variables")
                 }
             }
 
@@ -426,11 +424,27 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                  original_complete = original_complete, excluded_n = excluded_n)
         },
 
+        # jmvcore expands integer frequencies before .run() and retains the
+        # original weight vector. Its length is the source row count.
+        .frequencyDescription = function(n) {
+            weights <- attr(self$data, "jmv-weights", exact = TRUE)
+            if (is.null(weights)) return("")
+            private$.formatText(
+                if (length(weights) == 1L)
+                    .("Applying frequency weights to 1 source row gives a total of {n} before exclusions.")
+                else
+                    .("Applying frequency weights to {rows} source rows gives a total of {n} before exclusions."),
+                rows = length(weights), n = n)
+        },
+
         .populateReports = function(cohort, selected_vars) {
             data <- cohort$data
             original_data <- cohort$original_data
             original_complete <- cohort$original_complete
             excluded_n <- cohort$excluded_n
+            frequency <- private$.frequencyDescription(nrow(original_data))
+            if (nzchar(frequency))
+                private$.addNotice("INFO", frequency)
             # Visibility of summary / about / reportSentence is declared in
             # jamovi/tableone.r.yaml as visible: (showSummary) etc. Calling
             # setVisible() here would overwrite that expression with a literal
@@ -716,7 +730,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 freq_table <- self$results$frequencyTable
                 .deleteTableRows(freq_table)
                 freq_state <- new.env(parent = emptyenv())
-                freq_state$failed <- FALSE
+                freq_state$first_error <- NULL
                 freq_state$skipped <- frequency_skipped
                 row_no <- 0L
                 tryCatch({
@@ -784,7 +798,9 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 as.data.frame(janitor::adorn_totals(tab, "row", name = total_label))
                             }
                         }, error = function(e) {
-                            freq_state$failed <- TRUE
+                            if (identical(e$code, "restart")) stop(e)
+                            if (is.null(freq_state$first_error))
+                                freq_state$first_error <- conditionMessage(e)
                             # Record the failure and carry on with the other variables
                             # rather than aborting the whole analysis. The reason is
                             # reported in the "Not tabulated" note under the table.
@@ -820,11 +836,15 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
-                if (freq_state$failed) {
-                    private$.addNotice("WARNING",
-                        .("Some frequency tables could not be produced. Review the Not tabulated details below. Supplementary summaries and copy-ready text are withheld because the output is incomplete."))
+                if (!is.null(freq_state$first_error)) {
                     private$.setAssumptionsSkipped(
                         .("The data quality check was withheld because some frequency tables could not be produced; the Frequency Tables panel below explains why."))
+                    if (row_no == 0L)
+                        private$.rejectPlain(private$.formatText(
+                            .("Error creating the Simple frequency tables: {error}. Check that categorical variables have valid data."),
+                            error = freq_state$first_error))
+                    private$.addNotice("WARNING",
+                        .("Some frequency tables could not be produced. Review the Not tabulated details below. Supplementary summaries and copy-ready text are withheld because the output is incomplete."))
                     return(FALSE)
                 }
             } else {
@@ -852,13 +872,16 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         .cellText = function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE),
 
         # The notes under the Frequency Tables table. has_rows = NA clears them.
+        .noFrequencyVariables = function()
+            .("No selected categorical variable could be tabulated. Choose Standard medical format, Publication-ready descriptives, or Comprehensive descriptive table for numeric measurements."),
+
         .setFrequencyNotes = function(skipped_vars, has_rows) {
             table <- self$results$frequencyTable
             table$setNote("legend", if (isTRUE(has_rows)) paste(
                 .("N and Percent count all cases, including the missing (NA) row. Valid Percent counts only the cases with a recorded value, so it equals Percent for a variable with no missing values."),
                 .("Unused factor levels are not displayed.")) else NULL, init = FALSE)
             table$setNote("none", if (isFALSE(has_rows))
-                .("No selected categorical variable could be tabulated. Choose Standard medical format, Publication-ready descriptives, or Comprehensive descriptive table for numeric measurements.")
+                private$.noFrequencyVariables()
                 else NULL, init = FALSE)
             table$setNote("skipped", if (length(skipped_vars) > 0L) paste0(
                 "<b>", .("Not tabulated"), ":</b> ",
@@ -902,12 +925,14 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         .buildDataQualityOkHtml = function(n_final, n_complete_original, n_original) {
             # Build HTML for successful data quality check
             complete_pct_html <- private$.formatPctHtml(n_complete_original, n_original)
+            complete_label <- if (nzchar(private$.frequencyDescription(n_original)))
+                .("Weighted complete cases before exclusion") else .("Complete cases in the source data")
             paste0(
                 "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 15px; border-left: 4px solid #4caf50; margin: 10px 0; color: inherit;'>",
                 "<h4>", .("Data Quality Check"), "</h4><p><strong>",
                 .("Cases in the table"), ":</strong> ",
                 private$.formatText(.("N = {n}"), n = n_final), "</p>",
-                "<p><strong>", .("Complete cases in the source data"), ":</strong> ",
+                "<p><strong>", complete_label, ":</strong> ",
                 complete_pct_html, "</p>",
                 "<p><em>",
                 .("None of the sample-size, missing-data or case-loss thresholds this analysis checks was crossed. These are descriptive screening heuristics, not validated clinical cutoffs or tests of statistical assumptions."),
@@ -1003,19 +1028,25 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .("{n} cases with {variables} summarized variables")
             }
 
+            frequency <- private$.frequencyDescription(n_original)
+            weighted <- nzchar(frequency)
+            sample_label <- if (weighted) .("Frequency-weighted sample") else .("Original dataset")
+            complete_label <- if (weighted) .("Weighted complete cases before exclusion") else .("Complete cases (original)")
+            missing_label <- if (weighted) .("Weighted missing data before exclusion") else .("Missing data (original)")
             summary_text <- paste0(
                 "<div style='background-color: rgba(33, 149, 236, 0.1); padding: 15px; border-left: 4px solid #007bff; margin: 10px 0; color: inherit;'>",
                 "<h4>", .("Analysis Summary"), "</h4>",
 
                 # Original dataset info
-                "<p><strong>", .("Original dataset"), ":</strong> ",
+                if (weighted) paste0("<p>", frequency, "</p>"),
+                "<p><strong>", sample_label, ":</strong> ",
                 private$.formatText(orig_template, n = n_original, variables = n_vars), "</p>",
-                "<p><strong>", .("Complete cases (original)"), ":</strong> ", n_complete_original, " (",
+                "<p><strong>", complete_label, ":</strong> ", n_complete_original, " (",
                 complete_pct_html, ")</p>",
 
                 # Missing data transparency
                 if (has_missing) {
-                    paste0("<p><strong>", .("Missing data (original)"), ":</strong> ",
+                    paste0("<p><strong>", missing_label, ":</strong> ",
                            private$.formatText(.("{percent} of cases have at least one missing value"),
                                                percent = missing_pct_html),
                            if (length(high_missing_vars_safe) > 0) {
@@ -1060,7 +1091,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                            "</p>",
                            if (has_missing) {
                                paste0("<p><em>",
-                                   .("Note: Missing values are present but not excluded, so each variable is summarized on its own recorded values and the denominators in the table above can differ by variable. The missing count of each variable is reported in the table."),
+                                   if (identical(self$options$sty, "t1"))
+                                .("Each variable is summarized using its recorded values. Denominators can differ by variable. The Missing column shows the missing percentage for each variable.")
+                            else
+                                .("Note: Missing values are present but not excluded, so each variable is summarized on its own recorded values and the denominators in the table above can differ by variable. The missing count of each variable is reported in the table."),
                                    "</em></p>")
                            } else {
                                ""
@@ -1102,12 +1136,21 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Same one-decimal percentage as the summary above these messages.
             missing_label <- sprintf("%s (%d/%d)", private$.formatPctPlain(n_incomplete, n_original),
                                      n_incomplete, n_original)
+            weighted <- nzchar(private$.frequencyDescription(n_original))
             if (n_incomplete > n_original * 0.5) {
                 # STRONG_WARNING: High missing data
-                warnings <- c(warnings, private$.formatText(.("High missing data rate in original dataset: {missing} cases have at least one missing value. More than half of cases are incomplete. Results may not represent the full sample. Report missing-data patterns and review the missing-data strategy; this analysis does not impute values."), missing = missing_label))
+                template <- if (weighted)
+                    .("High missing data rate after applying frequency weights. Before exclusions, {missing} weighted cases have at least one missing value. Results may not represent the full sample. Report missing-data patterns and review the missing-data strategy.")
+                else
+                    .("High missing data rate in original dataset: {missing} cases have at least one missing value. More than half of cases are incomplete. Results may not represent the full sample. Report missing-data patterns and review the missing-data strategy; this analysis does not impute values.")
+                warnings <- c(warnings, private$.formatText(template, missing = missing_label))
             } else if (n_incomplete > n_original * 0.2) {
                 # WARNING: Moderate missing data
-                recommendations <- c(recommendations, private$.formatText(.("Moderate missing data in original dataset: {missing} cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases. This analysis does not impute values."), missing = missing_label))
+                template <- if (weighted)
+                    .("Moderate missing data after applying frequency weights. Before exclusions, {missing} weighted cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases.")
+                else
+                    .("Moderate missing data in original dataset: {missing} cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases. This analysis does not impute values.")
+                recommendations <- c(recommendations, private$.formatText(template, missing = missing_label))
             }
 
             # Warn if large proportion excluded
@@ -1269,7 +1312,15 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # rows were dropped by listwise deletion it therefore has to name the
             # ANALYSED cohort, not the screened one, or it reports a number the
             # table below does not show.
-            report_text <- if (excluded_n > 0) {
+            frequency <- private$.frequencyDescription(n_original)
+            report_text <- if (nzchar(frequency)) {
+                private$.formatText(
+                    if (excluded_n > 0)
+                        .("Table One summarizes baseline characteristics for a complete-case frequency-weighted sample of {n}. {frequency} Variables included {variables}. {missing}")
+                    else
+                        .("Table One summarizes baseline characteristics for a frequency-weighted sample of {n}. {frequency} Variables included {variables}. {missing}"),
+                    n = n_final, frequency = frequency, variables = var_list, missing = missing_clause)
+            } else if (excluded_n > 0) {
                 private$.formatText(
                     if (n_final == 1L)
                         .("Table One summarizes baseline characteristics of the {n} case with complete data for all listed variables (of {screened} cases in the data). Variables included {variables}. {missing}")
@@ -1294,7 +1345,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 "</p>",
                 "<p style='margin-bottom: 0; font-size: 12px; opacity: 0.8;'>",
                 "<em>",
-                .("Select and copy the text above for your manuscript. Counts refer to rows, not verified unique patients; repeated records are not deduplicated. Edit as needed for your specific reporting requirements."),
+                if (nzchar(frequency))
+                    .("Counts represent replicated observations under frequency weights. Check the unit of observation before interpreting totals as patient counts.")
+                else
+                    .("Select and copy the text above for your manuscript. Counts refer to rows, not verified unique patients; repeated records are not deduplicated. Edit as needed for your specific reporting requirements."),
                 "</em>",
                 "</p>",
                 "</div>"
@@ -1333,7 +1387,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     on.exit(private$.data <- source_data, add = TRUE)
                 }
             }
-            super$init(noThrow = noThrow)
+            .descriptivesWithWeights(private, super$init(noThrow))
+        },
+        #' @description Retain the unexpanded input when reusing a weighted analysis.
+        #' @param noThrow Whether run errors are stored in the results.
+        run = function(noThrow = FALSE) {
+            .descriptivesWithWeights(private, super$run(noThrow), self$options)
         },
         #' @description
         #' Generate R source code for Table One analysis

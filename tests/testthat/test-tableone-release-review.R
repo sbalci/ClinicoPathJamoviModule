@@ -72,7 +72,9 @@ test_that("janitor skips continuous variables instead of listing every value", {
   skip_if_not_installed("janitor")
   data(tableone_test, package = "ClinicoPath")
 
-  out <- t4(tableone(data = tableone_test, vars = c("Age", "TumorSize"), sty = "t4"))
+  expect_error(tableone(tableone_test, c("Age", "TumorSize"), sty = "t4"),
+               "No selected categorical")
+  out <- t4(tableone(tableone_test, c("Age", "TumorSize", "Sex"), sty = "t4"))
   expect_match(out, "Not tabulated")
   expect_match(out, "not categorical")
   expect_false(grepl("[0-9]\\.[0-9]{6,}", out))
@@ -84,7 +86,8 @@ test_that("janitor requires explicit categorical typing for numeric codes", {
   d <- tableone_test
   d$score <- rep(1:5, length.out = nrow(d))
 
-  out <- t4(tableone(data = d, vars = "score", sty = "t4"))
+  expect_error(tableone(d, "score", sty = "t4"), "No selected categorical")
+  out <- t4(tableone(d, c("score", "Sex"), sty = "t4"))
   expect_match(out, "score")
   expect_match(out, "Not tabulated")
   expect_match(out, "factor()", fixed = TRUE)
@@ -170,7 +173,6 @@ test_that("the refusal message reads cleanly", {
   d <- tableone_test[1:10, ]
   d$Hemoglobin <- NA
 
-  res <- tableone(data = d, vars = "Hemoglobin")
-  expect_match(.native_notice_text(res), "Nothing to summarize")
-  expect_false(grepl("\\.\\.", .native_notice_text(res)))
+  err <- expect_error(tableone(data = d, vars = "Hemoglobin"), "Nothing to summarize")
+  expect_false(grepl("\\.\\.", conditionMessage(err)))
 })

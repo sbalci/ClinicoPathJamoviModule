@@ -11,7 +11,12 @@ testthat::test_that('VAL-categorize-01 clears rendered results and recovers', {
     selected$value <- if (invalid == 'empty') NULL else 'x'
     p$.data <- data.frame(x=if (invalid == 'constant') rep(1,5) else
       if (invalid == 'missing') rep(NA_real_,5) else 0:4)
-    p$.init(); p$.run()
+    p$.init()
+    if (invalid == 'empty') {
+      testthat::expect_no_error(p$.run())
+    } else {
+      testthat::expect_error(p$.run(), 'zero variability|0 non-missing')
+    }
     testthat::expect_equal(a$results$freqTable$rowCount, 0L, info=invalid)
     testthat::expect_equal(a$results$breakpointsTable$rowCount, 0L, info=invalid)
     testthat::expect_null(a$results$plot$state, info=invalid)

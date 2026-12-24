@@ -16,6 +16,7 @@ Variable Tree
 \subsection{Public methods}{
   \itemize{
     \item \href{#method-vartreeClass-init}{\code{vartreeClass$init()}}
+    \item \href{#method-vartreeClass-run}{\code{vartreeClass$run()}}
     \item \href{#method-vartreeClass-clone}{\code{vartreeClass$clone()}}
   }
 }
@@ -43,7 +44,6 @@ Variable Tree
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="postInit"><a href='../../jmvcore/html/Analysis.html#method-Analysis-postInit'><code>jmvcore::Analysis$postInit()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="print"><a href='../../jmvcore/html/Analysis.html#method-Analysis-print'><code>jmvcore::Analysis$print()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="readDataset"><a href='../../jmvcore/html/Analysis.html#method-Analysis-readDataset'><code>jmvcore::Analysis$readDataset()</code></a></span></li>
-  <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="run"><a href='../../jmvcore/html/Analysis.html#method-Analysis-run'><code>jmvcore::Analysis$run()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="serialize"><a href='../../jmvcore/html/Analysis.html#method-Analysis-serialize'><code>jmvcore::Analysis$serialize()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
@@ -65,6 +65,25 @@ Variable Tree
     \if{html}{\out{<div class="arguments">}}
     \describe{
       \item{\code{noThrow}}{Whether initialization errors are stored in the results.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-vartreeClass-run"></a>}}
+\if{latex}{\out{\hypertarget{method-vartreeClass-run}{}}}
+\subsection{\code{vartreeClass$run()}}{
+  Expand dataset weights only for the current run.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{vartreeClass$run(noThrow = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{noThrow}}{Whether execution errors are stored in the results.}
     }
     \if{html}{\out{</div>}}
   }
