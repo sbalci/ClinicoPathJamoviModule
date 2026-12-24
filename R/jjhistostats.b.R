@@ -367,8 +367,10 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 if (!is.finite(log_bf10)) return(NULL)
                 log_e_bf01 <- -log_bf10
 
+                # Sample the difference directly. Some BayesFactor versions ignore
+                # a nonzero mu in posterior(), even when the BF uses it correctly.
                 bf_unc <- tryCatch(
-                    BayesFactor::ttestBF(x = x_vec, mu = test_value, rscale = bf_prior),
+                    BayesFactor::ttestBF(x = x_vec - test_value, mu = 0, rscale = bf_prior),
                     error = function(e) NULL
                 )
                 if (is.null(bf_unc)) return(NULL)
@@ -377,7 +379,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     error = function(e) NULL
                 )
                 if (is.null(post) || !"mu" %in% colnames(post)) return(NULL)
-                diff_draws <- as.numeric(post[, "mu"]) - test_value
+                diff_draws <- as.numeric(post[, "mu"])
                 diff_draws <- diff_draws[is.finite(diff_draws)]
                 if (length(diff_draws) < 10L) return(NULL)
                 est <- stats::median(diff_draws)
@@ -492,28 +494,48 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     custom_sub <- .("Robust test unavailable: zero Winsorized variance in trimmed core (heavy ties).")
                 }
 
-                # For one-sided robust or bayes, compute directional stats ourselves after
-                # building the histogram, because statsExpressions ignores `alternative` there.
-                manual_one_sided <- effective_subtitle &&
-                    !identical(alt, "two.sided") &&
-                    stat_type %in% c("robust", "bayes")
+                # Keep the original scale for the histogram and its centrality line.
+                # Both Bayesian routes use the same centered data for the posterior.
+                bayes_caption <- effective_subtitle && identical(stat_type, "parametric") &&
+                    isTRUE(options_data$bfMessage)
+                bayes_subtitle <- effective_subtitle && identical(stat_type, "bayes")
+                manual_robust <- effective_subtitle && identical(stat_type, "robust") &&
+                    !identical(alt, "two.sided")
+                engine_subtitle <- effective_subtitle && !manual_robust && !bayes_subtitle
+                if (bayes_subtitle || bayes_caption) {
+                    bay_expr <- if (identical(alt, "two.sided")) {
+                        tryCatch(
+                            statsExpressions::one_sample_test(
+                                data = data.frame(difference = x_fin - test_val),
+                                x = "difference", type = "bayes", test.value = 0,
+                                bf.prior = options_data$bfprior, conf.level = conf_level,
+                                digits = digits
+                            )$expression[[1]],
+                            error = function(e) NULL
+                        )
+                    } else {
+                        private$.buildDirectionalBayesExpr(
+                            x_fin, test_val, options_data$bfprior, conf_level, alt, digits
+                        )
+                    }
+                }
 
                 base_args <- list(
                     data = data,
                     x = rlang::sym(x_var),
                     type = stat_type,
-                    results.subtitle = if (manual_one_sided) FALSE else effective_subtitle,
+                    results.subtitle = engine_subtitle,
                     centrality.plotting = isTRUE(options_data$centralityline) && length(x_fin) >= 1,
                     binwidth = if (!is.null(forced_binwidth)) forced_binwidth else options_data$binwidth,
                     conf.level = conf_level,
                     alternative = alt,
                     tr = tr,
                     bf.prior = options_data$bfprior,
-                    bf.message = isTRUE(options_data$bfMessage) && effective_subtitle && identical(alt, "two.sided"),
+                    bf.message = FALSE,
                     digits = digits,
                     xlab = if (length(options_data$dep) > 1) x_var else aesthetics_data$xlab,
                     title = if (!is.null(panel_title)) panel_title else if (length(options_data$dep) > 1) NULL else aesthetics_data$title,
-                    subtitle = if (effective_subtitle && !manual_one_sided) NULL else custom_sub,
+                    subtitle = if (engine_subtitle) NULL else custom_sub,
                     caption = aesthetics_data$caption,
                     bin.args = aesthetics_data$bin.args,
                     centrality.line.args = aesthetics_data$centrality.line.args
@@ -536,7 +558,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 # Post-process subtitles/captions for edge cases & one-sided accuracy
                 if (effective_subtitle) {
                     stat_ran <- TRUE
-                    if (manual_one_sided && identical(stat_type, "robust")) {
+                    if (manual_robust) {
                         rob_expr <- private$.buildOneSidedRobustExpr(
                             x_fin, test_val, tr, conf_level, alt, digits
                         )
@@ -546,15 +568,12 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             stat_ran <- FALSE
                             p <- p + ggplot2::labs(subtitle = .("Robust test unavailable: insufficient finite bootstrap resamples."))
                         }
-                    } else if (manual_one_sided && identical(stat_type, "bayes")) {
-                        bay_expr <- private$.buildDirectionalBayesExpr(
-                            x_fin, test_val, options_data$bfprior, conf_level, alt, digits
-                        )
+                    } else if (bayes_subtitle) {
                         if (!is.null(bay_expr)) {
                             p <- p + ggplot2::labs(subtitle = bay_expr)
                         } else {
                             stat_ran <- FALSE
-                            p <- p + ggplot2::labs(subtitle = .("Bayesian directional test unavailable for these data."))
+                            p <- p + ggplot2::labs(subtitle = .("Bayesian test unavailable for these data."))
                         }
                     } else if (identical(stat_type, "robust")) {
                         # Two-sided robust: replace impossible B=200 p~2.225e-308 with p < "0.005"
@@ -579,19 +598,15 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                     private$.formatStatNum(es_df$CI_high[1], digits)
                                 )
                             }
-                            # Also match parametric bf.message caption to directional hypothesis
-                            if (identical(stat_type, "parametric") && isTRUE(options_data$bfMessage)) {
-                                bf_cap <- private$.buildDirectionalBayesExpr(
-                                    x_fin, test_val, options_data$bfprior, conf_level, alt, digits
-                                )
-                                if (!is.null(bf_cap)) p <- p + ggplot2::labs(caption = bf_cap)
-                            }
                         }
                     }
                     if (stat_ran) private$.statsComputed <- TRUE
                     p$labels$subtitle <- private$.appendSideLabel(p$labels$subtitle, alt, test_val)
-                    if (identical(stat_type, "parametric") && isTRUE(options_data$bfMessage))
-                        p$labels$caption <- private$.appendSideLabel(p$labels$caption, alt, test_val)
+                    if (bayes_caption) {
+                        if (is.null(bay_expr))
+                            bay_expr <- .("Bayesian comparison unavailable for these data.")
+                        p <- p + ggplot2::labs(caption = private$.appendSideLabel(bay_expr, alt, test_val))
+                    }
                 }
 
                 p
@@ -1443,6 +1458,14 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
             # run ----
             .run = function() {
+                # A reused analysis can stop at the welcome screen or fail validation.
+                # Send a nonempty blank update before either path can retain prior results.
+                self$results$interpretation$setContent("<div></div>")
+                self$results$interpretation$setVisible(FALSE)
+                self$results$todo$setContent("")
+                self$results$todo$setVisible(FALSE)
+                .renderNativeNotices(self, list())
+
                 # Defensive: ensure clinical-preset overrides are populated even if a
                 # render/run path executes before .init(). private$overrides is instance
                 # state read by .prepareOptions() via private$.option();
@@ -1486,21 +1509,14 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                     self$results$todo$setContent(todo)
                     self$results$todo$setVisible(TRUE)
-                    .renderNativeNotices(self, list())
 
                     return()
 
                 } else {
 
-                    # Validate inputs BEFORE touching any result panel so jamovi preserves its
-                    # greyed-out prior result presentation on reject() (guide Section 5 Round 8).
                     validation_result <- private$.validateInputs()
                     if (!validation_result$valid)
                         jmvcore::reject(validation_result$message)
-
-                    # Hide onboarding welcome once active analysis begins.
-                    self$results$todo$setContent("")
-                    self$results$todo$setVisible(FALSE)
 
                     # Pre-process data, options, and aesthetics for performance
                     mydata <- private$.prepareData()
@@ -1553,11 +1569,11 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     
                     # Generate and populate clinical interpretation (honouring clinicalPreset)
                     show_interp <- isTRUE(private$.option("showInterpretation"))
-                    self$results$interpretation$setVisible(show_interp)
                     if (show_interp) {
                         interpretation_content <- private$.generateClinicalInterpretation(mydata, self$options$dep)
                         if (interpretation_content != "") {
                             self$results$interpretation$setContent(interpretation_content)
+                            self$results$interpretation$setVisible(TRUE)
                         }
                     }
 

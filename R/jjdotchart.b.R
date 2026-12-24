@@ -225,7 +225,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                    parametric    = .("Mean"),
                    nonparametric = .("Median"),
                    robust        = .fmt(.("Trimmed mean ({pct}%)"), pct = private$.trimPctLabel()),
-                   bayes         = .("MAP estimate"),
+                   bayes         = .("Kernel mode"),
                    .("Summary"))
         },
 
@@ -234,7 +234,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                    parametric    = .("mean"),
                    nonparametric = .("median"),
                    robust        = .fmt(.("trimmed mean ({pct}%)"), pct = private$.trimPctLabel()),
-                   bayes         = .("MAP estimate"),
+                   bayes         = .("kernel mode"),
                    .("summary"))
         },
 
@@ -243,7 +243,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                    parametric    = .("means"),
                    nonparametric = .("medians"),
                    robust        = .fmt(.("{pct}% trimmed means"), pct = private$.trimPctLabel()),
-                   bayes         = .("MAP estimates"),
+                   bayes         = .("kernel modes"),
                    .("summaries"))
         },
 
@@ -252,7 +252,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                    parametric    = .("Student-t confidence interval"),
                    nonparametric = .fmt(.("percentile bootstrap interval (B = {b})"), b = private$.nbootMedian()),
                    robust        = .fmt(.("Yuen Winsorized-t interval ({pct}% trim)"), pct = private$.trimPctLabel()),
-                   bayes         = .fmt(.("percentile bootstrap interval around the 1024-grid Sheather-Jones kernel mode (B = {b})"), b = private$.nbootMap()),
+                   bayes         = .fmt(.("percentile bootstrap interval for the empirical kernel mode (B = {b})"), b = private$.nbootMap()),
                    .("confidence interval"))
         },
 
@@ -443,9 +443,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             as.integer(h) + 1L
         },
 
-        # 1024-grid Sheather-Jones kernel mode averaging tied grid maxima so
-        # symmetric samples are free of lower-index tie-break bias and location shifts
-        # remain equivariant.
+        # Adjacent equal maxima can bracket one peak on an even grid. A gap
+        # between maxima marks separate peaks, with no unique group location.
         .kdeMode = function(x) {
             x <- x[is.finite(x)]
             if (length(x) == 0L) return(NA_real_)
@@ -455,7 +454,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 error = function(e) stats::density(x, n = 1024L, bw = "nrd0", from = min(x), to = max(x))
             )
             ymax <- max(den$y)
-            mean(den$x[den$y >= ymax * (1 - 1e-12)])
+            peaks <- which(den$y >= ymax * (1 - 1e-12))
+            if (!length(peaks) || any(diff(peaks) > 1L)) return(NA_real_)
+            mean(den$x[peaks])
         },
 
         .groupSummaryOne = function(x_raw, grp_label) {
@@ -540,7 +541,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 val <- private$.kdeMode(xg)
                 B_map <- private$.nbootMap()
-                if (ng >= 2L && stats::sd(xg) > 0) {
+                if (is.finite(val) && ng >= 2L && sd_g > 0) {
                     gseed <- private$.groupSeed(self$options$seed, grp_label)
                     boots <- withr::with_seed(gseed, {
                         if (ng <= 5000L && as.double(ng) * as.double(B_map) <= 1e7) {
@@ -553,13 +554,15 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             }, numeric(1))
                         }
                     })
-                    se_est <- stats::sd(boots)
-                    qs <- stats::quantile(boots, probs = c(alpha / 2, 1 - alpha / 2),
-                                          names = FALSE, type = 7)
-                    # release review 2026-12-06 [LOW]: report the percentile interval as computed; it was
-                    #   clamped to contain the point estimate (min(q_lo, est) / max(q_hi, est)).
-                    ci_lo <- qs[1]
-                    ci_hi <- qs[2]
+                    # Dropping ambiguous resamples would condition on a unique peak.
+                    ci_lo <- ci_hi <- NA_real_
+                    if (all(is.finite(boots))) {
+                        se_est <- stats::sd(boots)
+                        qs <- stats::quantile(boots, probs = c(alpha / 2, 1 - alpha / 2),
+                                              names = FALSE, type = 7)
+                        ci_lo <- qs[1]
+                        ci_hi <- qs[2]
+                    }
                 } else {
                     ci_lo <- if (ng >= 2L) val else NA_real_
                     ci_hi <- if (ng >= 2L) val else NA_real_
@@ -647,6 +650,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # .plot()/.plot2() so preflight and rendered plot never diverge.
         .oneSampleStats = function(values, seed_offset = 0L) {
             values <- as.numeric(values)
+            if (any(!is.finite(values)) && identical(self$options$typestatistics, "bayes")) {
+                return(list(ok = FALSE, reason = .("a group has no unique kernel mode")))
+            }
             if (length(values) < 2L || any(!is.finite(values))) {
                 return(list(ok = FALSE, reason = .("fewer than two finite group summaries are available")))
             }
@@ -872,15 +878,16 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ))
             }
 
-            # Bayesian one-sample Cauchy-JZS test
+            # Sample the posterior of the difference on a zero-null scale.
+            contrasts <- values - tv
             bf_r <- private$.bfPriorVal()
             res <- tryCatch(
                 withr::with_seed(ost_seed, suppressWarnings(
                     statsExpressions::one_sample_test(
-                        data       = data.frame(.v = values),
+                        data       = data.frame(.v = contrasts),
                         x          = !!rlang::sym(".v"),
                         type       = "bayes",
-                        test.value = tv,
+                        test.value = 0,
                         conf.level = conf,
                         digits     = dig,
                         bf.prior   = bf_r
@@ -902,11 +909,11 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Direct log-scale BayesFactor::ttestBF fallback when exp(log_BF10) overflows (>709.78)
             bf_fb <- tryCatch(
                 withr::with_seed(ost_seed, {
-                    bf_obj <- BayesFactor::ttestBF(x = values, mu = tv, rscale = bf_r)
+                    bf_obj <- BayesFactor::ttestBF(x = contrasts, mu = 0, rscale = bf_r)
                     log_bf10 <- as.numeric(bf_obj@bayesFactor$bf[1])
                     if (!is.finite(log_bf10)) return(NULL)
                     post <- BayesFactor::posterior(bf_obj, iterations = 4000L, progress = FALSE)
-                    diff_draws <- as.numeric(post[, "mu"]) - tv
+                    diff_draws <- as.numeric(post[, "mu"])
                     diff_draws <- diff_draws[is.finite(diff_draws)]
                     if (length(diff_draws) < 10L) return(NULL)
                     est <- stats::median(diff_draws)
@@ -948,12 +955,42 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 parametric    = "mean",
                 nonparametric = "median",
                 robust        = "trimmed",
-                bayes         = "MAP",
+                bayes         = .("kernel mode"),
                 "mean"
             )
             fmt_val <- sprintf(paste0("%.", digits, "f"), val)
             expr <- as.expression(bquote(widehat(mu)[.(sub_lbl)] == .(fmt_val)))
             list(val = val, expr = expr)
+        },
+
+        # A split panel can have a different set of modes from the full sample.
+        .modeWarnings = function(tab, panel = NULL) {
+            if (is.null(tab)) return()
+            emit <- function(msg) {
+                if (!is.null(panel)) {
+                    msg <- .fmt(.("Split By '{panel}': {msg}"),
+                                panel = htmltools::htmlEscape(panel), msg = msg)
+                }
+                private$.addNotice(msg, "WARNING")
+            }
+            missing <- !is.finite(tab$value)
+            labels <- function(idx) paste(htmltools::htmlEscape(tab$grp[idx]), collapse = ", ")
+            if (any(missing)) {
+                emit(.fmt(
+                    .("Equal heights at separated peaks leave no unique kernel mode for {groups}. These groups have no point or interval. The benchmark and center line are withheld for this chart."),
+                    groups = labels(missing)))
+            }
+            unstable <- !missing & tab$n > 1L & !is.finite(tab$ci_low)
+            if (identical(self$options$typestatistics, "bayes") && any(unstable)) {
+                emit(.fmt(
+                    .("Some bootstrap samples have tied kernel peaks for {groups}. Their group intervals and bootstrap standard errors are unavailable."),
+                    groups = labels(unstable)))
+            }
+            if (!any(missing) && isTRUE(self$options$centralityplotting) &&
+                identical(self$options$centralitytype, "bayes") &&
+                !is.finite(private$.kdeMode(tab$value))) {
+                emit(.("The plotted summaries have equally high separated peaks. The optional kernel mode line is omitted."))
+            }
         },
 
         # ---- validation -------------------------------------------------------
@@ -995,6 +1032,14 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (!isTRUE(emit_notices)) return(TRUE)
 
+            private$.modeWarnings(tab)
+            if (any(!is.finite(tab$value))) {
+                private$.addNotice(.fmt(
+                    .("The chart summarizes groups, NOT the {nobs} observations. Only {available} of {total} groups have a unique kernel mode."),
+                    nobs = nrow(mydata), available = sum(is.finite(tab$value)), total = k
+                ), "INFO")
+                return(TRUE)
+            }
             has_test <- private$.hasMainTest(tab$value)
             if (has_test) {
                 private$.addNotice(.fmt(
@@ -1021,6 +1066,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # module audit 2026-12-07 [LOW]: at k = 2 the test is refused (its own notice says
                 # so), so no p-value exists to treat with caution; the caution contradicted it.
                 # 2026-12-18: the same holds for every other refusal and for statistics switched off.
+            } else if (k < 4L && identical(ty, "bayes")) {
+                private$.addNotice(.("Only three groups contribute to the Bayes factor. The result can be sensitive to individual groups and the prior."), "WARNING")
             } else if (k < 4L) {
                 private$.addNotice(.fmt(
                     .("With only {k} groups, inference from their summaries is imprecise; treat the p-value and effect estimate with caution."),
@@ -1044,12 +1091,12 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (identical(ty, "bayes") && !has_test) {
                 private$.addNotice(.fmt(
-                    .("Bayesian mode plots each group's 1024-grid Sheather-Jones kernel mode (MAP estimate) with a percentile bootstrap interval (B = {bmap})."),
+                    .("Each point is a kernel mode of the observed measurements. The interval uses percentile bootstrap resampling (B = {bmap})."),
                     bmap = private$.nbootMap()
                 ), "INFO")
             } else if (identical(ty, "bayes")) {
                 private$.addNotice(.fmt(
-                    .("Bayesian mode plots each group's 1024-grid Sheather-Jones kernel mode (MAP estimate) with a percentile bootstrap interval (B = {bmap}), and tests those k group modes with a Gaussian Cauchy-JZS Bayes factor (r = {bfr}). Positive log_e(BF_01) values favor the null hypothesis (group-summary mean equals the Reference Value); negative values favor a difference."),
+                    .("Each point is a kernel mode of the observed measurements. Intervals use percentile bootstrap resampling (B = {bmap}). The Bayesian test compares the mean of the group modes with the Reference Value using a Cauchy-JZS prior (r = {bfr}). Positive log_e(BF_01) values favor equality and negative values favor a difference."),
                     bmap = private$.nbootMap(),
                     bfr  = base::format(private$.bfPriorVal(), trim = TRUE)
                 ), "INFO")
@@ -1187,6 +1234,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             for (item in p_list) {
                 slv <- item$level
                 ks <- item$ks
+                if (ks >= 2L) private$.modeWarnings(item$tab, slv)
 
                 if (ks < 2L) {
                     one_grp_lvls <- c(one_grp_lvls, sprintf("'%s' (k = %d)", htmltools::htmlEscape(slv), ks))
@@ -1229,7 +1277,12 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     lvls = paste(one_grp_lvls, collapse = ", ")
                 ), "ERROR")
             }
-            if (length(low_k_info) > 0L) {
+            if (length(low_k_info) > 0L && identical(self$options$typestatistics, "bayes")) {
+                private$.addNotice(.fmt(
+                    .("The Bayes factors for {lvls} rely on only three groups and can be sensitive to individual groups and the prior."),
+                    lvls = paste(low_k_info, collapse = ", ")
+                ), "WARNING")
+            } else if (length(low_k_info) > 0L) {
                 private$.addNotice(.fmt(
                     .("Split By runs a separate test inside each panel with fewer than 4 groups in {lvls}; per-panel p-values and effect sizes have very low degrees of freedom and should be treated with caution."),
                     lvls = paste(low_k_info, collapse = ", ")
@@ -1346,7 +1399,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (isTRUE(self$options$resultssubtitle)) {
                 ost <- private$.mainOst(tab$value)
-                if (!isTRUE(ost$ok)) {
+                if (any(!is.finite(tab$value))) {
+                    private$.addNotice(.("There is NO test result because the benchmark requires a unique kernel mode in every group."), "WARNING")
+                } else if (!isTRUE(ost$ok)) {
                     private$.addNotice(.fmt(
                         # release review 2026-12-06 [LOW]: state only the actual cause; a guessed second
                         #   cause ("Reference Value far ... or zero variance") was appended to every refusal.
@@ -1377,6 +1432,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 .("Each row summarizes one overall group across the full complete-case cohort (unstratified by Split By).")
             }
+            if (any(!is.finite(tab$value))) {
+                t$setTitle(.("Group Summaries"))
+                scope_prefix <- .("Groups without a unique kernel mode have no plotted point.")
+            }
             t$setNote("agg", .fmt(
                 .("{scope} '{stat}' is the {statlow} of that group's observations, and Lower/Upper are the {cp}% {cimethod} drawn as that point's horizontal error bar. 'SD' is the standard deviation of the raw observations. 'vs Reference' is {stat} minus the Reference Value ({tv})."),
                 scope    = scope_prefix,
@@ -1399,9 +1458,17 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci_high = tab$ci_high[i],
                     vsref   = tab$value[i] - self$options$testvalue
                 ))
-                .footnoteMissingCells(t, i, list(sd = tab$sd[i], ci_low = tab$ci_low[i],
-                                                 ci_high = tab$ci_high[i]),
-                    .("Not estimable: the group has fewer than two observations, or too few remain after trimming."))
+                if (!is.finite(tab$value[i])) {
+                    .footnoteMissingCells(t, i, list(value = tab$value[i], vsref = tab$value[i],
+                                                     ci_low = tab$ci_low[i], ci_high = tab$ci_high[i]),
+                        .("Separated peaks have equal heights. No unique kernel mode is available."))
+                } else {
+                    reason <- if (identical(self$options$typestatistics, "bayes") && tab$n[i] > 1L)
+                        .("A bootstrap sample has no unique kernel mode.") else
+                        .("Not estimable: the group has fewer than two observations, or too few remain after trimming.")
+                    .footnoteMissingCells(t, i, list(sd = tab$sd[i], ci_low = tab$ci_low[i],
+                                                     ci_high = tab$ci_high[i]), reason)
+                }
             }
         },
 
@@ -1413,8 +1480,11 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             k <- nrow(tab)
             # release review 2026-12-06 [LOW]: with two groups the main test is refused (it needs three
             #   summaries), so no benchmark test is reported here either; it used to print p on df = 1.
-            if (k < 3L) {
-                wt$setNote("method", .("Not computed: the weighting comparison, like the main test, needs at least three groups."), init = FALSE)
+            if (k < 3L || any(!is.finite(tab$value))) {
+                reason <- if (any(!is.finite(tab$value)))
+                    .("The weighting comparison requires a unique kernel mode in every group.") else
+                    .("Not computed: the weighting comparison, like the main test, needs at least three groups.")
+                wt$setNote("method", reason, init = FALSE)
                 # module audit 2026-12-07 [LOW]: the NULL cells left by .resetWeightedTable() render
                 # as "."; write "" so they are blank (the note above says why).
                 for (rk in c("unweighted", "obs_weighted", "re_meta"))
@@ -1570,7 +1640,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # ---- plotting ---------------------------------------------------------
 
         # release review 2026-12-06 [LOW]: does a shown result depend on the seed? The nonparametric
-        #   and MAP group intervals are bootstraps; the robust and Bayesian subtitles resample too
+        #   and kernel mode group intervals are bootstraps; the robust and Bayesian subtitles resample too
         #   (subtitle_shown: the one-sample test was drawn). Parametric is analytic throughout.
         .seedShown = function(subtitle_shown = FALSE) {
             ty <- as.character(self$options$typestatistics)
@@ -1581,9 +1651,6 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .captionText = function() {
             o <- self$options
             cap <- .fmt(.("Dashed red line: Reference Value = {tv}"), tv = base::format(o$testvalue))
-            if (isTRUE(o$centralityplotting)) {
-                cap <- paste0(cap, ". ", .("Solid blue line: center of the plotted points (not the reference)."))
-            }
             cap
         },
 
@@ -1592,6 +1659,17 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             xlab <- if (nzchar(o$xtitle)) o$xtitle else o$dep
             ylab <- if (nzchar(o$ytitle)) o$ytitle else o$group
 
+            complete <- all(is.finite(tab$value))
+            if (!complete) {
+                tab <- tab[is.finite(tab$value), , drop = FALSE]
+                if (!nrow(tab)) {
+                    return(ggplot2::ggplot() +
+                        ggplot2::annotate("text", x = 0, y = 0,
+                            label = .("No group has a unique kernel mode.")) +
+                        ggplot2::labs(title = title) + ggplot2::theme_void())
+                }
+                caption <- paste(caption, .("Only groups with a unique kernel mode are shown."))
+            }
             ord <- order(tab$value, seq_len(nrow(tab)))
             plot_df <- tab[ord, , drop = FALSE]
             plot_df$rank <- seq_len(nrow(plot_df))
@@ -1628,8 +1706,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     linewidth  = 0.7
                 )
 
-            if (isTRUE(o$centralityplotting)) {
-                cent <- private$.centralityStat(plot_df$value, o$centralitytype, private$.digitsVal())
+            cent <- if (complete && isTRUE(o$centralityplotting))
+                private$.centralityStat(plot_df$value, o$centralitytype, private$.digitsVal())
+            if (!is.null(cent) && is.finite(cent$val)) {
+                caption <- paste0(caption, ". ", .("Solid blue line: center of the plotted points (not the reference)."))
                 p <- p +
                     ggplot2::geom_vline(
                         xintercept = cent$val,

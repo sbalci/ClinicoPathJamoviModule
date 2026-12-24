@@ -37,8 +37,8 @@ jjdotchart(
 
 \item{dep}{The continuous variable to summarize across complete finite
 observations within each group. Each group is reduced to one point on the
-chart - its mean, median, 20 percent trimmed mean, or kernel MAP estimate,
-matching the Statistical test selected below.}
+chart - its mean, median, 20 percent trimmed mean, or kernel mode, matching
+the Statistical test selected below.}
 
 \item{group}{The clustering or unit variable (for example laboratory,
 center, or rater). Every observed non-missing level contributes one equally
@@ -65,9 +65,10 @@ continuity-corrected Wilcoxon signed-rank test with Fisher-z rank-biserial
 correlation; Robust uses 20 percent trimmed means (Yuen Winsorized-t
 within-group CIs) and Wilcox's bootstrapped trimmed-mean t-test (nboot =
 200, Phipson-Smyth bounded p-values); Bayesian uses 1024-grid
-Sheather-Jones kernel MAP modes (B = 500 percentile bootstrap CIs) and a
+Sheather-Jones kernel modes (B = 500 percentile bootstrap CIs) and a
 Cauchy-JZS Bayes factor t-test (r = 0.707, where positive log_e(BF_01)
-favors the Reference Value null).}
+favors the Reference Value null). Equal maxima at separated peaks leave the
+group mode and benchmark unavailable.}
 
 \item{conflevel}{Confidence (or credible) level for the within-group error
 bars in the chart and Group Summaries table, and for the interval in the
@@ -99,7 +100,7 @@ p-value bound 1 / (B + 1).}
 and bootstrap standard errors in Nonparametric mode.}
 
 \item{mapresamples}{Number of within-group percentile bootstrap resamples
-(100 to 5000; default 500) used to form Sheather-Jones kernel MAP mode
+(100 to 5000; default 500) used to form Sheather-Jones kernel mode
 intervals and bootstrap standard errors in Bayesian mode.}
 
 \item{resultssubtitle}{Show the one-sample test result against the
@@ -107,7 +108,7 @@ Reference Value as the plot subtitle.}
 
 \item{showSummaryTable}{Show the per-group audit table behind the chart:
 complete observation count, plotted group summary (dynamically titled Mean,
-Median, Trimmed mean, or MAP estimate), raw within-group SD, within-group
+Median, Trimmed mean, or kernel mode), raw within-group SD, within-group
 confidence limits matching the plotted error bars, and signed difference
 from the Reference Value.}
 
@@ -163,26 +164,5 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$summary)}
 }
 \description{
-Cleveland dot chart for cross-sectional multi-unit benchmarking: collapses
-finite complete observations within each level of Groups to a single
-within-group location summary, orders the k groups ascending by summary
-value with within-group confidence intervals and a dashed Reference Value
-line, and runs an unweighted one-sample test of those k group summaries
-(equal weight 1/k per group, sample size n = k groups rather than N
-patients; per-stratum n = k_s when Split By is used) against the Reference
-Value. Selecting Parametric plots group arithmetic means with Student-t
-intervals and a one-sample t-test (Hedges' g); Nonparametric plots group
-medians with percentile bootstrap intervals and a Wilcoxon signed-rank test
-(rank-biserial r); Robust plots symmetric trimmed means with Yuen
-Winsorized-t intervals and a bootstrapped trimmed-mean test; and Bayesian
-plots Sheather-Jones kernel-density MAP modes with percentile bootstrap
-intervals alongside a Gaussian Cauchy-JZS Bayes factor test (where
-log_e(BF_01) > 0 favors the null hypothesis that the group-summary mean
-equals the Reference Value). Because equal cluster weights can diverge from
-caseload-weighted or precision-weighted benchmarks when group sizes or
-within-group standard errors vary, an optional Weighted sensitivity table
-compares unweighted (1/k), caseload-weighted cluster-robust (n_g/N), and
-DerSimonian-Laird random-effects precision-weighted estimates against the
-Reference Value; to compare groups directly using individual observations,
-use Box-Violin Plots to Compare Between Groups instead.
+Compares equally weighted group summaries with a reference value.
 }

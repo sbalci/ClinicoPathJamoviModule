@@ -1814,22 +1814,28 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         } else {
                             1L
                         }
-                        n_prop_tests <- n_grp * n_dep * n_grvar
                         if (isTRUE(private$.option("proportiontest")) &&
                             !identical(private$.option("typestatistics"), "bayes") &&
-                            n_prop_tests > 1) {
-                            prop_msg <- if (n_dep > 1 && n_grvar > 1) {
-                                sprintf(.("The p-values above the bars come from %d separate goodness-of-fit tests (one per group and outcome and subgroup panel) with no correction for multiple testing; adjust them before reporting."),
-                                        n_prop_tests)
-                            } else if (n_dep > 1) {
-                                sprintf(.("The p-values above the bars come from %d separate goodness-of-fit tests (one per group and outcome) with no correction for multiple testing; adjust them before reporting."),
-                                        n_prop_tests)
-                            } else if (n_grvar > 1) {
-                                sprintf(.("The p-values above the bars come from %d separate goodness-of-fit tests (one per group and subgroup panel) with no correction for multiple testing; adjust them before reporting."),
-                                        n_prop_tests)
+                            n_grp > 1L) {
+                            # The pooled chart remains visible after splitting. ggbarstats
+                            # omits the tests in panels with only one observed group.
+                            pooled <- n_grp * n_dep
+                            by_panel <- 0L
+                            split_var <- self$options$grvar
+                            if (!is.null(split_var) && split_var %in% names(prepared_data)) {
+                                present <- prepared_data
+                                if (!is.null(self$options$counts))
+                                    present <- present[present[[self$options$counts]] > 0, , drop = FALSE]
+                                groups <- split(present[[self$options$group]], present[[split_var]], drop = TRUE)
+                                sizes <- vapply(groups, function(x) length(unique(x)), integer(1))
+                                by_panel <- sum(sizes[sizes > 1L]) * n_dep
+                            }
+                            prop_msg <- if (by_panel > 0L) {
+                                sprintf(.("The bars show %d separate goodness-of-fit tests (%d pooled and %d across split panels). The p-values are unadjusted. Include both sets in the multiplicity adjustment if interpreting them together."),
+                                        pooled + by_panel, pooled, by_panel)
                             } else {
-                                sprintf(.("The p-values above the bars come from %d separate goodness-of-fit tests (one per group) with no correction for multiple testing; adjust them before reporting."),
-                                        n_prop_tests)
+                                sprintf(.("The bars show %d separate goodness-of-fit tests across groups and outcomes. The p-values are unadjusted for multiple testing."),
+                                        pooled)
                             }
                             private$.addNotice("INFO", .("Proportion tests are unadjusted"), prop_msg)
                         }

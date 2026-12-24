@@ -464,7 +464,7 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjdotchart",
-                version = c(1,2,0),
+                version = c(1,2,1),
                 options = options,
                 results = jjdotchartResults$new(options=options),
                 data = data,
@@ -479,34 +479,13 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Dot Chart (Summary vs Reference Value)
 #'
-#' Cleveland dot chart for cross-sectional multi-unit benchmarking: collapses 
-#' finite complete observations within each level of Groups to a single 
-#' within-group location summary, orders the k groups ascending by summary 
-#' value with within-group confidence intervals and a dashed Reference Value 
-#' line, and runs an unweighted one-sample test of those k group summaries 
-#' (equal weight 1/k per group, sample size n = k groups rather than N 
-#' patients; per-stratum n = k_s when Split By is used) against the Reference 
-#' Value. Selecting Parametric plots group arithmetic means with Student-t 
-#' intervals and a one-sample t-test (Hedges' g); Nonparametric plots group 
-#' medians with percentile bootstrap intervals and a Wilcoxon signed-rank test 
-#' (rank-biserial r); Robust plots symmetric trimmed means with Yuen 
-#' Winsorized-t intervals and a bootstrapped trimmed-mean test; and Bayesian 
-#' plots Sheather-Jones kernel-density MAP modes with percentile bootstrap 
-#' intervals alongside a Gaussian Cauchy-JZS Bayes factor test (where 
-#' log_e(BF_01) > 0 favors the null hypothesis that the group-summary mean 
-#' equals the Reference Value). Because equal cluster weights can diverge from 
-#' caseload-weighted or precision-weighted benchmarks when group sizes or 
-#' within-group standard errors vary, an optional Weighted sensitivity table 
-#' compares unweighted (1/k), caseload-weighted cluster-robust (n_g/N), and 
-#' DerSimonian-Laird random-effects precision-weighted estimates against the 
-#' Reference Value; to compare groups directly using individual observations, 
-#' use Box-Violin Plots to Compare Between Groups instead.
+#' Compares equally weighted group summaries with a reference value.
 #' 
 #' @param data The data as a data frame.
 #' @param dep The continuous variable to summarize across complete finite
 #'   observations within each group. Each group is reduced to one point on the
-#'   chart - its mean, median, 20 percent trimmed mean, or kernel MAP estimate,
-#'   matching the Statistical test selected below.
+#'   chart - its mean, median, 20 percent trimmed mean, or kernel mode, matching
+#'   the Statistical test selected below.
 #' @param group The clustering or unit variable (for example laboratory,
 #'   center, or rater). Every observed non-missing level contributes one equally
 #'   weighted point (weight 1/k), and the number of groups k is the sample size
@@ -529,9 +508,10 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   correlation; Robust uses 20 percent trimmed means (Yuen Winsorized-t
 #'   within-group CIs) and Wilcox's bootstrapped trimmed-mean t-test (nboot =
 #'   200, Phipson-Smyth bounded p-values); Bayesian uses 1024-grid
-#'   Sheather-Jones kernel MAP modes (B = 500 percentile bootstrap CIs) and a
+#'   Sheather-Jones kernel modes (B = 500 percentile bootstrap CIs) and a
 #'   Cauchy-JZS Bayes factor t-test (r = 0.707, where positive log_e(BF_01)
-#'   favors the Reference Value null).
+#'   favors the Reference Value null). Equal maxima at separated peaks leave the
+#'   group mode and benchmark unavailable.
 #' @param conflevel Confidence (or credible) level for the within-group error
 #'   bars in the chart and Group Summaries table, and for the interval in the
 #'   plot subtitle (0.95 gives 95 percent intervals). The subtitle interval is
@@ -556,13 +536,13 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   (200 to 10000; default 2000) used to form group-median confidence intervals
 #'   and bootstrap standard errors in Nonparametric mode.
 #' @param mapresamples Number of within-group percentile bootstrap resamples
-#'   (100 to 5000; default 500) used to form Sheather-Jones kernel MAP mode
+#'   (100 to 5000; default 500) used to form Sheather-Jones kernel mode
 #'   intervals and bootstrap standard errors in Bayesian mode.
 #' @param resultssubtitle Show the one-sample test result against the
 #'   Reference Value as the plot subtitle.
 #' @param showSummaryTable Show the per-group audit table behind the chart:
 #'   complete observation count, plotted group summary (dynamically titled Mean,
-#'   Median, Trimmed mean, or MAP estimate), raw within-group SD, within-group
+#'   Median, Trimmed mean, or kernel mode), raw within-group SD, within-group
 #'   confidence limits matching the plotted error bars, and signed difference
 #'   from the Reference Value.
 #' @param showWeightedTable Display a companion sensitivity table comparing

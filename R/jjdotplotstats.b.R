@@ -539,7 +539,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             r2_draws, probs = c(alpha_tail, 1 - alpha_tail),
                             na.rm = TRUE, names = FALSE
                         )
-                        ci_lbl <- paste0(round(100 * opts$conflevel), "%")
+                        ci_lbl <- paste0(base::format(100 * opts$conflevel, digits = 12L), "%")
                         bquote(list(
                             log[e] * (BF["01"]) == .(private$.fmtStatVal(log_bf01, opts$digits)),
                             widehat(italic(R)^2)["Bayesian"] == .(private$.fmtStatVal(r2_med, opts$digits)),
@@ -654,8 +654,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         boot[b] <- calc_kw(yv[idb], gv[idb], min_groups = k_g)[["eps2"]]
                     }
                     boot <- boot[is.finite(boot)]
-                    if (length(boot) < 20L) {
-                        c(est, est)
+                    if (length(boot) < 20L || min(boot) == max(boot)) {
+                        NULL
                     } else {
                         B_eff <- length(boot)
                         prop_less <- (sum(boot < est) + 0.5 * sum(boot == est)) / B_eff
@@ -696,11 +696,25 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         c(max(0, min(raw_ci[1], est)), min(1, max(raw_ci[2], est)))
                     }
                 }),
-                error = function(e) c(est, est)
+                error = function(e) NULL
             )
 
             private$.lastExactP <- p_val
-            ci_lbl <- paste0(round(100 * opts$conflevel), "%")
+            # Preserve the omnibus result when only its effect-size interval fails.
+            # The plot must also explain the omission in independently rendered split panels.
+            if (length(ci_bounds) != 2L || !all(is.finite(ci_bounds)) ||
+                ci_bounds[1] >= ci_bounds[2]) {
+                expr <- bquote(list(
+                    chi["Kruskal-Wallis"]^2 * "(" * .(df_kw_val) * ")" == .(private$.fmtStatVal(H_stat, opts$digits)),
+                    italic(p) == .(private$.fmtPVal(p_val, opts$digits)),
+                    widehat(epsilon)["ordinal"]^2 == .(sprintf("%.*f", as.integer(opts$digits), est)),
+                    .(.("Bootstrap interval unavailable")),
+                    italic("n")["obs"] == .(as.character(n_obs))
+                ))
+                attr(expr, "kw_ci_unavailable") <- TRUE
+                return(expr)
+            }
+            ci_lbl <- paste0(base::format(100 * opts$conflevel, digits = 12L), "%")
             bquote(list(
                 chi["Kruskal-Wallis"]^2 * "(" * .(df_kw_val) * ")" == .(private$.fmtStatVal(H_stat, opts$digits)),
                 italic(p) == .(private$.fmtPVal(p_val, opts$digits)),
@@ -1040,8 +1054,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     stat_s <- as.character(ex[[2]][[3]])
                     p_s    <- as.character(ex[[3]][[3]])
                     eff_s  <- as.character(ex[[4]][[3]])
-                    lo_s   <- as.character(ex[[5]][[3]][[3]])
-                    hi_s   <- as.character(ex[[6]][[2]])
                     p_num  <- if (is.finite(private$.lastExactP)) private$.lastExactP else suppressWarnings(as.numeric(p_s))
                     p_dp <- max(opts$digits, 3L)
                     p_display <- .jjPValueNearCutoff(p_num, 0.05, p_dp)
@@ -1059,6 +1071,16 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     } else {
                         .("not statistically significant at the 0.05 threshold; absence of significance does not establish equivalence")
                     }
+                    if (isTRUE(attr(sub_expr, "kw_ci_unavailable"))) {
+                        return(.fmt(
+                            .("Across N = {total} complete observations ({groupsummary}), {test} gave {statname} = {statval}, p = {pval} ({verdict}), with {effname} = {effval} (bootstrap interval unavailable)."),
+                            total = n_tot, groupsummary = grp_summary_txt, test = test_line,
+                            statname = stat_sym, statval = stat_s, verdict = verdict_txt,
+                            pval = p_display, effname = eff_line, effval = eff_s
+                        ))
+                    }
+                    lo_s <- as.character(ex[[5]][[3]][[3]])
+                    hi_s <- as.character(ex[[6]][[2]])
                     # release review 2026-12-06 [LOW]: the Welch-ANOVA omega/eta-squared interval
                     #   (3+ groups) is one-sided with its upper bound fixed at 1.00; say so. The
                     #   Kruskal-Wallis BCa and robust xi intervals here are two-sided.
@@ -1095,6 +1117,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             omnibus <- if (n_groups == 2) .("two-group comparison") else .("omnibus comparison across all groups")
             uncomputable <- !is.null(private$.subtitleUncomputable)
+            kw_ci_unavailable <- isTRUE(attr(sub_expr, "kw_ci_unavailable"))
 
             assumptions <- switch(opts$typestatistics,
                 parametric = c(
@@ -1209,7 +1232,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 pw_methods <- paste0(" ", pw_msg)
             }
 
-            model_note <- if (identical(opts$typestatistics, "parametric") && n_groups > 2) {
+            model_note <- if (kw_ci_unavailable) {
+                paste0("<p>", .("The stratified bootstrap did not yield a usable confidence interval for ordinal epsilon-squared. The uncertainty of the estimate remains unknown."), "</p>")
+            } else if (identical(opts$typestatistics, "parametric") && n_groups > 2) {
                 paste0("<p>", .("The effect size is estimated from the Welch model rather than an equal-variance ANOVA, and its interval is reported as a one-sided lower confidence bound up to 1.00 (Steiger, 2004)."), "</p>")
             } else if (identical(opts$typestatistics, "nonparametric") && n_groups == 2) {
                 paste0("<p>", .("The Mann-Whitney p value uses the tie-adjusted normal approximation with continuity correction."), "</p>")
@@ -1231,7 +1256,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ""
             }
 
-            seed_note <- if (statsSeedMatters(opts$typestatistics, "between", n_groups) &&
+            seed_note <- if (!kw_ci_unavailable &&
+                             statsSeedMatters(opts$typestatistics, "between", n_groups) &&
                              !identical(opts$typestatistics, "bayes")) {
                 paste0("<p>", .fmt(
                     .("The confidence interval on the effect size is obtained by bootstrap resampling with a fixed random seed ({seed}) so this figure reproduces exactly; change the seed under Plot Configuration to verify that a borderline interval is stable across resamples."),
@@ -1257,6 +1283,12 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     total = nrow(data), test = test_line,
                     reason = private$.subtitleUncomputable %||% .("zero within-group variation")
                 )
+            } else if (kw_ci_unavailable) {
+                paste0(.fmt(
+                    .("A comparison of {outcome} across {groups} groups of {factor} used {test}. The bootstrap confidence interval for {effect} could not be estimated."),
+                    outcome = opts$dep, groups = n_groups, factor = opts$group,
+                    test = test_line, effect = eff_line
+                ), pw_methods)
             } else {
                 paste0(
                     .fmt(
@@ -1283,7 +1315,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<h3 style='color: inherit;'>", .("Methods sentence you can copy"), "</h3>",
                 "<p style='font-style: italic;'>", htmltools::htmlEscape(methods), "</p>",
                 "<p><strong>", .("Before you report this"), ":</strong> ",
-                .fmt(
+                if (kw_ci_unavailable)
+                    .("The test compares the groups overall. The effect size alone cannot establish the precision or clinical importance of a difference.")
+                else .fmt(
                     .("The {comparison} tests whether the groups differ overall, not by how much any one pair differs or whether a difference matters clinically. Read the effect size and its interval alongside the test statistic."),
                     comparison = omnibus), "</p>",
                 "</div>")
@@ -2072,6 +2106,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         computed_sub <- private$.subtitleExpr(
                             mydata, options_data$group, options_data$dep, options_data,
                             force_compute = need_omnibus)
+                        if (isTRUE(attr(computed_sub, "kw_ci_unavailable"))) {
+                            private$.addNotice(
+                                .("Bootstrap interval unavailable for ordinal epsilon-squared. Check the sample size and variation within each group. The Kruskal-Wallis test and point estimate are still shown."),
+                                "WARNING")
+                        }
                         private$.subtitleCache <- if (isTRUE(options_data$resultssubtitle)) computed_sub else NULL
                         private$.captionCache <- private$.captionExpr(
                             mydata, options_data$group, options_data$dep, options_data)

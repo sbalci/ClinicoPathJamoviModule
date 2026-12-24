@@ -59,7 +59,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # The '(Missing)' labels added when Exclude missing values is off, by role. Those rows are
         # drawn and tabulated, but never enter a hypothesis test (release review 2026-12-21).
         .missing_levels = list(),
-        # Main test result (Pearson or CMH) for the clinical summary: list(name, p, sig) or NULL.
+        # Main test or panel-only flag for the clinical summary. NULL when no test ran.
         .mainTest = NULL,
 
         # Initialize notice collection list
@@ -140,12 +140,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # sprintf("%d") is a hard R error ("invalid format '%d'"), which took down
         # the whole analysis for every continuous input; as.integer() instead
         # silently truncated 1547.8 to "1547". Print whole totals as integers and
-        # fractional totals to one decimal.
+        # fractional totals to one decimal, retaining precision below one.
         .fmtTotal = function(x) {
             if (length(x) != 1 || !is.finite(x))
                 return("NA")
+            if (x > 0 && x < 1)
+                return(base::format(x, digits = 4L, trim = TRUE, scientific = FALSE))
             if (abs(x - round(x)) < 1e-9)
-                formatC(round(x), format = "d", big.mark = "")
+                formatC(round(x), format = "f", digits = 0, big.mark = "")
             else
                 formatC(x, format = "f", digits = 1, big.mark = "")
         },
@@ -356,7 +358,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     values = list(measure = unname(labels[[key]])))
             self$results$detailed_stats$setNote(
                 "most_variable_def",
-                .("Most Variable Segment is ranked by the across-category standard deviation (SD) of within-category percentages (including 0% cells); reported as N/A when fewer than two non-empty categories are present."),
+                .("Most Variable Segment uses the standard deviation (SD) of segment percentages across all non-empty bars, including 0% cells. With panels this includes differences between panels. Fewer than two non-empty bars give N/A."),
                 init = TRUE
             )
 
@@ -756,22 +758,22 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     dplyr::group_by(.data$..x, .data$..facet) %>%
                     dplyr::mutate(
                         ..total_in_category = sum(.data$..value, na.rm = TRUE),
-                        ..percentage = dplyr::if_else(.data$..total_in_category > 0, .data$..value / .data$..total_in_category * 100, 0)
+                        ..percentage = dplyr::if_else(.data$..total_in_category > 0, .data$..value / .data$..total_in_category * 100, NA_real_)
                     ) %>%
                     dplyr::ungroup() %>%
                     dplyr::mutate(
-                        ..overall_percentage = if (grand_total > 0) .data$..value / grand_total * 100 else 0
+                        ..overall_percentage = if (grand_total > 0) .data$..value / grand_total * 100 else NA_real_
                     )
             } else {
                 agg <- agg %>%
                     dplyr::group_by(.data$..x) %>%
                     dplyr::mutate(
                         ..total_in_category = sum(.data$..value, na.rm = TRUE),
-                        ..percentage = dplyr::if_else(.data$..total_in_category > 0, .data$..value / .data$..total_in_category * 100, 0)
+                        ..percentage = dplyr::if_else(.data$..total_in_category > 0, .data$..value / .data$..total_in_category * 100, NA_real_)
                     ) %>%
                     dplyr::ungroup() %>%
                     dplyr::mutate(
-                        ..overall_percentage = if (grand_total > 0) .data$..value / grand_total * 100 else 0
+                        ..overall_percentage = if (grand_total > 0) .data$..value / grand_total * 100 else NA_real_
                     )
             }
 
@@ -811,7 +813,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     zero_labels <- paste0(as.character(zero_totals$..x), " (", as.character(zero_totals$..facet), ")")
                     private$.addNotice("WARNING", .("Zero Total Categories"),
                         .fmt(
-                            .("Category-panel bars with zero totals found: {bars} - these may appear empty in the plot"),
+                            .("Category-panel bars with zero totals found: {bars}. Their percentages are undefined and left blank."),
                             bars = paste(zero_labels, collapse = ", ")
                         ))
                 }
@@ -823,7 +825,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (nrow(zero_totals) > 0) {
                     private$.addNotice("WARNING", .("Zero Total Categories"),
                         .fmt(
-                            .("Categories with zero totals found: {cats} - these may appear empty in the plot"),
+                            .("Categories with zero totals found: {cats}. Their percentages are undefined and left blank."),
                             cats = paste(zero_totals$..x, collapse = ", ")
                         ))
                 }
@@ -1219,8 +1221,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     category = private$.safeLabel(data$category[i], note = FALSE),
                     segment = private$.safeLabel(data$segment[i], note = FALSE),
                     count = data$count[i],
-                    percentage = data$percentage[i] / 100,  # Convert to proportion for percentage format
-                    overall_percentage = data$overall_percentage[i] / 100,
+                    # A numeric NA renders as NaN in jamovi. A blank cell is NA in $asDF.
+                    percentage = if (is.finite(data$percentage[i]))
+                        data$percentage[i] / 100 else "",
+                    overall_percentage = if (is.finite(data$overall_percentage[i]))
+                        data$overall_percentage[i] / 100 else "",
                     total_in_category = data$total_in_category[i]
                 )
 
@@ -1241,8 +1246,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             n_segments <- length(unique(data[[self$options$fill_var]]))
 
             active_comp <- composition_data[composition_data$total_in_category > 0, , drop = FALSE]
-            if (nrow(active_comp) == 0) {
-                active_comp <- composition_data
+            if (nrow(active_comp) == 0L) {
+                self$results$interpretation$setContent(paste0("<p>",
+                    .("All bars have zero totals. Segment percentages are undefined and no comparison is possible."),
+                    "</p>"))
+                return()
             }
 
             n_rows_val <- if (is.null(private$.n_rows_analysed)) NA_real_ else private$.n_rows_analysed
@@ -1343,9 +1351,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             total_obs <- sum(private$.metricVec(data, "count"), na.rm = TRUE)
 
             active_comp <- composition_data[composition_data$total_in_category > 0, , drop = FALSE]
-            if (nrow(active_comp) == 0) {
-                active_comp <- composition_data
-            }
 
             # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw integer counts, raw numeric total,
             #   unrounded proportions (format: pc), and text details rather than R-formatted text cells.
@@ -1842,8 +1847,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             n_segments <- length(unique(data[[self$options$fill_var]]))
 
             active_comp <- composition_data[composition_data$total_in_category > 0, , drop = FALSE]
-            if (nrow(active_comp) == 0) {
-                active_comp <- composition_data
+            if (nrow(active_comp) == 0L) {
+                self$results$clinical_summary$setContent(paste0("<p>",
+                    .("All bars have zero totals. Segment percentages are undefined and no comparison is possible."),
+                    "</p>"))
+                return()
             }
 
             # htmlEscape user column names + factor-level values before sprintf
@@ -1860,21 +1868,26 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             min_p <- min(active_comp$percentage, na.rm = TRUE)
             within_uniform <- !is.finite(max_p) || (max_p - min_p) <= 1e-9
 
+            # Compute a range for each segment *within* a panel. A difference
+            # between sites alone must never be attributed to the categories.
+            facet <- self$options$facet_var
+            faceted <- !is.null(facet) && nzchar(facet)
+            active_comp$panel <- if (faceted) {
+                data[[facet]][composition_data$total_in_category > 0]
+            } else 1L
             n_active_cats <- length(unique(active_comp$category))
-            cross_cat_rng <- if (n_active_cats < 2L) {
-                0
-            } else {
-                seg_disp <- active_comp %>%
-                    dplyr::group_by(.data$segment) %>%
-                    dplyr::summarise(
-                        seg_rng = max(.data$percentage, na.rm = TRUE) - min(.data$percentage, na.rm = TRUE),
-                        .groups = "drop"
-                    )
-                max(seg_disp$seg_rng, na.rm = TRUE)
-            }
+            ranges <- active_comp %>%
+                dplyr::group_by(.data$panel, .data$segment) %>%
+                dplyr::summarise(n_bars = dplyr::n(),
+                                 span = max(.data$percentage) - min(.data$percentage),
+                                 .groups = "drop")
+            comparable <- ranges$span[ranges$n_bars >= 2L]
+            cross_cat_rng <- if (length(comparable)) max(comparable) else 0
             patterns_vary <- is.finite(cross_cat_rng) && cross_cat_rng > 1e-9
             max_p_fmt <- sprintf("%.1f", max_p)
-            rng_fmt <- sprintf("%.1f", cross_cat_rng)
+            rng_fmt <- if (patterns_vary && round(cross_cat_rng, 1) == 0)
+                base::format(cross_cat_rng, digits = 2L, trim = TRUE)
+            else sprintf("%.1f", cross_cat_rng)
 
             # release review 2026-12-21 [LOW]: for case counts N is the number of cases, not the
             # number of aggregated data rows.
@@ -1888,7 +1901,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # release review 2026-12-21 [MEDIUM]: the copy-ready text used to call any difference
             # "varied", even beside a non-significant test. Quote the test when one was run.
             mt <- private$.mainTest
-            test_sentence <- if (!is.null(mt) && is.finite(mt$p)) {
+            test_sentence <- if (isTRUE(mt$panel_only)) {
+                .("The stratified test was unavailable. See the statistical tests table for the panel-specific results.")
+            } else if (!is.null(mt) && is.finite(mt$p)) {
                 p_txt <- if (mt$p < 0.001) "p < 0.001" else {
                     near <- .jjPValueNearCutoff(mt$p, mt$alpha, 3L)
                     paste0("p = ", if (is.null(near)) sprintf("%.3f", mt$p) else near)
@@ -1925,7 +1940,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     ""
                 }
                 summary_text <- .fmt(
-                    .("This analysis examined {rows} rows across {cats} categories of {xvar}{clause}, with data segmented by {fill} into {segs} distinct groups, summing {tot} of {yvar}. Segment proportions were uniform across all categories and segments ({pct}% per segment), with no single predominant outcome."),
+                    .("This analysis examined {rows} rows across {cats} categories of {xvar}{clause}, with data segmented by {fill} into {segs} distinct groups, summing {tot} of {yvar}. Segment proportions were uniform across all categories with positive totals ({pct}% per segment), with no single predominant outcome."),
                     rows = n_rows_safe,
                     cats = n_categories,
                     xvar = x_var_safe,
@@ -1937,7 +1952,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     pct = max_p_fmt
                 )
                 report_sentence <- .fmt(
-                    .("Segmented total bar chart analysis of {yvar} by {xvar} ({nclause}): segment proportions were uniform across all categories ({pct}% each), with no between-category variation in composition."),
+                    .("Segmented total bar chart analysis of {yvar} by {xvar} ({nclause}): segment proportions were uniform across all categories with positive totals ({pct}% each)."),
                     yvar = y_var_safe,
                     xvar = x_var_safe,
                     nclause = n_clause,
@@ -1997,7 +2012,17 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     )
                 }
 
-                if (patterns_vary) {
+                if (faceted) {
+                    balance_summary <- if (!length(comparable)) {
+                        .("No panel contained two non-empty categories to compare.")
+                    } else if (patterns_vary) {
+                        .fmt(.("The largest difference in a segment's share between categories in the same panel was {pp} percentage points."),
+                             pp = rng_fmt)
+                    } else {
+                        .("Segment shares were identical within each panel with at least two non-empty categories.")
+                    }
+                    balance_report <- balance_summary
+                } else if (patterns_vary) {
                     if (length(bal_cats) == nrow(cat_bal) && nrow(cat_bal) > 1L) {
                         balance_summary <- .fmt(
                             .("A segment's share differed between categories by up to {pp} percentage points, although every category was equally balanced across segments."),
@@ -2276,8 +2301,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         lv_c <- private$.safeLabel(colnames(mat), note = FALSE)
                         or_clause <- paste0("; ", .fmt(
                             .("conditional odds ratio = {or} ({ci}% CI {lo} to {hi}), the odds of '{seg1}' (rather than '{seg2}') in '{cat1}' relative to '{cat2}'"),
-                            or = sprintf("%.2f", or_val), ci = ci_pct,
-                            lo = sprintf("%.2f", ft$conf.int[1]), hi = sprintf("%.2f", ft$conf.int[2]),
+                            or = .jjFormatRatio(or_val), ci = ci_pct,
+                            lo = .jjFormatRatio(ft$conf.int[1]), hi = .jjFormatRatio(ft$conf.int[2]),
                             seg1 = lv_c[1], seg2 = lv_c[2], cat1 = lv_r[1], cat2 = lv_r[2]
                         ))
                     } else {
@@ -2516,6 +2541,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                                           n_excluded = n_missing_cases)
                         }
                     }
+
+                    if (is.null(private$.mainTest) && length(panel_p) > 0L)
+                        private$.mainTest <- list(panel_only = TRUE, n_excluded = n_missing_cases)
 
                     # release review 2026-12-21 [LOW]: each panel is tested separately; give the
                     # Holm-adjusted panel p-values so a single "significant" panel is read in context.

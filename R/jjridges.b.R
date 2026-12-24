@@ -2050,7 +2050,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
                 private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
-                    comparison = private$.comparisonLabel(group1, group2),
+                    comparison = private$.comparisonLabel(group1, group2, stratum_label),
                     statistic = NA,
                     p_value = NA,
                     ci_lower = NA,
@@ -2079,7 +2079,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
                 private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
-                    comparison = private$.comparisonLabel(group1, group2),
+                    comparison = private$.comparisonLabel(group1, group2, stratum_label),
                     statistic = NA, p_value = NA, ci_lower = NA, ci_upper = NA,
                     effect_size = NA, effect_ci_lower = NA, effect_ci_upper = NA,
                     test_method = .("not testable (no variability)"),

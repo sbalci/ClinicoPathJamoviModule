@@ -419,6 +419,15 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             private$.noticeList <- list()
             on.exit(private$.renderNotices(), add = TRUE)
 
+            # The optional panels remain enabled while an axis is being changed.
+            # Send explicit empty HTML so an early return leaves no old cohort.
+            for (nm in c("outliers", "summary", "interpretation", "assumptions"))
+                self$results[[nm]]$setContent("<div></div>")
+            .deleteTableRows(self$results$statistics)
+            self$results$statistics$setNote("summary", NULL, init = FALSE)
+            self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
+            self$results$plot$setState(NULL)
+
             # Check if required variables have been selected
             if (is.null(self$options$x_var) || is.null(self$options$y_var) || is.null(self$options$group_var) ||
                 self$options$x_var == "" || self$options$y_var == "" || self$options$group_var == "") {
@@ -475,6 +484,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             x_var <- prepared$x_var
             y_var <- prepared$y_var
             group_var <- prepared$group_var
+            sample_note <- private$.sample_note(plot_data, stats_data, group_var)
 
             # Surface data-quality findings above the plot rather than inside the
             # interpretation guide, which renders below it.
@@ -533,7 +543,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # Generate natural language summary if requested
             if (self$options$show_summary) {
-                summary_html <- private$.generate_natural_summary(stats_data, x_var, y_var, group_var)
+                summary_html <- private$.generate_natural_summary(
+                    stats_data, x_var, y_var, group_var, sample_note)
                 self$results$summary$setContent(summary_html)
             }
 
@@ -547,7 +558,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # so the guide carries explanation only.
             if (isTRUE(self$options$show_interpretation)) {
                 self$results$interpretation$setContent(
-                    private$.generate_interpretation_guide(stats_data, x_var, y_var, group_var))
+                    private$.generate_interpretation_guide(
+                        plot_data, x_var, y_var, group_var, sample_note))
             }
 
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a compact readiness flag in image$state;
@@ -997,7 +1009,28 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             return(outlier_html)
         },
 
-        .generate_interpretation_guide = function(data, x_var, y_var, group_var) {
+        .sample_note = function(plot_data, stats_data, group_var) {
+            if (nrow(plot_data) == nrow(stats_data)) return("")
+            plotted <- nlevels(plot_data[[group_var]])
+            analyzed <- nlevels(stats_data[[group_var]])
+            shown <- if (nrow(plot_data) == 1L) {
+                .("The plot shows 1 data point from 1 group.")
+            } else if (plotted == 1L) {
+                .fmt(.("The plot shows {n} data points from 1 group."), n = nrow(plot_data))
+            } else {
+                .fmt(.("The plot shows {n} data points from {k} groups."),
+                     n = nrow(plot_data), k = plotted)
+            }
+            used <- if (analyzed == 1L) {
+                .fmt(.("The statistics use {n} observations from 1 group."), n = nrow(stats_data))
+            } else {
+                .fmt(.("The statistics use {n} observations from {k} groups."),
+                     n = nrow(stats_data), k = analyzed)
+            }
+            paste(shown, used, .("Missing or non-finite Color or Size values affect only the display."))
+        },
+
+        .generate_interpretation_guide = function(data, x_var, y_var, group_var, sample_note = "") {
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
 
@@ -1022,7 +1055,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 "</li>",
                 "<li><strong>", .("Groups:"), "</strong> ", groups_item, "</li>",
                 "<li><strong>", .("Observations:"), "</strong> ",
-                .fmt(.("{n} data points"), n = n_total),
+                if (nzchar(sample_note)) sample_note else .fmt(.("{n} data points"), n = n_total),
                 "</li>",
                 "</ul>",
 
@@ -1058,7 +1091,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             return(interpretation_html)
         },
 
-        .generate_natural_summary = function(data, x_var, y_var, group_var) {
+        .generate_natural_summary = function(data, x_var, y_var, group_var, sample_note = "") {
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
 
@@ -1118,7 +1151,20 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 }
             }
 
-            copy_ready_text <- if (n_groups < 2) {
+            copy_ready_text <- if (nzchar(sample_note)) {
+                distance <- if (n_groups < 2L) {
+                    .("No between-group comparison is possible from a single group.")
+                } else if (is.na(discrim_index)) {
+                    .("Standardized centroid separation could not be estimated for the analyzed groups.")
+                } else {
+                    .fmt(.("The closest analyzed group centroids are described as {descriptor} (index = {index} in within-group SD units). This measures centroid distance independently of the visible hulls."),
+                         descriptor = separation_quality, index = sprintf("%.2f", discrim_index))
+                }
+                paste(.fmt(.("The analysis relates {x} and {y} across levels of {group}."),
+                           x = htmltools::htmlEscape(x_var), y = htmltools::htmlEscape(y_var),
+                           group = htmltools::htmlEscape(group_var)),
+                      sample_note, distance)
+            } else if (n_groups < 2) {
                 .fmt(
                     .("Hull plot analysis described a single group defined by {groupVar}. The visualization shows the relationship between {xVar} and {yVar} across {nTotal} observations, with a hull enclosing all of that group's points. No between-group comparison is possible from a single group."),
                     groupVar = htmltools::htmlEscape(group_var),
@@ -1195,7 +1241,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 "</p>",
                 "</div>",
 
-                "<h4 style='color: inherit;'>", .("Key Findings:"), "</h4>",
+                "<h4 style='color: inherit;'>",
+                if (nzchar(sample_note)) .("Analyzed groups") else .("Key Findings:"), "</h4>",
                 "<ul style='color: inherit;'>"
             )
 
@@ -1234,8 +1281,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 "</p>",
 
                 "<p style='font-size: 11px; color: inherit; opacity: 0.75; margin-top: 20px; font-style: italic;'>",
-                .("This summary is generated automatically based on the hull plot visualization."), " ",
-                .("Copy the text above for use in reports, presentations, or publications."),
+                .("Check the analyzed sample and the plotted observations before using this summary in a report."),
                 "</p>",
                 "</div>"
             )

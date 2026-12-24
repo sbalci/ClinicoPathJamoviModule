@@ -131,7 +131,7 @@ test_that("the summary column is labelled with the statistic actually used", {
         parametric    = "Mean",
         nonparametric = "Median",
         robust        = "Trimmed mean (20%)",
-        bayes         = "MAP estimate"
+        bayes         = "Kernel mode"
     )
     for (ty in names(expected_titles)) {
         res <- jjdotchart(data = d, dep = "v", group = "g", typestatistics = ty, testvalue = 12)
@@ -1069,4 +1069,66 @@ test_that("dot chart inference uses the same benchmark in ordinary and smaller u
     figure <- dc_render(analysis)
     oracle <- stats::wilcox.test(signed, exact = FALSE, correct = TRUE)
     expect_match(figure$txt, sprintf("%.2f", unname(oracle$statistic)), fixed = TRUE)
+})
+
+test_that("separated equal modes never produce a trough or a benchmark", {
+    x <- c(1:10, 51:60)
+    d <- data.frame(v = c(x, x + 2, x + 5), g = factor(rep(LETTERS[1:3], each = 20)))
+    result <- jjdotchart(data = d, dep = "v", group = "g", typestatistics = "bayes",
+                         testvalue = 30, mapresamples = 100L, showWeightedTable = TRUE)
+    tab <- result$summary$asDF
+    expect_identical(result$summary$columns$value$title, "Kernel mode")
+    expect_equal(tab$n, rep(20, 3))
+    blank <- function(z) all(is.na(z) | z == "")
+    for (key in c("value", "ci_low", "ci_high", "vsref"))
+        expect_true(blank(tab[[key]]), info = key)
+    expect_true(blank(result$weightsensitivity$asDF$estimate))
+    expect_match(dc_notices(result), "separated peaks")
+    expect_false(grepl("MAP estimate", dc_notices(result), fixed = TRUE))
+    plot <- dc_render(result)
+    expect_true(plot$ok)
+    expect_match(plot$txt, "unique kernel mode")
+    expect_false(grepl("BF01", plot$txt, fixed = TRUE))
+})
+
+test_that("kernel modes keep single peaks and localize ambiguous split panels", {
+    x <- c(1:10, 51:60)
+    data <- data.frame(
+        v = c(x, rep(c(3, 6, 9, 12, 15), each = 20)),
+        g = factor(rep(LETTERS[1:3], 2, each = 20)),
+        site = factor(rep(c("East", "West"), each = 60))
+    )
+    opts <- dc_internal("jjdotchartOptions")$new(
+        dep = "v", group = "g", grvar = "site", typestatistics = "bayes",
+        testvalue = 1, mapresamples = 100L
+    )
+    a <- dc_internal("jjdotchartClass")$new(options = opts, data = data)
+    a$run()
+    priv <- a$.__enclos_env__$private
+    panels <- priv$.splitPanelsData(priv$.prepareData())
+    expect_true(is.na(panels[[1]]$tab$value[1]))
+    expect_false(panels[[1]]$ost$ok)
+    expect_true(panels[[2]]$ost$ok)
+    expect_equal(panels[[2]]$tab$value, c(9, 12, 15))
+    expect_match(dc_notices(a$results), "East.*separated peaks")
+    expect_true(dc_render(a$results, "plot2")$ok)
+    expect_equal(priv$.kdeMode(rep(c(-1, 0, 0, 0, 1), 4)), 0, tolerance = 0.002)
+    expect_true(is.na(priv$.centralityStat(x, "bayes", 2)$val))
+})
+
+test_that("a common shift preserves the Bayesian benchmark and posterior difference", {
+    run <- function(offset) {
+        d <- data.frame(v = rep(c(-2, -1, 0, 1, 2) + offset, each = 4),
+                        g = factor(rep(LETTERS[1:5], each = 4)))
+        opts <- dc_internal("jjdotchartOptions")$new(
+            dep = "v", group = "g", typestatistics = "bayes",
+            testvalue = offset, k = 4, mapresamples = 100L
+        )
+        a <- dc_internal("jjdotchartClass")$new(options = opts, data = d)
+        a$run()
+        ost <- a$.__enclos_env__$private$.mainOst(a$results$summary$asDF$value)
+        expect_true(ost$ok)
+        deparse(ost$expression)
+    }
+    expect_identical(run(0), run(20))
 })

@@ -45,7 +45,7 @@ test_that("C01/C02/C03/C04/C05/C07: hand-calculated tiny dataset matches exact a
 
     not_txt <- val_strip_html(.native_notice_text(res))
     expect_match(not_txt, "1 of 12 rows (8.3%)", fixed = TRUE)
-    expect_match(not_txt, "11 rows were plotted", fixed = TRUE)
+    expect_match(not_txt, "11 rows were analyzed", fixed = TRUE)
 })
 
 test_that("C01/C02/C03: reference parity on canonical datasets::iris", {
@@ -157,7 +157,7 @@ test_that("C13: cross-output N consistency with missing values on bundled hullpl
     expect_equal(sum(res$statistics$asDF$n), n_expected)
     expect_match(val_strip_html(res$interpretation$content), sprintf("Observations: %d data points", n_expected), fixed = TRUE)
     expect_match(val_strip_html(res$summary$content), sprintf("across %d observations", n_expected), fixed = TRUE)
-    expect_match(val_strip_html(.native_notice_text(res)), sprintf("%d rows were plotted", n_expected), fixed = TRUE)
+    expect_match(val_strip_html(.native_notice_text(res)), sprintf("%d rows were analyzed", n_expected), fixed = TRUE)
 })
 
 # --- Live regression tests for fixed validation defects ---

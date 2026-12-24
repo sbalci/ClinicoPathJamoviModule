@@ -1027,7 +1027,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .calculateNodeOrdering = function(network_data) {
             vlabels <- network_data$vlabels
             vlabels_display <- network_data$vlabels_display
-            # In Distance mode, summed edge distances mark peripheral nodes;
+            # In Distance mode, summed edge distances depend on both length and link count;
             # sort by unweighted connection count instead so hubs rank by connectivity.
             deg_metric <- if (isTRUE(network_data$has_weight_var) &&
                               identical(self$options$weightMode, "distance")) {
@@ -1064,7 +1064,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 node_sizes <- rep(self$options$nodeSizeValue, length(network_data$vlabels))
             } else {
                 # Size logarithmically by connectivity (weighted strength in Strength mode;
-                # unweighted connection count in Distance mode so peripheral nodes do not grow largest).
+                # unweighted connection count in Distance mode so long links do not inflate size).
                 deg_metric <- if (isTRUE(network_data$has_weight_var) &&
                                   identical(self$options$weightMode, "distance")) {
                     network_data$degrees_unweighted
@@ -1452,10 +1452,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             }
                         } else ""
                         if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> %s have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities)."),
+                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> %s have the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
                                     htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                         } else {
-                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than a stronger hub (and among nodes of equal degree marks the most peripheral entity)."),
+                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
                                     htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                         }
                     } else {

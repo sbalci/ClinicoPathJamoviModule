@@ -426,7 +426,7 @@ test_that("C21: curvature guard remains accurate on large-offset parabolas (1e9 
   # Oracle: centered quadratic fit R^2 = 1.0 vs linear R^2 = 0.0
   u <- data.frame(x = 1e9 + seq(-3, 3, length.out = 20))
   u$y <- (u$x - 1e9)^2
-  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = u, dep = "x", group = "y")), "not a straight line", fixed = TRUE)
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = u, dep = "x", group = "y")), "Possible curvature", fixed = TRUE)
 })
 
 test_that("C29/C16: no spurious seed caption when resultssubtitle=FALSE and explicit guard for dep==group", {

@@ -90,6 +90,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Reset collected warnings and hide stale native notices from any previous run.
             private$.warningList <- list()
             .renderNativeNotices(self, list())
+            # An empty string is ignored by the client. Replace the old HTML
+            # before any missing-input return or data validation can interrupt us.
+            self$results$summary$setContent("<div></div>")
+            self$results$explanations$setContent("<div></div>")
+            self$results$presetInfo$setContent("<div></div>")
             for (nm in c("statisticalCaveat", "methodologicalNote", "analysisComplete")) {
                 ex <- self$results$items[[nm]]
                 if (!is.null(ex) && inherits(ex, "Notice")) ex$setVisible(FALSE)
@@ -140,7 +145,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.appendWarning(.fmt(.("<b>Nominal variable correlated as numbers:</b> '{var}' is a nominal (unordered) variable, so its numeric codes are arbitrary labels and the correlation depends on how the categories happen to be numbered. Use it only if the codes are a true measurement; set its measure type to Ordinal if the categories have a natural order, or use a test for categorical data instead."),
                         var = htmltools::htmlEscape(v)), type = "WARNING")
             }
-            private$.warnShapeLevels(checkData)
+            paired <- checkData[private$.completePairs(checkData), , drop = FALSE]
+            private$.warnPointMappings(paired)
             private$.warnGGPubrPalette()
             if (identical(self$options$smoothMethod, "gam")) {
                 xv_gam <- checkData[[self$options$dep]]
@@ -469,20 +475,23 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         sa <- stats::sd(a)
                         if (!is.finite(sa) || sa <= 0) return(NA_real_)
                         ac <- (a - mean(a)) / sa
-                        summary(stats::lm(b ~ ac + I(ac^2)))$r.squared
+                        fit <- stats::lm.fit(cbind(1, ac, ac^2), b)
+                        1 - sum(fit$residuals^2) / sum((b - mean(b))^2)
                     }, error = function(e) NA_real_)
                 }
-                r2_quad <- suppressWarnings(max(r2_of(xx, yy), r2_of(yy, xx), na.rm = TRUE))
+                fits <- c(r2_of(xx, yy), r2_of(yy, xx))
+                r2_quad <- suppressWarnings(max(fits, na.rm = TRUE))
                 if (is.finite(r2_quad) && (r2_quad - r2_lin) > 0.15) {
                     strong_triggered <- TRUE
-                    # Two whole alternative sentences rather than a glued clause: the
-                    # rank and moment cases differ in more than one word once translated.
-                    private$.appendWarning(if (rank_based)
-                        .fmt(.("<b>The relationship is not a straight line:</b> a curved fit explains {quad}% of the variation where a straight one explains {lin}%. Spearman's rho measures only the monotonic part, so it understates a real association here - a coefficient near zero does NOT mean the two variables are unrelated. Read the scatter plot itself before concluding anything."),
-                             quad = round(100 * r2_quad), lin = round(100 * r2_lin))
+                    direction <- which.max(fits)
+                    template <- if (rank_based)
+                        .("<b>Possible curvature.</b> We checked both directions on the ranks. The stronger quadratic fit, predicting '{outcome}' from '{predictor}', explains {quad}% of the variation in the sample ranks compared with {lin}% for a straight line. Chance can produce this pattern. Inspect the scatter plot before interpreting Spearman's rho.")
                     else
-                        .fmt(.("<b>The relationship is not a straight line:</b> a curved fit explains {quad}% of the variation where a straight one explains {lin}%. This correlation measures only the linear part, so it understates a real association here - a coefficient near zero does NOT mean the two variables are unrelated. Read the scatter plot itself before concluding anything."),
-                             quad = round(100 * r2_quad), lin = round(100 * r2_lin)))
+                        .("<b>Possible curvature.</b> We checked both directions. The stronger quadratic fit, predicting '{outcome}' from '{predictor}', explains {quad}% of the variation in this sample compared with {lin}% for a straight line. Chance can produce this pattern. Inspect the scatter plot before interpreting the correlation.")
+                    private$.appendWarning(.fmt(template,
+                        outcome = htmltools::htmlEscape(c(grp, dep)[direction]),
+                        predictor = htmltools::htmlEscape(c(dep, grp)[direction]),
+                        quad = round(100 * r2_quad), lin = round(100 * r2_lin)))
                 }
             }
 
@@ -583,7 +592,35 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             length(unique(stats::na.omit(d[[v]])))
         },
 
-        .warnShapeLevels = function(d) {
+        # Check the same complete pairs in .run and .plot3 so an optional
+        # encoding never changes the observations behind the fitted curve.
+        .missingMapping = function(d, v) {
+            if (is.null(v) || identical(v, "") || is.null(d[[v]])) return(0L)
+            values <- d[[v]]
+            if (is.numeric(values)) return(sum(!is.finite(values)))
+            labels <- as.character(values)
+            sum(is.na(labels) | !nzchar(trimws(labels)))
+        },
+
+        .warnPointMappings = function(d) {
+            size_missing <- private$.missingMapping(d, self$options$sizevar)
+            if (size_missing > 0L)
+                private$.appendWarning(.fmt(
+                    if (size_missing == 1L)
+                        .("<b>Size mapping skipped.</b> '{var}' has a missing or non-finite value for one complete pair. The plot uses a fixed size to show all pairs.")
+                    else
+                        .("<b>Size mapping skipped.</b> '{var}' has missing or non-finite values for {n} complete pairs. The plot uses a fixed size to show all pairs."),
+                    var = htmltools::htmlEscape(self$options$sizevar), n = size_missing))
+            shape_missing <- private$.missingMapping(d, self$options$shapevar)
+            if (shape_missing > 0L) {
+                private$.appendWarning(.fmt(
+                    if (shape_missing == 1L)
+                        .("<b>Shape mapping skipped.</b> '{var}' has a missing value for one complete pair. The plot uses a fixed shape to show all pairs.")
+                    else
+                        .("<b>Shape mapping skipped.</b> '{var}' has missing values for {n} complete pairs. The plot uses a fixed shape to show all pairs."),
+                    var = htmltools::htmlEscape(self$options$shapevar), n = shape_missing))
+                return(invisible(NULL))
+            }
             n <- private$.shapeLevels(d)
             if (n <= 6) return(invisible(NULL))
             private$.appendWarning(.fmt(.("<b>Shape mapping skipped:</b> '{var}' has {levels} levels and ggplot2 provides only 6 distinct shapes. Mapping it would have drawn no point at all for the surplus levels while the correlation still used every case. Use color for a variable with this many levels, or group the rare categories."),
@@ -1518,7 +1555,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
 
             plotData <- private$.prepData()
-            if (!any(private$.completePairs(plotData))) return(FALSE)
+            plotData <- plotData[private$.completePairs(plotData), , drop = FALSE]
+            if (nrow(plotData) == 0L) return(FALSE)
 
             # Prepare title and labels
             labels <- private$.resolveLabels(includeGrvar = FALSE)
@@ -1542,7 +1580,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 point_aes$colour <- rlang::sym(self$options$colorvar)
             }
 
-            if (!is.null(self$options$sizevar) && self$options$sizevar != "") {
+            if (!is.null(self$options$sizevar) && self$options$sizevar != "" &&
+                private$.missingMapping(plotData, self$options$sizevar) == 0L) {
                 point_aes$size <- rlang::sym(self$options$sizevar)
             }
 
@@ -1553,9 +1592,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # 12 levels drew 60 of 120, while the correlation printed below the plot
                 # was computed on all 120. A figure that silently omits half the cohort is
                 # worse than one without shapes, so map shape only when it can be honoured.
-                # The notice for this lives in .run() (.warnShapeLevels): an Html item
+                # The notice for this lives in .run() (.warnPointMappings): an Html item
                 # written from a render callback is never sent to the results panel.
-                if (private$.shapeLevels(plotData) <= 6)
+                if (private$.shapeLevels(plotData) <= 6 &&
+                    private$.missingMapping(plotData, self$options$shapevar) == 0L)
                     point_aes$shape <- rlang::sym(self$options$shapevar)
             }
 

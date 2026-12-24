@@ -371,7 +371,7 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjdotplotstats",
-                version = c(1,2,0),
+                version = c(1,2,1),
                 options = options,
                 results = jjdotplotstatsResults$new(options=options),
                 data = data,
@@ -485,10 +485,11 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   null hypothesis of no difference (above +1.10 moderate; above +2.30 strong;
 #'   Jeffreys, 1961; Lee & Wagenmakers, 2014). Applies only when Statistical
 #'   Test Type is parametric and Statistical results in plot is enabled.
-#' @param conflevel Confidence level for intervals (0.95 = 95 percent
-#'   confidence interval). This represents the probability that the true
-#'   population parameter lies within the calculated interval. 95 percent is
-#'   standard for most analyses.
+#' @param conflevel At 0.95, a frequentist confidence procedure aims to cover
+#'   the true parameter in 95 percent of repeated samples under its assumptions.
+#'   In a Bayesian analysis, a 95 percent credible interval contains 95 percent
+#'   of the posterior probability for the parameter given the data, model and
+#'   prior.
 #' @param k Number of decimal places for statistical results (p-values, effect
 #'   sizes). More decimal places show greater precision but may not be
 #'   clinically meaningful.

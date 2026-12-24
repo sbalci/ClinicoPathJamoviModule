@@ -15,11 +15,11 @@ lc_val_strip <- function(x) {
   trimws(gsub("[[:space:]]+", " ", s))
 }
 
-lc_val_sum <- function(res, stat) {
+lc_val_sum <- function(res, stat, column = "value") {
   df <- res$summary$asDF
   m <- df[df$statistic == stat, , drop = FALSE]
-  stopifnot(nrow(m) == 1L)
-  m$value[1]
+  stopifnot(nrow(m) == 1L, column %in% names(m))
+  m[[column]][1]
 }
 
 lc_val_cor <- function(res, pattern, fixed = TRUE) {
@@ -56,12 +56,13 @@ test_that("C01-C08: summary table matches closed-form hand arithmetic with tie a
     data = d, xvar = "time", yvar = "val", groupby = NULL, trendline = TRUE
   ))
 
-  expect_equal(as.numeric(lc_val_sum(res, "Number of Observations")), 8)
-  expect_equal(as.numeric(lc_val_sum(res, "Number of X-axis Points")), 7)
-  expect_equal(as.numeric(lc_val_sum(res, "Number of Groups")), 1)
-  expect_equal(lc_val_sum(res, "Y Mean"), "9.50")
-  expect_equal(lc_val_sum(res, "Y Median"), "9.00")
-  expect_equal(lc_val_sum(res, "Y Standard Deviation"), "6.44")
+  # Counts are integers. Measurement values retain full precision before formatting.
+  expect_identical(lc_val_sum(res, "Number of Observations", "count"), 8L)
+  expect_identical(lc_val_sum(res, "Number of X-axis Points", "count"), 7L)
+  expect_identical(lc_val_sum(res, "Number of Groups", "count"), 1L)
+  expect_equal(lc_val_sum(res, "Y Mean"), 9.5)
+  expect_equal(lc_val_sum(res, "Y Median"), 9)
+  expect_equal(lc_val_sum(res, "Y Standard Deviation"), sqrt(290 / 7), tolerance = 1e-12)
   # release 1.2.1 review (2026-12-21): "Y Range" text row replaced by numeric Y Minimum / Y Maximum rows
   expect_equal(as.numeric(lc_val_sum(res, "Y Minimum")), 2)
   expect_equal(as.numeric(lc_val_sum(res, "Y Maximum")), 21)
@@ -166,7 +167,7 @@ test_that("C09-C14: Bundled ClinicoPath datasets and canonical cars match closed
   res_g <- suppressWarnings(ClinicoPath::linechart(
     data = lg, xvar = "time_point", yvar = "lab_value", groupby = "treatment", trendline = TRUE
   ))
-  expect_equal(as.numeric(lc_val_sum(res_g, "Number of Observations")), nrow(lg_cc))
+  expect_identical(lc_val_sum(res_g, "Number of Observations", "count"), nrow(lg_cc))
 })
 
 test_that("C09-C14: Metamorphic invariants hold (permutation, negation, affine scaling, monotone X, jamovi values-attr)", {
@@ -387,7 +388,7 @@ test_that("C01 [VAL-linechart-08]: Explicit NA factor level (addNA) is excluded 
   d <- data.frame(t = 1:9, y = c(10, 12, 14, 15, 17, 19, 20, 22, 24),
                   arm = addNA(factor(c("A", "A", "A", "B", "B", "B", NA, NA, NA))))
   res <- ClinicoPath::linechart(data = d, xvar = "t", yvar = "y", groupby = "arm")
-  expect_equal(as.numeric(lc_val_sum(res, "Number of Observations")), 6)
+  expect_identical(lc_val_sum(res, "Number of Observations", "count"), 6L)
 })
 
 test_that("C15 [VAL-linechart-09]: Categorical X ANOVA with groupby discloses pooling/independence caveat", {

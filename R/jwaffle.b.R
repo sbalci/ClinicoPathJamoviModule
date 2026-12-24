@@ -1127,11 +1127,25 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # module audit 2026-12-07 [LOW]: counts and totals were printed with sprintf("%g"), which
         # switches to scientific notation at 1e6 ("n=1.52346e+06", reachable with a Counts
         # variable), and a raw total passed to .fmt() printed "3e+05". Plain digits with a
-        # thousands separator; weighted (non-integer) counts are rounded to at most 2
-        # decimals ("n=223.6122" read as false precision), integers stay integers.
+        # thousands separator. Keep sub-unit weights visible even when normalized
+        # weights sum to one. Larger totals retain the two-decimal convention.
         .fmtCount = function(x) {
-            vapply(round(as.numeric(x), 2), function(v) base::format(v, big.mark = ",", scientific = FALSE,
-                   trim = TRUE, digits = 15), character(1), USE.NAMES = FALSE)
+            vapply(as.numeric(x), function(v) {
+                if (is.finite(v) && v > 0 && v < 1)
+                    return(base::format(v, digits = 4L, trim = TRUE, scientific = FALSE))
+                base::format(round(v, 2), big.mark = ",", scientific = FALSE,
+                             trim = TRUE, digits = 15)
+            }, character(1), USE.NAMES = FALSE)
+        },
+
+        .fmtShare = function(x) {
+            vapply(x, function(v) {
+                if (v > 0 && round(v, 1) == 0)
+                    return(base::format(v, digits = 2L, trim = TRUE))
+                if (v < 100 && round(v, 1) == 100)
+                    return(.jjPValueNearCutoff(v, 100, 1L))
+                sprintf("%.1f", v)
+            }, character(1L), USE.NAMES = FALSE)
         },
 
         .generateSummary = function(plotdata, groups_var, facet_var = NULL, total_cases, is_weighted = FALSE) {
@@ -1188,10 +1202,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # variable is used, so format with .fmtCount() rather than %d (sprintf
                     # "%d" errors on non-integer doubles).
                     category_breakdown <- paste(
-                        sprintf("%s %s: %.1f%% (n=%s)",
+                        sprintf("%s %s: %s%% (n=%s)",
                                groups_var_safe,
                                facet_data[[groups_var]],
-                               proportions,
+                               private$.fmtShare(proportions),
                                private$.fmtCount(private$.countVec(facet_data))),
                         collapse = "; "
                     )
@@ -1208,7 +1222,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             breakdown = category_breakdown,
                             groupsVar = groups_var_safe,
                             domLabel = dom$label,
-                            pct = sprintf("%.1f", dom$value)
+                            pct = private$.fmtShare(dom$value)
                         )
                     } else {
                         # module audit 2026-12-07 [LOW]: "predominates" was written for any untied
@@ -1222,7 +1236,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             breakdown = category_breakdown,
                             groupsVar = groups_var_safe,
                             domLabel = dom$label,
-                            pct = sprintf("%.1f", dom$value)
+                            pct = private$.fmtShare(dom$value)
                         )
                     }
                 }
@@ -1277,15 +1291,15 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Create simple breakdown (counts are doubles for weighted data, so
                 # format with .fmtCount() rather than %d to avoid a sprintf crash).
                 breakdown_list <- paste(
-                    sprintf("%s: %.1f%% (n=%s)",
+                    sprintf("%s: %s%% (n=%s)",
                            plotdata[[groups_var]],
-                           proportions,
+                           private$.fmtShare(proportions),
                            private$.fmtCount(private$.countVec(plotdata))),
                     collapse = ", "
                 )
 
                 total_str <- private$.fmtCount(total_cases)
-                max_prop_str <- sprintf("%.1f", max_proportion)
+                max_prop_str <- private$.fmtShare(max_proportion)
                 max_n_str <- private$.fmtCount(private$.countVec(plotdata)[max_prop_idx])
 
                 sample_line <- if (is_weighted) {

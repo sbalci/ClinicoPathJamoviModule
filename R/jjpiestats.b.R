@@ -2189,6 +2189,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             # Establish the intended null using the full analysis outcome levels
             # before removing cases with no split value.
+            outcome_levels <- levels(mydata[[dep]])
+            panel_palette <- private$.selectPalette(mydata, dep)
             full_ratio <- private$.applyRatioLengthGuard(options_data$ratio, mydata, dep)
             if (!has_group && is.null(full_ratio) && isTRUE(options_data$resultssubtitle)) {
                 n_categories <- nlevels(mydata[[dep]])
@@ -2242,16 +2244,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         shared_lev <- union(lev_d, lev_g)
                         sub_df[[dep]] <- factor(sub_df[[dep]], levels = shared_lev)
                         sub_df[[group]] <- factor(sub_df[[group]], levels = shared_lev)
-                    } else if (has_group || is.null(full_ratio)) {
+                    } else if (has_group) {
                         sub_df[[dep]] <- droplevels(as.factor(sub_df[[dep]]))
-                        if (has_group) {
-                            sub_df[[group]] <- droplevels(as.factor(sub_df[[group]]))
-                        }
+                        sub_df[[group]] <- droplevels(as.factor(sub_df[[group]]))
                     }
                     if (nlevels(sub_df[[dep]]) < 1L) next
-                    # A one-way test can include zero observed counts for levels in the
-                    # prescribed null. In a two-way panel, keep observed margins for
-                    # association and withhold the within-group tests if that loses a level.
+                    # Preserve the pooled level order for colors and equal-proportion
+                    # tests. Omit incompatible custom tests as disclosed in .emitRunNotices.
+                    # Association tests instead need the observed, nonempty margins.
                     ratio_sub <- if (has_group)
                         private$.applyRatioLengthGuard(full_ratio, sub_df, dep)
                     else full_ratio
@@ -2266,26 +2266,53 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     c4_sym <- if (!is.null(counts_var) && counts_var %in% names(al4$map)) rlang::sym(al4$map[[counts_var]]) else NULL
                     lt4 <- if (!identical(x4_col, dep)) dep else NULL
                     p_sub <- if (has_group) {
-                        p_tmp <- ggstatsplot::ggpiestats(
-                            data = al4$data,
+                        draw_panel <- function(panel_data, subtitle, gof, ratio) ggstatsplot::ggpiestats(
+                            data = panel_data,
                             x = !!rlang::sym(x4_col),
                             y = !!rlang::sym(y4_col),
                             counts = !!c4_sym,
                             type = override_type,
-                            ratio = ratio_sub,
+                            ratio = ratio,
                             paired = options_data$paired,
                             label = options_data$label,
                             digits = options_data$digits,
                             digits.perc = options_data$digitsperc,
                             conf.level = options_data$conflevel,
                             legend.title = lt4,
-                            proportion.test = proportion_test,
+                            proportion.test = gof,
                             bf.message = options_data$bfmessage,
-                            results.subtitle = options_data$resultssubtitle && (is.null(exact_sub) || isTRUE(options_data$bfmessage)),
+                            results.subtitle = subtitle,
                             title = paste0(grvar, ": ", lv),
                             ggtheme = selected_theme,
-                            palette = private$.selectPalette(sub_df, dep)
+                            palette = panel_palette
                         )
+                        can_test <- private$.isMcNemar() ||
+                            (nlevels(sub_df[[dep]]) >= 2L && nlevels(sub_df[[group]]) >= 2L)
+                        show_test <- options_data$resultssubtitle && can_test &&
+                            (is.null(exact_sub) || isTRUE(options_data$bfmessage))
+                        missing_levels <- !private$.isMcNemar() &&
+                            !identical(levels(sub_df[[dep]]), outcome_levels)
+                        display <- al4$data
+                        if (missing_levels)
+                            display[[x4_col]] <- factor(display[[x4_col]], levels = outcome_levels)
+                        p_tmp <- draw_panel(display, show_test && !missing_levels,
+                                            proportion_test, ratio_sub)
+                        if (missing_levels && show_test) {
+                            omnibus <- draw_panel(al4$data, TRUE, FALSE, NULL)
+                            p_tmp <- p_tmp + ggplot2::labs(subtitle = omnibus$labels$subtitle,
+                                                          caption = omnibus$labels$caption)
+                            # Keep extract_stats() in agreement with the displayed subtitle.
+                            for (field in c("subtitle_df", "caption_df", "mpc_df")) {
+                                if (exists(field, envir = omnibus$plot_env, inherits = FALSE))
+                                    assign(field, get(field, envir = omnibus$plot_env, inherits = FALSE),
+                                           envir = p_tmp$plot_env)
+                            }
+                        }
+                        if (!is.null(full_ratio) && is.null(ratio_sub)) {
+                            # ggpiestats computes a hidden equal-null test even when
+                            # disabled. Do not export it as a test of the custom null.
+                            assign("onesample_df", NULL, envir = p_tmp$plot_env)
+                        }
                         p_tmp <- private$.nearCutoffPlot(p_tmp, options_data$digits)
                         if (!is.null(exact_sub)) p_tmp <- p_tmp + ggplot2::labs(subtitle = exact_sub)
                         p_tmp
@@ -2308,7 +2335,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             results.subtitle = options_data$resultssubtitle,
                             title = paste0(grvar, ": ", lv),
                             ggtheme = selected_theme,
-                            palette = private$.selectPalette(sub_df, dep)
+                            palette = panel_palette
                         ), options_data$digits)
                     }
                     plist[[length(plist) + 1L]] <- p_sub

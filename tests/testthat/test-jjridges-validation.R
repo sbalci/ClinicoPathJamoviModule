@@ -587,11 +587,24 @@ test_that("IR-jjridges-07 & 12: gradient warns on fill_var, add_mean stratifies 
 
   r_ov <- val_ridges_run_plot(data = d_g, x_var = "val", y_var = "grp", fill_var = "sub", add_mean = TRUE, add_sample_size = TRUE, add_boxplot = TRUE)
   bld <- suppressMessages(ggplot2::ggplot_build(r_ov$plot))
-  # the mean lines are the first red segments, one per group x fill cell
-  seg <- Filter(function(x) all(c("xend", "colour") %in% names(x)) && all(x$colour == "red"), bld$data)
-  expect_length(seg, 1L)
-  expect_equal(sort(seg[[1]]$x), sort(as.numeric(tapply(d_g$val, list(d_g$grp, d_g$sub), mean))), tolerance = 1e-10)
-  expect_equal(nrow(seg[[1]]), nrow(r_ov$res$statistics$asDF))
+  # Fill groups have their own colours. Verify each dashed mean against its group
+  # and fill cell so transposing the overlay between groups cannot pass.
+  idx <- which(vapply(r_ov$plot$layers, function(l) inherits(l$geom, "GeomSegment"), logical(1)))
+  expect_length(idx, 1L)
+  seg <- bld$data[[idx]]
+  means <- tapply(d_g$val, list(d_g$grp, d_g$sub), mean)
+  colours <- bld$plot$scales$get_scales("colour")$map(colnames(means))
+  expect_equal(length(unique(colours)), ncol(means))
+  expect_equal(nrow(seg), length(means))
+  expect_equal(nrow(seg), nrow(r_ov$res$statistics$asDF))
+  expect_true(all(seg$linetype == "dashed"))
+  expect_equal(seg$x, seg$xend)
+  for (i in seq_len(nrow(means))) {
+    for (j in seq_len(ncol(means))) {
+      actual <- seg$x[seg$y == i & seg$colour == colours[j]]
+      expect_equal(actual, means[i, j], tolerance = 1e-10)
+    }
+  }
 
   d <- make_tiny_fixture()
   r_ann <- val_ridges_run_plot(data = d, x_var = "val", y_var = "grp", custom_annotations = "5,Low,Peak, A;13,2,High Mean;bad_entry")

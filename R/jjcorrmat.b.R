@@ -40,6 +40,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # sample size of any correlation in the table.
         .pair_n = integer(0),
         .n_valid_pairs = 0L,
+        .n_partial_pairs = 0L,
         .winsor_collapsed = character(0),
         .effective_partial = FALSE,
         .partial_fallback_groups = character(0),
@@ -1013,7 +1014,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 pairs = show_pairs(private$.pearson_influential)))
         if (length(private$.pearson_curved) > 0L)
             private$.addWarning("WARNING", .fmt(
-                .("The relationship is not a straight line for {pairs}: a curved (quadratic) fit explains at least 15 percentage points more of the variation than a straight line, so Pearson's r understates the association. Look at the scatter plot of those pairs before concluding anything."),
+                .("Possible curvature for {pairs}. In at least one of the two directions, a quadratic fit explains over 15 percentage points more of the sample variation than a straight line. Chance can produce this pattern. Inspect the scatter plots before interpreting Pearson's r."),
                 pairs = show_pairs(private$.pearson_curved)))
 
         if (self$options$showexplanations) {
@@ -1086,7 +1087,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # constant variable yields a row of NAs that was being counted as a
         # computed correlation.
         if (private$.n_valid_pairs > 0) {
-            private$.addWarning("INFO", if (isTRUE(private$.effective_partial))
+            partial <- private$.n_partial_pairs
+            zero <- private$.n_valid_pairs - partial
+            private$.addWarning("INFO", if (partial > 0L && zero > 0L)
+                .fmt(.("Computed {partial} partial and {zero} zero-order {method} across the subgroups. Check the method for each pair."),
+                     partial = partial, zero = zero,
+                     method = private$.methodLabel(self$options$typestatistics))
+                else if (partial > 0L)
                 sprintf(.('Computed %d partial %s of %d variables.'),
                         private$.n_valid_pairs,
                         private$.methodLabel(self$options$typestatistics),
@@ -1139,7 +1146,12 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         n_label <- sprintf(.("%s, analyzed separately within each level of %s"),
                            n_label, htmltools::htmlEscape(self$options$grvar))
     method_name <- private$.methodName(options_data$typestatistics)
-    corr_type <- if (isTRUE(private$.effective_partial)) .("Partial") else .("Zero-order")
+    partial <- private$.n_partial_pairs
+    zero <- private$.n_valid_pairs - partial
+    corr_type <- if (partial > 0L && zero > 0L) {
+        .fmt(.("{partial} partial and {zero} zero-order correlations across the subgroups"),
+             partial = partial, zero = zero)
+    } else if (partial > 0L) .("Partial") else .("Zero-order")
 
     summary_text <- paste0(
         "<h4>", .("Analysis Summary"), "</h4>",
@@ -1665,6 +1677,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()), init = FALSE)
     private$.pair_n <- integer(0)
     private$.n_valid_pairs <- 0L
+    private$.n_partial_pairs <- 0L
 
     add_rows_for_subset <- function(df, grp_label = "All") {
         n_before_sub <- length(private$.winsor_collapsed)
@@ -1719,7 +1732,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.stratum_has_missing <- TRUE
         }
         private$.pair_n <- c(private$.pair_n, res$n[!is.na(res$n)])
-        private$.n_valid_pairs <- private$.n_valid_pairs + sum(!is.na(res$r))
+        valid <- is.finite(res$r)
+        private$.n_valid_pairs <- private$.n_valid_pairs + sum(valid)
+        private$.n_partial_pairs <- private$.n_partial_pairs + sum(valid & res$partial)
         is_bayes <- identical(options_data$typestatistics, "bayes")
         for (i in seq_len(nrow(res))) {
             row_key <- table$rowCount + 1L

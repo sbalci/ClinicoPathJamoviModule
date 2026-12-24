@@ -564,8 +564,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 correlation_stats$pearson_ci_upper_naive <- cor_result$conf.int[2]
 
                 # Spearman correlation (rank-based)
-                # Tied ranks or N >= 1290 make stats::cor.test use the asymptotic
-                # approximation rather than exact Algorithm AS 89; disclose both.
+                # cor.test uses a large-sample approximation with ties. At perfect
+                # rank alignment the conditional permutation tail is available.
                 has_spearman_ties <- anyDuplicated(x_data) > 0L ||
                     anyDuplicated(y_data) > 0L
                 cor_spearman <- stats::cor.test(
@@ -576,7 +576,20 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 correlation_stats$spearman_r_naive <- cor_spearman$estimate
                 correlation_stats$spearman_p_naive <- cor_spearman$p.value
                 correlation_stats$spearman_has_ties <- has_spearman_ties
-                correlation_stats$spearman_asymptotic_large_n <- !has_spearman_ties && n_observations >= 1290L
+                if (has_spearman_ties) {
+                    rx <- rank(x_data)
+                    ry <- rank(y_data)
+                    # Check ranks directly so nearly perfect pairs never enter this tail.
+                    if (all(rx == ry) || all(rx + ry == n_observations + 1L)) {
+                        counts <- rle(sort(ry))$lengths
+                        # The opposite alignment is possible only with symmetric tie blocks.
+                        extremes <- if (identical(counts, rev(counts))) 2L else 1L
+                        log_perms <- lfactorial(n_observations) - sum(lfactorial(counts))
+                        correlation_stats$spearman_p_naive <- min(1, extremes * exp(-log_perms))
+                        correlation_stats$spearman_exact_ties <- TRUE
+                    }
+                }
+                correlation_stats$spearman_asymptotic_large_n <- !has_spearman_ties && n_observations > 1290L
 
                 # Center X so a large origin such as epoch seconds does not erase the slope.
                 x_origin <- mean(x_data)
@@ -658,11 +671,18 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 if ((is.ordered(x_raw) || is.factor(x_raw)) && length(unique(x_raw)) >= 2) {
                     n_cat <- length(unique(x_raw))
                     df2 <- length(y_data) - n_cat
-                    if (df2 <= 0L) {
+                    # Inspect the observations before fitting. An exact within-group
+                    # fit can leave tiny non-zero QR residuals and a spurious finite F.
+                    no_variation <- df2 > 0L && all(vapply(
+                        split(y_data, x_raw, drop = TRUE),
+                        function(y) all(y == y[1L]), logical(1)
+                    ))
+                    if (df2 <= 0L || no_variation) {
                         correlation_stats$anova_f <- NA_real_
                         correlation_stats$anova_p <- NA_real_
                         correlation_stats$anova_df1 <- n_cat - 1L
-                        correlation_stats$anova_df2 <- 0L
+                        correlation_stats$anova_df2 <- df2
+                        correlation_stats$anova_no_variation <- no_variation
                     } else {
                         anova_result <- stats::anova(stats::lm(y_data ~ x_raw))
                         correlation_stats$anova_f <- anova_result$`F value`[1]
@@ -814,14 +834,18 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # Spearman correlation with enhanced interpretation
             if (!is.null(correlation_stats$spearman_r)) {
-                spearman_note <- if (isTRUE(correlation_stats$spearman_has_ties)) {
+                spearman_note <- if (isTRUE(correlation_stats$spearman_exact_ties)) {
                     paste0(
                         " ",
-                        .("The p-value uses an asymptotic approximation because tied ranks prevent exact inference."))
+                        .("Perfect rank alignment with ties allows an exact permutation p-value conditional on the observed ranks."))
+                } else if (isTRUE(correlation_stats$spearman_has_ties)) {
+                    paste0(
+                        " ",
+                        .("The p-value uses an asymptotic approximation because tied ranks are present. This approximation can be unreliable in small samples."))
                 } else if (isTRUE(correlation_stats$spearman_asymptotic_large_n)) {
                     paste0(
                         " ",
-                        .("The p-value uses an asymptotic approximation because N >= 1290 exceeds R's exact calculation limit."))
+                        .("The p-value uses an asymptotic approximation for samples larger than 1290."))
                 } else {
                     ""
                 }
@@ -851,11 +875,18 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
 
                 if (!anova_valid) {
+                    reason <- if (isTRUE(correlation_stats$anova_no_variation)) {
+                        .("One-way ANOVA is undefined with zero within-category variation. Check the individual measurements within each category.")
+                    } else if (correlation_stats$anova_df2 == 0L) {
+                        .("One-way ANOVA cannot be computed because there are no within-category replicates (residual df = 0). At least one X-axis category must have multiple observations.")
+                    } else {
+                        .("One-way ANOVA could not produce a finite test statistic or p-value. Check the values and scale of the outcome.")
+                    }
                     fill_row("anova", list(
                         measure = anova_label,
                         value = NULL,
                         pvalue = NULL,
-                        interpretation = .("One-way ANOVA cannot be computed because there are no within-category replicates (residual df = 0). At least one X-axis category must have multiple observations.")
+                        interpretation = reason
                     ))
                 } else {
                     anova_interpretation <- if (correlation_stats$anova_p < 0.05) {

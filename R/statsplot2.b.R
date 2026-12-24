@@ -1940,7 +1940,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     tp_cols <- wide$tp_cols
                     tp_labels <- wide$tp_labels
                     before_n <- wide$total_subjects
-                } else if (self$options$excl) {
+                } else if (!repeated_continuous && self$options$excl) {
                     mydata <- jmvcore::naOmit(mydata)
                 }
                 after_n <- nrow(mydata)
@@ -1948,17 +1948,42 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 n_incomplete_subjects <- 0L
 
                 if (repeated_continuous) {
-                    mydata <- mydata[stats::complete.cases(mydata) &
-                        is.finite(mydata[[analysis_info$dep_var]]), , drop = FALSE]
+                    # Define the design before any exclusion, ignoring unused factor levels.
+                    # A whole missing visit must not turn a repeated ANOVA into a paired test.
+                    visit <- as.character(mydata[[analysis_info$group_var]])
+                    conditions <- unique(visit[!is.na(visit)])
+                    keep <- stats::complete.cases(mydata) &
+                        is.finite(mydata[[analysis_info$dep_var]])
+                    lost <- setdiff(conditions, visit[keep])
+                    if (length(lost)) {
+                        jmvcore::reject(.fmt(
+                            .("No complete observations remain for condition(s) {conditions}. Check the missing values before comparing visits."),
+                            conditions = paste(lost, collapse = ", ")
+                        ))
+                    }
+                    if (!is.null(analysis_info$grvar) && any(!keep)) {
+                        panels <- split(seq_along(visit), mydata[[analysis_info$grvar]], drop = TRUE)
+                        for (i in seq_along(panels)) {
+                            rows <- panels[[i]]
+                            observed <- rows[!is.na(visit[rows])]
+                            lost <- setdiff(visit[observed], visit[rows[keep[rows]]])
+                            if (length(lost)) {
+                                jmvcore::reject(.fmt(
+                                    .("No complete observations remain for condition(s) {conditions} in split panel '{panel}'. Check the missing values before comparing visits."),
+                                    conditions = paste(lost, collapse = ", "), panel = names(panels)[i]
+                                ))
+                            }
+                        }
+                    }
+                    mydata <- mydata[keep, , drop = FALSE]
                     if (anyDuplicated(mydata[c(subject_id, analysis_info$group_var)]) > 0)
                         jmvcore::reject(.("Repeated analysis requires one observation per subject and condition. Resolve duplicate records."))
                     if (!is.null(analysis_info$grvar)) {
                         n_panels <- tapply(as.character(mydata[[analysis_info$grvar]]),
                             mydata[[subject_id]], function(x) length(unique(x)))
-                        if (any(n_panels > 1))
+                        if (any(n_panels > 1L, na.rm = TRUE))
                             jmvcore::reject(.("Each subject must belong to one split panel."))
                     }
-                    conditions <- unique(mydata[[analysis_info$group_var]])
                     n_by_id <- table(mydata[[subject_id]])
                     complete_ids <- names(n_by_id)[n_by_id == length(conditions)]
                     # Complete rows of subjects missing a condition are dropped too; count them

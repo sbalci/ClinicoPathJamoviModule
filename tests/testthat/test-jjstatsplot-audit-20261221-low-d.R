@@ -2,7 +2,7 @@
 # (docs/audit/MODULE_AUDIT_REPORT_20261221-2358.md): jjcorrmat, jjscatterstats, jjhistostats,
 # jjridges. Each test fails on the code before the fix.
 
-pkg <- "ClinicoPath"
+pkg <- getNamespaceName(asNamespace("ClinicoPath"))
 ns_get <- function(nm) getFromNamespace(nm, pkg)
 run_analysis <- function(fn, data, ...) {
   a <- ns_get(paste0(fn, "Class"))$new(options = ns_get(paste0(fn, "Options"))$new(...), data = data)
@@ -78,12 +78,12 @@ test_that("jjcorrmat warns when a Pearson r is driven by one point or the relati
   x <- seq(-2, 2, length.out = 40)
   d_curve <- data.frame(x = x, y = x^2 + rnorm(40, sd = 0.1))
   a2 <- run_analysis("jjcorrmat", d_curve, dep = c("x", "y"))
-  expect_match(notice_text(a2), "not a straight line for x with y", fixed = TRUE)
+  expect_match(notice_text(a2), "Possible curvature for x with y", fixed = TRUE)
 
   d_lin <- data.frame(p = rnorm(50))
   d_lin$q <- d_lin$p + rnorm(50, sd = 0.5)
   a3 <- run_analysis("jjcorrmat", d_lin, dep = c("p", "q"))
-  expect_false(grepl("A single observation drives|not a straight line", notice_text(a3)))
+  expect_false(grepl("A single observation drives|Possible curvature", notice_text(a3)))
 })
 
 # ---- jjscatterstats ---------------------------------------------------------------------------

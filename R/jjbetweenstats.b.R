@@ -301,7 +301,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             na.rm = TRUE, names = FALSE
                         )
                         if (!all(is.finite(c(r2_med, r2_ci)))) return(NULL)
-                        ci_lbl <- paste0(round(100 * opts$conflevel), "%")
+                        ci_lbl <- paste0(base::format(100 * opts$conflevel, digits = 12L), "%")
                         expr <- bquote(list(
                             log[e] * (BF["01"]) == .(private$.fmtStatVal(log_bf01, opts$k)),
                             widehat(italic(R)^2)["Bayesian"] == .(private$.fmtStatVal(r2_med, opts$k)),
@@ -1972,7 +1972,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             options$violinargs <- list(width = 0.5, alpha = 0.2, na.rm = TRUE)
             options$boxplotargs <- list(width = 0.3, alpha = 0.5, na.rm = TRUE)
             options$pointargs <- list(
-                position = ggplot2::position_jitterdodge(dodge.width = 0.6),
+                position = ggplot2::position_jitterdodge(dodge.width = 0.6, seed = private$.safeSeed()),
                 alpha = 0.4,
                 size = 3,
                 stroke = 0
@@ -1995,6 +1995,18 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # run ----
         .run = function() {
             withr::local_preserve_seed()
+
+            # The client skips empty HTML strings. Clear prior data-dependent content
+            # before both incomplete selections and validation errors can return.
+            private$.syncValidityNotice(character())
+            self$results$mecGuidance$setContent("<div></div>")
+            self$results$diagnostics$setContent("<div></div>")
+            self$results$clinicalSummary$setContent("<div></div>")
+            self$results$about$setContent("<div></div>")
+            self$results$summary$setContent("<div></div>")
+            self$results$assumptions$setContent("<div></div>")
+            self$results$interpretation$setContent("<div></div>")
+            self$results$report$setContent("<div></div>")
 
             deps <- private$.depVars()
             if (length(deps) == 0L || is.null(self$options$group)) {
@@ -2025,18 +2037,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</p></div>"
                 )
 
-                private$.syncValidityNotice(character())
                 self$results$todo$setContent(todo)
-                # Non-empty blank markup: the jamovi client skips an Html update whose content is
-                # "", so the previous run's panels stayed beside the welcome (module audit 2026-12-07).
-                self$results$mecGuidance$setContent("<div></div>")
-                self$results$diagnostics$setContent("<div></div>")
-                self$results$clinicalSummary$setContent("<div></div>")
-                self$results$about$setContent("")
-                self$results$summary$setContent("")
-                self$results$assumptions$setContent("")
-                self$results$interpretation$setContent("")
-                self$results$report$setContent("")
                 return()
             }
 
@@ -2155,7 +2156,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "<p><strong>", .("Statistical Method:"), "</strong> ", method_line, "</p>",
                 if (self$options$pairwisecomparisons && n_groups > 2) paste0(
                     "<p><strong>", .("Post-hoc Analysis:"), "</strong> ",
-                    if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none"))
+                    if (identical(self$options$typestatistics, "bayes"))
+                        .("Pairwise comparisons report natural-log Bayes factors (log_e BF_01).")
+                    else if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none"))
                         .("Pairwise Games-Howell comparisons (studentized-range FWER adjustment)")
                     else
                         .fmt(.("Pairwise comparisons with {adj} adjustment"), adj = htmltools::htmlEscape(self$options$padjustmethod)),
@@ -2278,7 +2281,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!isTRUE(st$ok) || is.null(st$res) || nrow(st$res) < 1L) return(NULL)
 
             row1 <- st$res[1, , drop = FALSE]
-            ci_pct <- round(100 * opts$conflevel)
+            ci_pct <- base::format(100 * opts$conflevel, digits = 12L)
             n_obs <- nrow(sub_v)
             var_esc <- htmltools::htmlEscape(var_name)
             method_lbl <- htmltools::htmlEscape(private$.testLabel(n_lev))
@@ -2524,39 +2527,40 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             bayes_ci_short <- if (identical(bayes_ci_kind, "MIXED")) "CI" else bayes_ci_kind
 
+            ci_pct <- base::format(100 * self$options$conflevel, digits = 12L)
             methods_tail <- if (!show_omnibus) {
                 ""
             } else if (is_bayes && n_groups <= 2L) {
                 if (identical(bayes_ci_kind, "HDI")) {
                     .fmt(.("Posterior difference estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 } else if (identical(bayes_ci_kind, "ETI")) {
                     .fmt(.("Posterior difference estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 } else {
                     .fmt(.("Posterior difference estimates are reported with {ci}% credible intervals and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 }
             } else if (is_bayes) {
                 if (identical(bayes_ci_kind, "HDI")) {
                     .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 } else if (identical(bayes_ci_kind, "ETI")) {
                     .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 } else {
                     .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% credible intervals and natural-log Bayes factors (log_e BF_01)."),
-                         ci = round(100 * self$options$conflevel))
+                         ci = ci_pct)
                 }
             } else if (adjust_endpoints) {
                 .fmt(
                     .("Effect sizes are reported with {ci}% confidence intervals; two-sided statistical significance was evaluated at \u03b1 = 0.05 after {method} adjustment of the p-values across the {k} dependent variables."),
-                    ci = round(100 * self$options$conflevel), method = adj_label, k = length(deps)
+                    ci = ci_pct, method = adj_label, k = length(deps)
                 )
             } else {
                 .fmt(
                     .("Effect sizes are reported with {ci}% confidence intervals; two-sided statistical significance was evaluated at \u03b1 = 0.05."),
-                    ci = round(100 * self$options$conflevel)
+                    ci = ci_pct
                 )
             }
             # module audit 2026-12-07 [LOW]: the Results line says the 3+-group parametric and
@@ -2567,7 +2571,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (one_sided_ci)
                 methods_tail <- paste(methods_tail, .fmt(
                     .("For comparisons of three or more groups, the {ci}% confidence interval of the effect size is one-sided, with its upper bound fixed at 1."),
-                    ci = round(100 * self$options$conflevel)))
+                    ci = ci_pct))
 
             results_fill <- if (!show_omnibus) {
                 paste0("<p>", .("The plots summarize the distributions by group."), "</p>")
@@ -2580,7 +2584,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior difference = (value) ({ci}% {ciShort}: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel),
+                        ci = ci_pct,
                         ciShort = bayes_ci_short
                     ), "</p>"
                 )
@@ -2591,7 +2595,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% {ciShort}: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel),
+                        ci = ci_pct,
                         ciShort = bayes_ci_short
                     ), "</p>"
                 )
@@ -2602,7 +2606,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Template: \"{method} showed (a / no) statistically significant difference in (dependent variable) across the {nGroups} groups (statistic = value, p = value, effect size = value, one-sided {ci}% CI: lower to 1.00).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel)
+                        ci = ci_pct
                     ), "</p>"
                 )
             } else {
@@ -2612,13 +2616,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Template: \"{method} showed (a / no) statistically significant difference in (dependent variable) across the {nGroups} groups (statistic = value, p = value, effect size = value, {ci}% CI: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel)
+                        ci = ci_pct
                     ), "</p>"
                 )
             }
 
             posthoc_clause <- if (!all(no_welch) && self$options$pairwisecomparisons && n_groups > 2) {
-                if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none")) {
+                if (is_bayes) {
+                    paste0(.("Pairwise Bayesian t-tests reported natural-log Bayes factors (log_e BF_01)."), " ")
+                } else if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none")) {
                     paste0(.("Post-hoc pairwise comparisons used the Games-Howell studentized-range procedure."), " ")
                 } else {
                     paste0(

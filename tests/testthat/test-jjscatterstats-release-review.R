@@ -604,15 +604,15 @@ test_that("a relationship the coefficient cannot see is flagged, without crying 
     set.seed(5)
     u <- data.frame(x = seq(-3, 3, length.out = 60)); u$y <- u$x^2 + rnorm(60, 0, 0.5)
     expect_lt(abs(cor(u$x, u$y)), 0.1)
-    expect_match(warn_of(sc_run(u)), "The relationship is not a straight line", fixed = TRUE)
+    expect_match(warn_of(sc_run(u)), "Possible curvature", fixed = TRUE)
 
     # A MONOTONE curve is linear in ranks, so Spearman handles it and stays quiet...
     set.seed(12); e <- data.frame(x = rnorm(150)); e$y <- exp(0.5 * e$x) + rnorm(150, 0, 0.1)
-    expect_false(grepl("not a straight line",
+    expect_false(grepl("Possible curvature",
                        warn_of(sc_run(e, typestatistics = "nonparametric")), fixed = TRUE))
     # ...but the U-shape is non-monotone, so rho misses it too and the notice still fires
     expect_match(warn_of(sc_run(u, typestatistics = "nonparametric")),
-                 "not a straight line", fixed = TRUE)
+                 "Possible curvature", fixed = TRUE)
 
     # Which variable the user drops on which axis is arbitrary, so the warning must
     # not be: a quadratic in x fits y = x^2 perfectly, but the same cloud with the axes
@@ -625,13 +625,13 @@ test_that("a relationship the coefficient cannot see is flagged, without crying 
         a$init(); tryCatch(a$.__enclos_env__$private$.run(), error = function(e) NULL)
         warn_of(a)
     }
-    expect_match(swapped(u), "not a straight line", fixed = TRUE)   # dep = x
-    expect_match(warn_of(sc_run(u)), "not a straight line", fixed = TRUE)  # dep = y
+    expect_match(swapped(u), "Possible curvature", fixed = TRUE)   # dep = x
+    expect_match(warn_of(sc_run(u)), "Possible curvature", fixed = TRUE)  # dep = y
 
     # clean linear data: silent, either orientation
     set.seed(11); c1 <- data.frame(x = rnorm(150)); c1$y <- 0.6 * c1$x + rnorm(150, 0, 0.8)
-    expect_false(grepl("not a straight line", warn_of(sc_run(c1)), fixed = TRUE))
-    expect_false(grepl("not a straight line", swapped(c1), fixed = TRUE))
+    expect_false(grepl("Possible curvature", warn_of(sc_run(c1)), fixed = TRUE))
+    expect_false(grepl("Possible curvature", swapped(c1), fixed = TRUE))
 })
 
 

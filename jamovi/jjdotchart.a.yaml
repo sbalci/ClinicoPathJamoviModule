@@ -3,34 +3,13 @@ name:  jjdotchart
 title: Dot Chart (Summary vs Reference Value)
 menuGroup: JJStatsPlot
 menuSubgroup: Categorical vs Continuous
-version: '1.2.0'
+version: '1.2.1'
 jas: '1.2'
 weightsSupport: none
 
 description:
     main: >
-        Cleveland dot chart for cross-sectional multi-unit benchmarking: collapses
-        finite complete observations within each level of Groups to a single
-        within-group location summary, orders the k groups ascending by summary
-        value with within-group confidence intervals and a dashed Reference Value
-        line, and runs an unweighted one-sample test of those k group summaries
-        (equal weight 1/k per group, sample size n = k groups rather than N
-        patients; per-stratum n = k_s when Split By is used) against the Reference
-        Value. Selecting Parametric plots group arithmetic means with Student-t
-        intervals and a one-sample t-test (Hedges' g); Nonparametric plots group
-        medians with percentile bootstrap intervals and a Wilcoxon signed-rank
-        test (rank-biserial r); Robust plots symmetric trimmed means with Yuen
-        Winsorized-t intervals and a bootstrapped trimmed-mean test; and Bayesian
-        plots Sheather-Jones kernel-density MAP modes with percentile bootstrap
-        intervals alongside a Gaussian Cauchy-JZS Bayes factor test (where
-        log_e(BF_01) > 0 favors the null hypothesis that the group-summary mean
-        equals the Reference Value). Because equal cluster weights can diverge
-        from caseload-weighted or precision-weighted benchmarks when group sizes
-        or within-group standard errors vary, an optional Weighted sensitivity
-        table compares unweighted (1/k), caseload-weighted cluster-robust (n_g/N),
-        and DerSimonian-Laird random-effects precision-weighted estimates against
-        the Reference Value; to compare groups directly using individual
-        observations, use Box-Violin Plots to Compare Between Groups instead.
+        Compares equally weighted group summaries with a reference value.
 
 options:
     - name: data
@@ -49,11 +28,11 @@ options:
           R: >
             The continuous variable to summarize across complete finite
             observations within each group. Each group is reduced to one point on
-            the chart - its mean, median, 20 percent trimmed mean, or kernel MAP
-            estimate, matching the Statistical test selected below.
+            the chart - its mean, median, 20 percent trimmed mean, or kernel
+            mode, matching the Statistical test selected below.
           ui: >
             Continuous outcome variable summarized to one value per group (mean,
-            median, 20 percent trimmed mean, or kernel MAP mode).
+            median, 20 percent trimmed mean, or kernel mode).
 
     - name: group
       title: Groups (One Point Each)
@@ -126,13 +105,15 @@ options:
             rank-biserial correlation; Robust uses 20 percent trimmed means (Yuen
             Winsorized-t within-group CIs) and Wilcox's bootstrapped trimmed-mean
             t-test (nboot = 200, Phipson-Smyth bounded p-values); Bayesian uses
-            1024-grid Sheather-Jones kernel MAP modes (B = 500 percentile
+            1024-grid Sheather-Jones kernel modes (B = 500 percentile
             bootstrap CIs) and a Cauchy-JZS Bayes factor t-test (r = 0.707, where
-            positive log_e(BF_01) favors the Reference Value null).
+            positive log_e(BF_01) favors the Reference Value null). Equal maxima at
+            separated peaks leave the group mode and benchmark unavailable.
           ui: >
             Selects both the plotted per-group location estimator (mean, median,
-            20 percent trimmed mean, or kernel MAP mode) and the one-sample test
-            against the Reference value.
+            20 percent trimmed mean, or kernel mode) and the one-sample test
+            against the Reference value. Equally high separated peaks have no
+            unique mode, so the benchmark is withheld for the affected chart.
 
     - name: conflevel
       title: Confidence level
@@ -231,7 +212,7 @@ options:
             intervals in Nonparametric mode.
 
     - name: mapresamples
-      title: MAP interval resamples
+      title: Kernel mode interval resamples
       type: Integer
       default: 500
       min: 100
@@ -239,10 +220,10 @@ options:
       description:
           R: >
             Number of within-group percentile bootstrap resamples (100 to 5000;
-            default 500) used to form Sheather-Jones kernel MAP mode intervals and
+            default 500) used to form Sheather-Jones kernel mode intervals and
             bootstrap standard errors in Bayesian mode.
           ui: >
-            Bootstrap resamples (100 to 5000) for within-group kernel MAP
+            Bootstrap resamples (100 to 5000) for within-group kernel mode
             intervals in Bayesian mode.
 
     - name: resultssubtitle
@@ -272,7 +253,7 @@ options:
           R: >
             Show the per-group audit table behind the chart: complete observation
             count, plotted group summary (dynamically titled Mean, Median, Trimmed
-            mean, or MAP estimate), raw within-group SD, within-group confidence
+            mean, or kernel mode), raw within-group SD, within-group confidence
             limits matching the plotted error bars, and signed difference from the
             Reference Value.
           ui: >
@@ -319,7 +300,7 @@ options:
           name: nonparametric
         - title: Trimmed mean
           name: robust
-        - title: Bayesian estimate (MAP)
+        - title: Kernel mode
           name: bayes
       default: parametric
       description:

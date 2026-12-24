@@ -4,7 +4,7 @@ title: Horizontal Box-Violin Comparison
 menuGroup: JJStatsPlot
 menuSubgroup: Categorical vs Continuous
 # menuSubtitle: Dot Chart
-version: '1.2.0'
+version: '1.2.1'
 jas: '1.2'
 weightsSupport: none
 
@@ -358,9 +358,10 @@ options:
       max: 0.999
       description:
           R: >
-            Confidence level for intervals (0.95 = 95 percent confidence interval).
-            This represents the probability that the true population parameter
-            lies within the calculated interval. 95 percent is standard for most analyses.
+            At 0.95, a frequentist confidence procedure aims to cover the true parameter
+            in 95 percent of repeated samples under its assumptions. In a Bayesian analysis,
+            a 95 percent credible interval contains 95 percent of the posterior probability
+            for the parameter given the data, model and prior.
 
     - name: k
       title: Statistical precision (decimal places)

@@ -235,9 +235,8 @@ test_that("distance mode routes over the short direct edge instead", {
 
 test_that("the copy-ready summary does not call a distant node a hub", {
     # A has three edges of distance 1; E has one edge of distance 100. Summed
-    # weight makes E the maximum, but under a distance reading that means E is
-    # the most PERIPHERAL node. The summary is offered for pasting into
-    # manuscripts, so it must not assert the opposite of the data.
+    # weight makes E and F tie for the largest incident sum. Neither is
+    # the node with the most connections.
     d <- data.frame(from = factor(c("A", "A", "A", "E")),
                     to   = factor(c("B", "C", "D", "F")),
                     w    = c(1, 1, 1, 100))
@@ -247,16 +246,16 @@ test_that("the copy-ready summary does not call a distant node a hub", {
     expect_match(s, "'A' has the most connections")
     expect_match(s, "interpreted as distances")
 
-    # Strength mode is unaffected: there a large summed weight IS a strong hub
-    # (in this undirected fixture E-F has weight 100, so E and F tie at strength 100).
+    # In Strength mode E and F tie at strength 100, even though A has more links.
     s2 <- arc_txt(jjarcdiagram(data = d, source = "from", target = "to", weight = "w",
                                weightMode = "strength", showSummary = TRUE)$reportSentence$content)
-    expect_match(s2, "'E, F \\(2 tied\\)' emerged as the most highly connected hubs")
+    expect_match(s2, "E, F (2 tied)", fixed = TRUE)
+    expect_match(s2, "weighted strength of 100", fixed = TRUE)
 })
 
 test_that("the distance caveat appears only in distance mode", {
     d <- arc_net()
-    cav <- "marks the most peripheral entity"
+    cav <- "The sum depends on both link count and length"
     expect_match(arc_stats(jjarcdiagram(data = d, source = "from", target = "to", weight = "w",
                                         showStats = TRUE, weightMode = "distance")), cav)
     expect_false(grepl(cav, arc_stats(jjarcdiagram(data = d, source = "from", target = "to",

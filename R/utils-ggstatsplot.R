@@ -200,6 +200,16 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
     plot + ggplot2::labs(subtitle = res$expression[[1]])
 }
 
+# Keep small positive estimates and interval limits distinguishable from zero.
+# Extra precision near unity also preserves which side of the null a ratio lies on.
+.jjFormatRatio <- function(x, digits = 2L) {
+    if (is.finite(x) && x > 0 && round(x, digits) == 0)
+        return(base::format(x, digits = 2L, trim = TRUE))
+    near_one <- .jjPValueNearCutoff(x, 1, digits)
+    if (!is.null(near_one)) return(near_one)
+    formatC(x, format = "f", digits = digits)
+}
+
 #' Fisher's exact test for a sparse 2x2 table, as a ggstatsplot-style subtitle and result row
 #'
 #' ggbarstats has no exact test, so on a 2x2 table with an expected count below 5 its
@@ -220,7 +230,7 @@ fisherExactSubtitle <- function(tb, conf.level = 0.95, digits = 2L) {
     expected <- tryCatch(suppressWarnings(stats::chisq.test(tb)$expected), error = function(e) NULL)
     if (is.null(expected) || !any(expected < 5)) return(NULL)
     ft <- stats::fisher.test(tb, conf.level = conf.level)
-    fmt <- function(x) formatC(x, format = "f", digits = digits)
+    fmt <- function(x) .jjFormatRatio(x, digits)
     p_digits <- max(3L, digits)
     p_part <- if (ft$p.value < 10^(-p_digits))
         bquote(italic("p")["Fisher"] < .(formatC(10^(-p_digits), format = "f", digits = p_digits)))
