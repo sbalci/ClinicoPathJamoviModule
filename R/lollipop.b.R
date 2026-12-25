@@ -250,7 +250,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Conditional Coloring"),
                     .fmt(
                         .("Values above {thr} are drawn in orange and the rest in blue, so color encodes the threshold rather than the group."),
-                        thr = base::format(self$options$colorThreshold, digits = 3))
+                        thr = private$.displayValue(self$options$colorThreshold, digits = summary_stats$display_digits))
                 )
 
                 # Conditional coloring takes precedence over category highlighting
@@ -566,6 +566,34 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             return(agg_data)
         },
 
+        # Allow only machine roundoff in fractional calculations such as 0.1 + 0.2.
+        # Distinct whole counts must stay distinct, even at large offsets.
+        .sameValue = function(x, y) {
+            fractional <- x != trunc(x) | y != trunc(y)
+            x == y | (fractional & abs(x - y) <= .Machine$double.eps * pmax(abs(x), abs(y)))
+        },
+
+        # Start with the usual three significant digits. Only increase precision
+        # when distinct plotted values or the color threshold would coincide.
+        .displayDigits = function(values) {
+            if (isTRUE(self$options$showMean)) values <- c(values, mean(values))
+            if (isTRUE(self$options$conditionalColor))
+                values <- c(values, self$options$colorThreshold)
+            x <- sort(unique(values[is.finite(values)]))
+            if (length(x) < 2L) return(3L)
+            distinct <- !private$.sameValue(x[-1L], x[-length(x)])
+            for (digits in 3:16)
+                if (all(diff(signif(x, digits))[distinct] > 0)) return(digits)
+            17L
+        },
+
+        .displayValue = function(x, digits) {
+            # Use the same notation for adjacent large counts, even at powers of ten.
+            if (digits > 3L && is.finite(x) && x == trunc(x) && abs(x) < 1e16)
+                return(sprintf("%.0f", x))
+            base::format(x, digits = digits, trim = TRUE)
+        },
+
         # Calculate summary statistics
         .calculateSummary = function(data) {
             summary_stats <- list()
@@ -578,6 +606,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             # Dependent variable statistics
             dep_data <- data$dependent
+            summary_stats$display_digits <- private$.displayDigits(dep_data)
             summary_stats$dep_mean <- mean(dep_data, na.rm = TRUE)
             summary_stats$dep_median <- median(dep_data, na.rm = TRUE)
             summary_stats$dep_sd <- sd(dep_data, na.rm = TRUE)
@@ -602,8 +631,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # which.max also broke ties silently by position; name every tied
             # group instead, so equal values are visible rather than arbitrated.
             .tied_groups <- function(values, groups, target) {
-                tol <- 1e-8 * pmax(abs(values), abs(target))
-                hits <- unique(as.character(groups[!is.na(values) & abs(values - target) <= tol]))
+                hits <- unique(as.character(groups[!is.na(values) & private$.sameValue(values, target)]))
                 paste(hits, collapse = ", ")
             }
             summary_stats$groups_with_highest <-
@@ -618,10 +646,10 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         .generateClinicalSummary = function(summary_stats, dep_var, group_var) {
             highest_safe <- htmltools::htmlEscape(as.character(summary_stats$groups_with_highest))
             lowest_safe  <- htmltools::htmlEscape(as.character(summary_stats$groups_with_lowest))
-            mean_str <- trimws(base::format(summary_stats$dep_mean, digits = 3))
+            mean_str <- trimws(private$.displayValue(summary_stats$dep_mean, digits = summary_stats$display_digits))
             sd_str   <- trimws(base::format(summary_stats$dep_sd, digits = 3))
-            min_str  <- trimws(base::format(summary_stats$dep_min, digits = 3))
-            max_str  <- trimws(base::format(summary_stats$dep_max, digits = 3))
+            min_str  <- trimws(private$.displayValue(summary_stats$dep_min, digits = summary_stats$display_digits))
+            max_str  <- trimws(private$.displayValue(summary_stats$dep_max, digits = summary_stats$display_digits))
 
             overview_text <- .fmt(
                 .("This chart shows {n} plotted values across {g} groups."),
@@ -929,8 +957,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 value = "",
                 # module audit 2026-12-07 [LOW]: "to", not "-" ("-5 - -1" read badly)
                 details = .fmt(.("{lo} to {hi}"),
-                               lo = base::format(summary_stats$dep_min, digits = 3),
-                               hi = base::format(summary_stats$dep_max, digits = 3))))
+                               lo = private$.displayValue(summary_stats$dep_min, digits = summary_stats$display_digits),
+                               hi = private$.displayValue(summary_stats$dep_max, digits = summary_stats$display_digits))))
 
             # Group information
             table$setRow(rowKey = "highest", values = list(
@@ -1042,9 +1070,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             # Always create color_category column, determine coloring strategy
             if (conditional_color) {
-                # Compare each point with the threshold at their own numerical scale.
-                thr_tol <- 1e-8 * pmax(abs(plot_data$dependent), abs(color_threshold))
-                above <- plot_data$dependent - color_threshold > thr_tol
+                # The threshold applies to the plotted estimate before formatting.
+                above <- plot_data$dependent > color_threshold &
+                    !private$.sameValue(plot_data$dependent, color_threshold)
                 plot_data$color_category <- ifelse(above, "above_threshold", "below_threshold")
                 use_color_mapping <- TRUE
             } else if (has_highlight) {
@@ -1139,11 +1167,12 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Add lollipop elements (refactored to eliminate duplication)
             p <- private$.addLollipopElements(p, plot_data, orientation, color_scheme, highlight_level, point_size, line_width, line_type, baseline, conditional_color, color_threshold)
             
-            # Add value labels if requested (formatted to 3 significant figures to match summary table;
+            display_digits <- private$.displayDigits(plot_data$dependent)
+            # Add value labels if requested (use the same precision as the summary table;
             # positioned on the outer side of each point relative to baseline to avoid overlapping stems)
             if (show_values) {
                 fmt_vals <- vapply(plot_data$dependent,
-                                   function(v) trimws(base::format(v, digits = 3)),
+                                   function(v) trimws(private$.displayValue(v, digits = display_digits)),
                                    character(1))
                 below_base <- plot_data$dependent < baseline
                 if (orientation == "horizontal") {
@@ -1164,7 +1193,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Add mean line if requested
             if (show_mean) {
                 mean_value <- mean(plot_data$dependent, na.rm = TRUE)
-                mean_str <- trimws(base::format(mean_value, digits = 3))
+                mean_str <- trimws(private$.displayValue(mean_value, digits = display_digits))
                 # Under aggregation the plotted points ARE the group summaries,
                 # so this is a mean of means and not the overall average. A bare
                 # "Mean =" invites the reader to take it for the grand mean.

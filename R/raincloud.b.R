@@ -283,13 +283,23 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # comparison is disabled and its generator does not run.
             private$.clearComparisonNotices()
 
-            # Check if required variables have been selected
+            # Invalidate every previous result before a configured input can be rejected.
+            self$results$plot$setState(NULL)
+            for (name in c("statistics", "normality", "pairwise"))
+                private$.clearTable(self$results[[name]])
+            for (name in c("outliers", "comparisonReport", "interpretation"))
+                self$results[[name]]$setContent("<div></div>")
+            for (key in c("variance", "auto", "independence", "adjust_info"))
+                self$results$comparison$setNote(key, NULL, init = FALSE)
+            self$results$statistics$setNote("definitions", NULL, init = FALSE)
+            self$results$normality$setNote("shapiro", NULL, init = FALSE)
+            self$results$pairwise$setNote("adjust", NULL, init = FALSE)
+            if ("test" %in% self$results$comparison$rowKeys)
+                self$results$comparison$setRow(rowKey = "test", values = list(
+                    method = "", statistic = "", df1 = "", df2 = "", p = "", effect_size = ""))
+
             if (is.null(self$options$dep_var) || is.null(self$options$group_var)) {
-                self$results$plot$setState(NULL)
-                for (name in c("statistics", "normality", "comparison", "pairwise"))
-                    private$.clearTable(self$results[[name]])
-                for (name in c("outliers", "comparisonReport", "interpretation"))
-                    self$results[[name]]$setContent("<div></div>")
+                private$.clearTable(self$results$comparison)
 
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
@@ -1326,6 +1336,14 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                                              df2 = round(df2_val, 2), f = round(stat_val, 4))
                     }
                 } else {
+                    # Check the observed groups before aov() can turn exact zero
+                    # residual variance into tiny nonzero floating-point residuals.
+                    if (all(is.finite(grp_vars) & grp_vars == 0)) {
+                        return(write_untestable(
+                            .("Not testable (zero within-group variance)"),
+                            .("Every group is constant. Ordinary ANOVA and pooled pairwise tests require positive within-group variation. Only descriptive summaries are available.")
+                        ))
+                    }
                     aov_result <- run(stats::aov(fml, data = data))
                     if (!inherits(aov_result, "condition")) {
                         summary_aov <- summary(aov_result)

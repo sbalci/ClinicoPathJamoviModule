@@ -356,6 +356,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .run = function() {
                 # Reset per-run private state and accumulated analysis notes at the top of
                 # every run so stale caches never survive early returns or option edits.
+                # The desktop client can skip empty strings. Send explicit blank markup.
+                for (name in c("todo", "statistics", "comparisons", "interpretation",
+                               "effect_sizes", "change_analysis", "clinical_report", "methods_text"))
+                    self$results[[name]]$setContent("<div></div>")
+                self$results$plot$setState(NULL)
                 private$.initNativeTables()
                 for (name in c("summaryTable", "comparisonTable", "effectSizeTable",
                                "changeSummaryTable", "responseTable", "missingDataTable"))
@@ -373,9 +378,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.renderAnalysisNotes()
 
                 # Check if required variables have been selected
-                if (is.null(self$options$y_var) || is.null(self$options$x_var) ||
-                    self$options$y_var == "" || self$options$x_var == "" ||
-                    length(self$options$y_var) == 0 || length(self$options$x_var) == 0) {
+                if (!length(self$options$y_var) || !length(self$options$x_var) ||
+                    self$options$y_var == "" || self$options$x_var == "") {
                     intro_msg <- paste0(
                         "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                         "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Advanced Raincloud Plots!"), "</h3>",
@@ -414,11 +418,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         "</p></div>"
                     )
 
-                    tryCatch(self$results$plot$setState(NULL), error = function(e) NULL)
                     self$results$todo$setContent(intro_msg)
                     return()
-                } else {
-                    self$results$todo$setContent("")
                 }
 
                 # Validate option values (rejects surface to the user here, not in .init())
@@ -432,7 +433,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # Safely require ggrain. Surface hard-dependency error via native jmvcore::Notice
                 # so it is always visible regardless of optional panel toggles.
                 if (!requireNamespace("ggrain", quietly = TRUE)) {
-                    tryCatch(self$results$plot$setState(NULL), error = function(e) NULL)
                     .renderNativeNotices(self, list(list(
                         type = "ERROR",
                         title = .("ggrain Package Required"),
@@ -656,8 +656,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                # Ratio-scale check for Coefficient of Variation (CV) bands
-                if (isTRUE(self$options$show_cv_bands) && !isTRUE(self$options$log_transform)) {
+                if (isTRUE(self$options$show_cv_bands) && isTRUE(self$options$log_transform)) {
+                    private$.addAnalysisNote(.("Tolerance bands use the back-transformed group mean. Any offset for zeros is removed before applying each percentage in the original units. A zero center gives a band of zero width."), type = "INFO")
+                } else if (isTRUE(self$options$show_cv_bands)) {
                     cv_means <- tapply(analysis_data[[y_var]], analysis_data[[x_var]], mean, na.rm = TRUE)
                     if (any(!is.na(cv_means) & cv_means <= 0)) {
                         private$.addAnalysisNote(.("Relative tolerance bands (percent of mean) assume a strictly positive ratio-scale variable (group mean > 0). One or more groups have a non-positive mean, so bands of a percentage of |mean| are not meaningful there."))
@@ -1064,8 +1065,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 else droplevels(as.factor(analysis_data[[x_var]]))
                 if (!use_fallback && any(table(rain_groups) < 2)) {
                     use_fallback <- TRUE
-                    p <- private$.appendPlotNote(p, .(
-                        "Note: At least one group has a single observation, so standard violin, boxplot and point layers are shown instead of the raincloud layer."))
+                    p <- private$.appendPlotNote(p, .("Note: At least one group has a single observation, so standard violin, boxplot and point layers are shown instead of the raincloud layer."))
                 }
 
                 # Try ggrain first, with immediate fallback on any error
@@ -1441,7 +1441,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     cv_1_pct <- self$options$cv_band_1 / 100 # Convert percentage to decimal
                     cv_2_pct <- self$options$cv_band_2 / 100 # Convert percentage to decimal
 
-                    # Calculate CV bands using configurable percentages
+                    # Keep labels inside the panel, even for the last group.
+                    band_label <- .("\u00b1{pct}% of mean")
+                    if (isTRUE(self$options$log_transform)) {
+                        band_label <- .("\u00b1{pct}%")
+                        p <- private$.appendPlotNote(p,
+                            .("Bands show percentages of the back-transformed group mean in original units.")
+                        )
+                    }
                     group_stats <- stats::aggregate(analysis_data[[y_var]],
                         by = list(analysis_data[[x_var]]),
                         FUN = function(x) c(mean = mean(x), sd = stats::sd(x))
@@ -1450,11 +1457,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     for (i in seq_len(nrow(group_stats))) {
                         mean_val <- group_stats$x[i, "mean"]
                         if (isTRUE(self$options$log_transform)) {
-                            # Exact relative CV band [mu*(1 - c), mu*(1 + c)] on log scale
-                            cv_1_lo <- if (cv_1_pct < 1) mean_val + log(1 - cv_1_pct) else -Inf
-                            cv_1_hi <- mean_val + log(1 + cv_1_pct)
-                            cv_2_lo <- if (cv_2_pct < 1) mean_val + log(1 - cv_2_pct) else -Inf
-                            cv_2_hi <- mean_val + log(1 + cv_2_pct)
+                            # For m = exp(mean_val) - offset, plot log(m * (1 +/- c) + offset).
+                            # Calculate m / (m + offset) without subtracting nearly equal values.
+                            fraction <- if (log_offset > 0)
+                                max(0, -expm1(log(log_offset) - mean_val)) else 1
+                            cv_1_lo <- mean_val + log1p(-cv_1_pct * fraction)
+                            cv_1_hi <- mean_val + log1p(cv_1_pct * fraction)
+                            cv_2_lo <- mean_val + log1p(-cv_2_pct * fraction)
+                            cv_2_hi <- mean_val + log1p(cv_2_pct * fraction)
                         } else {
                             cv_1 <- abs(mean_val) * cv_1_pct
                             cv_2 <- abs(mean_val) * cv_2_pct
@@ -1484,25 +1494,27 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             fill = "red"
                         )
 
-                        # Add CV band labels
+                        # Put close or coincident limits on opposite sides of the text anchors.
                         p <- p + ggplot2::annotate(
                             "text",
-                            x = i + 0.35,
+                            x = i + 0.27,
                             y = cv_1_hi,
-                            label = .fmt(.("\u00b1{pct}% of mean"), pct = self$options$cv_band_1),
+                            label = .fmt(band_label, pct = self$options$cv_band_1),
                             size = 2.5,
-                            color = "orange",
-                            hjust = 0
+                            color = "#965000",
+                            hjust = 0.5,
+                            vjust = if (cv_1_pct <= cv_2_pct) 1.2 else -0.2
                         )
 
                         p <- p + ggplot2::annotate(
                             "text",
-                            x = i + 0.35,
+                            x = i + 0.27,
                             y = cv_2_hi,
-                            label = .fmt(.("\u00b1{pct}% of mean"), pct = self$options$cv_band_2),
+                            label = .fmt(band_label, pct = self$options$cv_band_2),
                             size = 2.5,
-                            color = "red",
-                            hjust = 0
+                            color = "#A51C30",
+                            hjust = 0.5,
+                            vjust = if (cv_1_pct <= cv_2_pct) -0.2 else 1.2
                         )
                     }
                 }
@@ -2508,8 +2520,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     "<h4>", .("Statistical Summary"), "</h4>",
                     "<p>", .("Number of groups:"), " <strong>", length(levels(droplevels(as.factor(data[[group_var]])))), "</strong></p>",
                     "<p>", mean_sd_label, " <strong>",
-                    round(mean(data[[y_var]], na.rm = TRUE), 2), " (",
-                    round(stats::sd(data[[y_var]], na.rm = TRUE), 2), ")</strong></p>",
+                    .jjMeasurementText(mean(data[[y_var]], na.rm = TRUE), .("not estimable")), " (",
+                    .jjMeasurementText(stats::sd(data[[y_var]], na.rm = TRUE), .("not estimable")), ")</strong></p>",
                     "</div>"
                 )
 

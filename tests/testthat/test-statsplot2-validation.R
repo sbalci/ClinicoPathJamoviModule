@@ -33,6 +33,7 @@ if (!exists("statsplot2Class", inherits = TRUE)) {
   if (file.exists(file.path(repo_root, "R", "statsplot2.b.R"))) {
     source(file.path(repo_root, "R", "utils.R"), local = globalenv())
     source(file.path(repo_root, "R", "utils-ggstatsplot.R"), local = globalenv())
+    source(file.path(repo_root, "R", "utils-jj-correlations.R"), local = globalenv())
     source(file.path(repo_root, "R", "statsplot2.h.R"), local = globalenv())
     source(file.path(repo_root, "R", "statsplot2.b.R"), local = globalenv())
     if (file.exists(file.path(repo_root, "data", "statsplot2_test.rda"))) {
@@ -409,7 +410,10 @@ test_that("C24-C27: Pearson, Spearman, Winsorized, and Bayesian correlations", {
   tw_exp <- rw_exp * sqrt(8 / (1 - rw_exp^2))
   expect_equal(r_r$sd$estimate,  rw_exp, tolerance = 1e-8)
   expect_equal(r_r$sd$statistic, tw_exp, tolerance = 1e-8)
-  expect_equal(r_r$sd$df.error,  8,      tolerance = 1e-8)
+  # Wilcox's adjusted df subtract both trimmed tails from the reference distribution.
+  expect_equal(r_r$sd$df.error, 10 - 2 * 2 - 2)
+  oracle <- WRS2::wincor(d_tiny_cc$x, d_tiny_cc$y, tr = 0.2)
+  expect_equal(r_r$sd$p.value, oracle$p.value, tolerance = 1e-8)
 
   # C27: Bayesian Pearson correlation
   r_bf <- sp2_run(d_tiny_cc, dep = "y", group = "x", distribution = "bf", seed = 42)

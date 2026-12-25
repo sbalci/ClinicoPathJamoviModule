@@ -799,6 +799,16 @@ planned_analysis_yaml <- function(plan) {
   }), use.names = FALSE))
 }
 
+# Each shipped analysis follows the version of its owning module, including in batch runs.
+analysis_version_groups <- function(plan) {
+  versions <- vapply(plan$modules, function(mp) {
+    paste(strsplit(mp$description$version, ".", fixed = TRUE)[[1]][1:3], collapse = ".")
+  }, "")
+  lapply(split(plan$modules, versions), function(modules) {
+    planned_analysis_yaml(list(modules = modules))
+  })
+}
+
 apply_distribution_plan <- function(mp, reg, other_module_dirs = character()) {
   dir <- mp$dir
   for (p in mp$delete) {

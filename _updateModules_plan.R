@@ -36,6 +36,14 @@ read_registry <- function(config_path, only = character()) {
     if (!length(x$directory)) errors <- c(errors, paste0(m, ": `directory` is missing"))
     if (!length(x$menu_groups) && !length(x$menu_group_suffix))
       errors <- c(errors, paste0(m, ": needs `menu_groups` or `menu_group_suffix`"))
+    if (!is.null(x$minimum_release)) {
+      release <- x$minimum_release
+      if (!is.list(release) || !is.character(release$version) ||
+          length(release$version) != 1L || !grepl("^[0-9]+([.][0-9]+){2,}$", release$version) ||
+          !is.character(release$date) || length(release$date) != 1L ||
+          is.na(as.Date(release$date, format = "%Y-%m-%d")))
+        errors <- c(errors, paste0(m, ": minimum_release requires a version and YYYY-MM-DD date"))
+    }
     x$name <- m
     x$enabled <- if (length(only)) m %in% only else isTRUE(cfg[[x$toggle %||% m]])
     mods[[m]] <- x
@@ -475,7 +483,11 @@ plan_module <- function(m, routes, index, reg, ignore = character()) {
   orphan_h <- file.path("R", h[!sub("\\.h\\.R$", "", h) %in% analyses])
   delete <- sort(c(setdiff(.plan_managed_files(dir, isTRUE(modes$copy_vignettes)), files$dest), orphan_h))
 
-  description <- list(pkg = pkg, version = cfg$new_version, date = cfg$new_date,
+  release <- list(version = cfg$new_version, date = cfg$new_date)
+  if (!is.null(m$minimum_release) &&
+      utils::compareVersion(release$version, m$minimum_release$version) < 0L)
+    release <- m$minimum_release
+  description <- list(pkg = pkg, version = release$version, date = release$date,
                       collate = if (desc::desc_has_fields("Collate", file = file.path(dir, "DESCRIPTION")))
                         desc::desc_get_collate(file = file.path(dir, "DESCRIPTION")) else character(),
                       prune_imports = unlist(m$prune_imports), extra_imports = unlist(m$extra_imports))
@@ -505,7 +517,7 @@ render_entry <- function(row, mp, reg) {
     text = {
       l <- rename_namespace(readLines(row$src, warn = FALSE), pkg)
       if (grepl("\\.a\\.yaml$", row$dest) && isTRUE(reg$config$modes$sync_analysis_versions)) {
-        v <- paste(strsplit(reg$config$new_version, ".", fixed = TRUE)[[1]][1:3], collapse = ".")
+        v <- paste(strsplit(mp$description$version, ".", fixed = TRUE)[[1]][1:3], collapse = ".")
         l <- sub("^version:.*$", paste0("version: '", v, "'"), l)
       }
       l

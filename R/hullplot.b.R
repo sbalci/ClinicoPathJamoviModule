@@ -1194,6 +1194,12 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 )
             }
 
+            if (n_groups >= 2L && nrow(valid_var_grps) < n_groups) {
+                copy_ready_text <- paste(copy_ready_text, .fmt(
+                    .("Only {eligible} of {total} groups were eligible for the centroid comparison. Each needs at least two observations and finite within-group variability on both axes."),
+                    eligible = nrow(valid_var_grps), total = n_groups))
+            }
+
             # Generate copy-ready summary
             summary_html <- paste0(
                 "<div style='background-color: rgba(33, 159, 33, 0.1); border-left: 4px solid #28a745; padding: 20px; margin-bottom: 20px; border-radius: 4px; color: inherit;'>",

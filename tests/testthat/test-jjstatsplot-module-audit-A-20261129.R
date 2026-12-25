@@ -109,21 +109,24 @@ testthat::test_that("A2 unavailable pairs remain missing at the actual plot boun
   res <- env$private$.computeCorrelations(df, opts)
   ab <- res[res$var1 == "A" & res$var2 == "B", ]
   testthat::expect_true(is.na(ab$r) && is.na(ab$p) && ab$n == 0L)
-  env$capture_plot <- function(...) { env$captured <- list(...); 0 }
-  env$component <- function(...) 0
+  env$capture_plot <- function(...) {
+    env$captured <- list(...)
+    ggcorrplot::ggcorrplot(...)
+  }
   f <- .audit_a_method("jjcorrmat", ".buildCorrPlot", env)
   rewrite <- function(x) {
     if (!is.call(x)) return(x)
     if (is.call(x[[1L]]) && identical(x[[1L]][[1L]], as.name("::"))) {
       pkg <- as.character(x[[1L]][[2L]])
       if (pkg == "ggcorrplot") x[[1L]] <- as.name("capture_plot")
-      if (pkg == "ggplot2") x[[1L]] <- as.name("component")
     }
     for (i in seq_along(x)[-1L]) if (!is.symbol(x[[i]])) x[i] <- list(rewrite(x[[i]]))
     x
   }
   body(f) <- rewrite(body(f))
-  invisible(f(df, opts, ggtheme = list()))
+  plot <- f(df, opts, ggtheme = list())
+  testthat::expect_s3_class(plot, "ggplot")
+  testthat::expect_identical(env$captured$digits, Inf)
   testthat::expect_identical(rownames(env$captured$corr), names(df))
   testthat::expect_true(is.na(env$captured$corr["A", "B"]))
   testthat::expect_true(is.na(env$captured$p.mat["A", "B"]))
@@ -339,12 +342,21 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   missing_html <- env$private$.generate_missing_data_info(missing, df[-1, ], c("y", "g", "id"))
   testthat::expect_equal(env$self$results$missingDataTable$asDF$n, c(1, 0, 0))
   # The real .run() early-input branch must clear all numeric output before returning.
-  env$self$results$analysisNotes <- list(setContent = function(x) force(x))
-  env$self$results$todo <- list(setContent = function(x) force(x))
+  panels <- c("statistics", "comparisons", "interpretation", "effect_sizes",
+              "change_analysis", "clinical_report", "methods_text")
+  cleared <- new.env(parent = emptyenv())
+  output <- function(key) {
+    force(key)
+    list(setContent = function(x) cleared[[key]] <- x)
+  }
+  for (key in c("analysisNotes", "todo", panels))
+    env$self$results[[key]] <- output(key)
   env$self$results$plot <- list(setState = function(x) force(x))
   env$self$options$x_var <- NULL
   run <- .audit_a_method("advancedraincloud", ".run", env)
   invisible(run())
+  for (key in panels)
+    testthat::expect_identical(cleared[[key]], "<div></div>", info = key)
   testthat::expect_equal(env$self$results$summaryTable$rowCount, 0L)
   testthat::expect_equal(env$self$results$effectSizeTable$rowCount, 0L)
   testthat::expect_true(all(is.na(env$self$results$responseTable$asDF$n)))

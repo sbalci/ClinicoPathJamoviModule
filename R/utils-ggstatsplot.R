@@ -200,6 +200,29 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
     plot + ggplot2::labs(subtitle = res$expression[[1]])
 }
 
+# Keep ordinary report precision, but retain small signed measurements and
+# distinguish values that would otherwise have the same two-decimal label.
+.jjMeasurementText <- function(values, unavailable) {
+    text <- sprintf("%.2f", values)
+    finite <- is.finite(values)
+    distinct <- unique(values[finite])
+    if (anyDuplicated(sprintf("%.2f", distinct))) {
+        for (digits in 4:15) {
+            if (!anyDuplicated(signif(distinct, digits))) break
+        }
+        text[finite] <- vapply(values[finite], function(x)
+            base::format(x, digits = digits, trim = TRUE, scientific = abs(x) < 1e-8 && x != 0),
+            character(1))
+    } else {
+        small <- finite & values != 0 & abs(values) < .01
+        text[small] <- vapply(values[small], function(x)
+            base::format(x, digits = 4, trim = TRUE, scientific = abs(x) < 1e-8),
+            character(1))
+    }
+    text[!finite] <- unavailable
+    text
+}
+
 # Keep small positive estimates and interval limits distinguishable from zero.
 # Extra precision near unity also preserves which side of the null a ratio lies on.
 .jjFormatRatio <- function(x, digits = 2L) {
@@ -428,4 +451,62 @@ addSeedCaption <- function(plot, self, seed) {
         outer <- get0(".", envir = caller, inherits = FALSE)
         if (is.function(outer)) outer(text) else text
     }
+}
+
+# Association margins and prespecified goodness-of-fit nulls have different
+# expected counts. Test the latter using frequencies and the pooled support,
+# including categories with no cases in a particular panel.
+.jjSparseGof <- function(data, dep, group, split_by, counts, ratio,
+                         overall = FALSE, within = FALSE, pie = FALSE,
+                         valid_panel = NULL) {
+    . <- .jjCallerTranslator(parent.frame())
+    grouped <- !is.null(group) && nzchar(group)
+    if (!overall && !(within && grouped)) return(NULL)
+    outcome <- droplevels(as.factor(data[[dep]]))
+    k <- nlevels(outcome)
+    if (k < 2L) return(NULL)
+    weights <- if (!is.null(counts) && nzchar(counts)) data[[counts]] else rep(1, nrow(data))
+    prob <- if (is.null(ratio)) rep.int(1 / k, k) else ratio
+    min_prob <- min(prob)
+    esc <- function(x) htmltools::htmlEscape(as.character(x))
+    detail <- function(scope, n) {
+        e <- n * min_prob
+        if (e >= 5 || n <= 0) return(NULL)
+        .fmt(.("{scope} (N = {n}, minimum expected count = {expected})"),
+             scope = scope, n = n, expected = base::format(e, digits = 6L, trim = TRUE))
+    }
+    check <- function(rows, panel = NULL) {
+        if (!length(rows)) return(NULL)
+        pooled <- is.null(panel)
+        scope <- if (pooled) .("pooled") else paste(esc(split_by), "=", esc(panel))
+        if (overall && (pooled || !grouped)) {
+            one <- detail(scope, sum(weights[rows]))
+        } else one <- NULL
+        if (!within || !grouped) return(one)
+        # The grouped pie withholds a custom null when a whole outcome
+        # level is missing. McNemar panels may also be ineligible.
+        if (pie && !pooled && !is.null(ratio) && length(unique(outcome[rows])) < k)
+            return(one)
+        if (!is.null(valid_panel) && !valid_panel(data[rows, , drop = FALSE]))
+            return(one)
+        totals <- tapply(weights[rows], droplevels(as.factor(data[[group]][rows])), sum)
+        totals <- totals[is.finite(totals) & totals > 0]
+        if (length(totals) < 2L) return(one)
+        sparse <- which(totals * min_prob < 5)
+        c(one, vapply(sparse, function(i) {
+            label <- paste(esc(group), "=", esc(names(totals)[i]))
+            detail(paste(scope, label, sep = ", "), totals[[i]])
+        }, character(1L), USE.NAMES = FALSE))
+    }
+    rows <- which(weights > 0)
+    findings <- check(rows)
+    if (!is.null(split_by) && split_by %in% names(data) && !(split_by %in% c(dep, group)) &&
+        (!grouped || within)) {
+        panels <- split(rows, data[[split_by]][rows], drop = TRUE)
+        split_findings <- lapply(seq_along(panels), function(i) check(panels[[i]], names(panels)[i]))
+        findings <- c(findings, unlist(split_findings, use.names = FALSE))
+    }
+    if (!length(findings)) return(NULL)
+    .fmt(.("For {outcome}, the Pearson goodness-of-fit approximation is unreliable when an expected count under the specified proportions is below 5. Affected tests: {tests}. Avoid significance claims from these p-values. For two categories, consider a separate exact binomial test. This check concerns composition and is separate from any association test."),
+         outcome = esc(dep), tests = paste(findings, collapse = "; "))
 }

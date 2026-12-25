@@ -301,6 +301,45 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
 
+        # Paths cannot cross weak components. Scale each component independently
+        # so an unrelated edge cannot move two paths into igraph's tie tolerance.
+        .weightedBetweenness = function(g, strength) {
+            scores <- stats::setNames(numeric(igraph::vcount(g)), igraph::V(g)$name)
+            if (strength) {
+                zero <- which(igraph::E(g)$weight == 0)
+                if (length(zero)) g <- igraph::delete_edges(g, zero)
+            }
+            if (igraph::ecount(g) == 0L) return(scores)
+            # A dyad or an isolated node cannot contain an intermediate vertex.
+            for (part in igraph::decompose(g, mode = "weak", min.vertices = 3L)) {
+                private$.checkpoint(flush = FALSE)
+                w <- igraph::E(part)$weight
+                span <- max(w) / min(w)
+                if (span > 1e12) {
+                    private$.addNotice("STRONG_WARNING", .("Extreme Edge Weight Range"),
+                        .("Edge weights within a component span more than 12 orders of magnitude. Small path differences may exceed the available precision."))
+                }
+                if (span > 1e8 && igraph::vcount(part) <= 500L) {
+                    lengths <- if (strength) 1 / w else w
+                    values <- private$.exactWeightedBetweenness(part, lengths)
+                } else {
+                    # Keep the shortest positive length at one in either weight mode.
+                    lengths <- if (strength) max(w) / w else w / min(w)
+                    values <- withCallingHandlers(
+                        igraph::betweenness(part, weights = lengths, normalized = FALSE),
+                        warning = function(warning) {
+                            private$.addNotice("STRONG_WARNING", .("Betweenness Precision Warning"),
+                                .fmt(.("A shortest-path calculation raised a warning. {detail}"),
+                                     detail = conditionMessage(warning)))
+                            invokeRestart("muffleWarning")
+                        }
+                    )
+                }
+                scores[names(values)] <- values
+            }
+            scores
+        },
+
         # Exact Brandes (2001) weighted betweenness using relative-tolerance Dijkstra.
         # Used as a numerical-stability fallback when finite positive edge lengths span
         # a ratio > 1e8 (where igraph's C absolute epsilon silently corrupts
@@ -1300,78 +1339,12 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is_dir <- isTRUE(self$options$directed)
 
                 if (has_weights) {
-                    if (self$options$weightMode == "strength") {
-                        # STRENGTH MODE: higher weight = stronger tie.
-                        # Convert to reciprocal edge length 1/w (Opsahl, Agneessens &
-                        # Skvoretz 2010, alpha = 1).
-                        # 1) Zero-strength edges mean no connection: DELETE them before
-                        #    shortest-path computation rather than passing 1/0 = Inf.
-                        # 2) Scale positive inverse weights by median(pos_w) to O(1).
-                        # 3) If within-graph dynamic range still exceeds 1e8 (where igraph's
-                        #    C absolute epsilon silently corrupts shortest paths), compute
-                        #    exact relative-tolerance Brandes/Dijkstra for n <= 500, and
-                        #    capture any igraph warning into a visible notice.
-                        raw_w <- igraph::E(g)$weight
-                        zero_edges <- which(raw_w == 0)
-                        if (length(zero_edges) == length(raw_w)) {
-                            betweenness <- stats::setNames(rep(0, igraph::vcount(g)), igraph::V(g)$name)
-                        } else {
-                            g_btw <- if (length(zero_edges) > 0) igraph::delete_edges(g, zero_edges) else g
-                            pos_w <- igraph::E(g_btw)$weight
-                            inv_weights <- stats::median(pos_w) / pos_w
-                            dyn_range <- max(pos_w) / min(pos_w)
-                            if (dyn_range > 1e8 && igraph::vcount(g_btw) <= 500L) {
-                                btw_sub <- private$.exactWeightedBetweenness(g_btw, 1 / pos_w)
-                                if (dyn_range > 1e12) {
-                                    private$.addNotice('STRONG_WARNING', .('Extreme Edge Weight Range'),
-                                        .('Edge weights span more than 12 orders of magnitude, approaching double-precision arithmetic limits for path-length sums. Consider log-transforming or rescaling weights.'))
-                                }
-                            } else {
-                                ig_warn <- NULL
-                                btw_sub <- withCallingHandlers(
-                                    igraph::betweenness(g_btw, weights = inv_weights),
-                                    warning = function(w) {
-                                        ig_warn <<- conditionMessage(w)
-                                        invokeRestart("muffleWarning")
-                                    }
-                                )
-                                if (!is.null(ig_warn)) {
-                                    private$.addNotice('STRONG_WARNING', .('Betweenness Precision Warning'),
-                                        sprintf(.('Edge weights span a wide numeric range and triggered a numerical precision warning in igraph (%s). Consider rescaling edge weights.'), ig_warn))
-                                }
-                            }
-                            betweenness <- stats::setNames(rep(0, igraph::vcount(g)), igraph::V(g)$name)
-                            betweenness[names(btw_sub)] <- btw_sub
-                        }
-                        degree_label <- if (is_dir) .("total weighted strength, in + out") else .("weighted strength")
+                    strength <- identical(self$options$weightMode, "strength")
+                    betweenness <- private$.weightedBetweenness(g, strength)
+                    degree_label <- if (strength) {
+                        if (is_dir) .("total weighted strength, in + out") else .("weighted strength")
                     } else {
-                        # DISTANCE MODE: Higher weights = longer paths.
-                        # Scale positive distances by median to O(1); fall back to exact
-                        # relative-tolerance Brandes/Dijkstra when dynamic range > 1e8.
-                        raw_d <- igraph::E(g)$weight
-                        scaled_d <- raw_d / stats::median(raw_d)
-                        dyn_range <- max(raw_d) / min(raw_d)
-                        if (dyn_range > 1e8 && igraph::vcount(g) <= 500L) {
-                            betweenness <- private$.exactWeightedBetweenness(g, raw_d)
-                            if (dyn_range > 1e12) {
-                                private$.addNotice('STRONG_WARNING', .('Extreme Edge Weight Range'),
-                                    .('Edge distances span more than 12 orders of magnitude, approaching double-precision arithmetic limits for path-length sums. Consider rescaling distances.'))
-                            }
-                        } else {
-                            ig_warn <- NULL
-                            betweenness <- withCallingHandlers(
-                                igraph::betweenness(g, weights = scaled_d),
-                                warning = function(w) {
-                                    ig_warn <<- conditionMessage(w)
-                                    invokeRestart("muffleWarning")
-                                }
-                            )
-                            if (!is.null(ig_warn)) {
-                                private$.addNotice('STRONG_WARNING', .('Betweenness Precision Warning'),
-                                    sprintf(.('Edge distances span a wide numeric range and triggered a numerical precision warning in igraph (%s). Consider rescaling edge distances.'), ig_warn))
-                            }
-                        }
-                        degree_label <- if (is_dir) .("total weighted distance, in + out") else .("weighted distance")
+                        if (is_dir) .("total weighted distance, in + out") else .("weighted distance")
                     }
                 } else {
                     # Unweighted network: pass weights = NA explicitly so E(g)$weight
@@ -1407,17 +1380,23 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 is_distance_mode <- has_weights && identical(self$options$weightMode, "distance")
-                top_unw <- if (is_distance_mode) private$.getTopNodes(network_data$degrees_unweighted, network_data) else NULL
+                top_unw <- if (has_weights)
+                    private$.getTopNodes(network_data$degrees_unweighted, network_data) else NULL
+                metric_title <- if (is_distance_mode) .("Largest Summed Edge Distance:")
+                    else if (has_weights) .("Highest Weighted Strength:")
+                    else .("Highest Degree:")
 
                 stats_text <- paste(stats_text,
                     .("<h4>Centrality Measures:</h4>"),
                     "<ul>",
-                    paste0("<li><strong>", if (is_distance_mode) .("Largest Summed Edge Distance:") else .("Highest Degree:"), "</strong> ",
+                    paste0("<li><strong>", metric_title, "</strong> ",
                         htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = highest_degree_node,
                             value = signif(max_degree, 4), unit = degree_label)), "</li>"),
-                    if (is_distance_mode && !is.null(top_unw)) {
+                    if (!is.null(top_unw)) {
                         unw_lbl <- if (is_dir) .("total connections, in + out") else .("connections")
-                        paste0("<li><strong>", .("Most Connected (Unweighted):"), "</strong> ",
+                        degree_title <- if (is_distance_mode) .("Most Connected (Unweighted):")
+                                        else .("Highest Degree:")
+                        paste0("<li><strong>", degree_title, "</strong> ",
                             htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = top_unw$display,
                                 value = round(top_unw$max_val, 0), unit = unw_lbl)), "</li>")
                     } else {
@@ -1470,11 +1449,13 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (max_betweenness == 0) {
                         .("<p><strong>Bridging:</strong> Betweenness is zero for every node, so no entity acts as a bridge here: each pair of connected entities is already joined by its own shortest path.</p>")
                     } else if (is_distance_mode) {
-                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality (%.2f) along shortest-distance paths, indicating an important bridge role between different network regions.</p>"),
+                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality (%.2f) along shortest-distance paths. This describes the chosen distance model.</p>"),
                                 htmltools::htmlEscape(highest_betweenness_node), max_betweenness)
                     } else if (!same_top_set) {
-                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality, indicating it serves as an important bridge between different network regions.</p>"),
+                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality under the selected path costs. This alone cannot establish a bottleneck.</p>"),
                                 htmltools::htmlEscape(highest_betweenness_node))
+                    } else if (has_weights) {
+                        .("<p><strong>Strength and betweenness:</strong> The same nodes lead both measures. Degree counts incident links separately.</p>")
                     } else if (top_deg$n_tied > 1L) {
                         .("<p><strong> Central Hub:</strong> The same tied entities serve as both the most connected nodes and the main bridges in the network.</p>")
                     } else {
@@ -1534,7 +1515,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 .("<h4> Network Analysis Guidelines:</h4>"),
                 "<ul style='margin-left: 20px;'>",
-                .("<li><strong>Network Size:</strong> Optimal range is 10-1000 nodes for meaningful analysis</li>"),
+                .("<li><strong>Network Size:</strong> Small graphs can have many tied rankings. Large graphs may be difficult to read. Check the edge list and the network summary together.</li>"),
                 .("<li><strong>Self-loops:</strong> Connections from a node to itself are automatically detected and removed</li>"),
                 .("<li><strong>Duplicate Edges:</strong> When 'Duplicate edge aggregation' is enabled (recommended), parallel edges are combined (summing weights in Strength mode, taking minimum distance in Distance mode, or deduplicating in unweighted networks) for accurate centrality calculations. Density is always computed on distinct node pairs</li>"),
                 .("<li><strong>Edge Weight Mode:</strong> 'Strength' mode (default) treats higher weights as stronger connections (using reciprocal lengths 1/w for betweenness), suitable for correlations/scores. 'Distance' mode treats higher weights as longer paths, suitable for costs/distances (note: dissociation constants Kd are inverse\u2014use Distance mode or 1/Kd)</li>"),
@@ -1543,17 +1524,17 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 .("<h4> Interpretation Notes:</h4>"),
                 "<ul style='margin-left: 20px;'>",
-                .("<li><strong>Network Density:</strong> As an arbitrary rule of thumb, \u22640.2 (sparse), >0.2\u20130.5 (moderate), >0.5 (dense); note that biological and clinical networks with >30 nodes are typically much sparser (<0.05). Density is computed on distinct node pairs, so it is always between 0 and 1</li>"),
-                .("<li><strong>Degree Centrality:</strong> Number of direct connections (total in + out for directed graphs). For weighted networks in Strength mode, uses strength (sum of weights)</li>"),
+                .("<li><strong>Network Density:</strong> As an arbitrary rule of thumb, \u22640.2 (sparse), >0.2\u20130.5 (moderate), >0.5 (dense). Compare networks with similar size and sampling coverage. Density is computed on distinct node pairs, so it is always between 0 and 1</li>"),
+                .("<li><strong>Degree Centrality:</strong> Degree counts incident links, including both directions for a directed graph. Weighted strength sums their weights. The two rankings can differ.</li>"),
                 .("<li><strong>Betweenness Centrality:</strong> Importance as a bridge along shortest paths between network regions (Freeman, 1977; Opsahl et al., 2010 for reciprocal Strength weighting)</li>"),
                 .("<li><strong>Connected Components:</strong> Isolated subnetworks may indicate distinct functional modules. For directed graphs, weak and strong connectivity are distinguished</li>"),
                 "</ul>",
 
                 .("<h4> Common Pitfalls & Important Notes:</h4>"),
                 "<ul style='margin-left: 20px;'>",
-                .("<li><strong>Small Networks:</strong> Centrality measures less reliable with < 10 nodes (warning issued)</li>"),
+                .("<li><strong>Small Networks:</strong> Below ten nodes, check how ties and individual links affect the rankings.</li>"),
                 .("<li><strong>Duplicate Edges:</strong> If not aggregated, parallel edges inflate degree and strength. Density is unaffected because it is computed on distinct node pairs. Enable 'Duplicate edge aggregation' to fix the centrality measures</li>"),
-                .("<li><strong>Weight Interpretation:</strong> Ensure 'Edge weight interpretation' matches your data. Most biological/clinical networks use 'Strength' mode</li>"),
+                .("<li><strong>Weight Interpretation:</strong> Ensure 'Edge weight interpretation' matches your data. Choose strength for larger values that indicate stronger ties and distance for larger values that indicate longer paths.</li>"),
                 .("<li><strong>Group Conflicts:</strong> If a node appears with multiple group labels, warnings are issued and a deterministic rule (unambiguous source-side group, or majority/alphabetical resolution) is used</li>"),
                 .("<li><strong>Arc Coloring:</strong> Choose 'Source', 'Target', or 'Blended' mode to control how arcs are colored when grouping is enabled</li>"),
                 .("<li><strong>Directed Networks:</strong> When 'Directed network' is enabled, statistics respect edge direction but the arc diagram visualization does NOT display arrows. This is a limitation of the arc plot style</li>"),
@@ -1621,13 +1602,23 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     htmltools::htmlEscape(top_unw$display), top_unw$max_val), disconn_clause, "</p>")
                         }
                     } else if (isTRUE(network_data$has_weight_var)) {
-                        if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities %s are the most connected nodes in this network, with a weighted strength of %.4g."),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
-                        } else {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' is the most connected node in this network, with a weighted strength of %.4g."),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
-                        }
+                        # Degree counts incident links, while strength sums their weights.
+                        # The leaders can differ, even in a connected graph.
+                        top_unw <- private$.getTopNodes(network_data$degrees_unweighted, network_data)
+                        degree <- if (top_unw$n_tied > 1L)
+                            sprintf(.("The entities %s have the highest degree (%.0f incident links each)."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val)
+                        else
+                            sprintf(.("The entity '%s' is the most connected node by degree (%.0f incident links)."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val)
+                        strength <- if (top_deg$n_tied > 1L)
+                            sprintf(.("The entities %s tie for first place with a weighted strength of %.4g each."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val)
+                        else
+                            sprintf(.("The entity '%s' ranks first with a weighted strength of %.4g."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val)
+                        paste0("<p><strong>", .("Key Findings:"), "</strong> ",
+                               degree, " ", strength, disconn_clause, "</p>")
                     } else {
                         if (top_deg$n_tied > 1L) {
                             paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities %s are the most connected nodes in this network, with %.0f direct connections each."),
@@ -1647,10 +1638,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (group_count == 0L) {
                         ""
                     } else if (isTRUE(self$options$colorByGroup)) {
-                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups and are colored by group. Each row's group label is given to both its source and its target node, so a node that appears only as a target takes the group of the rows that point to it.</p>"),
+                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups and are colored by group. A node appearing only as a target inherits incoming group labels. If labels conflict, check the assignment notice.</p>"),
                                 sum(!is.na(network_data$node_groups)), group_count)
                     } else {
-                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups. Each row's group label is given to both its source and its target node, so a node that appears only as a target takes the group of the rows that point to it.</p>"),
+                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups. A node appearing only as a target inherits incoming group labels. If labels conflict, check the assignment notice.</p>"),
                                 sum(!is.na(network_data$node_groups)), group_count)
                     }
                 } else {
@@ -1685,12 +1676,12 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 "<dt style='font-weight: bold; margin-top: 10px;'>", .("Degree Centrality"), "</dt>",
                 "<dd style='margin-left: 20px; margin-bottom: 8px;'>",
-                .("Number of direct connections a node has (total in + out for directed networks; weighted sum of strengths in Strength mode). High-degree nodes are 'hubs' that interact with many other entities. <strong>Clinical interpretation:</strong> A gene with high degree might be a master regulator; a patient with high degree might share characteristics with many others."),
+                .("Degree counts links incident on a node, including both incoming and outgoing links in a directed network. In Strength mode, weighted strength sums the weights of those links. A node with fewer links can have greater strength if its links carry larger weights."),
                 "</dd>",
 
                 "<dt style='font-weight: bold; margin-top: 10px;'>", .("Betweenness Centrality"), "</dt>",
                 "<dd style='margin-left: 20px; margin-bottom: 8px;'>",
-                .("Measures how often a node lies on shortest paths between other nodes (Freeman, 1977; reciprocal tie strength 1/w per Opsahl et al., 2010 in Strength mode). High betweenness indicates the node serves as a 'bridge' connecting different network regions. <strong>Clinical interpretation:</strong> Entities with high betweenness may be critical bottlenecks or gateways in biological pathways."),
+                .("Measures how often a node lies on shortest paths between other nodes (Freeman, 1977; reciprocal tie strength 1/w per Opsahl et al., 2010 in Strength mode). High betweenness depends on the network and path costs. Establishing a workflow delay or biological mechanism requires separate evidence."),
                 "</dd>",
 
                 "<dt style='font-weight: bold; margin-top: 10px;'>", .("Closeness Centrality"), "</dt>",
@@ -1700,7 +1691,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 "<dt style='font-weight: bold; margin-top: 10px;'>", .("Network Density"), "</dt>",
                 "<dd style='margin-left: 20px; margin-bottom: 8px;'>",
-                .("Proportion of actual distinct connections vs. all possible connections (0-1 scale). <strong>Rule-of-thumb bands:</strong> \u22640.2 = sparse, >0.2\u20130.5 = moderate, >0.5 = dense (note: biological and clinical networks with >30 nodes are typically <0.05; density alone does not establish shared biological mechanisms)."),
+                .("Proportion of actual distinct connections vs. all possible connections (0-1 scale). <strong>Rule-of-thumb bands:</strong> \u22640.2 = sparse, >0.2\u20130.5 = moderate, >0.5 = dense. These illustrative bands do not establish a biological mechanism."),
                 "</dd>",
 
                 "<dt style='font-weight: bold; margin-top: 10px;'>", .("Weighted Network"), "</dt>",

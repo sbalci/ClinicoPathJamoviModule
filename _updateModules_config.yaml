@@ -70,8 +70,8 @@ modes:
   extended: true        # false: distribute files only; do not prepare/document/verify/install
   check: false          # devtools::check() each module after install
   webpage: false        # pkgdown site for modules that have _pkgdown.yml
-  sync_analysis_versions: false # If false (default), preserves per-analysis versions in jamovi/*.a.yaml.
-                                # If true, forces .a.yaml version fields to match the package version.
+  sync_analysis_versions: false # Source versions of shipped analyses are synchronized before copying.
+                                # True also previews the synchronized version in per-file diffs.
   copy_vignettes: false # Copy vignette_folders into each module's vignettes/ (and prune the rest)
   # Broad per-analysis copying stays off until the entire umbrella suite is portable.
   # The small verified tests below are selected by analysis and namespace-translated.
@@ -82,15 +82,15 @@ modes:
     alluvial: ["test-cpd-repair-displays.R", "test-cpd-submission-plots.R"]
     chisqposttest: ["test-cpd-repair-tables.R", "test-cpd-submission-statistics.R"]
     crosstable: ["test-clinicopath-descriptives-release-1-2-0-audit-tables.R", "test-cpd-submission-tables.R"]
-    advancedraincloud: ["test-jjstatsplot-module-audit-A-20261129.R", "test-jjstatsplot-restart-audit.R"]
-    jjbetweenstats: ["test-jjstatsplot-release-1-1-7-A.R", "test-jjstatsplot-release-comparison-repairs.R", "test-jjstatsplot-module-comparison-audit.R", "test-jjstatsplot-low-C-audit.R", "test-jjstatsplot-release-continuous-20261224.R"]
-    jjbarstats: ["test-jjstatsplot-release-1-1-7-B.R", "test-jjstatsplot-release-categorical-repairs.R", "test-jjstatsplot-module-categorical-audit.R", "test-jjstatsplot-release-categorical-20261224.R"]
+    advancedraincloud: ["test-jjstatsplot-module-audit-A-20261129.R", "test-jjstatsplot-restart-audit.R", "test-jjstatsplot-repair-advancedraincloud.R", "test-jjstatsplot-dec25-displays.R"]
+    jjbetweenstats: ["test-jjstatsplot-release-1-1-7-A.R", "test-jjstatsplot-release-comparison-repairs.R", "test-jjstatsplot-module-comparison-audit.R", "test-jjstatsplot-low-C-audit.R", "test-jjstatsplot-release-continuous-20261224.R", "test-jjstatsplot-repair-continuous.R", "test-jjstatsplot-dec25-groups.R"]
+    jjbarstats: ["test-jjstatsplot-release-1-1-7-B.R", "test-jjstatsplot-release-categorical-repairs.R", "test-jjstatsplot-module-categorical-audit.R", "test-jjstatsplot-release-categorical-20261224.R", "test-jjstatsplot-repair-categorical.R", "test-jjstatsplot-dec25-categorical.R"]
     jjpiestats: ["test-jjstatsplot-low-A-audit.R", "test-jjstatsplot-release-categorical-and-paired.R"]
     statsplot2: ["test-jjstatsplot-release-1-1-7-C.R", "test-jjstatsplot-release-distribution-repairs.R", "test-jjstatsplot-module-distribution-audit.R"]
     linechart: ["test-jjstatsplot-release-1-1-7-D.R", "test-jjstatsplot-module-line-audit.R"]
     raincloud: ["test-jjstatsplot-roles-audit.R"]
     jjdotchart: ["test-jjdotchart.R"]
-    jjscatterstats: ["test-jjstatsplot-module-audit-B-20261129.R", "test-jjstatsplot-correlation-interpretation.R", "test-jjstatsplot-release-relationships-20261224.R", "test-jjstatsplot-audit-20261221-low-d.R"]
+    jjscatterstats: ["test-jjstatsplot-module-audit-B-20261129.R", "test-jjstatsplot-correlation-interpretation.R", "test-jjstatsplot-release-relationships-20261224.R", "test-jjstatsplot-audit-20261221-low-d.R", "test-jjstatsplot-repair-relationships.R", "test-jjstatsplot-dec25-relationships.R"]
     jjsegmentedtotalbar: ["test-jjstatsplot-module-audit-C-20261129.R", "test-jjsegmentedtotalbar-validation.R", "test-jjsegmentedtotalbar-release-review.R"]
     waterfall: ["test-waterfall-column-identity-release.R"]
     diagnosticmeta: ["test-diagnosticmeta-release-interpretation.R"]
@@ -145,8 +145,14 @@ umbrella_only_suffixes: ["D", "P"]
 # gated is still wrong: jamovi installs Imports and never Suggests, so the capability just dies.
 modules:
   jjstatsplot:
+    # Keep the independent patch release until the shared release catches up.
+    minimum_release: {version: "1.2.1", date: "2026-12-24"}
     directory: "/Users/serdarbalci/Documents/GitHub/jjstatsplot"
     menu_groups: ["JJStatsPlot"]
+    i18n_files:
+      - "catalog.pot"
+      - "en.po"
+      - "tr.po"
     # hullplot was the only user: a requireNamespace() probe that swapped in convex hulls.
     # ggforce >= 0.5.0 draws concave hulls with its own C++ concaveman, so the probe is gone
     # (2026-09-30; PNG-identical renders with both packages blocked). Dropping concaveman

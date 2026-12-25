@@ -198,7 +198,7 @@ test_that("C-02 segmented missing-factor codes are normalized before exclusions"
 test_that("C-02 automatic plot excludes genuine missing factor codes without losing metadata", {
     env <- .audit_c_env("statsplot2", list(subjectID = NULL, excl = TRUE,
         sampleLarge = FALSE, sampleThreshold = 10000L, sampleSize = 5000L, seed = 42L),
-        ".prepareDataForPlot")
+        c(".prepareDataForPlot", ".pearsonDisplay"))
     env$self$data <- data.frame(g = factor(c("G1", "G1", "G2", "G2")))
     env$self$data$y <- .audit_c_factor()
     original <- env$self$data
@@ -247,7 +247,7 @@ test_that("C-03 sample-size notices use source rows for measurements and case fr
     env <- new.env(parent = emptyenv())
     env$content <- ""
     env$setContent <- function(value) env$content <- value
-    env$setState <- env$setVisible <- function(...) invisible(NULL)
+    env$setState <- env$setVisible <- env$setNote <- function(...) invisible(NULL)
     env
 }
 
@@ -255,12 +255,12 @@ test_that("C-04 raincloud log guidance follows the plotted cohort", {
     opts <- list(dep_var = "y", group_var = "g", facet_var = "f", color_var = NULL,
         show_outliers = FALSE, show_statistics = FALSE, normality_test = FALSE,
         comparison_test = FALSE, log_transform = TRUE)
-    env <- .audit_c_env("raincloud", opts, c(".prepare_data", ".run"))
+    env <- .audit_c_env("raincloud", opts, c(".prepare_data", ".clearTable", ".run"))
     env$requireNamespace <- function(...) TRUE  # Package availability is outside this fixture.
     env$private$.generate_interpretation_guide <- function(...) "guide"
-    env$self$results <- setNames(lapply(c("todo", "interpretation", "plot"),
-                                      function(...) .audit_c_sink()),
-                                c("todo", "interpretation", "plot"))
+    outputs <- c("todo", "interpretation", "plot", "statistics", "normality", "pairwise",
+                 "comparison", "comparisonReport", "outliers")
+    env$self$results <- setNames(lapply(outputs, function(...) .audit_c_sink()), outputs)
     env$self$data <- data.frame(y = c(1, 2, 3, -1), g = factor(c("A", "A", "B", "B")),
         f = factor(c("site", "site", "site", NA)))
     env$private$.run()

@@ -102,8 +102,9 @@ options:
             within-group CIs) and a one-sample t-test with Hedges' g;
             Nonparametric uses medians (B = 2000 percentile bootstrap CIs) and a
             continuity-corrected Wilcoxon signed-rank test with Fisher-z
-            rank-biserial correlation; Robust uses 20 percent trimmed means (Yuen
-            Winsorized-t within-group CIs) and Wilcox's bootstrapped trimmed-mean
+            rank-biserial correlation; Robust uses trimmed means (20 percent by
+            default) with approximate Winsorized-t within-group CIs (trimse)
+            and Wilcox's bootstrapped trimmed-mean
             t-test (nboot = 200, Phipson-Smyth bounded p-values); Bayesian uses
             1024-grid Sheather-Jones kernel modes (B = 500 percentile
             bootstrap CIs) and a Cauchy-JZS Bayes factor t-test (r = 0.707, where
@@ -158,12 +159,14 @@ options:
           R: >
             Symmetric tail-trimming proportion (0.05 to 0.40 per tail; default
             0.20 for 20 percent trimmed means) used in Robust mode for
-            within-group trimmed means, Yuen Winsorized-t intervals, the
+            within-group trimmed means, approximate Winsorized-t intervals, the
             bootstrapped trimmed-mean test, and the optional trimmed-mean center
-            line.
+            line. Within-group intervals use the trimse approximation with the
+            requested proportion, even when rounding leaves no values to trim.
           ui: >
             Symmetric proportion trimmed from each tail (0.05 to 0.40) when using
-            trimmed-mean summaries.
+            trimmed-mean summaries. Approximate within-group intervals (trimse)
+            can change with this setting even if the number trimmed stays the same.
 
     - name: bfprior
       title: Cauchy prior scale

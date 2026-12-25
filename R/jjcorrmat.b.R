@@ -60,6 +60,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # stale results from a previous run on a reused R6 analysis instance.
         .clearOutputs = function() {
             .deleteTableRows(self$results$table)
+            self$results$table$setNote("seed", NULL)
+            self$results$table$setNote("padj", NULL)
             # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
             # kept the previous text; "<div></div>" actually clears it.
             self$results$interpretation$setContent("<div></div>")
@@ -501,6 +503,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # (1961) / Lee & Wagenmakers (2013) conventions. Frequentist
             # significance is evaluated against `alpha` FIRST (so alpha < 0.001
             # cannot contradict itself), and `<` is HTML-escaped as `&lt;`.
+            if (is.na(p_value) && is.na(bf) && identical(self$options$typestatistics, "bayes")) {
+                return(paste(
+                    .fmt(band_tpl, var1 = htmltools::htmlEscape(var1),
+                         var2 = htmltools::htmlEscape(var2), sym = symbol, r = sprintf("%.3f", r)),
+                    .("The Bayes factor is unavailable for this pair. Its posterior estimate alone cannot establish the strength of evidence.")
+                ))
+            }
             if (!is.na(bf) && is.na(p_value)) {
                 is_notable <- bf >= 3
                 bf_str <- base::format(signif(bf, 3), scientific = (bf >= 1e5 || (bf > 0 && bf < 1e-3)))
@@ -765,16 +774,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     n_hi <- max(sub_res$n[valid_idx], na.rm = TRUE)
                     n_str <- if (n_lo == n_hi) base::format(n_hi) else .fmt(.("{lo} to {hi}"), lo = n_lo, hi = n_hi)
                     best_i <- which.max(abs(sub_res$r))
+                    evidence <- if (is_bayes)
+                        private$.bayesEvidence(sub_res$bf[valid_idx])
+                    else
+                        .fmt(.("{n} pairs meet the significance threshold."), n = sum(sig))
                     parts <- c(parts, sprintf(
-                        if (is_bayes)
-                            .("<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| \u2265 0.5), %d meeting the Bayes factor threshold. Largest magnitude: %s = %s (%s vs %s).</li>")
-                        else
-                            .("<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| \u2265 0.5), %d meeting the significance threshold. Largest magnitude: %s = %s (%s vs %s).</li>"),
+                        .("<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| \u2265 0.5). %s Largest magnitude: %s = %s (%s vs %s).</li>"),
                         htmltools::htmlEscape(as.character(lvl)),
                         n_str,
                         sum(notable), n_valid,
                         private$.coefSymbol(options_data$typestatistics),
-                        sum(sig),
+                        evidence,
                         private$.coefSymbol(options_data$typestatistics),
                         sprintf("%.3f", sub_res$r[best_i]),
                         htmltools::htmlEscape(sub_res$var1[best_i]),
@@ -827,9 +837,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                    else (!is.na(res$p_adj) & res$p_adj < alpha)
             notable <- vapply(res$r, .correlationBandKey, character(1)) %in% notable_bands
 
-            sig_label <- if (is_bayes)
-                .("Pairs with at least moderate evidence (BF<sub>10</sub> \u2265 3)")
-            else if (options_data$padjustmethod == "none")
+            sig_label <- if (options_data$padjustmethod == "none")
                 sprintf(.("Significant correlations (unadjusted p &lt; %s)"), base::format(alpha))
             else
                 sprintf(.("Significant correlations (%s-adjusted p &lt; %s)"),
@@ -870,7 +878,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 "<p><strong>", .("Key Findings:"), "</strong><br>",
                 "\u2022 ", sprintf(.("Moderate or stronger correlations (|%s| \u2265 0.5): %d"), symbol, sum(notable)), "<br>",
-                "\u2022 ", sig_label, ": ", sum(sig), "</p>"
+                "\u2022 ", if (is_bayes) private$.bayesEvidence(res$bf[is.finite(res$r)])
+                else paste0(sig_label, ": ", sum(sig)), "</p>"
             )
 
             # Details for the strongest correlations
@@ -903,7 +912,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             interpretation <- paste0(
                 interpretation,
                 "<p><strong>", .("Interpretation Notes:"), "</strong><br>",
-                if (sum(sig) > 0) {
+                if (is_bayes || sum(sig) > 0) {
                     .("\u2022 These correlations are exploratory and hypothesis-generating; they describe association within this sample only.")
                 } else {
                     .("\u2022 No correlations reached the chosen threshold. A non-significant result does not show that the variables are unrelated; report the coefficients with their intervals.")
@@ -924,6 +933,16 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # run ----
         
+.bayesEvidence = function(bf) {
+    available <- !is.na(bf)
+    if (!any(available))
+        return(.("Bayes factors are unavailable. The evidence threshold could not be assessed."))
+    report <- .fmt(.("{met} of {evaluated} available Bayes factors meet the threshold for at least moderate evidence (BF<sub>10</sub> \u2265 3)."),
+                   met = sum(bf[available] >= 3), evaluated = sum(available))
+    if (all(available)) return(report)
+    paste(report, .fmt(.("Bayes factors were unavailable for {n} other pairs."), n = sum(!available)))
+},
+
 .run = function() {
 
     # Keep pooled chart hidden whenever a grouping variable is active
@@ -931,6 +950,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
     # Initialize warnings and per-run tracking state
     private$.warnings <- list()
+    # Validation may reject before returning a value. Clear the previous analysis first.
+    private$.clearOutputs()
+    private$.displayWarnings()
     private$.winsor_collapsed <- character(0)
     private$.effective_partial <- FALSE
     private$.partial_fallback_groups <- character(0)
@@ -941,10 +963,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     # Initial Message ----
     if ( is.null(self$options$dep) || length(self$options$dep) < 2 ) {
 
-        # Clear any stale outputs from a previous run on a reused R6 object
-        private$.clearOutputs()
         self$results$todo$setContent(private$.welcomeMessage())
-        private$.displayWarnings()
 
         return()
 
@@ -956,8 +975,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         self$results$todo$setContent(todo)
 
         if (nrow(self$data) == 0) {
-            # clear first: a reused instance must not keep the previous data's rows
-            private$.clearOutputs()
             jmvcore::reject(.('Data contains no complete rows after filtering. Please check for missing values.'))
         }
 
@@ -1178,15 +1195,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 # 20% tail-clamping Winsorization matching WRS2::winval(..., tr = 0.2)
 .winsorizeVec = function(v, tr = 0.2) {
-    n <- length(v)
-    g <- floor(tr * n)
-    if (g <= 0L) return(v)
-    sv <- sort(v)
-    lo <- sv[g + 1L]
-    hi <- sv[n - g]
-    v[v < lo] <- lo
-    v[v > hi] <- hi
-    v
+    .jjWinsorize(v, tr)
 },
 
 # Single unified correlation engine shared by the table, the clinical
@@ -1197,7 +1206,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 # exact df = n - 2 - q (and CI SE = 1 / sqrt(n - 3 - q)) for partial
 # correlations; rank-transforms BEFORE partialing for partial Spearman and
 # winsorizes BEFORE partialing for partial robust; applies Wilcox's df = h - 2
-# test and t_{h-2}-scaled Fisher-z CI for Winsorized Pearson; and passes
+# test and seeded percentile-bootstrap CI for Winsorized Pearson; and passes
 # conflevel directly to parameters::model_parameters() for Bayesian HDIs.
 .computeCorrelations = function(df, options_data) {
     myvars <- options_data$myvars
@@ -1332,25 +1341,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         withr::local_seed(b_seed)
     }
 
-    # Spearman p-value helper: AS 89 (exact n < 10, Edgeworth n < 1290) for untied data, exact
-    # log-space permutation for tied |rho| == 1, asymptotic otherwise.
-    spearman_pval <- function(xi, yi, rk) {
-        n_ij <- length(xi)
-        has_ties <- (length(unique(xi)) < n_ij) || (length(unique(yi)) < n_ij)
-        if (!has_ties && n_ij <= 1290L) {
-            suppressWarnings(stats::cor.test(xi, yi, method = "spearman", exact = TRUE)$p.value)
-        } else if (is.finite(rk) && abs(rk) >= 1 - 1e-12) {
-            x_counts <- as.integer(table(xi))
-            y_counts <- as.integer(table(yi))
-            extremes <- as.integer(identical(x_counts, y_counts)) +
-                as.integer(identical(x_counts, rev(y_counts)))
-            log_perms <- lfactorial(n_ij) - sum(lfactorial(y_counts))
-            if (extremes > 0L) min(1, extremes * exp(-log_perms)) else 0
-        } else {
-            suppressWarnings(stats::cor.test(xi, yi, method = "spearman", exact = FALSE)$p.value)
-        }
-    }
-
     if (!partial_on) {
         for (k in seq_len(n_pairs)) {
             xi_all <- cor_data[[pair_i[k]]]
@@ -1372,60 +1362,19 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     lo_vec[k] <- as.numeric(ct$conf.int[1])
                     hi_vec[k] <- as.numeric(ct$conf.int[2])
                 }
-            } else if (type == "nonparametric") {
-                rk <- unname(as.numeric(suppressWarnings(stats::cor(xi, yi, method = "spearman"))))
-                r_vec[k] <- rk
-                p_vec[k] <- as.numeric(spearman_pval(xi, yi, rk))
-                if (n_ij > 3L && is.finite(rk) && abs(rk) < 1 - 1e-15) {
-                    # Bonett & Wright (2000) SE_z = sqrt((1 + rho^2 / 2) / (n - 3)), the
-                    # interval jjscatterstats reports for the same pair.
-                    moe <- z_crit * sqrt((1 + rk^2 / 2) / (n_ij - 3))
-                    lo_vec[k] <- tanh(atanh(rk) - moe)
-                    hi_vec[k] <- tanh(atanh(rk) + moe)
-                }
-            } else if (type == "robust") {
-                g <- floor(0.2 * n_ij)
-                h <- n_ij - 2L * g
-                df_w <- h - 2L
-                xw <- private$.winsorizeVec(xi, tr = 0.2)
-                yw <- private$.winsorizeVec(yi, tr = 0.2)
-                if (stats::sd(xw) == 0 || stats::sd(yw) == 0) {
-                    if (stats::sd(xw) == 0)
-                        local_collapsed <- unique(c(local_collapsed, myvars[pair_i[k]]))
-                    if (stats::sd(yw) == 0)
-                        local_collapsed <- unique(c(local_collapsed, myvars[pair_j[k]]))
+            } else if (type %in% c("nonparametric", "robust")) {
+                st <- .jjPairCorrelation(self, xi, yi, type, ci_lvl)
+                if (!isTRUE(st$valid)) {
+                    if (any(st$collapsed)) {
+                        collapsed <- myvars[c(pair_i[k], pair_j[k])[st$collapsed]]
+                        local_collapsed <- unique(c(local_collapsed, collapsed))
+                    }
                     next
                 }
-                rk <- stats::cor(xw, yw)
-                r_vec[k] <- rk
-                if (abs(rk) >= 1 - 1e-15) {
-                    p_vec[k] <- 0
-                } else if (df_w > 0L) {
-                    # Wilcox (2012, Sec 9.3.2, eq 9.6): T_w with df = h - 2
-                    t_w <- rk * sqrt((n_ij - 2) / (1 - rk^2))
-                    p_vec[k] <- 2 * stats::pt(-abs(t_w), df = df_w)
-                    if (n_ij > 3L) {
-                        # Wilcox (2012, Sec. 9.3.4) percentile bootstrap CI avoids
-                        # severe undercoverage of analytic Fisher-z CIs when rho != 0.
-                        nboot <- 599L
-                        bvec <- numeric(nboot)
-                        for (b in seq_len(nboot)) {
-                            idx <- sample.int(n_ij, n_ij, replace = TRUE)
-                            xb <- private$.winsorizeVec(xi[idx], tr = 0.2)
-                            yb <- private$.winsorizeVec(yi[idx], tr = 0.2)
-                            bvec[b] <- if (stats::sd(xb) == 0 || stats::sd(yb) == 0) NA_real_ else stats::cor(xb, yb)
-                        }
-                        bvec <- sort(bvec[is.finite(bvec)])
-                        if (length(bvec) >= 50L) {
-                            alpha_ci <- 1 - ci_lvl
-                            nb <- length(bvec)
-                            ilow <- max(1L, min(nb, as.integer(floor((alpha_ci / 2) * nb + 0.5))))
-                            ihi  <- max(1L, min(nb, nb - ilow + 1L))
-                            lo_vec[k] <- bvec[ilow]
-                            hi_vec[k] <- bvec[ihi]
-                        }
-                    }
-                }
+                r_vec[k] <- st$estimate
+                p_vec[k] <- st$p.value
+                lo_vec[k] <- st$conf.low
+                hi_vec[k] <- st$conf.high
             } else if (type == "bayes") {
                 private$.checkpoint()
                 b_res <- eval_bayes_pair(xi, yi)
@@ -1477,6 +1426,14 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
 
         q <- max(p_act - 2L, 0L)
+        if (q == 0L) {
+            # Keep the rows selected for the requested partial analysis. With no
+            # varying control, use the ordinary estimator, including exact rank tails.
+            options_data$partial <- FALSE
+            return(private$.computeCorrelations(
+                df[stats::complete.cases(cor_data), , drop = FALSE], options_data
+            ))
+        }
         effective_partial <- q >= 1L
         if (effective_partial) private$.effective_partial <- TRUE
         df_p <- n_cc - 2L - q
@@ -1696,6 +1653,19 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # module audit 2026-12-07 [LOW]: a failed Bayesian computation gets its own notice
         # instead of hiding behind the "not estimable with these data" footnote.
         n_bayes_failed <- if (is.null(res)) 0L else sum(res$bayes_failed %in% TRUE)
+        # BayesFactor can return NA on numerical nonconvergence while posterior
+        # sampling succeeds, so an exception handler alone misses this case.
+        if (identical(options_data$typestatistics, "bayes") && !is.null(res)) {
+            missing_bf <- sum(is.finite(res$r) & is.na(res$bf))
+            if (missing_bf > 0L) {
+                private$.addWarning("WARNING", if (is.null(group))
+                    .fmt(.("Bayes factors are unavailable for {n} pair(s) despite estimated posteriors. Check numerical convergence before interpreting the evidence."),
+                         n = missing_bf)
+                else
+                    .fmt(.("Bayes factors are unavailable for {n} pair(s) in subgroup '{grp}' despite estimated posteriors. Check numerical convergence before interpreting the evidence."),
+                         n = missing_bf, grp = htmltools::htmlEscape(as.character(grp_label))))
+            }
+        }
         if (n_bayes_failed > 0L) {
             private$.addWarning("WARNING", if (is.null(group))
                 .fmt(.("The Bayesian computation failed for {n} variable pair(s); their cells are left blank. This is a numerical failure of the sampler, not a property of the data: try another random seed or check the variables for extreme values."),
@@ -1763,7 +1733,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             else
                 list(r = res$r[i], conf_low = res$conf_low[i], conf_high = res$conf_high[i],
                      p = res$p[i], p_adj = res$p_adj[i]),
-                if (isTRUE(res$bayes_failed[i]))
+                if (is_bayes && is.finite(res$r[i]) && is.na(res$bf[i]))
+                    .("The Bayes factor is unavailable. The posterior estimate is shown separately.")
+                else if (isTRUE(res$bayes_failed[i]))
                     .("The Bayesian computation failed for this pair (see the notice); this is a numerical failure, not a property of the data.")
                 else
                     .("Not estimable for this pair with these data (for example, too few complete observations for an interval, a perfect correlation with no defined interval, or a perfectly collinear pair under the Bayesian method)."))
@@ -1954,7 +1926,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         colors = options_data$colors,
         outline.color = options_data$ggcorrplot.args$outline.color,
         lab = TRUE,
-        digits = options_data$k,
+        # ggcorrplot rounds the data before mapping color and circle area.
+        digits = Inf,
         p.mat = if (is_bayes) NULL else p_mat_plot,
         sig.level = if (is_bayes) Inf else options_data$siglevel,
         insig = "pch",
@@ -1962,6 +1935,12 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         pch.cex = options_data$ggcorrplot.args$pch.cex,
         legend.title = legend_title
     )
+
+    # Keep the text layer below the non-significance marks. Only its labels round.
+    for (layer in p$layers) {
+        if (inherits(layer$geom, "GeomText"))
+            layer$aes_params$label <- round(p$data$value, options_data$k)
+    }
 
     # Non-significance cross legend caption (matches ggstatsplot::ggcorrmat)
     cap_out <- caption

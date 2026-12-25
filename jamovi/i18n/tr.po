@@ -61377,7 +61377,7 @@ msgstr ""
 #: ihccluster/options/handleMissing/complete.title
 #: modelbuilder/options/missingDataMethod/complete_cases.title
 msgid "Complete cases only"
-msgstr ""
+msgstr "Yalnızca eksiksiz gözlemler"
 
 #: R/advancedraincloud.b.R
 #: R/riverplot.b.R
@@ -104509,7 +104509,7 @@ msgstr "Gruplar"
 #: R/jjridges.b.R
 #: clinicalprediction/ui[8][0]/n_risk_groups.suffix
 msgid "groups"
-msgstr ""
+msgstr "gruplar"
 
 #: grouplasso/results/cvResults.columns.title
 msgid "Groups (1SE)"
@@ -255268,3 +255268,537 @@ msgstr "Standart sapma gösterilemeyecek kadar büyük. Özet değişkenini yeni
 
 msgid "The total weight is too large. Rescale all weights by the same factor and try again."
 msgstr "Toplam ağırlık çok büyük. Tüm ağırlıkları aynı katsayıyla yeniden ölçeklendirip tekrar deneyin."
+
+msgid "A bootstrap sample has no unique kernel mode."
+msgstr "Bir bootstrap örnekleminde çekirdek yoğunluğunun tek bir modu yok."
+
+msgid "a group has no unique kernel mode"
+msgstr "bir grupta çekirdek yoğunluğunun tek bir modu yok"
+
+msgid "approximate Winsorized-t interval (trimse, {pct}% trim)"
+msgstr "yaklaşık Winsorize t aralığı (trimse, %{pct} kırpma)"
+
+msgid "Bootstrap resamples (100 to 5000) for within-group kernel mode intervals in Bayesian mode."
+msgstr "Bayesçi yöntemde grup içi çekirdek yoğunluğu modunun aralıkları için bootstrap örneklem sayısı (100 ile 5000 arasında)."
+
+msgid "Compares equally weighted group summaries with a reference value."
+msgstr "Eşit ağırlıklı grup özetlerini bir referans değeriyle karşılaştırır."
+
+msgid "Continuous outcome variable summarized to one value per group (mean, median, 20 percent trimmed mean, or kernel mode)."
+msgstr "Her grup için tek bir değerle (ortalama, ortanca, yüzde 20 kırpılmış ortalama veya çekirdek yoğunluğu modu) özetlenen sürekli sonuç değişkeni."
+
+msgid "Each point is a kernel mode of the observed measurements. Intervals use percentile bootstrap resampling (B = {bmap}). The Bayesian test compares the mean of the group modes with the Reference Value using a Cauchy-JZS prior (r = {bfr}). Positive log_e(BF_01) values favor equality and negative values favor a difference."
+msgstr "Her nokta, gözlenen ölçümlerin çekirdek yoğunluğu modudur. Aralıklar yüzdelik bootstrap yöntemiyle hesaplanır (B = {bmap}). Bayesçi test, grup modlarının ortalamasını Cauchy-JZS önseli (r = {bfr}) kullanarak referans değeriyle karşılaştırır. Pozitif log_e(BF_01) değerleri eşitliği, negatif değerler ise farkı destekler."
+
+msgid "Each point is a kernel mode of the observed measurements. The interval uses percentile bootstrap resampling (B = {bmap})."
+msgstr "Her nokta, gözlenen ölçümlerin çekirdek yoğunluğu modudur. Aralık yüzdelik bootstrap yöntemiyle hesaplanır (B = {bmap})."
+
+msgid "Equal heights at separated peaks leave no unique kernel mode for {groups}. These groups have no point or interval. The benchmark and center line are withheld for this chart."
+msgstr "Ayrı tepeler eşit yükseklikte olduğundan {groups} için çekirdek yoğunluğunun tek bir modu yoktur. Bu grupların noktası ve aralığı gösterilmez. Bu grafikte referans karşılaştırması ve merkez çizgisi yoktur."
+
+msgid "Error bars use approximate Winsorized-t intervals (trimse)."
+msgstr "Hata çubukları yaklaşık Winsorize t aralıklarını (trimse) gösterir."
+
+msgid "Group Summaries"
+msgstr "Grup Özetleri"
+
+msgid "Groups without a unique kernel mode have no plotted point."
+msgstr "Çekirdek yoğunluğunun tek bir modu bulunmayan gruplar için nokta çizilmez."
+
+msgid "Its p-value can therefore differ from the {test} in the plot subtitle."
+msgstr "Bu nedenle p değeri, grafik alt başlığındaki {test} sonucundan farklı olabilir."
+
+msgid "Kernel mode"
+msgstr "Çekirdek yoğunluğu modu"
+
+msgid "kernel mode"
+msgstr "çekirdek yoğunluğu modu"
+
+msgid "Kernel mode interval resamples"
+msgstr "Çekirdek yoğunluğu modu aralığı için yeniden örneklem sayısı"
+
+msgid "kernel modes"
+msgstr "çekirdek yoğunluğu modları"
+
+msgid "No group has a unique kernel mode."
+msgstr "Hiçbir grubun çekirdek yoğunluğunda tek bir mod yok."
+
+msgid "Only groups with a unique kernel mode are shown."
+msgstr "Yalnızca çekirdek yoğunluğunda tek bir mod bulunan gruplar gösteriliyor."
+
+msgid "Only three groups contribute to the Bayes factor. The result can be sensitive to individual groups and the prior."
+msgstr "Bayes faktörüne yalnızca üç grup katkıda bulunuyor. Sonuç, tek tek gruplara ve önsel dağılıma duyarlı olabilir."
+
+msgid "percent rank among groups"
+msgstr "gruplar arasındaki yüzdelik sıra"
+
+msgid "percentile bootstrap interval for the empirical kernel mode (B = {b})"
+msgstr "ampirik çekirdek yoğunluğu modu için yüzdelik bootstrap aralığı (B = {b})"
+
+msgid "Selects both the plotted per-group location estimator (mean, median, 20 percent trimmed mean, or kernel mode) and the one-sample test against the Reference value. Equally high separated peaks have no unique mode, so the benchmark is withheld for the affected chart."
+msgstr "Grafikte her grup için gösterilen konum tahminini (ortalama, ortanca, yüzde 20 kırpılmış ortalama veya çekirdek yoğunluğu modu) ve referans değerine karşı uygulanacak tek örneklem testini seçer. Aynı yükseklikte ayrı tepeler varsa tek bir mod yoktur ve ilgili grafikte referans karşılaştırması yapılmaz."
+
+msgid "Separated peaks have equal heights. No unique kernel mode is available."
+msgstr "Ayrı tepeler eşit yüksekliktedir. Çekirdek yoğunluğunun tek bir modu yoktur."
+
+msgid "Some bootstrap samples have tied kernel peaks for {groups}. Their group intervals and bootstrap standard errors are unavailable."
+msgstr "Bazı bootstrap örneklemlerinde {groups} için çekirdek yoğunluğunun tepeleri eşit yüksekliktedir. Bu grupların aralıkları ve bootstrap standart hataları hesaplanamadı."
+
+msgid "Split By '{panel}': {msg}"
+msgstr "'{panel}' paneli — {msg}"
+
+msgid "Split By panel(s) {lvls} have only two groups; the one-sample test needs at least three group summaries, so no test is shown in those panel subtitles."
+msgstr "{lvls} panellerinde yalnızca iki grup var. Tek örneklem testi en az üç grup özeti gerektirdiği için bu panellerin alt başlıklarında test sonucu gösterilmez."
+
+msgid "Symmetric proportion trimmed from each tail (0.05 to 0.40) when using trimmed-mean summaries. Approximate within-group intervals (trimse) can change with this setting even if the number trimmed stays the same."
+msgstr "Kırpılmış ortalama kullanıldığında her iki uçtan simetrik olarak çıkarılan oran (0,05 ile 0,40 arasında). Kırpılan gözlem sayısı aynı kalsa bile yaklaşık grup içi aralıklar (trimse) bu ayarla değişebilir."
+
+msgid "The Bayes factors for {lvls} rely on only three groups and can be sensitive to individual groups and the prior."
+msgstr "{lvls} için Bayes faktörleri yalnızca üç gruba dayanır. Sonuçlar tek tek gruplara ve önsel dağılıma duyarlı olabilir."
+
+msgid "The chart shows {k} group medians from {rows} observations. The Wilcoxon signed-rank test uses {effective} nonzero differences from the Reference Value and omits {zeros} exact matches."
+msgstr "Grafik {rows} gözlemden elde edilen {k} grup ortancasını gösterir. Wilcoxon işaretli sıralar testi referans değerinden sıfırdan farklı {effective} farkı kullanır ve tam eşleşen {zeros} değeri dışarıda bırakır."
+
+msgid "The chart summarizes groups, NOT the {nobs} observations. Only {available} of {total} groups have a unique kernel mode."
+msgstr "Grafik, {nobs} gözlemi gruplar düzeyinde özetler. {total} gruptan yalnızca {available} tanesinde çekirdek yoğunluğunun tek bir modu vardır."
+
+msgid "The plotted summaries have equally high separated peaks. The optional kernel mode line is omitted."
+msgstr "Grafikteki özetlerin ayrı tepeleri aynı yüksekliktedir. İsteğe bağlı çekirdek yoğunluğu modu çizgisi gösterilmez."
+
+msgid "The weighting comparison requires a unique kernel mode in every group."
+msgstr "Ağırlıklandırma karşılaştırması için her grupta çekirdek yoğunluğunun tek bir modu olmalıdır."
+
+msgid "The Wilcoxon signed-rank test has {effective} nonzero differences among {total} group summaries. It uses a normal approximation with a continuity correction. The exact distribution can give a different decision near 0.05."
+msgstr "Wilcoxon işaretli sıralar testinde {total} grup özeti arasında sıfırdan farklı {effective} fark vardır. Test süreklilik düzeltmeli normal yaklaşımı kullanır. Kesin dağılım 0,05 yakınında farklı bir karara yol açabilir."
+
+msgid "There is NO test result because the benchmark requires a unique kernel mode in every group."
+msgstr "Referans karşılaştırması her grupta çekirdek yoğunluğunun tek bir modunu gerektirdiği için test sonucu yoktur."
+
+msgid "20% Winsorized Pearson r = {est}"
+msgstr "%20 Winsorize edilmiş Pearson r = {est}"
+
+msgid "95% {method} CI {lo} to {hi}"
+msgstr "%95 {method} GA: {lo} ile {hi} arası"
+
+msgid "<b>Alpha mapping skipped.</b> '{var}' has a missing or non-finite value for one complete pair. The plot uses a fixed opacity for all pairs."
+msgstr "<b>Opaklık eşlemesi atlandı.</b> Bir eksiksiz gözlem çiftinde '{var}' değeri eksik veya sonlu değil. Grafikte tüm çiftler aynı opaklıkta gösterilir."
+
+msgid "<b>Alpha mapping skipped.</b> '{var}' has missing or non-finite values for {n} complete pairs. The plot uses a fixed opacity for all pairs."
+msgstr "<b>Opaklık eşlemesi atlandı.</b> {n} eksiksiz gözlem çiftinde '{var}' değerleri eksik veya sonlu değil. Grafikte tüm çiftler aynı opaklıkta gösterilir."
+
+msgid "<b>Overall robust correlation not computed:</b> 20% Winsorization collapsed {vars} to zero variance. Consider a rank correlation if it answers your question."
+msgstr "<b>Genel sağlam korelasyon hesaplanamadı:</b> %20 Winsorize işlemi sonrasında şu değişkenlerin varyansı sıfıra düştü: {vars}. Araştırma sorunuza uygunsa sıra korelasyonunu değerlendirin."
+
+msgid "<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| ≥ 0.5). %s Largest magnitude: %s = %s (%s vs %s).</li>"
+msgstr "<li><strong>%s</strong> (n = %s): Orta veya daha güçlü ilişki görülen çift sayısı %d (toplam %d çift, |%s| ≥ 0,5). %s Mutlak değeri en büyük katsayı: %s = %s (%s ile %s).</li>"
+
+msgid "<li><strong>Degree Centrality:</strong> Degree counts incident links, including both directions for a directed graph. Weighted strength sums their weights. The two rankings can differ.</li>"
+msgstr "<li><strong>Derece merkeziliği:</strong> Derece, düğüme bağlı kenarların sayısıdır. Yönlü çizgelerde gelen ve giden kenarlar birlikte sayılır. Ağırlıklı güç bu kenarların ağırlıkları toplamıdır. İki ölçüte göre sıralamalar farklı olabilir.</li>"
+
+msgid "<li><strong>Network Density:</strong> As an arbitrary rule of thumb, ≤0.2 (sparse), >0.2–0.5 (moderate), >0.5 (dense). Compare networks with similar size and sampling coverage. Density is computed on distinct node pairs, so it is always between 0 and 1</li>"
+msgstr "<li><strong>Ağ yoğunluğu:</strong> Yaklaşık sınıflandırma için isteğe bağlı sınırlar ≤0,2 (seyrek), >0,2–0,5 (orta), >0,5 (yoğun) olarak alınabilir. Büyüklüğü ve örnekleme kapsamı benzer ağları karşılaştırın. Yoğunluk benzersiz düğüm çiftleri üzerinden hesaplandığından her zaman 0 ile 1 arasındadır.</li>"
+
+msgid "<li><strong>Network Size:</strong> Small graphs can have many tied rankings. Large graphs may be difficult to read. Check the edge list and the network summary together.</li>"
+msgstr "<li><strong>Ağ büyüklüğü:</strong> Küçük çizgelerde çok sayıda düğüm aynı sırayı paylaşabilir. Büyük çizgeleri okumak güç olabilir. Kenar listesini ve ağ özetini birlikte inceleyin.</li>"
+
+msgid "<li><strong>Small Networks:</strong> Below ten nodes, check how ties and individual links affect the rankings.</li>"
+msgstr "<li><strong>Küçük ağlar:</strong> Düğüm sayısı ondan azsa eşitliklerin ve tek tek bağlantıların sıralamaları nasıl etkilediğini inceleyin.</li>"
+
+msgid "<li><strong>Weight Interpretation:</strong> Ensure 'Edge weight interpretation' matches your data. Choose strength for larger values that indicate stronger ties and distance for larger values that indicate longer paths.</li>"
+msgstr "<li><strong>Ağırlıkların yorumu:</strong> 'Kenar ağırlığının yorumu' ayarını verilerinize göre seçin. Büyük değerler daha güçlü bağları gösteriyorsa gücü, daha uzun yolları gösteriyorsa mesafeyi seçin.</li>"
+
+msgid "<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality (%.2f) along shortest-distance paths. This describes the chosen distance model.</p>"
+msgstr "<p><strong> Köprü düğüm:</strong> En kısa mesafeli yollarda en yüksek arasındalık merkeziliği '%s' düğümündedir (%.2f). Bu sonuç seçilen mesafe modeline özgüdür.</p>"
+
+msgid "<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality under the selected path costs. This alone cannot establish a bottleneck.</p>"
+msgstr "<p><strong> Köprü düğüm:</strong> Seçilen yol maliyetlerine göre en yüksek arasındalık merkeziliği '%s' düğümündedir. Bu bulgu tek başına bir darboğaz olduğunu göstermez.</p>"
+
+msgid "<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups and are colored by group. A node appearing only as a target inherits incoming group labels. If labels conflict, check the assignment notice.</p>"
+msgstr "<p><strong>Gruplama:</strong> %d düğüm %d farklı gruba ayrıldı ve gruba göre renklendirildi. Yalnızca hedef olarak görünen düğüme gelen bağlantıların grup etiketleri aktarılır. Etiketler çelişiyorsa atama bildirimini inceleyin.</p>"
+
+msgid "<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups. A node appearing only as a target inherits incoming group labels. If labels conflict, check the assignment notice.</p>"
+msgstr "<p><strong>Gruplama:</strong> %d düğüm %d farklı gruba ayrıldı. Yalnızca hedef olarak görünen düğüme gelen bağlantıların grup etiketleri aktarılır. Etiketler çelişiyorsa atama bildirimini inceleyin.</p>"
+
+msgid "<p><strong>Strength and betweenness:</strong> The same nodes lead both measures. Degree counts incident links separately.</p>"
+msgstr "<p><strong>Güç ve arasındalık:</strong> Her iki ölçütte de aynı düğümler ilk sıradadır. Derece, düğüme bağlı her kenarı ayrı ayrı sayar.</p>"
+
+msgid "<strong>Confidence bands:</strong> The shaded area describes uncertainty in the fitted mean. The correlation interval appears separately when available."
+msgstr "<strong>Güven bantları:</strong> Gölgeli alan, modelin tahmin ettiği ortalamadaki belirsizliği gösterir. Hesaplanabildiğinde korelasyonun güven aralığı ayrıca gösterilir."
+
+msgid "<strong>Trend line:</strong> The line fits ordinary linear regression to the original measurements, even when the correlation uses ranks or Winsorized values."
+msgstr "<strong>Eğilim çizgisi:</strong> Korelasyon sıra değerleriyle veya Winsorize edilmiş değerlerle hesaplansa bile çizgi, özgün ölçümlere en küçük kareler yöntemiyle uygulanan doğrusal regresyonu gösterir."
+
+msgid "A correlation could not be estimated for split panel(s) {panels}."
+msgstr "Şu alt grup panellerinde korelasyon tahmin edilemedi: {panels}."
+
+msgid "A correlation could not be estimated for the selected data."
+msgstr "Seçilen veriler için korelasyon tahmin edilemedi."
+
+msgid "A linear trend replaces the GAM curve in {groups} because fewer than four distinct x values remain."
+msgstr "Dörtten az farklı x değeri kaldığı için şu gruplarda GAM eğrisi yerine doğrusal eğilim gösterilir: {groups}."
+
+msgid "A shortest-path calculation raised a warning. {detail}"
+msgstr "En kısa yol hesaplanırken bir uyarı alındı. {detail}"
+
+msgid "Absence of a statistically significant difference does not establish equivalence. Missing tests or intervals do not establish absence of a difference."
+msgstr "İstatistiksel olarak anlamlı bir fark saptanmaması eşdeğerliği kanıtlamaz. Test veya güven aralığı sonucunun olmaması, fark olmadığı anlamına gelmez."
+
+msgid "All subjects have the same visit ranks. Durbin-Conover comparisons are unavailable."
+msgstr "Ziyaretlerin sıra değerleri tüm katılımcılarda aynıdır. Durbin-Conover karşılaştırmaları yapılamadı."
+
+msgid "Approximate p-value may be unreliable"
+msgstr "Yaklaşık p-değeri güvenilir olmayabilir"
+
+msgid "At least one contrast has no residual variation. The sphericity correction may be unavailable. Review the measurements before interpreting the omnibus test."
+msgstr "En az bir kontrastta artık değişkenlik yok. Küresellik düzeltmesi uygulanamayabilir. Genel testi yorumlamadan önce ölçümleri inceleyin."
+
+msgid "At least one paired difference is constant. The pairwise test family and its brackets are omitted."
+msgstr "En az bir ölçüm çifti için fark tüm katılımcılarda sabittir. İkili testler ve karşılaştırma ayraçları gösterilmedi."
+
+msgid "At least one variable is constant within this group."
+msgstr "Bu grupta en az bir değişken sabittir."
+
+msgid "Bands show percentages of the back-transformed group mean in original units."
+msgstr "Bantlar, özgün birimlere geri dönüştürülen grup ortalamasının yüzdelerini gösterir."
+
+msgid "Bayes factors are unavailable for {n} pair(s) despite estimated posteriors. Check numerical convergence before interpreting the evidence."
+msgstr "Sonsal dağılımlar tahmin edildiği hâlde {n} çift için Bayes faktörü hesaplanamadı. Kanıtı yorumlamadan önce sayısal yakınsamayı kontrol edin."
+
+msgid "Bayes factors are unavailable for {n} pair(s) in subgroup '{grp}' despite estimated posteriors. Check numerical convergence before interpreting the evidence."
+msgstr "'{grp}' alt grubunda sonsal dağılımlar tahmin edildiği hâlde {n} çift için Bayes faktörü hesaplanamadı. Kanıtı yorumlamadan önce sayısal yakınsamayı kontrol edin."
+
+msgid "Bayes factors are unavailable. The evidence threshold could not be assessed."
+msgstr "Bayes faktörleri hesaplanamadı. Kanıt eşiğine ulaşılıp ulaşılmadığı değerlendirilemedi."
+
+msgid "Bayes factors were unavailable for {n} other pairs."
+msgstr "Diğer {n} çift için Bayes faktörü hesaplanamadı."
+
+msgid "Bonett-Wright"
+msgstr "Bonett-Wright"
+
+msgid "Bootstrap interval unavailable for ordinal epsilon-squared for {vars}. The Kruskal-Wallis statistic, p-value and point estimate are still shown."
+msgstr "Şu değişkenlerin sıralı epsilon-kare değeri için bootstrap güven aralığı hesaplanamadı: {vars}. Kruskal-Wallis istatistiği, p-değeri ve nokta tahmini gösterilmeye devam ediyor."
+
+msgid "Check for at least three complete pairs and make sure both variables retain variation after Winsorization."
+msgstr "En az üç eksiksiz gözlem çifti bulunduğunu ve Winsorize işleminden sonra her iki değişkende de değişkenlik kaldığını kontrol edin."
+
+msgid "Check for at least three complete pairs and variation in both variables."
+msgstr "En az üç eksiksiz gözlem çifti bulunduğunu ve her iki değişkenin de değişkenlik gösterdiğini kontrol edin."
+
+msgid "Confidence interval unavailable"
+msgstr "Güven aralığı hesaplanamadı"
+
+msgid "Degree counts links incident on a node, including both incoming and outgoing links in a directed network. In Strength mode, weighted strength sums the weights of those links. A node with fewer links can have greater strength if its links carry larger weights."
+msgstr "Derece bir düğüme bağlı kenarların sayısıdır. Yönlü ağlarda gelen ve giden kenarlar birlikte sayılır. Güç modunda ağırlıklı güç bu kenarların ağırlıkları toplamıdır. Bağlantıları daha yüksek ağırlıklar taşıyan bir düğümün daha az bağlantısı olsa bile gücü daha yüksek olabilir."
+
+msgid "Describe counts and proportions within groups. A within-group departure from expected proportions does not establish a difference between groups."
+msgstr "Her grup için sayıları ve oranları bildirin. Bir gruptaki oranların beklenen oranlardan sapması gruplar arasında fark olduğunu göstermez."
+
+msgid "Each p-value above a bar compares counts in that group with the expected proportions. Only the separate subtitle addresses the comparison between measurements or groups."
+msgstr "Her çubuğun üzerindeki p-değeri o gruptaki sayıları beklenen oranlarla karşılaştırır. Ölçümler veya gruplar arasındaki karşılaştırma yalnızca ayrı alt başlıkta yer alır."
+
+msgid "Each p-value above a bar compares the counts in that group with the expected proportions. No between-group test is displayed. Even groups with identical compositions can each differ from their expected proportions."
+msgstr "Her çubuğun üzerindeki p-değeri o gruptaki sayıları beklenen oranlarla karşılaştırır. Gruplar arası bir test gösterilmiyor. Dağılımları aynı olan grupların her birinde bile oranlar beklenen değerlerden farklı olabilir."
+
+msgid "Each slice represents its share of the sample. A departure from the expected proportions describes the distribution of this outcome."
+msgstr "Her dilim ilgili kategorinin örneklemdeki payını gösterir. Beklenen oranlardan sapma bu sonuç değişkeninin dağılımını tanımlar."
+
+msgid "Edge weights within a component span more than 12 orders of magnitude. Small path differences may exceed the available precision."
+msgstr "Bir bileşendeki en büyük kenar ağırlığı en küçüğünün 10¹² katından fazladır. Sayısal hassasiyet yol uzunluklarındaki küçük farkları ayırt etmeye yetmeyebilir."
+
+msgid "Effect size intervals are shown where estimable."
+msgstr "Etki büyüklüğüne ait güven aralıkları hesaplanabildiğinde gösterilir."
+
+msgid "Every group is constant. Ordinary ANOVA and pooled pairwise tests require positive within-group variation. Only descriptive summaries are available."
+msgstr "Her grupta değerler sabittir. Klasik ANOVA ve ortak varyansa dayalı ikili testler grup içinde pozitif varyans gerektirir. Yalnızca betimsel özetler sunulabilir."
+
+msgid "Expected counts below 5 in the 2 × 2 table led to the use of Fisher's exact test."
+msgstr "2 × 2 tabloda 5'in altında beklenen sayılar bulunduğu için Fisher kesin testi kullanıldı."
+
+msgid "Fewer than three complete pairs are available."
+msgstr "Üçten az eksiksiz gözlem çifti var."
+
+msgid "Fisher's exact test is reported in {panels} because some expected counts are below 5. Other tested panels use Pearson's chi-square test and bias-corrected Cramér's V."
+msgstr "Bazı beklenen sayılar 5'in altında olduğu için şu panellerde Fisher kesin testi raporlanır: {panels}. Test uygulanan diğer panellerde Pearson ki-kare testi ve yanlılığı düzeltilmiş Cramér V katsayısı kullanılır."
+
+msgid "For independent case frequencies, proportions are generally more stable at n≥30; when n<100 each case spans multiple squares, so always report exact counts alongside the 100-square grid. Sample-size guidance applies to case frequencies only. Normalized weights do not determine the number of patients."
+msgstr "Bağımsız olgu sayılarında oranlar genellikle n≥30 olduğunda daha kararlıdır. n<100 olduğunda her olgu birden fazla kare kaplar. Bu nedenle 100 karelik ızgaranın yanında kesin sayıları da bildirin. Örneklem büyüklüğüne ilişkin öneriler yalnızca olgu sayıları için geçerlidir. Normalize edilmiş ağırlıklar hasta sayısını belirlemez."
+
+msgid "For {outcome}, the Pearson goodness-of-fit approximation is unreliable when an expected count under the specified proportions is below 5. Affected tests: {tests}. Avoid significance claims from these p-values. For two categories, consider a separate exact binomial test. This check concerns composition and is separate from any association test."
+msgstr "{outcome} için belirtilen oranlar altında beklenen sayılardan biri 5'in altındaysa Pearson uyum iyiliği testinin yaklaşık sonucu güvenilir değildir. Etkilenen testler: {tests}. Bu p-değerlerine dayanarak anlamlılık sonucu çıkarmayın. İki kategori için ayrıca kesin binom testi yapmayı değerlendirin. Bu kontrol kategori dağılımıyla ilgilidir ve ilişki testlerinden ayrıdır."
+
+msgid "Highest Weighted Strength:"
+msgstr "En yüksek ağırlıklı güç:"
+
+msgid "If the weights are case frequencies, n={n} weighted cases. Proportions in a sample this small may be unstable."
+msgstr "Ağırlıklar olgu sayılarını gösteriyorsa ağırlıklı olgu sayısı n={n} olur. Bu kadar küçük bir örneklemde oranlar kararsız olabilir."
+
+msgid "If the weights are case frequencies, these categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."
+msgstr "Ağırlıklar olgu sayılarını gösteriyorsa şu kategorilerde 5'ten az olgu vardır ve tahmini oranlar kararsız olabilir: {items}."
+
+msgid "If the weights are case frequencies, these panel categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."
+msgstr "Ağırlıklar olgu sayılarını gösteriyorsa şu panel kategorilerinde 5'ten az olgu vardır ve tahmini oranlar kararsız olabilir: {items}."
+
+msgid "If the weights are case frequencies, these panels have fewer than 30 cases and their proportions may be unstable: {panels}."
+msgstr "Ağırlıklar olgu sayılarını gösteriyorsa şu panellerde 30'dan az olgu vardır ve oranlar kararsız olabilir: {panels}."
+
+msgid "Kruskal-Wallis uses a chi-squared approximation with tie correction. The normal approximation with a continuity correction applies only to the two-group Mann-Whitney test."
+msgstr "Kruskal-Wallis testi eşit sıra değerleri için düzeltilmiş ki-kare yaklaşımını kullanır. Süreklilik düzeltmeli normal yaklaşım yalnızca iki gruplu Mann-Whitney testinde kullanılır."
+
+msgid "LOESS confidence band unavailable because the fit did not yield finite interval limits. The curve is shown without a band."
+msgstr "Sonlu aralık sınırları hesaplanamadığı için LOESS güven bandı çizilemedi. Eğri bantsız gösterilir."
+
+msgid "LOESS confidence band unavailable for {groups} because the fits did not yield finite interval limits. These curves are shown without bands."
+msgstr "Şu gruplarda sonlu aralık sınırları hesaplanamadığı için LOESS güven bandı çizilemedi: {groups}. Bu eğriler bantsız gösterilir."
+
+msgid "Measures how often a node lies on shortest paths between other nodes (Freeman, 1977; reciprocal tie strength 1/w per Opsahl et al., 2010 in Strength mode). High betweenness depends on the network and path costs. Establishing a workflow delay or biological mechanism requires separate evidence."
+msgstr "Bir düğümün diğer düğümler arasındaki en kısa yollarda ne sıklıkta yer aldığını ölçer (Freeman, 1977; Güç modunda Opsahl ve ark., 2010 uyarınca bağ gücünün tersi 1/w kullanılır). Yüksek arasındalık, ağa ve yol maliyetlerine bağlıdır. İş akışında gecikme veya biyolojik bir mekanizma olduğunu göstermek için ayrıca kanıt gerekir."
+
+msgid "No GAM curve can be drawn because x is constant."
+msgstr "x sabit olduğu için GAM eğrisi çizilemez."
+
+msgid "No correlation summary is available for the overall sample. See the notice above."
+msgstr "Tüm örneklem için korelasyon özeti mevcut değil. Yukarıdaki bildirime bakın."
+
+msgid "Not testable (zero within-group variance)"
+msgstr "Test uygulanamaz (grup içi varyans sıfır)"
+
+msgid "Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group. One setting applies to all panels, so the brackets were removed from every panel."
+msgstr "Not: Şu alt grup panellerinde ikili karşılaştırmalar yapılamadı: {panels}. Olası nedenler bir grupta 2'den az gözlem bulunması veya Winsorize edilmiş varyansın sıfır olması (sağlam istatistiklerde), 2'den az grup kalması ya da sonuç değişkeninin tüm örneklemde veya her grubun içinde sabit olmasıdır. Tüm paneller aynı ayarı kullandığı için karşılaştırma ayraçları tüm panellerden kaldırıldı."
+
+msgid "Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group."
+msgstr "Not: Ana grafikte ikili karşılaştırmalar gösterilmedi. Olası nedenler bir grupta 2'den az gözlem bulunması veya Winsorize edilmiş varyansın sıfır olması (sağlam istatistiklerde), 2'den az grup kalması ya da sonuç değişkeninin tüm örneklemde veya her grubun içinde sabit olmasıdır."
+
+msgid "Only the descriptive scatter plot is available."
+msgstr "Yalnızca betimsel saçılım grafiği gösterilebilir."
+
+msgid "Only {eligible} of {total} groups were eligible for the centroid comparison. Each needs at least two observations and finite within-group variability on both axes."
+msgstr "Toplam {total} gruptan yalnızca {eligible} tanesi merkez noktalarının karşılaştırılması için uygun bulundu. Her grupta en az iki gözlem olmalı ve her iki eksendeki grup içi değişkenlik sonlu olmalıdır."
+
+msgid "Paired comparison unavailable because there were no discordant pairs."
+msgstr "Uyumsuz çift bulunmadığı için eşleştirilmiş karşılaştırma yapılamadı."
+
+msgid "Pairwise comparisons unavailable"
+msgstr "İkili karşılaştırmalar yapılamadı"
+
+msgid "Panel {panel}: Pearson's chi-square approximation may be unreliable because {low} of {tot} expected counts are below 5."
+msgstr "{panel} paneli: Toplam {tot} beklenen sayının {low} tanesi 5'in altında olduğu için Pearson ki-kare yaklaşımı güvenilir olmayabilir."
+
+msgid "Parametric comparisons could not be estimated for {vars} because every group had zero within-group variance."
+msgstr "Şu değişkenlerde her grubun kendi içindeki varyansı sıfır olduğundan parametrik karşılaştırmalar yapılamadı: {vars}."
+
+msgid "Pearson's goodness-of-fit test compares the observed category counts with the expected proportions. The expected counts equal the sample size times those proportions."
+msgstr "Pearson uyum iyiliği testi, kategorilerdeki gözlenen sayıları beklenen oranlarla karşılaştırır. Beklenen sayılar, örneklem büyüklüğü ile bu oranların çarpımıdır."
+
+msgid "Perfect Winsorized alignment"
+msgstr "Winsorize edilmiş değerler arasında tam doğrusal ilişki"
+
+msgid "Perfect linear alignment"
+msgstr "Tam doğrusal ilişki"
+
+msgid "Perfect linear alignment. No correlation test is shown."
+msgstr "Tam doğrusal ilişki var. Korelasyon testi gösterilmiyor."
+
+msgid "Pooled and split samples"
+msgstr "Birleştirilmiş ve alt gruplara ayrılmış örneklemler"
+
+msgid "Proportion of actual distinct connections vs. all possible connections (0-1 scale). <strong>Rule-of-thumb bands:</strong> ≤0.2 = sparse, >0.2–0.5 = moderate, >0.5 = dense. These illustrative bands do not establish a biological mechanism."
+msgstr "Mevcut farklı bağlantıların tüm olası bağlantılara oranı (0-1 ölçeği). <strong>Yaklaşık sınıflandırma:</strong> ≤0,2 = seyrek, >0,2–0,5 = orta, >0,5 = yoğun. Bu örnek aralıklar biyolojik bir mekanizmanın kanıtı değildir."
+
+msgid "Report the counts, proportions and sampling setting. A one-variable distribution cannot establish an effect of treatment or diagnostic accuracy."
+msgstr "Sayıları, oranları ve örnekleme koşullarını bildirin. Tek değişkenin dağılımı, tedavi etkisini veya tanısal doğruluğu gösteremez."
+
+msgid "Requested confidence level:"
+msgstr "İstenen güven düzeyi:"
+
+msgid "Robust comparisons could not be estimated for {vars} because a required Winsorized variance was zero or undefined after 20% trimming."
+msgstr "%20 budamadan sonra gerekli Winsorize edilmiş varyanslardan biri sıfır veya tanımsız olduğundan {vars} için sağlam karşılaştırmalar yapılamadı."
+
+msgid "Selected test unavailable:"
+msgstr "Seçilen test uygulanamıyor:"
+
+msgid "Shaded bands show pointwise 95% LOESS confidence intervals for series with finite interval limits."
+msgstr "Gölgeli bantlar, aralık sınırları sonlu olan serilerde LOESS için noktasal %95 güven aralıklarını gösterir."
+
+msgid "Sparse goodness-of-fit expectations"
+msgstr "Uyum iyiliği testinde düşük beklenen sayılar"
+
+msgid "Spearman rho = {est}"
+msgstr "Spearman rho = {est}"
+
+msgid "Statistical subtitles are disabled."
+msgstr "İstatistiksel alt başlıklar kapalı."
+
+msgid "Test unavailable because the paired changes have no residual variation."
+msgstr "Eşleştirilmiş ölçümlerdeki değişimlerde artık varyasyon olmadığından test uygulanamıyor."
+
+msgid "The Bayes factor is unavailable for this pair. Its posterior estimate alone cannot establish the strength of evidence."
+msgstr "Bu çift için Bayes faktörü hesaplanamadı. Sonsal kestirim tek başına kanıtın gücünü göstermez."
+
+msgid "The Bayes factor is unavailable. The posterior estimate is shown separately."
+msgstr "Bayes faktörü hesaplanamadı. Sonsal kestirim ayrıca gösteriliyor."
+
+msgid "The Bayesian correlation is unavailable for perfectly aligned measurements."
+msgstr "Ölçümler arasında tam doğrusal ilişki olduğunda Bayesyen korelasyon hesaplanamıyor."
+
+msgid "The approximate t-test p-value can be unreliable when the Winsorized values align perfectly, especially with small samples or many ties. Inspect the original pairs before drawing conclusions."
+msgstr "Winsorize edilmiş değerler arasında tam doğrusal ilişki varsa yaklaşık t-testinin p-değeri, özellikle küçük örneklemlerde veya çok sayıda eşit değer olduğunda, güvenilir olmayabilir. Sonuç çıkarmadan önce özgün ölçüm çiftlerini inceleyin."
+
+msgid "The approximation may be unreliable because {low} of {tot} within-panel expected counts are below 5. Fisher's exact tests in individual panels do not provide an exact stratified test."
+msgstr "Panellerdeki {tot} hücrenin {low} tanesinde beklenen sayı 5’in altında olduğundan yaklaşım güvenilir olmayabilir. Her panelde ayrı ayrı uygulanan Fisher kesin testleri, tabakalı analiz için kesin test sağlamaz."
+
+msgid "The asymptotic Cochran-Mantel-Haenszel p-value may be unreliable because {low} of {tot} within-panel expected counts are below 5."
+msgstr "Panellerdeki {tot} hücrenin {low} tanesinde beklenen sayı 5’in altında olduğundan Cochran-Mantel-Haenszel testinin asimptotik p-değeri güvenilir olmayabilir."
+
+msgid "The bootstrap interval and the test disagree at the 5% threshold"
+msgstr "Bootstrap aralığı ile test sonucu %5 eşiğinde uyuşmuyor"
+
+msgid "The chi-square test of association compares the outcome distributions across groups. A within-group test of proportions answers a different question."
+msgstr "Ki-kare ilişki testi, sonuç dağılımlarını gruplar arasında karşılaştırır. Grup içi oran testi başka bir soruyu yanıtlar."
+
+msgid "The conditional odds ratio is omitted because the estimate or its interval reaches a boundary."
+msgstr "Kestirim veya aralığı bir sınır değerine ulaştığı için koşullu odds oranı gösterilmiyor."
+
+msgid "The conditional odds ratio is omitted in {panels} because the estimate or its interval reaches a boundary."
+msgstr "{panels} panellerinde kestirim veya aralığı bir sınır değerine ulaştığı için koşullu odds oranı gösterilmiyor."
+
+msgid "The entities %s have the highest degree (%.0f incident links each)."
+msgstr "Şu düğümlerin derecesi en yüksektir: %s (her birine bağlı %.0f bağlantı)."
+
+msgid "The entities %s tie for first place with a weighted strength of %.4g each."
+msgstr "%s düğümleri, her biri %.4g ağırlıklı güçle birinciliği paylaşıyor."
+
+msgid "The entity '%s' is the most connected node by degree (%.0f incident links)."
+msgstr "'%s' derece bakımından en çok bağlantıya sahip düğümdür (%.0f bağlantı)."
+
+msgid "The entity '%s' ranks first with a weighted strength of %.4g."
+msgstr "'%s' düğümü %.4g ağırlıklı güçle ilk sıradadır."
+
+msgid "The group labels refer to separate tests of composition. No overall test of association is displayed."
+msgstr "Grup etiketleri, her grubun bileşimi için ayrı bir testi gösterir. Genel bir ilişki testi gösterilmiyor."
+
+msgid "The overall correlation is unavailable because 20% Winsorization left no variation in at least one variable."
+msgstr "%20 Winsorize edildikten sonra en az bir değişkende varyasyon kalmadığından genel korelasyon hesaplanamıyor."
+
+msgid "The p-values are unadjusted. Account for the number of groups, outcomes and split panels when interpreting several tests."
+msgstr "p-değerlerine düzeltme uygulanmadı. Birden fazla testi yorumlarken grup, sonuç değişkeni ve alt grup paneli sayılarını dikkate alın."
+
+msgid "The parametric test could not be estimated for {vars}. Every group is constant, so the plots show distributions without a test subtitle."
+msgstr "{vars} için parametrik test hesaplanamadı. Her grubun kendi içindeki değerler sabit olduğundan grafiklerde dağılımlar test alt başlığı olmadan gösteriliyor."
+
+msgid "The pooled bar chart uses {n} observations. Rows with a missing Subgroup Analysis value are excluded from both pooled and split bars."
+msgstr "Birleştirilmiş çubuk grafikte {n} gözlem kullanılıyor. Alt Grup Analizi değeri eksik olan satırlar hem birleştirilmiş grafikten hem de alt grup grafiklerinden çıkarılır."
+
+msgid "The pooled pie chart uses {total} observations, including those missing Split By. The split panels use {used} observations with a known split value."
+msgstr "Birleştirilmiş pasta grafiğinde, Alt Gruba Göre Böl değeri eksik olanlar dahil {total} gözlem kullanılıyor. Alt grup panellerinde bu değeri bilinen {used} gözlem kullanılıyor."
+
+msgid "The separate p-values for each group compare that group's counts with expected proportions. They do not test for differences across groups."
+msgstr "Her grubun p-değeri, o gruptaki sayıların beklenen oranlara uygunluğunu değerlendirir. Bu değerler gruplar arasındaki farkları sınamaz."
+
+msgid "The variables are perfectly or nearly perfectly aligned in {panels}. The correlation test and its interval are unavailable there. Check for duplicate measurements or a change of units."
+msgstr "{panels} panellerinde değişkenler arasında tam veya tama yakın doğrusal ilişki var. Bu panellerde korelasyon testi ve güven aralığı hesaplanamıyor. Ölçümlerin yinelenip yinelenmediğini ve birimlerin değişip değişmediğini kontrol edin."
+
+msgid "The variables are perfectly or nearly perfectly aligned. The correlation test and its interval are unavailable. Check for duplicate measurements or a change of units."
+msgstr "Değişkenler arasında tam veya tama yakın doğrusal ilişki var. Korelasyon testi ve güven aralığı hesaplanamıyor. Ölçümlerin yinelenip yinelenmediğini ve birimlerin değişip değişmediğini kontrol edin."
+
+msgid "The {method} adjustment covers {k} dependent variables. Effect size intervals are shown where estimable."
+msgstr "{method} düzeltmesi {k} bağımlı değişkeni kapsar. Etki büyüklüğü aralıkları hesaplanabildiğinde gösterilir."
+
+msgid "There were no discordant pairs, so McNemar's test was unavailable."
+msgstr "Uyumsuz çift olmadığından McNemar testi uygulanamadı."
+
+msgid "There were no discordant pairs. Report observed agreement and the paired counts. McNemar's test is undefined."
+msgstr "Uyumsuz çift yok. Gözlenen uyumu ve eşleştirilmiş gözlem sayılarını bildirin. McNemar testi tanımsızdır."
+
+msgid "This <strong>scatter plot</strong> examines the monotonic relationship (Spearman's rank correlation) between <code>{groupVar}</code> and <code>{depVar}</code>. Perfect rank alignments use an exact two-sided permutation probability conditional on the observed ties. The Bonett-Wright interval is unavailable at perfect alignment or with fewer than four pairs."
+msgstr "Bu <strong>saçılım grafiği</strong>, <code>{groupVar}</code> ile <code>{depVar}</code> arasındaki monoton ilişkiyi (Spearman sıra korelasyonu) inceler. Sıralamalar tam uyumlu veya birbirinin tam tersi olduğunda, gözlenen eşit sıralara koşullu iki yönlü kesin permütasyon olasılığı kullanılır. Bu durumlarda veya dörtten az çift varsa Bonett-Wright aralığı hesaplanamaz."
+
+msgid "This <strong>scatter plot</strong> uses a 20% Winsorized Pearson correlation between <code>{groupVar}</code> and <code>{depVar}</code>. With g = floor(0.20 × n) observations clamped in each tail, the test uses n - 2g - 2 degrees of freedom. The percentile bootstrap interval uses 599 paired resamples."
+msgstr "Bu <strong>saçılım grafiğinde</strong>, <code>{groupVar}</code> ile <code>{depVar}</code> arasındaki %20 Winsorize edilmiş Pearson korelasyonu kullanılır. Her kuyrukta g = floor(0.20 × n) gözlem sınır değerine çekilir ve test n - 2g - 2 serbestlik derecesiyle yapılır. Yüzdelik bootstrap aralığı için gözlem çiftleri 599 kez yeniden örneklenir."
+
+msgid "This analysis does not compute sensitivity, specificity or predictive values."
+msgstr "Bu analizde duyarlılık, özgüllük veya prediktif değerler hesaplanmaz."
+
+msgid "Tolerance bands use the back-transformed group mean. Any offset for zeros is removed before applying each percentage in the original units. A zero center gives a band of zero width."
+msgstr "Tolerans bantları, özgün ölçeğe geri dönüştürülen grup ortalamasına dayanır. Her yüzdeyi özgün birimlerde uygulamadan önce sıfırlar için eklenen sabit çıkarılır. Merkez sıfırsa bant genişliği de sıfırdır."
+
+msgid "Winsorization left no variation in at least one variable in {groups}. The robust correlation is unavailable in these groups."
+msgstr "{groups} gruplarında Winsorize işleminden sonra en az bir değişkende varyasyon kalmadı. Bu gruplarda sağlam korelasyon hesaplanamıyor."
+
+msgid "Winsorization left no variation in at least one variable."
+msgstr "Winsorize işleminden sonra en az bir değişkende varyasyon kalmadı."
+
+msgid "With discordant pairs, the plotting package computes the McNemar chi-square without a continuity correction. This differs from the base R default."
+msgstr "Uyumsuz çiftler varsa grafik paketi McNemar ki-kare istatistiğini süreklilik düzeltmesi olmadan hesaplar. Bu, temel R paketinin varsayılanından farklıdır."
+
+msgid "Within-group goodness-of-fit tests against expected proportions (unadjusted p-values)"
+msgstr "Beklenen oranlara göre grup içi uyum iyiliği testleri (düzeltilmemiş p-değerleri)"
+
+msgid "Within-group goodness-of-fit tests compare each group's counts with the expected proportions. The p-values are unadjusted. No between-group test is displayed."
+msgstr "Grup içi uyum iyiliği testleri, her gruptaki sayıları beklenen oranlarla karşılaştırır. p-değerlerine düzeltme uygulanmadı. Gruplar arası test gösterilmiyor."
+
+msgid "Within-group goodness-of-fit tests compare each group's counts with the expected proportions. Their p-values are unadjusted."
+msgstr "Grup içi uyum iyiliği testleri, her gruptaki sayıları beklenen oranlarla karşılaştırır. Bu testlerin p-değerlerine düzeltme uygulanmadı."
+
+msgid "Within-group goodness-of-fit tests compare the category counts in each group with the expected proportions. The p-values above the bars are unadjusted."
+msgstr "Grup içi uyum iyiliği testleri, her gruptaki kategori sayılarını beklenen oranlarla karşılaştırır. Çubukların üzerindeki p-değerlerine düzeltme uygulanmadı."
+
+msgid "Within-group goodness-of-fit tests only"
+msgstr "Yalnızca grup içi uyum iyiliği testleri"
+
+msgid "Within-group tests compare the category counts with the expected proportions. They cannot establish whether the distributions differ between groups."
+msgstr "Grup içi testler, kategori sayılarını beklenen oranlarla karşılaştırır. Dağılımların gruplar arasında farklı olup olmadığını gösteremez."
+
+msgid "[Report observed agreement and the paired counts.]"
+msgstr "[Gözlenen uyumu ve eşleştirilmiş gözlem sayılarını bildirin.]"
+
+msgid "[Report observed and expected counts. Explain the sparse expectations and any separately performed exact analysis.]"
+msgstr "[Gözlenen ve beklenen sayıları bildirin. Düşük beklenen sayıları ve ayrıca yapılan kesin analizleri açıklayın.]"
+
+msgid "percentile bootstrap"
+msgstr "yüzdelik bootstrap"
+
+msgid "pooled"
+msgstr "birleştirilmiş"
+
+msgid "{dep} by {group} in {panel} yielded {result}."
+msgstr "{panel} panelinde {dep} ile {group} arasındaki ilişki için {result} elde edildi."
+
+msgid "{dep} by {group} yielded {result}."
+msgstr "{dep} ile {group} arasındaki ilişki için {result} elde edildi."
+
+msgid "{method} for {var} across {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, bootstrap interval unavailable, n = {nObs})."
+msgstr "{var} için {nGroups} grupta {method} ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, bootstrap aralığı hesaplanamadı, n = {nObs})."
+
+msgid "{met} of {evaluated} available Bayes factors meet the threshold for at least moderate evidence (BF<sub>10</sub> ≥ 3)."
+msgstr "Hesaplanabilen {evaluated} Bayes faktörünün {met} tanesi en az orta düzeyde kanıt eşiğini karşılıyor (BF<sub>10</sub> ≥ 3)."
+
+msgid "{nLarge} weighted units in the largest facet panel. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted units here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."
+msgstr "En büyük panelde {nLarge} ağırlıklı birim var. Waffle ızgarasında her zaman 100 kare bulunduğundan burada bir kare yaklaşık {perSquare} ağırlıklı birimi temsil eder. Küçük ancak klinik açıdan önemli kategoriler bu ölçekte görünmeyebilir. Oranları özet metninden okuyun."
+
+msgid "{nLarge} weighted units overall. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted units here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."
+msgstr "Toplam {nLarge} ağırlıklı birim var. Waffle ızgarasında her zaman 100 kare bulunduğundan burada bir kare yaklaşık {perSquare} ağırlıklı birimi temsil eder. Küçük ancak klinik açıdan önemli kategoriler bu ölçekte görünmeyebilir. Oranları özet metninden okuyun."
+
+msgid "{n} pairs meet the significance threshold."
+msgstr "{n} çift anlamlılık eşiğini karşılıyor."
+
+msgid "{rows} rows contribute {total} weighted units. Only case frequencies determine a sample size from this total. With normalized or other weights, use the sampling design to assess precision."
+msgstr "{rows} satır toplam {total} ağırlıklı birim sağlıyor. Bu toplam yalnızca ağırlıklar olgu frekanslarını gösterdiğinde örneklem büyüklüğünü verir. Normalize edilmiş veya başka türde ağırlıklar için kestirimin kesinliğini örnekleme tasarımına göre değerlendirin."
+
+msgid "{rows} rows contributed {units} weighted units. In this summary, n denotes the sum of weights. It counts observations only for frequency data."
+msgstr "{rows} satır toplam {units} ağırlıklı birim sağladı. Bu özette n, ağırlıkların toplamıdır. Yalnızca frekans verilerinde gözlem sayısını gösterir."
+
+msgid "{scope} (N = {n}, minimum expected count = {expected})"
+msgstr "{scope} (N = {n}, en düşük beklenen sayı = {expected})"
+
+msgid "{test} returned an asymptotic {p}."
+msgstr "{test} için asimptotik sonuç {p} olarak bulundu."
+
+msgid "{var}: Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming."
+msgstr "{var}: %20 budamadan sonra gerekli Winsorize edilmiş varyanslardan biri sıfır veya tanımsız olduğundan sağlam karşılaştırmalar yapılamıyor."
+
+msgid "±{pct}%"
+msgstr "±%{pct}"
+
+msgid "nonzero"
+msgstr "sıfırdan farklı"

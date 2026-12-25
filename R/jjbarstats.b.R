@@ -25,6 +25,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
             # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
             .noticeList = list(),
+            .gofWarnings = NULL,
 
             .addNotice = function(type, title, content) {
                 private$.noticeList[[length(private$.noticeList) + 1]] <- list(
@@ -323,7 +324,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
             .methodDescription = function(data) {
                 if (isFALSE(private$.option("resultssubtitle")))
-                    return(.("Descriptive statistics"))
+                    return(if (private$.ratioUsed())
+                        .("Within-group goodness-of-fit tests only")
+                    else .("Descriptive statistics"))
                 # Bayes first: statsExpressions ignores `paired` for type = "bayes".
                 if (identical(private$.option("typestatistics"), "bayes"))
                     return(.("Bayesian contingency table analysis"))
@@ -395,7 +398,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     "<p><strong>", .("Statistical Method:"), "</strong> ", test_method, "</p>",
                     if (isTRUE(private$.option("proportiontest")) &&
                         !identical(private$.option("typestatistics"), "bayes"))
-                        paste0("<p><strong>", .("Proportion Tests:"), "</strong> ", .("one goodness-of-fit test per group; the p-values above the bars are not adjusted for multiple testing"), "</p>")
+                        paste0("<p><strong>", .("Proportion Tests:"), "</strong> ", .("Within-group goodness-of-fit tests compare the category counts in each group with the expected proportions. The p-values above the bars are unadjusted."), "</p>")
                     else "",
                     if (!is.null(self$options$grvar)) paste0(
                         "<p><strong>", .("Subgroup Analysis:"), "</strong> ",
@@ -631,7 +634,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     return(invisible(NULL))
                 }
 
-                warnings <- character()
+                warnings <- private$.gofWarnings
                 recommendations <- character()
 
                 # Check group sizes for chi-square validity across every dependent variable.
@@ -769,6 +772,18 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             },
 
             .generateInterpretationGuide = function(analysis_data) {
+                if (private$.ratioUsed() && !isTRUE(private$.option("resultssubtitle"))) {
+                    text <- paste0(
+                        "<p>", .("Each p-value above a bar compares the counts in that group with the expected proportions. No between-group test is displayed. Even groups with identical compositions can each differ from their expected proportions."), "</p>",
+                        "<p>", .("The p-values are unadjusted. Account for the number of groups, outcomes and split panels when interpreting several tests."), "</p>",
+                        if (length(private$.gofWarnings))
+                            paste0("<p>", paste(private$.gofWarnings, collapse = " "), "</p>") else "",
+                        if (identical(self$options$clinicalpreset, "diagnostic"))
+                            paste0("<p>", .("This analysis does not compute sensitivity, specificity or predictive values."), "</p>") else ""
+                    )
+                    self$results$interpretation$setContent(text)
+                    return(invisible(NULL))
+                }
                 # Cohen's cut-offs (0.1 / 0.3 / 0.5) are for df* = 1. For an r x c table
                 # they divide by sqrt(min(r, c) - 1), and the subtitle's V is the
                 # bias-corrected one. Compute per outcome so a 3x3 is not read on a 2x2 scale.
@@ -858,7 +873,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     )
                 }
 
-                sig_section <- if (is_bayes) {
+                sig_section <- if (length(private$.gofWarnings)) {
+                    paste0("<p>", paste(private$.gofWarnings, collapse = " "), "</p>",
+                           "<p>", .("Within-group tests compare the category counts with the expected proportions. They cannot establish whether the distributions differ between groups."), "</p>")
+                } else if (is_bayes) {
                     paste0(
                         "<p><strong>", .("Bayesian Evidence:"), "</strong></p>",
                         "<ul>",
@@ -888,6 +906,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 interpretation_content <- paste0(
                     "<div style='padding: 15px; background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #17a2b8; margin: 10px 0; color: inherit;'>",
                     "<h4 style='margin-top: 0;'> ", .("How to Interpret Results"), "</h4>",
+                    if (private$.ratioUsed() && !length(private$.gofWarnings))
+                        paste0("<p>", .("Each p-value above a bar compares counts in that group with the expected proportions. Only the separate subtitle addresses the comparison between measurements or groups."), "</p>") else "",
                     sig_section,
                     effect_section,
                     
@@ -1052,6 +1072,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     "<p>", methods_s1, methods_prop, " ", methods_ci, " ", methods_n, "</p>",
                     
                     "<h5>", .("Results:"), "</h5>",
+                    if (length(private$.gofWarnings))
+                        paste0("<p>", paste(private$.gofWarnings, collapse = " "), "</p>") else "",
                     results_prompt,
                     # The example used to assert a significant association
                     # unconditionally - wrong whenever the result was null.
@@ -1326,6 +1348,18 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                 mydata <- mydata[complete.cases(mydata[relevant_vars]), , drop = FALSE]
                 n_na_dropped <- nrow(self$data) - nrow(mydata)
+
+                # A literal empty level is a distinct category. Keep its rows and
+                # give it a unique label for split-list indexing and panel titles.
+                split_var <- self$options$grvar
+                if (!is.null(split_var) && any(as.character(mydata[[split_var]]) == "")) {
+                    values <- as.factor(mydata[[split_var]])
+                    labels <- levels(values)
+                    labels[labels == ""] <- utils::tail(
+                        make.unique(c(labels, .("(Blank)")), sep = " "), 1L)
+                    levels(values) <- labels
+                    mydata[[split_var]] <- values
+                }
 
                 if (nrow(mydata) == 0) {
                     jmvcore::reject(.("No complete data rows available: every row has a missing value in at least one selected variable."))
@@ -1665,13 +1699,22 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 ))
             }
 
-            # run ----
             ,
+            .clearAnalysisText = function() {
+                # HTML clients skip an empty string. Send an explicit empty element.
+                for (id in c("summary", "assumptions", "interpretation", "report", "todo"))
+                    self$results[[id]]$setContent("<div></div>")
+            },
+
+            # run ----
             .run = function() {
+                private$.gofWarnings <- NULL
                 # Reset per-run state so notices do not accumulate across successive
                 # runs / plot resizes.
                 private$.noticeList <- list()
                 private$.renderNotices()
+
+                private$.clearAnalysisText()
 
                 # Always generate About content
                 private$.generateAboutContent()
@@ -1700,12 +1743,6 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     )
 
                     self$results$todo$setContent(todo)
-                    # module audit 2026-12-07 [LOW] (C2): the client skips an "" Html update, so a
-                    # ticked panel kept its old text after the variables were removed.
-                    self$results$summary$setContent("<div></div>")
-                    self$results$assumptions$setContent("<div></div>")
-                    self$results$interpretation$setContent("<div></div>")
-                    self$results$report$setContent("<div></div>")
                     return()
 
                 } else {
@@ -1804,6 +1841,13 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                 .("%d of %d rows had a missing value in a selected variable and were excluded; %d rows were analyzed."),
                                 n_dropped, nrow(self$data), nrow(prepared_data)))
 
+                        if (!is.null(self$options$grvar) &&
+                            anyNA(self$data[[self$options$grvar]])) {
+                            private$.addNotice("INFO", .("Pooled and split samples"), .fmt(
+                                .("The pooled bar chart uses {n} observations. Rows with a missing Subgroup Analysis value are excluded from both pooled and split bars."),
+                                n = n_effective))
+                        }
+
                         # Multiplicity. ggbarstats' per-group proportion tests are never
                         # adjusted (p.adjust.method is forwarded into contingency_table(),
                         # whose `...` ignores it), and several outcomes/strata are several tests.
@@ -1857,7 +1901,18 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         # variable but the message is usually identical.
                         seen_ratio_msgs <- character()
                         for (dv in self$options$dep) {
-                            n <- private$.computeRatioDecision(prepared_data, dv)$notice
+                            decision <- private$.computeRatioDecision(prepared_data, dv)
+                            if (private$.ratioUsed()) {
+                                sparse <- .jjSparseGof(prepared_data, dv, self$options$group,
+                                    self$options$grvar, self$options$counts, decision$ratio,
+                                    within = TRUE)
+                                if (!is.null(sparse)) {
+                                    private$.gofWarnings <- c(private$.gofWarnings, sparse)
+                                    private$.addNotice("STRONG_WARNING",
+                                        .("Sparse goodness-of-fit expectations"), sparse)
+                                }
+                            }
+                            n <- decision$notice
                             if (!is.null(n) && !(n[[3]] %in% seen_ratio_msgs)) {
                                 seen_ratio_msgs <- c(seen_ratio_msgs, n[[3]])
                                 private$.addNotice(n[[1]], n[[2]], n[[3]])
@@ -1919,6 +1974,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         }
 
                     }, error = function(e) {
+                        private$.clearAnalysisText()
                         # Reset cache on error and let jmvcore::reject() / jamovi present the error once
                         private$.cached_data <- NULL
                         private$.validation_passed <- FALSE

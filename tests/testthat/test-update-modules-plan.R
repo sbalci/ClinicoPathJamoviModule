@@ -463,3 +463,28 @@ testthat::test_that("generated test runners default to edition 3 and preserve an
   plan_env$ensure_testthat_runner(d)
   testthat::expect_identical(unname(read.dcf(desc_file)[1, "Config/testthat/edition"]), "2")
 })
+
+testthat::test_that("a sibling patch release survives distribution without versioning its peers", {
+  skip_if_plan_missing()
+  u <- base_umbrella(c(analysis_files("first", "One"), analysis_files("second", "Two")))
+  reg <- fixture_registry(u, list(
+    one = list(directory = module_dir("one"), menu_groups = "One",
+               minimum_release = list(version = "9.9.10", date = "2026-01-02")),
+    two = list(directory = module_dir("two"), menu_groups = "Two")))
+  plan <- plan_env$compute_distribution_plan(reg)
+  testthat::expect_length(plan$errors, 0)
+  testthat::expect_equal(plan$modules$one$description$version, "9.9.10")
+  testthat::expect_equal(plan$modules$one$description$date, "2026-01-02")
+  testthat::expect_equal(plan$modules$two$description$version, "9.9.9")
+  testthat::expect_equal(plan$modules$two$description$date, "2026-01-01")
+  groups <- plan_env$analysis_version_groups(plan)
+  testthat::expect_equal(basename(groups[["9.9.10"]]), "first.a.yaml")
+  testthat::expect_equal(basename(groups[["9.9.9"]]), "second.a.yaml")
+  reg$config$new_version <- "9.10.0.01"
+  reg$config$new_date <- "2026-01-03"
+  newer <- plan_env$compute_distribution_plan(reg)
+  testthat::expect_equal(newer$modules$one$description$version, "9.10.0.01")
+  testthat::expect_equal(newer$modules$one$description$date, "2026-01-03")
+  testthat::expect_setequal(basename(plan_env$analysis_version_groups(newer)[["9.10.0"]]),
+                            c("first.a.yaml", "second.a.yaml"))
+})

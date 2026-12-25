@@ -279,7 +279,7 @@ children:
         children:
           - type: CheckBox
             name: exclude_missing
-            label: Exclude missing values
+            label: Complete cases only
           - type: CheckBox
             name: showInterpretation
             label: Chart interpretation

@@ -224,6 +224,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .run = function() {
+            # Keep the fixed labels but invalidate estimates before validation.
+            self$results$plot$setState(NULL)
+            self$results$naturalSummary$setContent("<div></div>")
+            self$results$assumptions$setContent("<div></div>")
+            for (key in self$results$summary$rowKeys)
+                self$results$summary$setRow(rowKey = key,
+                    values = list(count = "", value = "", details = ""))
+            .deleteTableRows(self$results$correlation)
             private$.pending_notices <- list()
             for (item in self$results$items) {
                 if (inherits(item, "Notice")) item$setVisible(FALSE)
@@ -234,7 +242,6 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Validation failures propagate directly via jmvcore::reject() to
             # jamovi's native error banner without catching or hiding panels.
             if (is.null(self$options$xvar) || is.null(self$options$yvar)) {
-                .deleteTableRows(self$results$correlation)
                 return()
             }
 
@@ -253,7 +260,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             data <- private$.cleanData()
 
             # Emit data-quality jamovi Notices (STRONG_WARNING / WARNING at top, INFO at bottom)
-            private$.checkDataQuality(data)
+            no_band <- private$.checkDataQuality(data)
 
             # Calculate summary statistics
             private$.checkpoint()  # Checkpoint before statistical calculations
@@ -278,7 +285,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             # Save plot data for rendering
-            private$.savePlotData(data)
+            private$.savePlotData(no_band)
         },
 
         # Comprehensive data cleaning and validation
@@ -364,18 +371,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     x_data <- factor(x_data, levels = x_levels)
                 }
                 data[[xvar]] <- x_data
-            } else if (is.factor(x_data)) {
-                # Check if factor levels are meaningful for ordering
-                levels_numeric <- suppressWarnings(as.numeric(levels(x_data)))
-                if (!any(is.na(levels_numeric))) {
-                    # Reorder factor levels numerically while preserving ordered class
-                    data[[xvar]] <- factor(
-                        x_data,
-                        levels = levels(x_data)[order(levels_numeric)],
-                        ordered = is.ordered(x_data)
-                    )
-                }
             }
+            # Numeric-looking factor labels still follow the declared category order.
 
             # Validate Y variable (must be numeric)
             y_raw <- data[[yvar]]
@@ -1506,7 +1503,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
         # Main plotting function - now modular and testable
         .plot = function(image, ggtheme, theme, ...) {
-            # render-route: data - state holds ready flag only (no raw dataset rows serialized in .omv)
+            # render-route: data - state holds a ready flag and any failed band indices
             st <- image$state
             if (is.null(st)) return(FALSE)
 
@@ -1533,7 +1530,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Theme first: jamovi's ggtheme includes colour scales that would
             # otherwise replace the palette the user picked.
             p <- private$.addLabelsAndTheme(p, plot_data, ggtheme = ggtheme)
-            p <- private$.addGroupingAndLines(p, plot_data, theme = theme)
+            p <- private$.addGroupingAndLines(p, plot_data, theme = theme,
+                                               no_band = if (!is.data.frame(st)) st$no_band)
             p <- private$.addTrendlines(p, plot_data)
             p <- private$.addReferenceLines(p, plot_data)
 
@@ -1542,9 +1540,24 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             TRUE
         },
 
-        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a ready flag in image$state; .plot() rebuilds from self$data under requiresData: true (guide Section 17)
-        .savePlotData = function(data) {
-            self$results$plot$setState(list(ready = TRUE))
+        .savePlotData = function(no_band) {
+            state <- list(ready = TRUE)
+            if (length(no_band)) state$no_band <- unname(no_band)
+            self$results$plot$setState(state)
+        },
+
+        # Match the LOESS prediction grid used by geom_smooth. Four distinct x
+        # values suffice for drawing a curve but do not guarantee residual df.
+        .loessBandAvailable = function(x, y) {
+            d <- data.frame(x = as.numeric(x), y = y)
+            grid <- data.frame(x = seq(min(d$x), max(d$x), length.out = 80L))
+            tryCatch(suppressWarnings({
+                fit <- stats::loess(y ~ x, data = d, span = 0.75)
+                pred <- stats::predict(fit, newdata = grid, se = TRUE)
+                half <- stats::qt(.975, pred$df) * pred$se.fit
+                length(half) == nrow(grid) && all(is.finite(pred$fit + half)) &&
+                    all(is.finite(pred$fit - half))
+            }), error = function(e) FALSE)
         },
 
         # === NEW HELPER FUNCTIONS FOR MODULAR DESIGN ===
@@ -1715,8 +1728,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
             repeated_x <- anyDuplicated(data[c(xvar, groupby)]) > 0L
             if (!smooth_everywhere && repeated_x) {
-                warn_notices[["repeatedX"]] <- .(
-                    "Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory.")
+                warn_notices[["repeatedX"]] <- .("Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory.")
             }
 
             # Check LOESS smoothing feasibility for discrete X or groups with < 4 unique X values
@@ -1742,9 +1754,32 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
             }
 
+            no_band <- integer()
+            if (isTRUE(self$options$confidence) && isTRUE(self$options$smooth) && x_cont) {
+                groups <- if (is.null(groupby)) list(seq_len(nrow(data))) else
+                    split(seq_len(nrow(data)), droplevels(as.factor(data[[groupby]])))
+                eligible <- vapply(groups, function(i)
+                    length(unique(data[[xvar]][i])) >= 4L, logical(1))
+                no_band <- which(vapply(groups, function(i) {
+                    x <- data[[xvar]][i]
+                    length(unique(x)) >= 4L &&
+                        !private$.loessBandAvailable(x, data[[self$options$yvar]][i])
+                }, logical(1)))
+                if (length(no_band)) {
+                    warn_notices[["loessBandUnavailable"]] <- if (is.null(groupby))
+                        .("LOESS confidence band unavailable because the fit did not yield finite interval limits. The curve is shown without a band.")
+                    else .fmt(
+                        .("LOESS confidence band unavailable for {groups} because the fits did not yield finite interval limits. These curves are shown without bands."),
+                        groups = paste(names(groups)[no_band], collapse = ", "))
+                }
+            }
+
             # Disclose what the shaded confidence band actually represents
             if (isTRUE(self$options$confidence)) {
-                if (smooth_everywhere) {
+                if (length(no_band)) {
+                    if (sum(eligible) > length(no_band))
+                        info_notices[["confidenceBandInfo"]] <- .("Shaded bands show pointwise 95% LOESS confidence intervals for series with finite interval limits.")
+                } else if (smooth_everywhere) {
                     info_notices[["confidenceBandInfo"]] <- .("The shaded band is the 95% confidence interval of a LOESS fit, not the uncertainty of the plotted points themselves.")
                 } else if (isTRUE(self$options$smooth) && x_cont && !is.null(groupby)) {
                     # Mixed: LOESS (with band) where a series has >= 4 distinct X,
@@ -1769,6 +1804,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             for (nm in names(info_notices)) {
                 private$.emitNotice(nm, jmvcore::NoticeType$INFO, info_notices[[nm]], position = "bottom")
             }
+            no_band
         },
 
         # Generate natural language summary.
@@ -1922,7 +1958,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         # Add grouping, lines, confidence intervals, and points
-        .addGroupingAndLines = function(p, plot_data, theme = NULL) {
+        .addGroupingAndLines = function(p, plot_data, theme = NULL, no_band = NULL) {
             xvar <- self$options$xvar
             groupby <- self$options$groupby
             x_cont <- private$.isContinuousX(plot_data[[xvar]])
@@ -1964,6 +2000,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     smooth_df <- plot_data[as.character(plot_data[[groupby]]) %in% smooth_grps, , drop = FALSE]
                     fallback_df <- plot_data[as.character(plot_data[[groupby]]) %in% fallback_grps, , drop = FALSE]
 
+                    if (length(no_band)) {
+                        omit <- as.character(smooth_df[[groupby]]) %in% grp_lvls[no_band]
+                        if (any(omit)) {
+                            p <- p + ggplot2::geom_smooth(data = smooth_df[omit, , drop = FALSE],
+                                method = "loess", se = FALSE, linewidth = 1.2)
+                            smooth_df <- smooth_df[!omit, , drop = FALSE]
+                        }
+                    }
                     if (nrow(smooth_df) > 0L) {
                         if (isTRUE(self$options$confidence)) {
                             private$.checkpoint(flush = FALSE)
@@ -2018,7 +2062,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 n_ux <- length(unique(plot_data[[xvar]]))
 
                 if (isTRUE(self$options$smooth) && x_cont && n_ux >= 4L) {
-                    if (isTRUE(self$options$confidence)) {
+                    if (isTRUE(self$options$confidence) && !length(no_band)) {
                         private$.checkpoint(flush = FALSE)
                         p <- p + ggplot2::geom_smooth(
                             method = "loess", se = TRUE, alpha = 0.2,

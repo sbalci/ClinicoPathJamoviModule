@@ -120,7 +120,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
         .populateExplanations = function() {
             title <- .("Interpreting Imbalance-Aware Classification Metrics")
             p_acc <- .("Raw accuracy vs. majority baseline: on imbalanced pathology benchmarks, predicting only the dominant class achieves raw accuracy equal to the majority-class prevalence (the no-information rate). Accuracy gain (Accuracy - Majority Baseline) and the exact one-sided binomial test assess whether raw accuracy actually exceeds always guessing the majority class.")
-            p_bacc <- .("Balanced accuracy vs. random baseline (1/K): balanced accuracy is the unweighted average of per-class recall across all K observed reference classes. Any single-class classifier scores exactly 1/K (BAcc Gain = 0), regardless of class imbalance.")
+            p_bacc <- .("Balanced accuracy vs. random baseline (1/K): balanced accuracy is the unweighted average of per-class recall across all K observed reference classes. A classifier always predicting one of the observed reference classes scores exactly 1/K (BAcc Gain = 0), regardless of class imbalance. A classifier always predicting a label outside the reference classes scores 0.")
             p_f1_mcc <- .("Macro-F1 and multiclass MCC: macro-F1 weights every class equally via the harmonic mean of precision and recall; multiclass Matthews correlation coefficient (Gorodkin's RK) summarizes the full confusion matrix from -1 to +1, yielding 0 for single-class collapse and +1 only for perfect prediction across all classes.")
             p_collapse <- .("Collapse vs. chance diagnostics: a classifier is flagged for majority-class collapse only when predictions concentrate heavily in one class AND minority-class recall or baseline-adjusted discrimination fails. A well-calibrated classifier on a rare-event cohort with high minority recall is not flagged as collapsed.")
             p_cluster <- .("Cluster bootstrap intervals: when multiple tiles, regions, or VQA prompts come from the same slide or patient, provide a cluster ID so percentile bootstrap intervals resample whole slides or patients rather than treating correlated observations as independent.")
@@ -336,6 +336,17 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
 
                 truth_cc <- truth_norm$values[complete]
                 pred_cc <- pred_norm$values[complete]
+                if (isTRUE(self$options$nirTest) && !is.null(cluster_norm) &&
+                    anyDuplicated(cluster_norm$values[complete & !is.na(cluster_norm$values)])) {
+                    private$.addNotice(
+                        "WARNING",
+                        .("NIR test assumes independent observations"),
+                        jmvcore::format(
+                            .("For '{model}', repeated slide/patient IDs were detected. Do not interpret p (Acc > Maj) as valid inference for correlated rows; cluster bootstrap does not adjust this binomial p-value. Use cluster-aware inference for correlated observations."),
+                            model = model_name
+                        )
+                    )
+                }
                 if (length(unique(truth_cc)) < 2L) {
                     if (length(pred_vars) == 1L) {
                         jmvcore::reject(
@@ -836,11 +847,12 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 stringsAsFactors = FALSE
             )
 
-            maj_ref <- stats::median(base_df$maj_baseline, na.rm = TRUE)
-            rnd_ref <- stats::median(base_df$rnd_baseline, na.rm = TRUE)
+            maj_ref <- base_df$maj_baseline[1L]
+            rnd_ref <- base_df$rnd_baseline[1L]
 
             plot_state <- list(
                 bars = bars_df,
+                baselines = base_df,
                 maj_ref = maj_ref,
                 rnd_ref = rnd_ref,
                 metric_levels = metric_labels,
@@ -849,6 +861,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 y_label = .("Score"),
                 x_label = if (length(valid_models) > 1L) .("Model") else .("Metric"),
                 legend_title = .("Metric"),
+                baseline_caption = .("Per-model baselines: dashed = majority class; dotted = random (1/K). Models with missing predictions may evaluate different cohorts."),
                 maj_label = jmvcore::format(.("Majority baseline ({val})"), val = sprintf("%.2f", maj_ref)),
                 rnd_label = jmvcore::format(.("Random baseline 1/K ({val})"), val = sprintf("%.2f", rnd_ref))
             )
@@ -920,7 +933,26 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     )
             }
 
-            p <- p +
+            if (length(plot_state$model_levels) > 1L && is.data.frame(plot_state$baselines)) {
+                refs <- plot_state$baselines
+                refs$x <- match(refs$model, plot_state$model_levels)
+                p <- p +
+                    ggplot2::geom_segment(
+                        data = refs, inherit.aes = FALSE,
+                        ggplot2::aes(x = .data$x - 0.4, xend = .data$x + 0.4,
+                                     y = .data$maj_baseline, yend = .data$maj_baseline),
+                        linetype = "dashed", color = "#64748b", linewidth = 0.6
+                    ) +
+                    ggplot2::geom_segment(
+                        data = refs, inherit.aes = FALSE,
+                        ggplot2::aes(x = .data$x - 0.4, xend = .data$x + 0.4,
+                                     y = .data$rnd_baseline, yend = .data$rnd_baseline),
+                        linetype = "dotted", color = "#b91c1c", linewidth = 0.7
+                    ) +
+                    ggplot2::labs(caption = plot_state$baseline_caption)
+            } else {
+                # Legacy saved states have only shared reference lines.
+                p <- p +
                 ggplot2::geom_hline(yintercept = maj_ref, linetype = "dashed", color = "#64748b", linewidth = 0.6) +
                 ggplot2::geom_hline(yintercept = rnd_ref, linetype = "dotted", color = "#b91c1c", linewidth = 0.7) +
                 ggplot2::annotate(
@@ -934,7 +966,9 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     x = Inf, y = rnd_ref,
                     label = plot_state$rnd_label,
                     hjust = 1.05, vjust = -0.4, size = 3.0, color = "#b91c1c"
-                ) +
+                )
+            }
+            p <- p +
                 ggplot2::coord_cartesian(ylim = c(y_min, y_max)) +
                 ggtheme +
                 ggplot2::scale_fill_manual(values = cols)

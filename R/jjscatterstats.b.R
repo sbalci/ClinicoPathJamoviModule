@@ -152,7 +152,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 xv_gam <- checkData[[self$options$dep]]
                 ok_gam <- private$.completePairs(checkData)
                 n_ux_gam <- if (!is.null(xv_gam)) length(unique(xv_gam[ok_gam])) else 0L
-                if (n_ux_gam > 0L && n_ux_gam < 4L) {
+                if (n_ux_gam == 1L) {
+                    private$.appendWarning(.("No GAM curve can be drawn because x is constant."))
+                } else if (n_ux_gam %in% 2:3) {
                     private$.appendWarning(.fmt(
                         .("<b>GAM smoothing needs more unique x values:</b> '{var}' has only {n} unique values, so a linear trend line is drawn instead."),
                         var = htmltools::htmlEscape(self$options$dep), n = n_ux_gam), type = "WARNING")
@@ -221,7 +223,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     winsor_collapsed <- TRUE
                     bad_w <- c(if (!xw_ok) self$options$dep, if (!yw_ok) self$options$group)
                     private$.appendWarning(.fmt(
-                        .("<b>Robust correlation not computed:</b> 20% Winsorization collapsed {vars} to zero variance (common when at least 80% of values are tied). Switch Statistical Approach to Nonparametric (Spearman) instead."),
+                        .("<b>Overall robust correlation not computed:</b> 20% Winsorization collapsed {vars} to zero variance. Consider a rank correlation if it answers your question."),
                         vars = paste(bad_w, collapse = ", ")
                     ), type = "STRONG_WARNING")
                 }
@@ -257,22 +259,38 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 n_active_groups <- length(unique(g_col[complete & g_non_na]))
                 degen_grps <- character(0)
                 tiny_grps <- character(0)
+                collapsed_grps <- character(0)
+                linear_grps <- character(0)
                 for (lv in g_lvls) {
                     idx <- g_non_na & (as.character(g_col) == lv)
                     xg <- x_vals[idx]; yg <- y_vals[idx]
                     ok_g <- is.finite(xg) & is.finite(yg)
                     ng <- sum(ok_g)
+                    if (identical(self$options$smoothMethod, "gam") &&
+                        length(unique(xg[ok_g])) %in% 2:3)
+                        linear_grps <- c(linear_grps, htmltools::htmlEscape(lv))
                     if (ng < 3L || length(unique(xg[ok_g])) < 2L || length(unique(yg[ok_g])) < 2L) {
                         degen_grps <- c(degen_grps, paste0(htmltools::htmlEscape(lv), " (n = ", ng, ")"))
                         next
                     }
                     if (ng < 10L)
                         tiny_grps <- c(tiny_grps, paste0(htmltools::htmlEscape(lv), " (n = ", ng, ")"))
-                    main_reports_p <- show_frequentist_split &&
-                        (!identical(ty_now, "robust") || (win_var_ok(xg[ok_g]) && win_var_ok(yg[ok_g])))
+                    collapsed <- identical(ty_now, "robust") &&
+                        (!win_var_ok(xg[ok_g]) || !win_var_ok(yg[ok_g]))
+                    if (collapsed)
+                        collapsed_grps <- c(collapsed_grps, htmltools::htmlEscape(lv))
+                    main_reports_p <- show_frequentist_split && !collapsed
                     if (!same_var && (main_reports_p || show_publication_split))
                         n_pvalue_groups <- n_pvalue_groups + 1L
                 }
+                if (length(linear_grps))
+                    private$.appendWarning(.fmt(
+                        .("A linear trend replaces the GAM curve in {groups} because fewer than four distinct x values remain."),
+                        groups = paste(linear_grps, collapse = ", ")))
+                if (length(collapsed_grps))
+                    private$.appendWarning(.fmt(
+                        .("Winsorization left no variation in at least one variable in {groups}. The robust correlation is unavailable in these groups."),
+                        groups = paste(collapsed_grps, collapse = ", ")), type = "STRONG_WARNING")
                 if (n_pvalue_groups > 1L) {
                     message <- if (show_frequentist_split) {
                         .("<b>One test per group, unadjusted.</b> Frequentist results in the split plots report raw p-values for {groups} groups. If you are screening groups rather than testing one pre-specified comparison, adjust the p-values (Holm or FDR) before drawing conclusions.")
@@ -294,22 +312,18 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.warnStatisticalCaveats(checkData)
             .renderNativeNotices(self, private$.warningList)
 
-            if (isTRUE(self$options$showSummary) && (degenerate || winsor_collapsed || same_var || n_complete < 3L)) {
-                msg_unavail <- if (winsor_collapsed) {
-                    .("Summary unavailable: 20% Winsorization collapsed at least one variable to zero variance. Consider Spearman (Nonparametric) correlation instead.")
-                } else {
-                    .("Summary unavailable: correlation could not be computed for the current selection.")
-                }
+            if (isTRUE(self$options$showSummary) && (degenerate || same_var || n_complete < 3L)) {
+                msg_unavail <- .("Summary unavailable: correlation could not be computed for the current selection.")
                 self$results$summary$setContent(paste0(
                     "<div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid rgba(128, 128, 128, 0.6); padding: 14px; margin: 8px 0; color: inherit;'>",
                     "<p style='margin: 0;'>", msg_unavail, "</p></div>"
                 ))
             }
 
-            if (!degenerate && !winsor_collapsed && !same_var && n_complete >= 3L &&
+            if (!degenerate && !same_var && n_complete >= 3L &&
                 (show_subtitle || isTRUE(self$options$showSummary))) {
                 pooled <- NULL
-                if (!bayes_boundary) {
+                if (!bayes_boundary && !winsor_collapsed) {
                     private$.checkpoint()
                     pooled <- withr::with_seed(self$options$seed, private$.computeCorrStats(
                         x_vals, y_vals, type = ty_now, conf_level = self$options$conflevel,
@@ -317,7 +331,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (!isTRUE(pooled$valid) || !isTRUE(is.finite(pooled$estimate)))
                         pooled <- NULL
                 }
-                private$.generateSummary(checkData, pooled)
+                private$.generateSummary(checkData, pooled, winsor_collapsed)
                 if (is.null(pooled))
                     return()
                 info_msg <- if (n_active_groups > 1L) {
@@ -611,6 +625,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     else
                         .("<b>Size mapping skipped.</b> '{var}' has missing or non-finite values for {n} complete pairs. The plot uses a fixed size to show all pairs."),
                     var = htmltools::htmlEscape(self$options$sizevar), n = size_missing))
+            alpha_missing <- private$.missingMapping(d, self$options$alphavar)
+            if (alpha_missing > 0L)
+                private$.appendWarning(.fmt(
+                    if (alpha_missing == 1L)
+                        .("<b>Alpha mapping skipped.</b> '{var}' has a missing or non-finite value for one complete pair. The plot uses a fixed opacity for all pairs.")
+                    else
+                        .("<b>Alpha mapping skipped.</b> '{var}' has missing or non-finite values for {n} complete pairs. The plot uses a fixed opacity for all pairs."),
+                    var = htmltools::htmlEscape(self$options$alphavar), n = alpha_missing))
             shape_missing <- private$.missingMapping(d, self$options$shapevar)
             if (shape_missing > 0L) {
                 private$.appendWarning(.fmt(
@@ -866,11 +888,20 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             b <- suppressWarnings(as.numeric(base_seed))
             if (!is.finite(b)) b <- 20250101
             if (is.null(label)) return(as.integer(abs(b) %% 2147483629) + 1L)
-            h <- digest::digest(paste0(b, "|", as.character(label)), algo = "crc32", serialize = FALSE)
-            as.integer(strtoi(substr(h, 1L, 7L), base = 16L) %% 2147483629L) + 1L
+            .jjCorrelationPanelSeed(b, label)
         },
 
-        .generateSummary = function(d, st_all) {
+        .unavailableReason = function(st) {
+            if (isTRUE(st$boundary))
+                return(.("The Bayesian correlation is unavailable for perfectly aligned measurements."))
+            if (any(st$collapsed))
+                return(.("Winsorization left no variation in at least one variable."))
+            if (st$n < 3L)
+                return(.("Fewer than three complete pairs are available."))
+            .("At least one variable is constant within this group.")
+        },
+
+        .generateSummary = function(d, st_all, winsor_collapsed = FALSE) {
             if (!isTRUE(self$options$showSummary)) return(invisible(NULL))
 
             dep <- self$options$dep
@@ -880,16 +911,13 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             x_lbl <- htmltools::htmlEscape(dep)
             y_lbl <- htmltools::htmlEscape(grp)
 
-            if (is.null(st_all)) {
-                # Say so rather than leave the panel blank or showing the previous run's text
-                # (module audit 2026-12-07; the reason is in the notice above the plot).
-                self$results$summary$setContent(paste0("<p>",
-                    .("No correlation summary: the coefficient could not be computed for these data (see the notice above)."),
-                    "</p>"))
-                return(invisible(NULL))
-            }
-
-            main_sentence <- private$.formatSummarySentence(st_all, x_lbl, y_lbl, dp)
+            # A pooled failure says nothing about the estimability of a subgroup.
+            main_sentence <- if (winsor_collapsed)
+                .("The overall correlation is unavailable because 20% Winsorization left no variation in at least one variable.")
+            else if (is.null(st_all))
+                .("No correlation summary is available for the overall sample. See the notice above.")
+            else
+                private$.formatSummarySentence(st_all, x_lbl, y_lbl, dp)
             grp_html <- ""
 
             if (!is.null(self$options$grvar) && !is.null(d[[self$options$grvar]])) {
@@ -900,7 +928,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     unique(as.character(g_col[g_ok]))
                 }
-                if (length(g_lvls) > 1L) {
+                if (length(g_lvls) > 1L || (is.null(st_all) && length(g_lvls))) {
                     li_parts <- character(0)
                     for (lv in g_lvls) {
                         private$.checkpoint()
@@ -922,7 +950,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         } else {
                             li_parts <- c(li_parts, paste0(
                                 "<li><strong>", lv_esc, ":</strong> ",
-                                .("Correlation not computed (insufficient data)."),
+                                private$.unavailableReason(st_g),
                                 "</li>"
                             ))
                         }
@@ -1106,95 +1134,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ))
             }
 
-            if (identical(type, "nonparametric")) {
-                rx <- rank(x, ties.method = "average")
-                ry <- rank(y, ties.method = "average")
-                rho <- stats::cor(rx, ry)
-                S_stat <- (n^3 - n) * (1 - rho) / 6
-                has_ties <- (length(unique(x)) < n) || (length(unique(y)) < n)
-                if (!has_ties && n <= 1290L) {
-                    pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = TRUE)$p.value)
-                } else {
-                    # At perfect correlation, count the achievable extreme rank
-                    # alignments among distinct permutations of the tied Y margin
-                    # in log-space (exact for all n, no factorial overflow).
-                    if (abs(rho) >= 1 - 1e-12) {
-                        x_counts <- as.integer(table(x))
-                        y_counts <- as.integer(table(y))
-                        extremes <- as.integer(identical(x_counts, y_counts)) +
-                            as.integer(identical(x_counts, rev(y_counts)))
-                        log_perms <- lfactorial(n) - sum(lfactorial(y_counts))
-                        pv <- if (extremes > 0L) min(1, extremes * exp(-log_perms)) else 0
-                    } else {
-                        pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = FALSE)$p.value)
-                    }
-                }
-                # Bonett & Wright (2000) SE = sqrt((1 + rho^2 / 2) / (n - 3))
-                if (n > 3L && is.finite(rho) && abs(rho) < 1) {
-                    z <- stats::qnorm(1 - (1 - conf_level) / 2)
-                    se_bw <- sqrt((1 + (rho^2) / 2) / (n - 3))
-                    ci <- tanh(atanh(rho) + c(-1, 1) * z * se_bw)
-                } else {
-                    ci <- c(NA_real_, NA_real_)
-                }
-                return(list(
-                    valid = TRUE, type = "nonparametric", method = .("Spearman correlation"),
-                    estimate = as.numeric(rho),
-                    statistic = as.numeric(S_stat),
-                    df = NULL,
-                    p.value = as.numeric(pv),
-                    conf.low = ci[1L], conf.high = ci[2L],
-                    conf_level = conf_level, n = n
-                ))
-            }
-
-            if (identical(type, "robust")) {
-                tr <- 0.2
-                g <- as.integer(floor(tr * n))
-                win_vec <- function(v) {
-                    nv <- length(v)
-                    gv <- as.integer(floor(tr * nv))
-                    s <- sort(v)
-                    lo <- s[gv + 1L]; hi <- s[nv - gv]
-                    v[v < lo] <- lo; v[v > hi] <- hi; v
-                }
-                xw <- win_vec(x); yw <- win_vec(y)
-                if (length(unique(xw)) < 2L || length(unique(yw)) < 2L) {
-                    return(list(valid = FALSE, type = "robust", n = n, conf_level = conf_level))
-                }
-                rw <- stats::cor(xw, yw)
-                df_w <- n - 2L * g - 2L
-                tw <- if (abs(rw) >= 1) sign(rw) * Inf else rw * sqrt((n - 2) / (1 - rw^2))
-                pw <- if (df_w > 0L) 2 * stats::pt(-abs(tw), df = df_w) else NA_real_
-
-                # Wilcox (2012, Sec. 9.3.4) percentile bootstrap CI (matches WRS2::wincor)
-                nboot <- 599L
-                bvec <- numeric(nboot)
-                for (b in seq_len(nboot)) {
-                    idx <- sample.int(n, n, replace = TRUE)
-                    xb <- win_vec(x[idx]); yb <- win_vec(y[idx])
-                    bvec[b] <- if (length(unique(xb)) < 2L || length(unique(yb)) < 2L) NA_real_ else stats::cor(xb, yb)
-                }
-                bvec <- sort(bvec[is.finite(bvec)])
-                if (length(bvec) >= 50L) {
-                    alpha <- 1 - conf_level
-                    nb <- length(bvec)
-                    ilow <- max(1L, min(nb, as.integer(floor((alpha / 2) * nb + 0.5))))
-                    ihi  <- max(1L, min(nb, nb - ilow + 1L))
-                    ci <- c(bvec[ilow], bvec[ihi])
-                } else {
-                    ci <- c(NA_real_, NA_real_)
-                }
-                return(list(
-                    valid = TRUE, type = "robust", method = .("Winsorized Pearson correlation"),
-                    estimate = as.numeric(rw),
-                    statistic = as.numeric(tw),
-                    df = as.numeric(df_w),
-                    p.value = as.numeric(pw),
-                    conf.low = ci[1L], conf.high = ci[2L],
-                    conf_level = conf_level, n = n
-                ))
-            }
+            if (type %in% c("nonparametric", "robust"))
+                return(.jjPairCorrelation(self, x, y, type, conf_level))
 
             if (identical(type, "bayes")) {
                 # |r| = 1 (one measurement in two units, y = a + b x): correlationBF() returns
@@ -1306,7 +1247,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Adaptive smoothing method/formula: mgcv's default k=10 fails when x has
             # fewer than 10 unique values, silently dropping the smooth line.
-            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]], self$options$smoothMethod)
+            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]][private$.completePairs(plotData)],
+                                                  self$options$smoothMethod)
             smooth_method <- sm_spec$method
             smooth_formula <- sm_spec$formula
 
@@ -1416,8 +1358,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             xtitle <- labels$xtitle
             ytitle <- labels$ytitle
 
-            # Adaptive smoothing method/formula for grouped panels.
-            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]], self$options$smoothMethod)
+            # ggstatsplot accepts one smoothing specification. Start GAM panels
+            # with a safe line, then set the basis from each panel's actual data.
+            gam <- identical(self$options$smoothMethod, "gam")
+            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]],
+                                                  if (gam) "lm" else self$options$smoothMethod)
             smooth_method <- sm_spec$method
             smooth_formula <- sm_spec$formula
 
@@ -1469,12 +1414,26 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Attach validated per-panel subtitles/captions directly from each panel's
             # subset data frame, preventing broken `NULL == "NA"` plotmath on sparse strata.
             any_stats_drawn <- FALSE
-            if (show_sub && !same_var) {
+            if ((show_sub && !same_var) || gam) {
                 n_panels <- length(plot$patches$plots) + 1L
                 for (i in seq_len(n_panels)) {
                     private$.checkpoint()
                     pan <- plot[[i]]
                     pd <- pan$data
+                    if (gam) {
+                        spec <- private$.resolveSmoothSpec(pd[[self$options$dep]], "gam")
+                        for (j in seq_along(pan$layers)) {
+                            layer <- pan$layers[[j]]
+                            if (!inherits(layer$stat, "StatSmooth")) next
+                            params <- layer$stat_params
+                            params$method <- spec$method
+                            params$formula <- spec$formula
+                            # ggproto layers may be shared by sibling plots.
+                            pan$layers[[j]] <- ggplot2::ggproto(NULL, layer, stat_params = params)
+                        }
+                        plot[[i]] <- pan
+                    }
+                    if (!show_sub || same_var) next
                     lv_lbl <- if (!is.null(self$options$grvar) && self$options$grvar %in% names(pd) && nrow(pd) > 0L) {
                         as.character(pd[[self$options$grvar]][1L])
                     } else {
@@ -1504,7 +1463,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                         plot[[i]] <- pan + ggplot2::labs(subtitle = sub_expr, caption = cap_expr)
                     } else {
-                        plot[[i]] <- pan + ggplot2::labs(subtitle = .("Correlation not computed (insufficient data)"))
+                        plot[[i]] <- pan + ggplot2::labs(subtitle = private$.unavailableReason(st))
                     }
                 }
             }
@@ -1599,7 +1558,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     point_aes$shape <- rlang::sym(self$options$shapevar)
             }
 
-            if (!is.null(self$options$alphavar) && self$options$alphavar != "") {
+            if (!is.null(self$options$alphavar) && self$options$alphavar != "" &&
+                private$.missingMapping(plotData, self$options$alphavar) == 0L) {
                 point_aes$alpha <- rlang::sym(self$options$alphavar)
             }
 
@@ -1818,9 +1778,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             list(data = d, safe = stats::setNames(safe, orig))
         },
 
-        .ggpubrSpearmanLayer = function(data, x, y, digits, facet = NULL) {
-            # Use the same Spearman calculation as the main results. ggpubr
-            # delegates to cor.test(), which uses an approximation with tied ranks.
+        .ggpubrCorrelationLayer = function(data, x, y, digits, facet = NULL) {
+            # Share inference and threshold-aware precision with the main plot.
+            spearman <- identical(self$options$ggpubrCorrMethod, "spearman")
+            method <- if (spearman) "nonparametric" else "parametric"
             rows <- seq_len(nrow(data))
             panels <- if (is.null(facet)) list(rows) else split(rows, data[[facet]], drop = TRUE)
             label_name <- if (identical(facet, ".cor_label")) ".spearman_label" else ".cor_label"
@@ -1829,13 +1790,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             p_digits <- max(digits, 3L)
             p_cutoff <- 10^(-p_digits)
             labels[[label_name]] <- vapply(panels, function(panel) {
-                st <- private$.computeCorrStats(data[[x]][panel], data[[y]][panel],
-                                                type = "nonparametric")
+                st <- private$.computeCorrStats(data[[x]][panel], data[[y]][panel], type = method)
                 coef_text <- sprintf("%.*f", digits, st$estimate)
-                p_text <- sprintf("%.*f", p_digits, max(st$p.value, p_cutoff))
+                p_text <- private$.fmtStatVal(max(st$p.value, p_cutoff), p_digits,
+                                              cutoff = round(1 - self$options$conflevel, 10))
                 p_expr <- if (st$p.value < p_cutoff) bquote(italic(p) < .(p_text))
                           else bquote(italic(p) == .(p_text))
-                deparse1(bquote(list(rho == .(coef_text), .(p_expr))))
+                if (spearman) deparse1(bquote(list(rho == .(coef_text), .(p_expr))))
+                else deparse1(bquote(list(italic(R) == .(coef_text), .(p_expr))))
             }, character(1))
             mapping <- if (is.null(facet)) ggplot2::aes(label = .data[[label_name]])
                        else ggplot2::aes(label = .data[[label_name]], colour = .data[[facet]])
@@ -1873,9 +1835,6 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             mydata <- sn$data
 
             dp <- max(0L, min(5L, as.integer(self$options$k)))
-            p_dp <- max(dp, 3L)
-            spearman <- identical(self$options$ggpubrCorrMethod, "spearman")
-
             # Build scatter plot arguments
             args <- list(
                 data = mydata,
@@ -1890,10 +1849,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 add_element <- "reg.line"
                 args$conf.int <- TRUE
                 args$conf.int.level <- self$options$conflevel
-                args$cor.coef <- !spearman
-                if (!spearman) {
-                    args$cor.coeff.args <- list(r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
-                }
+                args$cor.coef <- FALSE
             } else if (self$options$ggpubrAddSmooth && can_corr) {
                 add_element <- "loess"
                 args$conf.int <- TRUE
@@ -1905,8 +1861,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             plot <- do.call(ggpubr::ggscatter, args)
-            if (self$options$ggpubrAddCorr && can_corr && spearman) {
-                plot <- plot + private$.ggpubrSpearmanLayer(mydata, sn$safe[[dep]], sn$safe[[group]], dp)
+            if (self$options$ggpubrAddCorr && can_corr) {
+                plot <- plot + private$.ggpubrCorrelationLayer(mydata, sn$safe[[dep]], sn$safe[[group]], dp)
             }
 
             if (self$options$ggpubrAddCorr && self$options$ggpubrAddSmooth && can_corr) {
@@ -1933,7 +1889,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list(method = "gam", formula = y ~ s(x, bs = "cs"))
             } else if (n_ux >= 4L) {
                 k_val <- max(3L, as.integer(n_ux - 1L))
-                list(method = "gam", formula = stats::as.formula(sprintf("y ~ s(x, bs = 'cs', k = %d)", k_val)))
+                list(method = "gam", formula = stats::as.formula(
+                    substitute(y ~ s(x, bs = "cs", k = K), list(K = k_val))))
             } else {
                 list(method = "lm", formula = y ~ x)
             }
@@ -1985,9 +1942,6 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             dp <- max(0L, min(5L, as.integer(self$options$k)))
-            p_dp <- max(dp, 3L)
-            spearman <- identical(self$options$ggpubrCorrMethod, "spearman")
-
             args <- list(
                 data = mydata,
                 x = sn$safe[[dep]],
@@ -2004,12 +1958,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 add_element <- "reg.line"
                 args$conf.int <- TRUE
                 args$conf.int.level <- self$options$conflevel
-                args$cor.coef <- !spearman
-                if (!spearman) {
-                    args$cor.coeff.args <- list(r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
-                }
+                args$cor.coef <- FALSE
             } else if (self$options$ggpubrAddCorr && any_valid) {
-                # Mixed valid/degenerate strata: attach reg.line and stat_cor only on valid strata
+                # Mixed valid/degenerate strata: add the line and label only for valid strata.
                 args$cor.coef <- FALSE
             } else if (self$options$ggpubrAddSmooth && any_valid) {
                 add_element <- "loess"
@@ -2029,14 +1980,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 plot <- plot +
                     ggplot2::geom_smooth(data = valid_df, method = "lm", formula = y ~ x,
                                          se = TRUE, level = self$options$conflevel)
-                if (!spearman) {
-                    plot <- plot + ggpubr::stat_cor(
-                        data = valid_df, method = "pearson", cor.coef.name = "R",
-                        r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
-                }
             }
-            if (self$options$ggpubrAddCorr && any_valid && spearman) {
-                plot <- plot + private$.ggpubrSpearmanLayer(
+            if (self$options$ggpubrAddCorr && any_valid) {
+                plot <- plot + private$.ggpubrCorrelationLayer(
                     valid_df, sn$safe[[dep]], sn$safe[[group]], dp, sn$safe[[grvar]])
             }
 

@@ -193,6 +193,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # init ----
 
         .init = function() {
+            # Preparation here can reject invalid measurement names before .run().
+            private$.clearResults()
             # Use configurable plot dimensions with smart scaling
             plotwidth <- if (!is.null(self$options$plotwidth)) self$options$plotwidth else 650
             plotheight <- if (!is.null(self$options$plotheight)) self$options$plotheight else 450
@@ -332,7 +334,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .safeNoteText(conditionMessage(effects))), init = FALSE)
                 return()
             }
-            pvalues <- .jjWithinPairedPValues(
+            status <- private$.pairedStatus(prepared, self$options$typestatistics)
+            pvalues <- if (!status$block_pairs) .jjWithinPairedPValues(
                 wide, type = self$options$typestatistics,
                 pairwise = self$options$pairwisecomparisons,
                 adjustment = self$options$padjustmethod)
@@ -447,23 +450,70 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             all(is.finite(spread)) && all(spread == 0)
         },
 
+        # A visit effect can fit exactly even when every visit has a large SD.
+        # Check matched differences before ANOVA rounds a zero residual up to
+        # a tiny positive number. A single constant contrast can invalidate
+        # the set of pairwise tests without invalidating the omnibus test.
+        .pairedStatus = function(long_data, type) {
+            status <- list(block_test = FALSE, block_pairs = FALSE, constant = FALSE,
+                           friedman = NULL)
+            if (is.null(long_data) || !nrow(long_data)) return(status)
+            k <- nlevels(long_data$measurement)
+            if (k < 2L) return(status)
+            idx <- order(long_data$measurement, long_data$rowid)
+            values <- matrix(long_data$value[idx], ncol = k)
+            rank_test <- identical(type, "nonparametric")
+            contrasts <- utils::combn(k, 2L, function(pair) {
+                d <- values[, pair[1]] - values[, pair[2]]
+                if (rank_test && k > 2L) return(all(sign(d) == sign(d[1])))
+                scale <- max(10 * abs(mean(d)), abs(values[, pair]))
+                diff(range(d)) <= .Machine$double.eps * scale
+            })
+            unchanged <- all(values == values[, 1L])
+            if (rank_test && k > 2L) {
+                # Identical within-case ranks leave no Durbin-Conover residual.
+                # Friedman itself is still defined unless every visit is tied.
+                status$block_pairs <- all(contrasts)
+                status$block_test <- unchanged
+                if (status$block_pairs && !unchanged)
+                    status$friedman <- stats::friedman.test(values)
+            } else {
+                status$constant <- all(contrasts)
+                status$block_test <- unchanged || (!rank_test && status$constant)
+                status$block_pairs <- unchanged || (!rank_test && any(contrasts))
+            }
+            status
+        },
+
+        # statsExpressions widens Friedman visits internally. Use unambiguous
+        # levels for both tests, preserving the original names in both charts.
+        .testData = function(prepared, type) {
+            k <- nlevels(prepared$measurement)
+            if (k > 2L && identical(type, "nonparametric"))
+                levels(prepared$measurement) <- paste0(".jj_visit_", seq_len(k))
+            prepared
+        },
+
         .computeSubtitleExpr = function(long_data, opts, num_measurements) {
             if (!isTRUE(opts$resultssubtitle)) return(NULL)
             if (is.na(num_measurements) || num_measurements < 2) return(NULL)
             # Constant paired differences: t, Yuen's t and AKP are infinite or undefined,
             # and effectsize 1.0.3 returns rank-biserial r = +1 (wrong sign) when every
             # difference is the same negative value. Stand the subtitle down for all types.
-            if (num_measurements == 2) {
-                lv <- levels(droplevels(long_data$measurement))
-                first <- long_data[long_data$measurement == lv[1], , drop = FALSE]
-                second <- long_data[long_data$measurement == lv[2], , drop = FALSE]
-                d <- first$value - second$value[match(first$rowid, second$rowid)]
-                d <- d[is.finite(d)]
-                if (length(d) >= 2L &&
-                    diff(range(d)) <= 10 * .Machine$double.eps * abs(mean(d))) {
-                    private$.subtitleFallback <- "paired differences are essentially constant"
-                    return(NULL)
-                }
+            status <- private$.pairedStatus(long_data, opts$typestatistics)
+            if (status$block_test || status$constant) {
+                private$.subtitleFallback <- "paired differences are essentially constant"
+                return(NULL)
+            }
+            if (!is.null(status$friedman)) {
+                ft <- status$friedman
+                n <- nrow(long_data) / num_measurements
+                return(bquote(list(
+                    chi["Friedman"]^2 * "(" * .(num_measurements - 1L) * ")" ==
+                        .(formatC(unname(ft$statistic), digits = opts$digits, format = "f")),
+                    italic(p) == .(format.pval(ft$p.value, digits = max(3L, opts$digits), eps = 0)),
+                    widehat(italic("W"))["Kendall"] == 1,
+                    .(.("Bootstrap interval unavailable")), italic(n)["pairs"] == .(n))))
             }
             # Leave the Bayesian path to ggstatsplot: taking the subtitle over
             # sets results.subtitle = FALSE, which also suppresses the
@@ -500,9 +550,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (statsSeedMatters(opts$typestatistics, "within", num_measurements))
                 withr::local_seed(self$options$seed)
 
+            test_data <- private$.testData(long_data, opts$typestatistics)
             res <- tryCatch(
                 rlang::inject(fn(
-                    data         = long_data,
+                    data         = test_data,
                     x            = !!rlang::sym("measurement"),
                     y            = !!rlang::sym("value"),
                     subject.id   = !!rlang::sym("rowid"),
@@ -829,7 +880,9 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(private$.prepared_data)
             }
             
-            # Reset data messages for new processing
+            # A rejected change must not leave a valid cache key with an
+            # empty message list when the previous measurement is restored.
+            private$.prepared_data <- NULL
             private$.data_messages <- character()
             private$.data_info_messages <- character()
             
@@ -1120,7 +1173,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         # Clinical interpretation helper
-        .generateClinicalInterpretation = function(num_measurements, test_type) {
+        .generateClinicalInterpretation = function(num_measurements, test_type, unavailable = FALSE) {
             interpretation_parts <- list()
             
             # Test explanation
@@ -1145,7 +1198,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paste0("<div style='background-color: rgba(138, 155, 172, 0.06);padding:15px;margin:10px 0;border-left:4px solid #007bff; color: inherit;'>"),
                 paste0("<h4 style='margin-top:0;color:#007bff;'>", .("Clinical Context"), "</h4>"),
                 paste0("<p>", clinical_context, "</p>"),
-                paste0("<p><strong>", .("Test Used:"), "</strong> ", test_explanation, "</p>"),
+                paste0("<p><strong>", if (unavailable) .("Selected test unavailable:") else
+                           .("Test Used:"), "</strong> ", test_explanation, "</p>"),
                 guidance,
                 "</div>"
             )
@@ -1154,7 +1208,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         # Generate analysis summary
-        .generateAnalysisSummary = function(opts, num_measurements) {
+        .generateAnalysisSummary = function(opts, num_measurements, status) {
             summary_parts <- list()
             
             # Analysis overview
@@ -1167,8 +1221,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             # Configuration summary
             config_items <- character()
+            if (status$block_test)
+                config_items <- c(config_items, .("Test unavailable because the paired changes have no residual variation."))
             if (opts$pairwisecomparisons) {
-                config_items <- c(config_items, .("Pairwise comparisons enabled"))
+                config_items <- c(config_items, if (status$block_pairs)
+                    .("Pairwise comparisons unavailable") else .("Pairwise comparisons enabled"))
             }
             if (opts$centralityplotting) {
                 config_items <- c(config_items, .("Central tendency displayed"))
@@ -1230,11 +1287,21 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
         },
 
+        # Clear previous output before validation, including an incomplete selection.
+        # jamovi skips empty HTML strings, so send a non-empty blank element.
+        .clearResults = function() {
+            private$.resetMessages()
+            self$results$todo$setContent("<div></div>")
+            self$results$summary$setContent("<div></div>")
+            self$results$interpretation$setContent("<div></div>")
+            self$results$plot$setVisible(FALSE)
+            self$results$ggpubrPlot$setVisible(FALSE)
+            private$.populatePairedEffects(NULL)
+        },
+
         # run ----
         .run = function() {
-
-            # Clear optional results even when inputs were removed or data preparation fails.
-            private$.populatePairedEffects(NULL)
+            private$.clearResults()
             # The explanations panel holds STATIC method text and its visibility
             # is governed declaratively by `visible: (showExplanations)` in
             # .r.yaml. Populate it unconditionally - when it was filled only in
@@ -1255,10 +1322,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results$todo$setVisible(visible = TRUE)
                 self$results$todo$setContent(todo)
                 
-                # Hide plot output when no variables selected
-                self$results$plot$setVisible(visible = FALSE)
-                self$results$ggpubrPlot$setVisible(visible = FALSE)
-                
                 # Hide other outputs as well
                 self$results$interpretation$setVisible(visible = FALSE)
                 if (!is.null(self$results$summary)) {
@@ -1268,9 +1331,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
 
             } else {
-                # Clear messages for actual analysis
-                private$.resetMessages()
-                
                 # Check messages from presets and data quality each run
                 private$.applyClinicalPresets()
                 # Ensure data is prepared (and N messages generated).
@@ -1278,6 +1338,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # cases, no rows left after cleaning, missing columns); the
                 # reason has been written to the Messages panel.
                 prepared <- private$.prepareData()
+                status <- private$.pairedStatus(prepared, self$options$typestatistics)
                 paired_p_reported <- private$.populatePairedEffects(prepared)
 
                 # Probe the subtitle takeover HERE, not in .plot(): .run() is the
@@ -1295,6 +1356,21 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             ld, opts_now, length(unique(ld$measurement))))
                     }
                 })
+                if (isTRUE(self$options$pairwisecomparisons) && status$block_pairs &&
+                    nlevels(prepared$measurement) > 2L) {
+                    private$.accumulateMessage(paste0("<br>",
+                        if (identical(self$options$typestatistics, "nonparametric"))
+                            .("All subjects have the same visit ranks. Durbin-Conover comparisons are unavailable.")
+                        else
+                            .("At least one paired difference is constant. The pairwise test family and its brackets are omitted."),
+                        "<br>"))
+                }
+                if (status$block_pairs && !status$block_test &&
+                    identical(self$options$typestatistics, "parametric")) {
+                    private$.accumulateMessage(paste0("<br>",
+                        .("At least one contrast has no residual variation. The sphericity correction may be unavailable. Review the measurements before interpreting the omnibus test."),
+                        "<br>"))
+                }
                 if (isTRUE(self$options$resultssubtitle) && private$.noWithinChange(prepared)) {
                     private$.accumulateMessage(paste0(
                         "<br><strong>", .("No within-subject change:"), "</strong> ",
@@ -1356,7 +1432,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # eta-squared and silently receive Cohen's d.
                 # release 1.2.1 [LOW]: with 'Bayes factor message' on, the subtitle is the package
                 #   default (Hedges' g, disclosed separately), so this note contradicted it.
-                if (isTRUE(self$options$resultssubtitle) &&
+                if (!status$block_test && isTRUE(self$options$resultssubtitle) &&
                     identical(self$options$typestatistics, "parametric") &&
                     !isTRUE(self$options$bfmessage) &&
                     num_measurements <= 2 &&
@@ -1375,7 +1451,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Generate clinical interpretation with error protection
                 tryCatch({
                     clinical_interp <- private$.generateClinicalInterpretation(
-                        num_measurements, self$options$typestatistics
+                        num_measurements, self$options$typestatistics, status$block_test
                     )
                     self$results$interpretation$setContent(clinical_interp)
                 }, error = function(e) {
@@ -1386,7 +1462,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Generate analysis summary with error protection
                 tryCatch({
                     opts <- private$.prepareOptions()
-                    analysis_summary <- private$.generateAnalysisSummary(opts, num_measurements)
+                    analysis_summary <- private$.generateAnalysisSummary(opts, num_measurements, status)
                     # Procedural progress notes ride along under the summary
                     # rather than filling the warning panel.
                     self$results$summary$setContent(
@@ -1448,7 +1524,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 bf_active)
                 withr::local_seed(self$options$seed)
 
-            no_change <- private$.noWithinChange(long_data)
+            status <- private$.pairedStatus(long_data, opts$typestatistics)
+            no_change <- status$block_test
             sub_expr <- if (no_change) NULL else private$.subtitleExpr(long_data, opts, n_meas)
             # Keep ggstatsplot from substituting a subtitle with an unreliable
             # test statistic or effect size when differences are constant.
@@ -1476,7 +1553,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # `pairwise.comparisons` was removed in ggstatsplot 1.0.0
                     # and silently swallowed by `...`, so unticking the box left
                     # the brackets on the plot. "none" is the surviving control.
-                    pairwise.display = private$.pairwiseDisplay(opts),
+                    pairwise.display = if (status$block_pairs) "none" else private$.pairwiseDisplay(opts),
                     p.adjust.method = opts$padjustmethod,
                     # effsize.type was likewise removed; the selector is
                     # honoured through the subtitle we attach below instead.
@@ -1671,7 +1748,12 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     else
                         NULL
 
-                    if (!is.null(ggpubr_method)) {
+                    status <- private$.pairedStatus(prepared, self$options$typestatistics)
+                    if (status$block_test) {
+                        plot <- plot + ggplot2::labs(subtitle = .fmt(
+                            .("{test}. A test statistic is unavailable for these data."),
+                            test = private$.testLabel(self$options$typestatistics, length(deps))))
+                    } else if (!is.null(ggpubr_method)) {
                         method_args <- if (identical(ggpubr_method, "wilcox.test"))
                             list(exact = FALSE, correct = TRUE)
                         else
@@ -1709,14 +1791,15 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (statsSeedMatters(self$options$typestatistics, "within", length(deps)))
                             withr::local_seed(self$options$seed)
 
-                        rm_res <- tryCatch(
+                        test_data <- private$.testData(prepared, self$options$typestatistics)
+                        rm_res <- if (!is.null(status$friedman)) {
+                            data.frame(p.value = status$friedman$p.value)
+                        } else tryCatch(
                             rlang::inject(stat_fn(
-                                data       = transform(long_data,
-                                                       .m = factor(Measurement, levels = deps),
-                                                       .s = factor(Subject_ID)),
-                                x          = !!rlang::sym(".m"),
-                                y          = !!rlang::sym("Value"),
-                                subject.id = !!rlang::sym(".s"),
+                                data       = test_data,
+                                x          = !!rlang::sym("measurement"),
+                                y          = !!rlang::sym("value"),
+                                subject.id = !!rlang::sym("rowid"),
                                 paired     = TRUE,
                                 type       = self$options$typestatistics,
                                 digits     = self$options$k,

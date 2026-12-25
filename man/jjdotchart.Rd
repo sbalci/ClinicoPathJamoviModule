@@ -62,13 +62,13 @@ one-sample test across the k group summaries: Parametric uses arithmetic
 means (Student-t within-group CIs) and a one-sample t-test with Hedges' g;
 Nonparametric uses medians (B = 2000 percentile bootstrap CIs) and a
 continuity-corrected Wilcoxon signed-rank test with Fisher-z rank-biserial
-correlation; Robust uses 20 percent trimmed means (Yuen Winsorized-t
-within-group CIs) and Wilcox's bootstrapped trimmed-mean t-test (nboot =
-200, Phipson-Smyth bounded p-values); Bayesian uses 1024-grid
-Sheather-Jones kernel modes (B = 500 percentile bootstrap CIs) and a
-Cauchy-JZS Bayes factor t-test (r = 0.707, where positive log_e(BF_01)
-favors the Reference Value null). Equal maxima at separated peaks leave the
-group mode and benchmark unavailable.}
+correlation; Robust uses trimmed means (20 percent by default) with
+approximate Winsorized-t within-group CIs (trimse) and Wilcox's
+bootstrapped trimmed-mean t-test (nboot = 200, Phipson-Smyth bounded
+p-values); Bayesian uses 1024-grid Sheather-Jones kernel modes (B = 500
+percentile bootstrap CIs) and a Cauchy-JZS Bayes factor t-test (r = 0.707,
+where positive log_e(BF_01) favors the Reference Value null). Equal maxima
+at separated peaks leave the group mode and benchmark unavailable.}
 
 \item{conflevel}{Confidence (or credible) level for the within-group error
 bars in the chart and Group Summaries table, and for the interval in the
@@ -83,8 +83,10 @@ jamovi's global Results number-format setting.}
 
 \item{trimprop}{Symmetric tail-trimming proportion (0.05 to 0.40 per tail;
 default 0.20 for 20 percent trimmed means) used in Robust mode for
-within-group trimmed means, Yuen Winsorized-t intervals, the bootstrapped
-trimmed-mean test, and the optional trimmed-mean center line.}
+within-group trimmed means, approximate Winsorized-t intervals, the
+bootstrapped trimmed-mean test, and the optional trimmed-mean center line.
+Within-group intervals use the trimse approximation with the requested
+proportion, even when rounding leaves no values to trim.}
 
 \item{bfprior}{Scale parameter r (0.10 to 2.00; default 0.707 = sqrt(2)/2
 medium prior) of the zero-centered Cauchy Jeffreys-Zellner-Siow prior on

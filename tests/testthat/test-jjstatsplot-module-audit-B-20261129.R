@@ -33,6 +33,7 @@ jjb_output <- function() {
   out$setSize <- function(...) invisible(NULL)
   out$setTitle <- function(...) invisible(NULL)
   out$deleteRows <- function(...) invisible(NULL)
+  out$setNote <- function(...) invisible(NULL)
   out
 }
 
@@ -47,6 +48,12 @@ jjb_model <- function(name, data = data.frame(), options = list(), translate = i
   env$xtabs <- stats::xtabs
   env$private <- new.env(parent = emptyenv())
   if (nzchar(jjb_source_root)) {
+    for (src in c("utils.R", "utils-ggstatsplot.R")) {
+      path <- file.path(jjb_source_root, "R", src)
+      if (file.exists(path)) sys.source(path, envir = env)
+    }
+    correlations <- file.path(jjb_source_root, "R", "utils-jj-correlations.R")
+    if (file.exists(correlations)) sys.source(correlations, envir = env)
     entries <- as.list(jjb_private_expression(name))[-1L]
     schema <- yaml::read_yaml(file.path(jjb_source_root, "jamovi", paste0(name, ".a.yaml")))
     defaults <- stats::setNames(lapply(schema$options, function(x) x$default),
@@ -65,6 +72,8 @@ jjb_model <- function(name, data = data.frame(), options = list(), translate = i
   }
   values <- utils::modifyList(defaults, options, keep.null = TRUE)
   opts <- list2env(values, parent = emptyenv())
+  # Shared helpers call the package translator via self$options.
+  opts$translate <- function(text, n = NULL) translate(text)
   opts$option <- function(nm) {
     if (!exists(nm, opts, inherits = FALSE)) return(NULL)
     list(name = nm, value = opts[[nm]], default = defaults[[nm]])
@@ -72,7 +81,7 @@ jjb_model <- function(name, data = data.frame(), options = list(), translate = i
   results <- new.env(parent = emptyenv())
   for (nm in c("todo", "notices", "explanation", "warnings", "summary", "weightsensitivity",
                "about", "assumptions", "interpretation", "report", "clinicalSummary",
-               "reportSummary", "instructions", "tests", "aboutPanel", "assumptionsPanel", "plot", "plot1", "plot2"))
+               "reportSummary", "instructions", "statistics", "tests", "aboutPanel", "assumptionsPanel", "plot", "plot1", "plot2"))
     results[[nm]] <- jjb_output()
   env$self <- list(options = opts, data = data, results = results)
   env$private$.checkpoint <- function(...) invisible(NULL)

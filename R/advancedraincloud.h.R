@@ -939,10 +939,10 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #'   are rejected. Change scores and responder percentages still use the
 #'   original values.
 #' @param outlier_method Method for handling outliers in the data.
-#' @param show_cv_bands Display tolerance bands at the mean plus or minus a
-#'   fixed percentage of the absolute mean (for example 15 percent for
-#'   analytical variability). These are acceptance limits, not the coefficient
-#'   of variation of the data.
+#' @param show_cv_bands Display user-defined limits around each group mean.
+#'   With log transformation, back-transform the mean and subtract any offset
+#'   for zeros before applying the percentage in the original units. These bands
+#'   do not estimate variability or establish clinical acceptance criteria.
 #' @param cv_band_1 Half-width of the first band as a percentage of the
 #'   absolute mean (typically 15 percent for analytical variability).
 #' @param cv_band_2 Half-width of the second band as a percentage of the

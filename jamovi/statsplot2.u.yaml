@@ -68,6 +68,7 @@ children:
         children:
           - type: CheckBox
             name: excl
+            label: Complete cases only
   - type: CollapseBox
     label: Advanced
     collapsed: true

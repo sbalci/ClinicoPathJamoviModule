@@ -27,6 +27,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # levels the odds ratio compares (fisherExactSubtitle()$levels; NULL if they differ).
             .fisherPanels = NULL,
             .fisherLevels = NULL,
+            .fisherOmitted = character(0),
 
             # Plot dimension constants
             .PLOT_DIMENSIONS = list(
@@ -111,6 +112,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # TRUE when some, but not all, split panels report Fisher's exact test.
             .fisherMixed = function() {
                 length(private$.fisherPanels) > 0 && !isTRUE(private$.sparseFisher)
+            },
+
+            .fisherOmission = function() {
+                if (!length(private$.fisherOmitted)) return("")
+                if (is.null(private$.fisherPanels))
+                    return(.("The conditional odds ratio is omitted because the estimate or its interval reaches a boundary."))
+                .fmt(.("The conditional odds ratio is omitted in {panels} because the estimate or its interval reaches a boundary."),
+                     panels = private$.safeHtmlOutput(paste(sQuote(private$.fisherOmitted, FALSE), collapse = ", ")))
             },
 
             # Optional packages that enable the full range of plot types. Returns the subset
@@ -436,16 +445,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         # with an odds ratio; say the same here (module audit 2026-12-07).
                         notes_html <- paste0(notes_html,
                             "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                            .("<strong>Note:</strong> This 2 \u00d7 2 table has expected counts below 5, so Fisher's exact test and the conditional odds ratio are reported instead of Pearson's Chi-square test and Cram\u00e9r's V."),
-                            " ", private$.fisherDirectionText(),
+                            .("Expected counts below 5 in the 2 \u00d7 2 table led to the use of Fisher's exact test."),
+                            " ", private$.fisherDirectionText(), " ", private$.fisherOmission(),
                             "</p>"
                         )
                     } else if (private$.fisherMixed()) {
                         notes_html <- paste0(notes_html,
                             "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                            .fmt(.("<strong>Note:</strong> In split panel(s) {panels} the 2 \u00d7 2 table has expected counts below 5, so Fisher's exact test and the conditional odds ratio are reported there; the other panels use Pearson's Chi-square test and bias-corrected Cram\u00e9r's V."),
+                            .fmt(.("Fisher's exact test is reported in {panels} because some expected counts are below 5. Other tested panels use Pearson's chi-square test and bias-corrected Cram\u00e9r's V."),
                                  panels = private$.safeHtmlOutput(paste(sQuote(private$.fisherPanels, FALSE), collapse = ", "))),
-                            " ", private$.fisherDirectionText(),
+                            " ", private$.fisherDirectionText(), " ", private$.fisherOmission(),
                             "</p>"
                         )
                     } else {
@@ -519,12 +528,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         "<p>",
                         if (identical(analysis_info$distribution, "np"))
                             .fmt(
-                                .("This <strong>scatter plot</strong> examines the monotonic relationship (Spearman's rank correlation) between <code>{groupVar}</code> and <code>{depVar}</code>."),
+                                .("This <strong>scatter plot</strong> examines the monotonic relationship (Spearman's rank correlation) between <code>{groupVar}</code> and <code>{depVar}</code>. Perfect rank alignments use an exact two-sided permutation probability conditional on the observed ties. The Bonett-Wright interval is unavailable at perfect alignment or with fewer than four pairs."),
                                 groupVar = group_var_safe, depVar = dep_var_safe
                             )
                         else if (identical(analysis_info$distribution, "r"))
                             .fmt(
-                                .("This <strong>scatter plot</strong> examines the relationship between <code>{groupVar}</code> and <code>{depVar}</code> with an outlier-resistant (percentage bend) correlation."),
+                                .("This <strong>scatter plot</strong> uses a 20% Winsorized Pearson correlation between <code>{groupVar}</code> and <code>{depVar}</code>. With g = floor(0.20 \u00d7 n) observations clamped in each tail, the test uses n - 2g - 2 degrees of freedom. The percentile bootstrap interval uses 599 paired resamples."),
                                 groupVar = group_var_safe, depVar = dep_var_safe
                             )
                         else
@@ -534,8 +543,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             ),
                         "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li>", .("<strong>Trend line:</strong> Shows the association direction and strength"), "</li>",
-                        "<li>", .("<strong>Confidence bands:</strong> Gray area indicates uncertainty in the trend"), "</li>",
+                        "<li>", .("<strong>Trend line:</strong> The line fits ordinary linear regression to the original measurements, even when the correlation uses ranks or Winsorized values."), "</li>",
+                        "<li>", .("<strong>Confidence bands:</strong> The shaded area describes uncertainty in the fitted mean. The correlation interval appears separately when available."), "</li>",
                         "<li>", .fmt(.("<strong>Positive slope:</strong> Higher {groupVar} values \u2192 higher {depVar} values"), groupVar = group_var_safe, depVar = dep_var_safe), "</li>",
                         "<li>", .("<strong>Correlation:</strong> Tighter scatter around line indicates stronger association"), "</li>",
                         "</ul>"
@@ -690,6 +699,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 private$.sparseFisher <- FALSE
                 private$.fisherPanels <- NULL
                 private$.fisherLevels <- NULL
+                private$.fisherOmitted <- character(0)
 
                 dep_data <- data[[analysis_info$dep_var]]
                 group_data <- data[[analysis_info$group_var]]
@@ -872,6 +882,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             if (private$.sparseFisher)
                                 private$.fisherLevels <- tryCatch(fisherExactSubtitle(tbl)$levels,
                                                                   error = function(e) NULL)
+                            if (private$.sparseFisher && is.null(private$.fisherLevels))
+                                private$.fisherOmitted <- "All"
                             advice <- if (private$.sparseFisher)
                                 .("The plot and the result sentence report Fisher's exact test instead of the chi-squared test")
                             else
@@ -907,8 +919,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                     sparse_strata <- c(sparse_strata, lv)
                                     if (identical(dim(tb_lv), c(2L, 2L))) {
                                         fisher_strata <- c(fisher_strata, lv)
-                                        fisher_levels[[length(fisher_levels) + 1L]] <-
-                                            tryCatch(fisherExactSubtitle(tb_lv)$levels, error = function(e) NULL)
+                                        lvls <- tryCatch(fisherExactSubtitle(tb_lv)$levels, error = function(e) NULL)
+                                        if (is.null(lvls))
+                                            private$.fisherOmitted <- c(private$.fisherOmitted, lv)
+                                        else
+                                            fisher_levels[[length(fisher_levels) + 1L]] <- lvls
                                     }
                                 }
                             }
@@ -957,7 +972,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # an exact test (Fisher) has a p-value and no test statistic
                     has_exact <- !is.null(df[["p.value"]]) && length(df[["p.value"]]) > 0 &&
                         is.finite(df[["p.value"]][1]) && !is.null(df[["statistic"]]) && is.na(df[["statistic"]][1])
-                    has_stat || has_bf || has_exact
+                    # An exactly linear Winsorized pair has an infinite t statistic.
+                    has_correlation <- !is.null(df[["correlation.report"]]) &&
+                        is.finite(df[["p.value"]][1])
+                    has_stat || has_bf || has_exact || has_correlation
                 }
                 if ("subtitle_data" %in% names(st)) {
                     sd_single <- st[["subtitle_data"]]
@@ -974,9 +992,24 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 out
             },
 
+            # Retain the side of the 5% threshold for raw and adjusted probabilities.
+            .pText = function(p) {
+                if (p < 0.001) return("< 0.001")
+                near <- .jjPValueNearCutoff(p, 0.05, 3L)
+                paste0("= ", if (is.null(near)) sprintf("%.3f", p) else near)
+            },
+
             # One copy-ready sentence from a one-row statsExpressions result.
             .sentence = function(sd, dep, group, label = NULL, subjects = FALSE) {
                 esc <- private$.safeHtmlOutput
+                if (!is.null(sd[["correlation.report"]])) {
+                    result <- esc(sd[["correlation.report"]][1L])
+                    if (is.null(label))
+                        return(.fmt(.("{dep} by {group} yielded {result}."),
+                                    dep = esc(dep), group = esc(group), result = result))
+                    return(.fmt(.("{dep} by {group} in {panel} yielded {result}."),
+                                dep = esc(dep), group = esc(group), panel = esc(label), result = result))
+                }
                 fmt <- function(x) {
                     if (is.null(x) || length(x) == 0 || is.na(x[1])) return("NA")
                     x <- x[1]
@@ -985,7 +1018,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }
                 p_text <- function(p) {
                     if (is.null(p) || is.na(p[1])) return(.("p not available"))
-                    if (p[1] < 0.001) "p < 0.001" else paste0("p = ", formatC(p[1], format = "f", digits = 3))
+                    paste("p", private$.pText(p[1]))
                 }
                 n <- if (!is.null(sd[["n.obs"]])) sd[["n.obs"]][1] else NA
                 effect <- ""
@@ -1031,7 +1064,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             },
 
             .buildSummary = function(stats, has_test, approach, analysis_info, omitted_panels = character(0),
-                                     contrast = NULL) {
+                                     contrast = NULL, boundary_note = "") {
                 box <- function(body) {
                     paste0(
                         "<div style='padding: 12px; border-left: 4px solid #1976d2; background-color: rgba(33, 152, 239, 0.08); color: inherit;'>",
@@ -1040,14 +1073,17 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (!has_test) {
                     return(box(paste0("<p>", .("This figure is descriptive; no statistical test applies to this combination of variables."), "</p>")))
                 }
+                boundary_html <- if (nzchar(boundary_note))
+                    paste0("<p>", private$.safeHtmlOutput(boundary_note), "</p>") else ""
                 if (length(stats) == 0) {
+                    if (nzchar(boundary_html) && !length(omitted_panels)) return(box(boundary_html))
                     return(box(paste0(
                         "<p>",
                         .fmt(
                             .("The {approach} test could not be computed for this comparison; the figure is shown without a test result (see the warning above)."),
                             approach = private$.safeHtmlOutput(approach)
                         ),
-                        "</p>"
+                        "</p>", boundary_html
                     )))
                 }
                 subjects <- identical(analysis_info$plot_type, "repeated_factor_continuous")
@@ -1071,7 +1107,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     if (length(valid_idx) >= 2L) {
                         p_holm <- stats::p.adjust(raw_p[valid_idx], method = "holm")
                         p_bh   <- stats::p.adjust(raw_p[valid_idx], method = "BH")
-                        fmt_p  <- function(p) if (p < 0.001) "< 0.001" else paste0("= ", formatC(p, format = "f", digits = 3))
+                        fmt_p <- private$.pText
                         parts  <- vapply(seq_along(valid_idx), function(j) {
                             idx <- valid_idx[j]
                             lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label))
@@ -1095,7 +1131,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     paste0(
                         "<p><em>",
                         .fmt(
-                            .("Note: Statistics could not be computed for split panel(s) {panels} (fewer than 2 groups or zero variation within the panel)."),
+                            if (identical(analysis_info$plot_type, "independent_continuous_continuous"))
+                                .("A correlation could not be estimated for split panel(s) {panels}.")
+                            else
+                                .("Note: Statistics could not be computed for split panel(s) {panels} (fewer than 2 groups or zero variation within the panel)."),
                             panels = paste(sQuote(vapply(omitted_panels, private$.safeHtmlOutput, ""), FALSE), collapse = ", ")
                         ),
                         "</em></p>"
@@ -1106,7 +1145,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     es <- st$sd[["effectsize"]]
                     !is.null(es) && identical(as.character(es[1]), "odds ratio (conditional MLE)")
                 }, logical(1)))
-                dir_text <- if (has_cmle) private$.fisherDirectionText() else ""
+                dir_text <- trimws(paste(if (has_cmle) private$.fisherDirectionText() else "",
+                                         private$.fisherOmission()))
                 dir_html <- if (nzchar(dir_text)) paste0("<p><em>", dir_text, "</em></p>") else ""
                 # release review 2026-12-21 [LOW]: a signed two-group effect size needs its contrast.
                 # ggstatsplot/statsExpressions estimate first level minus second level for every
@@ -1122,7 +1162,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         y = private$.safeHtmlOutput(contrast$y)
                     ), "</em></p>")
                 } else ""
-                box(paste0(sentences_html, contrast_html, dir_html, mult_html, omitted_html))
+                box(paste0(sentences_html, contrast_html, dir_html, mult_html, omitted_html, boundary_html))
             },
 
             .init = function() {
@@ -1446,10 +1486,46 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     approach <- switch(analysis_info$distribution,
                         p = "parametric", np = "nonparametric", r = "robust", bf = "Bayesian",
                         analysis_info$distribution)
-                    # ggstatsplot swallows a failing test and draws the figure with
-                    # no subtitle (the Bayesian one-way comparison errors inside
-                    # performance:: on some data). Say so instead of staying silent.
-                    if (has_test && length(stats) == 0) {
+                    scatter <- identical(analysis_info$plot_type, "independent_continuous_continuous")
+                    boundary <- prepared_data$pearson$boundary
+                    boundary_note <- ""
+                    if (length(boundary)) {
+                        boundary_note <- if (.is_split)
+                            .fmt(.("The variables are perfectly or nearly perfectly aligned in {panels}. The correlation test and its interval are unavailable there. Check for duplicate measurements or a change of units."),
+                                 panels = paste(sQuote(boundary, FALSE), collapse = ", "))
+                        else
+                            .("The variables are perfectly or nearly perfectly aligned. The correlation test and its interval are unavailable. Check for duplicate measurements or a change of units.")
+                        private$.addNotice("STRONG_WARNING", .("Perfect linear alignment"), boundary_note)
+                    }
+                    robust_scatter <- scatter && identical(analysis_info$distribution, "r")
+                    if (robust_scatter && any(vapply(stats, function(st) {
+                        isTRUE(abs(st$sd$estimate[1L]) >= 1 - 1e-15)
+                    }, logical(1L)))) {
+                        private$.addNotice("STRONG_WARNING", .("Perfect Winsorized alignment"),
+                            .("The approximate t-test p-value can be unreliable when the Winsorized values align perfectly, especially with small samples or many ties. Inspect the original pairs before drawing conclusions."))
+                    }
+                    if (scatter && (!length(stats) || length(stats) < length(.viable_panels))) {
+                        if (length(.viable_panels)) {
+                            reported <- vapply(stats, function(st) {
+                                as.character(st$sd$panel.level[1L] %||% st$label %||% "")
+                            }, character(1L))
+                            if (all(reported %in% .viable_panels))
+                                .degenerate_panels <- setdiff(.viable_panels, reported)
+                            .degenerate_panels <- setdiff(.degenerate_panels, boundary)
+                        }
+                        detail <- if (length(.degenerate_panels))
+                            .fmt(.("A correlation could not be estimated for split panel(s) {panels}."),
+                                 panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "))
+                        else .("A correlation could not be estimated for the selected data.")
+                        guidance <- if (robust_scatter)
+                            .("Check for at least three complete pairs and make sure both variables retain variation after Winsorization.")
+                        else
+                            .("Check for at least three complete pairs and variation in both variables.")
+                        if (!length(boundary) || length(.degenerate_panels))
+                            private$.addNotice("STRONG_WARNING",
+                                if (length(stats)) .("Split panel statistics incomplete")
+                                else .("Statistics could not be computed"), paste(detail, guidance))
+                    } else if (has_test && length(stats) == 0) {
                         private$.addNotice(
                             'STRONG_WARNING',
                             .("Statistics could not be computed"),
@@ -1495,7 +1571,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         }
                         self$results$summary$setContent(
                             private$.buildSummary(stats, has_test, approach, analysis_info,
-                                                  omitted_panels = .degenerate_panels, contrast = contrast))
+                                                  omitted_panels = .degenerate_panels, contrast = contrast,
+                                                  boundary_note = boundary_note))
                     }
                     if (has_test && length(stats) >= 2L) {
                         .raw_p <- vapply(stats, function(st) {
@@ -1509,7 +1586,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         if (length(.valid_idx) >= 2L) {
                             .p_holm <- stats::p.adjust(.raw_p[.valid_idx], method = "holm")
                             .p_bh   <- stats::p.adjust(.raw_p[.valid_idx], method = "BH")
-                            .fmt_p  <- function(p) if (p < 0.001) "< 0.001" else paste0("= ", formatC(p, format = "f", digits = 3))
+                            .fmt_p <- private$.pText
                             .parts  <- vapply(seq_along(.valid_idx), function(j) {
                                 idx <- .valid_idx[j]
                                 lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label)) stats[[idx]]$label else .fmt(.("Panel {idx}"), idx = idx)
@@ -1532,7 +1609,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # every other plot type drops them.
                     # module audit 2026-12-07 [LOW]: every former `blocking` site calls reject(),
                     # which throws, so the "see the error(s) above" status was unreachable.
-                    status_line <- .("Analysis completed successfully.")
+                    status_line <- if (length(boundary) && !length(stats))
+                        .("Only the descriptive scatter plot is available.")
+                    else
+                        .("Analysis completed successfully.")
                     plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = private$.plotTypeLabel(analysis_info$plot_type)))
                     n_used_fmt <- base::format(n_used, big.mark = ',')
                     n_total_fmt <- base::format(n_total, big.mark = ',')
@@ -1843,6 +1923,36 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 list(data = wide, tp_cols = tp_cols, tp_labels = labels, total_subjects = total_subjects)
             },
 
+            # Inspect only the rows that reach the scatter plot. At perfect alignment
+            # ggstatsplot can show a numerical p floor and a collapsed posterior.
+            .pearsonDisplay = function(data, info) {
+                if (!identical(info$plot_type, "independent_continuous_continuous") ||
+                    !info$distribution %in% c("p", "bf"))
+                    return(list(boundary = character(), digits = 2L))
+                x <- data[[info$group_var]]
+                y <- data[[info$dep_var]]
+                rows <- which(is.finite(x) & is.finite(y))
+                panels <- if (is.null(info$grvar)) list(All = rows) else
+                    split(rows, data[[info$grvar]][rows], drop = TRUE)
+                bayes <- identical(info$distribution, "bf")
+                digits <- vapply(panels, function(i) {
+                    n <- length(i)
+                    if (n < 3L || length(unique(x[i])) < 2L || length(unique(y[i])) < 2L)
+                        return(2L)
+                    r <- stats::cor(x[i], y[i])
+                    if (!is.finite(r)) return(2L)
+                    tolerance <- if (bayes) 1e-12 else 1e-15
+                    if (abs(r) >= 1 - tolerance) return(NA_integer_)
+                    if (bayes) return(2L)
+                    # Preserve ggstatsplot's native statistic and formatting, adding
+                    # decimal places only if rounding would obscure the side of .05.
+                    t <- r * sqrt((n - 2) / (1 - r^2))
+                    near <- .jjPValueNearCutoff(2 * stats::pt(-abs(t), n - 2), 0.05, 2L)
+                    if (is.null(near)) 2L else max(3L, nchar(near) - 2L)
+                }, integer(1))
+                list(boundary = names(digits)[is.na(digits)], digits = max(2L, digits, na.rm = TRUE))
+            },
+
             # Prepare data for plotting (handle NA exclusion, term composition)
             .prepareDataForPlot = function(analysis_info) {
                 if (identical(analysis_info$dep_var, analysis_info$group_var)) {
@@ -2062,6 +2172,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     group = group_var,
                     grvar = grvar,
                     split_panel_counts = split_panel_counts,
+                    pearson = private$.pearsonDisplay(mydata, analysis_info),
                     distribution = analysis_info$distribution,
                     alluvsty = analysis_info$alluvsty,
                     dropped = before_n - after_n,
@@ -2174,23 +2285,80 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 .jjPooledAKPPlot(plot, x, y, seed)
             },
             
+            # Build the subtitle and its extract_stats() row from one calculation.
+            # The same row feeds the copy-ready sentence and split-panel adjustments.
+            .scatterInference = function(plot, prepared_data, panel_label = NULL) {
+                robust <- identical(prepared_data$distribution, "r")
+                type <- if (robust) "robust" else "nonparametric"
+                x <- prepared_data$group
+                y <- prepared_data$dep
+                seed <- self$options$seed
+                if (!is.null(panel_label))
+                    seed <- .jjCorrelationPanelSeed(seed, panel_label)
+                st <- withr::with_seed(seed, .jjPairCorrelation(self, plot$data[[x]], plot$data[[y]], type))
+                if (!isTRUE(st$valid)) return(plot)
+
+                fmt <- function(x) base::format(signif(x, 4L), trim = TRUE)
+                p <- st$p.value
+                p_text <- paste("p", private$.pText(p))
+                ci_method <- if (robust) .("percentile bootstrap") else .("Bonett-Wright")
+                has_ci <- is.finite(st$conf.low) && is.finite(st$conf.high)
+                ci <- if (has_ci) {
+                    .fmt(.("95% {method} CI {lo} to {hi}"), method = ci_method,
+                         lo = fmt(st$conf.low), hi = fmt(st$conf.high))
+                } else .("Confidence interval unavailable")
+                estimate <- if (robust)
+                    .fmt(.("20% Winsorized Pearson r = {est}"), est = fmt(st$estimate))
+                else
+                    .fmt(.("Spearman rho = {est}"), est = fmt(st$estimate))
+                test <- if (robust)
+                    .fmt(.("t = {t}, df = {df}"), t = fmt(st$statistic), df = st$df)
+                else
+                    paste("S =", fmt(st$statistic))
+                subtitle <- paste0(estimate, ", n = ", st$n, "\n", test, ", ", p_text, "\n", ci)
+                if (robust && abs(st$estimate) >= 1 - 1e-15)
+                    subtitle <- paste(subtitle, .("Approximate p-value may be unreliable"), sep = "\n")
+                row <- data.frame(
+                    parameter1 = x, parameter2 = y, method = st$method, effectsize = st$method,
+                    estimate = st$estimate, conf.level = st$conf_level, conf.method = ci_method,
+                    conf.low = st$conf.low, conf.high = st$conf.high, n.obs = st$n,
+                    statistic = st$statistic, p.value = p, stringsAsFactors = FALSE
+                )
+                if (robust) row$df.error <- st$df
+                if (!is.null(panel_label)) row$panel.level <- panel_label
+                row$expression <- list(subtitle)
+                row$correlation.report <- gsub("\n", ", ", subtitle, fixed = TRUE)
+                if (robust && has_ci && ((st$conf.low > 0 || st$conf.high < 0) != (p < 0.05))) {
+                    row$correlation.report <- paste0(row$correlation.report, ". ",
+                        .("The bootstrap interval and the test disagree at the 5% threshold"))
+                }
+                assign("subtitle_df", row, envir = plot$plot_env)
+                plot + ggplot2::labs(subtitle = subtitle)
+            },
+
             # Plot function for scatter plots (continuous vs continuous)
-            .plotScatterStats = function(prepared_data) {
-                # Validate data and return NULL if validation fails
+            .plotScatterStats = function(prepared_data, panel_label = NULL) {
                 if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("independent_continuous_continuous"))) {
                     return(NULL)
                 }
-
-                # Checkpoint before expensive plot generation
                 private$.checkpoint()
-
+                custom <- prepared_data$distribution %in% c("np", "r")
+                boundary <- if (is.null(panel_label)) length(prepared_data$pearson$boundary) > 0L
+                            else panel_label %in% prepared_data$pearson$boundary
                 plot <- ggstatsplot::ggscatterstats(
                     data = prepared_data$data,
                     x = !!rlang::sym(prepared_data$group),
                     y = !!rlang::sym(prepared_data$dep),
-                    type = prepared_data$distribution
+                    type = prepared_data$distribution,
+                    digits = prepared_data$pearson$digits,
+                    results.subtitle = !custom && !boundary,
+                    bf.message = !boundary
                 )
-                return(plot)
+                if (boundary)
+                    return(plot + ggplot2::labs(subtitle = .("Perfect linear alignment. No correlation test is shown.")))
+                if (!custom && !is.null(panel_label) && !is.null(plot$plot_env$subtitle_df))
+                    plot$plot_env$subtitle_df$panel.level <- panel_label
+                if (custom) private$.scatterInference(plot, prepared_data, panel_label) else plot
             },
 
             # Plot function for bar charts (factor vs factor)
@@ -2478,21 +2646,36 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         message("grouped_ggbetweenstats failed: ", conditionMessage(e))
                         FALSE
                     })
-                } else if (analysis_info$plot_type == "independent_continuous_continuous") {
+                } else if (analysis_info$plot_type == "independent_continuous_continuous" &&
+                           !length(prepared_data$pearson$boundary)) {
+                    # A perfect panel requires its own results.subtitle setting.
+                    # In that case the per-panel renderer below handles the entire grid.
                     # Try grouped_ggscatterstats if available. Capture the tryCatch return value
                     # so a failure correctly resets the flag and falls through to the manual
                     # multi-panel fallback (the previous handler assigned the flag in its own
                     # local scope with no <<-, discarding the reset).
                     grouped_func_available <- tryCatch({
+                        custom <- prepared_data$distribution %in% c("np", "r")
                         plot <- ggstatsplot::grouped_ggscatterstats(
                             data = grouped_data,
                             x = !!rlang::sym(prepared_data$group),
                             y = !!rlang::sym(prepared_data$dep),
                             grouping.var = !!rlang::sym(prepared_data$grvar),
-                            type = prepared_data$distribution
+                            type = prepared_data$distribution,
+                            digits = prepared_data$pearson$digits,
+                            results.subtitle = !custom
                         )
+                        if (custom) {
+                            for (i in seq_len(length(plot$patches$plots) + 1L)) {
+                                private$.checkpoint(flush = FALSE)
+                                panel <- plot[[i]]
+                                label <- as.character(panel$labels$title)
+                                plot[[i]] <- private$.scatterInference(panel, prepared_data, label)
+                            }
+                        }
                         TRUE
                     }, error = function(e) {
+                        if (identical(e$code, "restart")) stop(e)
                         message("grouped_ggscatterstats failed: ", conditionMessage(e))
                         FALSE
                     })
@@ -2537,7 +2720,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             } else {
                                 switch(analysis_info$plot_type,
                                     "independent_factor_continuous" = private$.plotBetweenStats(level_data),
-                                    "independent_continuous_continuous" = private$.plotScatterStats(level_data),
+                                    "independent_continuous_continuous" = private$.plotScatterStats(level_data, level),
                                     "independent_factor_factor" = private$.plotBarStats(level_data),
                                     "independent_continuous_factor" = private$.plotDotplotStats(level_data),
                                     "repeated_factor_continuous" = private$.plotWithinStats(level_data),
@@ -2701,8 +2884,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         prepared_data$dep else prepared_data$group
                     k <- if (isTRUE(factor_var %in% names(prepared_data$data)))
                         nlevels(droplevels(factor(prepared_data$data[[factor_var]]))) else 2L
-                    if (statsSeedMatters(type, design, k) ||
-                        captionSeedMatters(type, design, k, bfmessage = TRUE))
+                    no_scatter_inference <- length(prepared_data$pearson$boundary) > 0L &&
+                        !length(private$.extractStats(plot))
+                    if (!no_scatter_inference && (statsSeedMatters(type, design, k) ||
+                        captionSeedMatters(type, design, k, bfmessage = TRUE)))
                         plot <- addSeedCaption(plot, self, self$options$seed)
                 }
 

@@ -135,6 +135,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             df[[private$.metricName(df, metric)]]
         },
 
+        # Retain extra decimal places only when rounding would imply absence or unanimity.
+        .fmtShare = function(x, digits = 1L, trim = FALSE) {
+            if (!is.finite(x)) return("NA")
+            for (k in seq.int(digits, 15L)) {
+                label <- sprintf("%.*f", k, x)
+                if ((x > 0 && as.numeric(label) == 0) ||
+                    (x < 100 && as.numeric(label) == 100)) next
+                if (trim && k == digits) return(as.character(as.numeric(label)))
+                return(label)
+            }
+            sprintf("%.17g", x)
+        },
+
         # The Value Variable is `permitted: [numeric]` and `suggested: [continuous]`,
         # so a category total is very often NOT a whole number. Formatting one with
         # sprintf("%d") is a hard R error ("invalid format '%d'"), which took down
@@ -1268,7 +1281,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             min_p <- min(active_comp$percentage, na.rm = TRUE)
             if (!is.finite(max_p) || abs(max_p - min_p) < 1e-9) {
                 largest_li <- paste0("<li><strong>", .("Segment distribution:"), "</strong> ",
-                                     .fmt(.("Uniform across all segments ({pct}% each)"), pct = round(max_p, 1)), "</li>")
+                                     .fmt(.("Uniform across all segments ({pct}% each)"), pct = private$.fmtShare(max_p, trim = TRUE)), "</li>")
             } else {
                 top_rows <- active_comp[abs(active_comp$percentage - max_p) < 1e-9, , drop = FALSE]
                 if (nrow(top_rows) == 1L) {
@@ -1277,7 +1290,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         .fmt(.("{seg} in {cat} ({pct}%)"),
                              seg = htmltools::htmlEscape(as.character(top_rows$segment[1])),
                              cat = htmltools::htmlEscape(as.character(top_rows$category[1])),
-                             pct = round(max_p, 1)),
+                             pct = private$.fmtShare(max_p, trim = TRUE)),
                         "</li>"
                     )
                 } else {
@@ -1290,7 +1303,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         collapse = "; "
                     )
                     largest_li <- paste0("<li><strong>", .("Largest segments (tied):"), "</strong> ",
-                                         pairs_str, " (", round(max_p, 1), "%)</li>")
+                                         pairs_str, " (", private$.fmtShare(max_p, trim = TRUE), "%)</li>")
                 }
             }
 
@@ -1533,12 +1546,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     )
 
                 if (nrow(label_data) > 0) {
-                    fmt <- switch(
-                        private$.displayOpt("percentage_format"),
-                        "decimal1" = function(z) sprintf("%.1f%%", z),
-                        "decimal2" = function(z) sprintf("%.2f%%", z),
-                        function(z) sprintf("%.0f%%", z)
-                    )
+                    pct_digits <- switch(private$.displayOpt("percentage_format"),
+                        "decimal1" = 1L, "decimal2" = 2L, 0L)
+                    fmt <- function(z) paste0(
+                        vapply(z, private$.fmtShare, character(1), digits = pct_digits), "%")
                     raw_vals <- label_data[[val_col]]
                     cnt_str <- vapply(raw_vals, private$.fmtTotal, character(1))
                     cnt_tag <- if (isTRUE(private$.optionOr("y_is_count", FALSE))) {
@@ -1884,7 +1895,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             comparable <- ranges$span[ranges$n_bars >= 2L]
             cross_cat_rng <- if (length(comparable)) max(comparable) else 0
             patterns_vary <- is.finite(cross_cat_rng) && cross_cat_rng > 1e-9
-            max_p_fmt <- sprintf("%.1f", max_p)
+            max_p_fmt <- private$.fmtShare(max_p)
             rng_fmt <- if (patterns_vary && round(cross_cat_rng, 1) == 0)
                 base::format(cross_cat_rng, digits = 2L, trim = TRUE)
             else sprintf("%.1f", cross_cat_rng)
@@ -1908,7 +1919,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     near <- .jjPValueNearCutoff(mt$p, mt$alpha, 3L)
                     paste0("p = ", if (is.null(near)) sprintf("%.3f", mt$p) else near)
                 }
-                if (isTRUE(mt$sig)) {
+                if (isTRUE(mt$low_expected > 0)) {
+                    .fmt(.("{test} returned an asymptotic {p}."), test = mt$name, p = p_txt)
+                } else if (isTRUE(mt$sig)) {
                     .fmt(.("{test} indicated an association between {xvar} and {fill} ({p})."),
                          test = mt$name, xvar = x_var_safe, fill = fill_var_safe, p = p_txt)
                 } else {
@@ -1920,7 +1933,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
             if (!is.null(mt) && isTRUE(mt$low_expected > 0)) {
                 test_sentence <- paste(test_sentence, .fmt(
-                    .("This p-value is unreliable: {low} of {tot} cells have an expected count below 5. Tick Fisher's exact test for an exact p-value."),
+                    if (isTRUE(mt$stratified))
+                        .("The approximation may be unreliable because {low} of {tot} within-panel expected counts are below 5. Fisher's exact tests in individual panels do not provide an exact stratified test.")
+                    else .("This p-value is unreliable: {low} of {tot} cells have an expected count below 5. Tick Fisher's exact test for an exact p-value."),
                     low = mt$low_expected, tot = mt$n_cells))
             }
             if (!is.null(mt) && isTRUE(mt$n_excluded > 0)) {
@@ -2404,12 +2419,27 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             error = function(e) e
                         )
                         if (!inherits(cmh_test, "error") && !is.null(cmh_test) && is.finite(cmh_test$p.value)) {
+                            # Check expectations within informative strata. Pooled margins
+                            # can obscure sparse cells in every stratum.
+                            expected <- unlist(lapply(seq_len(dim(xt3)[3L]), function(k) {
+                                m <- xt3[, , k]
+                                rows <- rowSums(m)
+                                cols <- colSums(m)
+                                if (sum(rows > 0) < 2L || sum(cols > 0) < 2L)
+                                    return(numeric())
+                                outer(rows[rows > 0], cols[cols > 0]) / sum(m)
+                            }), use.names = FALSE)
+                            cmh_low <- sum(expected < 5)
                             cmh_sig <- cmh_test$p.value < alpha
                             private$.mainTest <- list(name = .("The Cochran-Mantel-Haenszel test"),
                                                       p = as.numeric(cmh_test$p.value), sig = cmh_sig,
                                                       alpha = alpha, stratified = TRUE,
+                                                      low_expected = cmh_low, n_cells = length(expected),
                                                       n_excluded = n_missing_cases)
-                            cmh_interp <- if (cmh_sig) {
+                            cmh_interp <- if (cmh_low > 0) {
+                                .fmt(.("The asymptotic Cochran-Mantel-Haenszel p-value may be unreliable because {low} of {tot} within-panel expected counts are below 5."),
+                                     low = cmh_low, tot = length(expected))
+                            } else if (cmh_sig) {
                                 .fmt(.("Significant conditional association between {x} and {fill} stratified by {facet} (p < {alpha})"),
                                      x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
                             } else {
@@ -2498,13 +2528,13 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         total_checked_cells <- total_checked_cells + length(chi_k$expected)
 
                         sig_k <- is.finite(chi_k$p.value) && chi_k$p.value < alpha
-                        interp_k <- if (sig_k) {
+                        interp_k <- if (low_k > 0) {
+                            .fmt(.("Panel {panel}: Pearson's chi-square approximation may be unreliable because {low} of {tot} expected counts are below 5."),
+                                 panel = p_lbl_cell, low = low_k, tot = length(chi_k$expected))
+                        } else if (sig_k) {
                             .fmt(.("Panel {panel}: significant association (p < {alpha})"), panel = p_lbl_cell, alpha = alpha)
                         } else {
                             .fmt(.("Panel {panel}: no significant association detected (p >= {alpha})"), panel = p_lbl_cell, alpha = alpha)
-                        }
-                        if (low_k > 0) {
-                            interp_k <- paste0(interp_k, " [", .fmt(.("{low}/{tot} expected cells < 5"), low = low_k, tot = length(chi_k$expected)), "]")
                         }
                         private$.addTestRow(
                             rowKey = row_idx,
@@ -2551,8 +2581,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         p_holm <- stats::p.adjust(panel_p, method = "holm")
                         holm_txt <- paste(vapply(names(p_holm), function(nm) {
                             pv <- p_holm[[nm]]
+                            near <- .jjPValueNearCutoff(pv, alpha, 3L)
+                            p_text <- if (pv < 0.001) "p < 0.001" else
+                                paste0("p = ", if (is.null(near)) sprintf("%.3f", pv) else near)
                             .fmt(.("{panel}: {p}"), panel = private$.safeLabel(nm, note = TRUE),
-                                 p = if (pv < 0.001) "p < 0.001" else paste0("p = ", sprintf("%.3f", pv)))
+                                 p = p_text)
                         }, character(1)), collapse = "; ")
                         self$results$statistical_tests$setNote(
                             "panel_holm",
@@ -2616,18 +2649,16 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                               n_excluded = n_missing_cases,
                                               low_expected = low, n_cells = length(chi_test$expected))
 
-                interpretation <- if (is_significant) {
+                interpretation <- if (low > 0) {
+                    .fmt(.("Chi-square approximation unreliable here ({low} of {tot} cells with expected count < 5) - Fisher's exact test is the alternative"),
+                         low = low, tot = length(chi_test$expected))
+                } else if (is_significant) {
                     .fmt(.("Significant association between {x} and {fill} (p < {alpha})"),
                          x = x_var_cell, fill = fill_var_cell, alpha = alpha)
                 } else {
                     .fmt(.("No significant association was detected between {x} and {fill} (p >= {alpha}); this does not establish that the variables are independent"),
                          x = x_var_cell, fill = fill_var_cell, alpha = alpha)
                 }
-
-                if (low > 0)
-                    interpretation <- paste0(interpretation, ". ",
-                        .fmt(.("Chi-square approximation unreliable here ({low} of {tot} cells with expected count < 5) - Fisher's exact test is the alternative"),
-                             low = low, tot = length(chi_test$expected)))
 
                 next_row_key <- 1L
                 has_resid_row <- FALSE

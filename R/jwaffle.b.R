@@ -788,13 +788,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                            scientific = FALSE, trim = TRUE)
                 large_msg <- if (has_counts && has_facet) {
                     .fmt(
-                        .("{nLarge} weighted cases in the largest facet panel. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        .("{nLarge} weighted units in the largest facet panel. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted units here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
                         nLarge = n_large_str,
                         perSquare = per_square
                     )
                 } else if (has_counts) {
                     .fmt(
-                        .("{nLarge} weighted cases overall. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        .("{nLarge} weighted units overall. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted units here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
                         nLarge = n_large_str,
                         perSquare = per_square
                     )
@@ -843,7 +843,18 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Check sample size adequacy and rare categories (per panel when faceted, overall otherwise)
-            if (has_facet) {
+            # A weight sum counts observations only for case frequencies. The
+            # same shares can be supplied on any scale, including fractions.
+            if (has_counts) {
+                private$.accumulateMessage(.fmt(
+                    .("{rows} rows contribute {total} weighted units. Only case frequencies determine a sample size from this total. With normalized or other weights, use the sampling design to assess precision."),
+                    rows = private$.fmtCount(nrow(clean_df)), total = private$.fmtCount(n_total)),
+                    notice_type = "INFO")
+            }
+            # Integer weights can represent case frequencies. Keep the conditional
+            # guidance for tabulated studies without assuming this interpretation.
+            possible_frequency <- !has_counts || all(clean_df$counts_col == trunc(clean_df$counts_col))
+            if (possible_frequency && has_facet) {
                 clean_facet_chk <- droplevels(as.factor(clean_df$facet_col))
                 small_panels <- character(0)
                 rare_panel_items <- character(0)
@@ -874,7 +885,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (length(small_panels) > 0) {
                     small_panel_msg <- if (has_counts) {
                         .fmt(
-                            .("Facet panel(s) with n < 30 weighted cases: {panels}. Proportions in small panels may be unstable."),
+                            .("If the weights are case frequencies, these panels have fewer than 30 cases and their proportions may be unstable: {panels}."),
                             panels = paste(small_panels, collapse = ", ")
                         )
                     } else {
@@ -898,7 +909,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     rare_panel_msg <- if (has_counts) {
                         .fmt(
-                            .("Some panel categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
+                            .("If the weights are case frequencies, these panel categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
                             items = rp_txt
                         )
                     } else {
@@ -911,11 +922,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_panel_msg, "<br>"
                     ))
                 }
-            } else {
+            } else if (possible_frequency) {
                 if (n_total < 30) {
                     small_msg <- if (has_counts) {
                         .fmt(
-                            .("Total n={n} weighted cases. Proportions may be unstable. Consider combining categories or collecting more data."),
+                            .("If the weights are case frequencies, n={n} weighted cases. Proportions in a sample this small may be unstable."),
                             n = n_total
                         )
                     } else {
@@ -944,7 +955,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     rare_msg <- if (has_counts) {
                         .fmt(
-                            .("Some categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
+                            .("If the weights are case frequencies, these categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
                             items = small_cats_safe
                         )
                     } else {
@@ -984,7 +995,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             for (j in seq_along(van_idx)) {
                                 cat_nm <- htmltools::htmlEscape(names(sub_cnt)[van_idx[j]])
                                 fac_nm <- htmltools::htmlEscape(flv)
-                                pct_s  <- paste0(formatC(100 * sub_shares[j], format = "f", digits = 2), "%")
+                                pct_s  <- paste0(private$.fmtShare(100 * sub_shares[j], digits = 2L), "%")
                                 vanished_items <- c(
                                     vanished_items,
                                     .fmt(.("{cat} ({pct} in {panel})"), cat = cat_nm, pct = pct_s, panel = fac_nm)
@@ -1002,7 +1013,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         sub_shares <- as.numeric(category_counts[van_idx]) / share_total
                         for (j in seq_along(van_idx)) {
                             cat_nm <- htmltools::htmlEscape(names(category_counts)[van_idx[j]])
-                            pct_s  <- paste0(formatC(100 * sub_shares[j], format = "f", digits = 2), "%")
+                            pct_s  <- paste0(private$.fmtShare(100 * sub_shares[j], digits = 2L), "%")
                             vanished_items <- c(vanished_items, sprintf("%s (%s)", cat_nm, pct_s))
                         }
                     }
@@ -1138,13 +1149,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, character(1), USE.NAMES = FALSE)
         },
 
-        .fmtShare = function(x) {
+        .fmtShare = function(x, digits = 1L) {
             vapply(x, function(v) {
-                if (v > 0 && round(v, 1) == 0)
+                if (v > 0 && round(v, digits) == 0)
                     return(base::format(v, digits = 2L, trim = TRUE))
-                if (v < 100 && round(v, 1) == 100)
-                    return(.jjPValueNearCutoff(v, 100, 1L))
-                sprintf("%.1f", v)
+                if (v < 100 && round(v, digits) == 100)
+                    return(.jjPValueNearCutoff(v, 100, digits))
+                sprintf("%.*f", digits, v)
             }, character(1L), USE.NAMES = FALSE)
         },
 
@@ -1410,7 +1421,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "\u2022 <b>", .("Visual Impact:"), "</b> ", .("Effective for presentations and publications"), "<br><br>",
 
                 "<b>", .("Statistical Considerations:"), "</b><br>",
-                "\u2022 <b>", .("Sample Size (rule of thumb):"), "</b> ", .("Proportions are more stable at n\u226530; when n<100 each case spans multiple squares, so always report exact counts alongside the 100-square grid. When using the Counts option, sample-size notices assume frequency counts rather than normalized weights"), "<br>",
+                "\u2022 <b>", .("Sample Size (rule of thumb):"), "</b> ", .("For independent case frequencies, proportions are generally more stable at n\u226530; when n<100 each case spans multiple squares, so always report exact counts alongside the 100-square grid. Sample-size guidance applies to case frequencies only. Normalized weights do not determine the number of patients."), "<br>",
                 "\u2022 <b>", .("Category Balance (convention):"), "</b> ", .("Visual separation is clearest when no single category exceeds ~80%"), "<br>",
                 "\u2022 <b>", .("Precision:"), "</b> ", .("Each square represents 1% of its panel (rounded via largest-remainder apportionment so every panel totals exactly 100 squares)"), "<br>",
                 "\u2022 <b>", .("Statistical Testing:"), "</b> ", .("Chi-square or Fisher's exact tests (outside this chart) can formally evaluate proportion differences"), "<br><br>",
@@ -1434,7 +1445,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         
         
         .run = function() {
-            private$.noticeList <- list()
+            # An invalid frequency variable can abort before optional outputs
+            # are refreshed. Clear the previous run before any validation.
+            private$.resetMessages()
+            for (id in c("todo", "analysisSummary", "methodExplanation"))
+                self$results[[id]]$setContent("<div></div>")
             if (is.null(self$options$groups)) {
                 todo <- paste0(
                     "<div style='background: rgba(138, 155, 172, 0.06); color: inherit; ",
@@ -1472,19 +1487,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</div>"
                 )
                 self$results$todo$setContent(todo)
-                if (!is.null(self$results$analysisSummary)) {
-                    self$results$analysisSummary$setContent("")
-                }
-                if (!is.null(self$results$methodExplanation)) {
-                    self$results$methodExplanation$setContent("")
-                }
                 private$.cached_plot <- NULL
                 return()
             }
 
             private$.requireData(self$data)
-
-            private$.resetMessages()
 
             # Validate inputs before processing. The rejection itself carries the message:
             # jamovi shows it as the analysis's error state, so it is not also written into
@@ -1521,6 +1528,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Generate summary if requested
                 if (self$options$showSummaries) {
                     summary_content <- private$.generateSummary(plotdata, groups_var, facet_var, total_cases, is_weighted)
+                    if (is_weighted) {
+                        weight_note <- .fmt(
+                            .("{rows} rows contributed {units} weighted units. In this summary, n denotes the sum of weights. It counts observations only for frequency data."),
+                            rows = private$.fmtCount(nrow(mydata)),
+                            units = private$.fmtCount(total_cases))
+                        summary_content <- paste0("<p>", weight_note, "</p>", summary_content)
+                    }
                     self$results$analysisSummary$setContent(summary_content)
                 }
                 

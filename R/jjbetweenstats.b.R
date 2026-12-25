@@ -61,6 +61,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # can compute any subtitle (e.g., singleton group n_g < 2 or zero variance);
         # read only in .run().
         .noStatisticVars = character(),
+        .noIntervalVars = character(),
 
         # Cache for processed data, options, and computed statsExpressions tibbles
         .processedData = NULL,
@@ -327,15 +328,40 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
         },
 
-        # Memoized statsExpressions computation shared across .run() diagnostics,
-        # copy-ready report generation, and .plot() subtitle rendering so bootstrap
-        # and Bayesian MCMC estimators never run twice for the same inputs.
+        # A degenerate bootstrap interval does not invalidate the tie-corrected
+        # rank statistic or ordinal epsilon squared (H divided by n - 1).
+        .kruskalWithoutInterval = function(data, group_var, dep_var, opts) {
+            y <- data[[dep_var]]
+            g <- private$.cleanFactor(data[[group_var]])
+            keep <- is.finite(y) & !is.na(g)
+            n <- sum(keep)
+            kw <- stats::kruskal.test(y[keep], droplevels(g[keep]))
+            h <- unname(kw$statistic)
+            df <- unname(kw$parameter)
+            if (!is.finite(h) || !is.finite(kw$p.value)) return(NULL)
+            eps <- min(1, h / (n - 1))
+            p_digits <- if (kw$p.value < .01) opts$k else max(3L, opts$k)
+            p <- .jjPValueNearCutoff(kw$p.value, 0.05, p_digits)
+            if (is.null(p)) p <- private$.fmtStatVal(kw$p.value, p_digits)
+            res <- data.frame(statistic = h, df.error = df, p.value = kw$p.value,
+                              estimate = eps, conf.low = NA_real_, conf.high = NA_real_,
+                              n.obs = n)
+            expr <- bquote(list(
+                chi["Kruskal-Wallis"]^2 * "(" * .(df) * ")" == .(private$.fmtStatVal(h, opts$k)),
+                italic(p) == .(p),
+                widehat(epsilon)["ordinal"]^2 == .(private$.fmtStatVal(eps, opts$k)),
+                .(.("Bootstrap interval unavailable")), italic("n")["obs"] == .(as.character(n))))
+            list(ok = TRUE, res = res, expr = expr, fallback = NULL, no_interval = TRUE)
+        },
+
+        # Share each computation across diagnostics, copy-ready reports and plots.
         .computeStatsResult = function(data, group_var, dep_var, opts, type_override = NULL) {
             stat_type <- if (!is.null(type_override)) type_override else opts$typestatistics
             n_lev <- private$.nGroupLevels(data, group_var)
             y_fin <- data[[dep_var]]
             y_fin <- y_fin[is.finite(y_fin)]
-            if (is.na(n_lev) || n_lev < 2L || length(unique(y_fin)) < 2L) {
+            if (is.na(n_lev) || n_lev < 2L || length(unique(y_fin)) < 2L ||
+                private$.noWithinVariation(data, group_var, dep_var, opts)) {
                 return(list(ok = FALSE, res = NULL, expr = NULL, fallback = NULL))
             }
 
@@ -374,6 +400,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             fn <- if (n_lev == 2L) statsExpressions::two_sample_test
                   else             statsExpressions::oneway_anova
 
+            rank_anova <- n_lev >= 3L && identical(stat_type, "nonparametric")
+            # Resampling constant groups cannot identify interval limits.
+            if (rank_anova && private$.noWithinVariation(
+                data, group_var, dep_var, list(typestatistics = "parametric"))) {
+                kw <- private$.kruskalWithoutInterval(data, group_var, dep_var, opts)
+                if (!is.null(kw)) {
+                    private$.statsCache[[cache_key]] <- kw
+                    return(kw)
+                }
+            }
             res <- if (identical(stat_type, "bayes")) {
                 tryCatch(
                     withBaseFormulaChar(rlang::inject(fn(
@@ -396,6 +432,19 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         digits       = opts$k,
                         conf.level   = opts$conflevel))),
                     error = function(e) e)
+            }
+
+            if (inherits(res, "condition") && identical(res$code, "restart")) stop(res)
+            if (rank_anova &&
+                (inherits(res, "condition") || !length(res$expression) ||
+                 !all(c("conf.low", "conf.high") %in% names(res)) ||
+                 !isTRUE(is.finite(res$conf.low[1]) && is.finite(res$conf.high[1]) &&
+                         res$conf.low[1] < res$conf.high[1]))) {
+                kw <- private$.kruskalWithoutInterval(data, group_var, dep_var, opts)
+                if (!is.null(kw)) {
+                    private$.statsCache[[cache_key]] <- kw
+                    return(kw)
+                }
             }
 
             if (inherits(res, "condition")) {
@@ -550,6 +599,30 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 error = function(e) res)
         },
 
+        # Distinct group means can coexist with zero residual variance. Check
+        # observed values before fitting a model or delegating to ggstatsplot.
+        .noWithinVariation = function(data, group_var, dep_var, opts) {
+            robust <- identical(opts$typestatistics, "robust")
+            if (!robust && !identical(opts$typestatistics, "parametric")) return(FALSE)
+            groups <- split(data[[dep_var]], data[[group_var]], drop = TRUE)
+            if (robust && length(groups) >= 2L) {
+                # WRS2 trims 20% from each tail. The Winsorized variance is
+                # zero exactly when the two retained endpoints coincide.
+                fixed <- vapply(groups, function(x) {
+                    x <- sort(x[is.finite(x)])
+                    n <- length(x)
+                    trim <- floor(0.2 * n)
+                    n < 2L || x[trim + 1L] == x[n - trim]
+                }, logical(1))
+                # Yuen uses the sum of two variance terms. The omnibus test
+                # for three or more groups needs each inverse variance.
+                return(if (length(groups) == 2L) all(fixed) else any(fixed))
+            }
+            length(groups) >= 2L && all(vapply(groups, function(x) {
+                length(unique(x[is.finite(x)])) < 2L
+            }, logical(1)))
+        },
+
         .welchAnovaUnavailable = function(data, group_var, dep_var, opts) {
             if (!identical(opts$typestatistics, "parametric") || isTRUE(opts$varequal) ||
                 !isTRUE(private$.nGroupLevels(data, group_var) >= 3L))
@@ -562,12 +635,21 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.subtitleFallback <- NULL
             private$.bayesNoStatistic <- FALSE
             private$.noStatisticVars <- character()
+            private$.noIntervalVars <- character()
             out <- character()
 
             deps <- private$.depVars()
             grp_col <- self$options$group
             opts <- private$.prepareOptions()
 
+            # Pairwise tests and companion panels can be requested independently
+            # of the subtitle. Do not promise an unavailable test on re-enabling it.
+            if (!isTRUE(opts$resultssubtitle) && identical(opts$typestatistics, "robust")) {
+                private$.noStatisticVars <- Filter(function(v) {
+                    private$.noWithinVariation(private$.subsetVar(mydata, v, FALSE),
+                                               grp_col, v, opts)
+                }, deps)
+            }
             if (isTRUE(self$options$resultssubtitle) && length(deps) > 0L) {
                 if (identical(self$options$typestatistics, "bayes")) {
                     bayes_failed <- character()
@@ -600,9 +682,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     empty_sub_vars <- character()
                     welch_unavailable_vars <- character()
+                    constant_groups <- character()
+                    no_interval <- character()
                     fallback_msgs <- character()
                     for (v in deps) {
                         sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
+                        if (private$.noWithinVariation(sub_v, grp_col, v, opts)) {
+                            constant_groups <- c(constant_groups, v)
+                            next
+                        }
                         if (private$.welchAnovaUnavailable(sub_v, grp_col, v, opts)) {
                             welch_unavailable_vars <- c(welch_unavailable_vars, v)
                             next
@@ -613,6 +701,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             length(unique(sub_v[[v]])) < 2L
                         private$.subtitleFallback <- NULL
                         sub_expr <- private$.subtitleExpr(sub_v, grp_col, v, opts)
+                        if (identical(opts$typestatistics, "nonparametric") && !is.null(sub_expr) &&
+                            isTRUE(private$.computeStatsResult(sub_v, grp_col, v, opts)$no_interval))
+                            no_interval <- c(no_interval, v)
                         if (is.null(sub_expr)) {
                             if (uncomputable) {
                                 empty_sub_vars <- c(empty_sub_vars, v)
@@ -621,9 +712,22 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             }
                         }
                     }
-                    private$.noStatisticVars <- c(empty_sub_vars, welch_unavailable_vars)
+                    private$.noStatisticVars <- c(empty_sub_vars, welch_unavailable_vars, constant_groups)
+                    private$.noIntervalVars <- no_interval
                     private$.subtitleFallback <- if (length(fallback_msgs) > 0L) fallback_msgs[1] else NULL
 
+                    if (length(no_interval) > 0L) {
+                        out <- c(out, paste0("<br>", .fmt(
+                            .("Bootstrap interval unavailable for ordinal epsilon-squared for {vars}. The Kruskal-Wallis statistic, p-value and point estimate are still shown."),
+                            vars = htmltools::htmlEscape(paste(no_interval, collapse = ", "))),
+                            "<br>"))
+                    }
+                    if (length(constant_groups) > 0L && !identical(opts$typestatistics, "robust")) {
+                        out <- c(out, paste0("<br>", .fmt(
+                            .("The parametric test could not be estimated for {vars}. Every group is constant, so the plots show distributions without a test subtitle."),
+                            vars = htmltools::htmlEscape(paste(constant_groups, collapse = ", "))),
+                            "<br>"))
+                    }
                     if (length(welch_unavailable_vars) > 0L) {
                         out <- c(out, paste0("<br>", .fmt(
                             .("Welch's ANOVA could not be estimated for {vars}. The affected plots have no omnibus test subtitle."),
@@ -700,12 +804,12 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 if (main_blocked) {
                     out <- c(out, paste0("<br>",
-                        .("Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations (robust statistics), fewer than 2 groups remain, or the outcome is constant."),
+                        .("Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group."),
                         "<br>"))
                 }
                 if (length(blocked) > 0L) {
                     out <- c(out, paste0("<br>", .fmt(
-                        .("Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations (robust statistics), fewer than 2 groups remain, or the outcome is constant. One setting applies to all panels, so the brackets were removed from every panel."),
+                        .("Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group. One setting applies to all panels, so the brackets were removed from every panel."),
                         panels = htmltools::htmlEscape(paste(unique(blocked), collapse = ", "))), "<br>"))
                 }
             }
@@ -714,7 +818,10 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 isTRUE(self$options$resultssubtitle)) {
                 out <- c(out, paste0(
                     "<br>",
-                    .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."),
+                    if (isTRUE(any_3plus))
+                        .("Kruskal-Wallis uses a chi-squared approximation with tie correction. The normal approximation with a continuity correction applies only to the two-group Mann-Whitney test.")
+                    else
+                        .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."),
                     "<br>"
                 ))
             }
@@ -724,7 +831,10 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 lv2 <- NULL
                 for (v in deps) {
                     g_v <- droplevels(as.factor(private$.subsetVar(mydata, v, FALSE)[[grp_col]]))
-                    if (nlevels(g_v) == 2L) { lv2 <- levels(g_v); break }
+                    if (nlevels(g_v) == 2L && !v %in% private$.noStatisticVars) {
+                        lv2 <- levels(g_v)
+                        break
+                    }
                 }
                 akp_fallback_vars <- Filter(function(v) {
                     sub_v <- private$.subsetVar(mydata, v, FALSE)
@@ -1151,8 +1261,22 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_grp <- private$.nGroupLevels(sub_data, group)
                 y_fin <- sub_data[[dep_var]]
                 y_fin <- y_fin[is.finite(y_fin)]
-                if (!is.na(n_grp) && n_grp >= 2L && length(unique(y_fin)) >= 2L) {
+                stats_rows <- rep(TRUE, nrow(sub_data))
+                if (self$options$typestatistics %in% c("parametric", "robust")) {
+                    opts <- private$.prepareOptions()
+                    facets <- if (is.null(facet_var)) list(seq_len(nrow(sub_data))) else
+                        split(seq_len(nrow(sub_data)), sub_data[[facet_var]], drop = TRUE)
+                    for (idx in facets) {
+                        panel <- sub_data[idx, , drop = FALSE]
+                        if (private$.noWithinVariation(panel, group, dep_var, opts))
+                            stats_rows[idx] <- FALSE
+                    }
+                }
+                if (!is.na(n_grp) && n_grp >= 2L && length(unique(y_fin)) >= 2L &&
+                    any(stats_rows)) {
                     sl <- private$.ggpubrStatLayer(n_grp)
+                    if (!all(stats_rows))
+                        sl$layer$data <- args$data[stats_rows, , drop = FALSE]
                     p <- p + sl$layer + ggplot2::labs(caption = sl$note)
                 }
             }
@@ -1234,6 +1358,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Check whether post-hoc pairwise comparisons can run safely on a panel without
         # crashing inside statsExpressions::pairwise_comparisons / WRS2::lincon.
+        .hasPairwisePanel = function(mydata, deps) {
+            opts <- private$.prepareOptions()
+            group <- self$options$group
+            any(vapply(deps, function(v) {
+                panel <- private$.subsetVar(mydata, v, FALSE)
+                private$.nGroupLevels(panel, group) > 2L &&
+                    private$.panelSupportsPairwise(panel, group, v, opts)
+            }, logical(1)))
+        },
+
         .panelSupportsPairwise = function(df_panel, group_var, dep_var, opts) {
             if (is.null(df_panel) || nrow(df_panel) < 2L) return(FALSE)
             g_clean <- droplevels(private$.cleanFactor(df_panel[[group_var]]))
@@ -1241,7 +1375,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (length(grp_counts) < 2L) return(FALSE)
             y_fin <- df_panel[[dep_var]]
             y_fin <- y_fin[is.finite(y_fin)]
-            if (length(unique(y_fin)) < 2L) return(FALSE)
+            if (length(unique(y_fin)) < 2L ||
+                private$.noWithinVariation(df_panel, group_var, dep_var, opts)) return(FALSE)
             if (identical(opts$typestatistics, "robust") && any(grp_counts < 2L)) return(FALSE)
             TRUE
         },
@@ -1267,7 +1402,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     }
                 } else {
                     grp_counts <- table(droplevels(private$.cleanFactor(sub_data[[group_var]])))
-                    uncomputable <- is_const || length(grp_counts) < 2L || any(grp_counts < 2L)
+                    uncomputable <- is_const || length(grp_counts) < 2L || any(grp_counts < 2L) ||
+                        private$.noWithinVariation(sub_data, group_var, dep_var, opts)
                     if (!is.null(sub_expr) || uncomputable ||
                         (isTRUE(args_list$results.subtitle) &&
                          private$.welchAnovaUnavailable(sub_data, group_var, dep_var, opts))) {
@@ -1287,7 +1423,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (!isTRUE(pw_ok)) {
                     args_list$pairwise.display <- "none"
                 }
-                if (is_const) {
+                # The grouped renderer shares these flags. Valid panels get
+                # their own test expressions in .fillGroupedBayesSubtitles().
+                if (is_const || any(vapply(levels(st_fac), function(lv) {
+                    private$.noWithinVariation(
+                        sub_data[st_fac == lv, , drop = FALSE], group_var, dep_var, opts
+                    )
+                }, logical(1)))) {
                     args_list$results.subtitle <- FALSE
                     args_list$bf.message <- FALSE
                 }
@@ -1534,12 +1676,12 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             vars <- htmltools::htmlEscape(paste(deps, collapse = ", "))
             all_no_stat <- length(deps) > 0L && length(private$.noStatisticVars) == length(deps)
 
-            where <- if (!isTRUE(self$options$resultssubtitle)) {
-                .("No test statistic is displayed: switch on 'Statistical results' to show it in the plot subtitle.")
-            } else if (isTRUE(private$.bayesNoStatistic)) {
+            where <- if (isTRUE(private$.bayesNoStatistic)) {
                 .("No test statistic is displayed: the Bayesian test could not be computed for this data, so the plot subtitle is empty (see Data Diagnostics).")
             } else if (isTRUE(all_no_stat)) {
                 .("No test statistic is displayed: the plot subtitle could not be computed for this data (see Data Diagnostics).")
+            } else if (!isTRUE(self$options$resultssubtitle)) {
+                .("No test statistic is displayed: switch on 'Statistical results' to show it in the plot subtitle.")
             } else if (identical(self$options$typestatistics, "bayes")) {
                 .("See the plot subtitle for the test statistic (Bayes factor) and posterior credible interval.")
             } else {
@@ -1647,6 +1789,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 group_counts <- table(droplevels(private$.cleanFactor(group_data)), useNA = "no")
                 min_group_size <- if (length(group_counts)) min(group_counts) else 0L
+
+                if (identical(test_type, "robust") &&
+                    private$.noWithinVariation(sub_df, group_var, var, list(typestatistics = test_type))) {
+                    alert <- .fmt(.("{var}: Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming."), var = var)
+                    warnings <- c(warnings, htmltools::htmlEscape(alert))
+                    if (isTRUE(emit_diagnostics))
+                        private$.appendMessage(paste0("<br>", htmltools::htmlEscape(alert)),
+                                               level = "strong", plain_notice = alert)
+                }
 
                 if (min_group_size < 3) {
                     msg_html <- .fmt(
@@ -2130,7 +2281,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            method_line <- if (isTRUE(private$.bayesNoStatistic)) {
+            method_line <- if (isTRUE(private$.bayesNoStatistic) ||
+                               length(private$.noStatisticVars) == length(deps)) {
                 .fmt(.("{method} (could not be computed for this data; see Data Diagnostics)"),
                      method = test_method)
             } else {
@@ -2139,6 +2291,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             interval_label <- if (identical(self$options$typestatistics, "bayes")) {
                 .("Credible Level:")
+            } else if (length(private$.noIntervalVars) || length(private$.noStatisticVars)) {
+                .("Requested confidence level:")
             } else {
                 .("Confidence Level:")
             }
@@ -2154,7 +2308,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .fmt(.("{nDesc} observations across {nGroups} groups"), nDesc = n_desc, nGroups = n_groups),
                 "</p>",
                 "<p><strong>", .("Statistical Method:"), "</strong> ", method_line, "</p>",
-                if (self$options$pairwisecomparisons && n_groups > 2) paste0(
+                if (self$options$pairwisecomparisons && n_groups > 2 &&
+                    private$.hasPairwisePanel(mydata, deps)) paste0(
                     "<p><strong>", .("Post-hoc Analysis:"), "</strong> ",
                     if (identical(self$options$typestatistics, "bayes"))
                         .("Pairwise comparisons report natural-log Bayes factors (log_e BF_01).")
@@ -2234,7 +2389,10 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</ul>"
                 )
             } else {
-                non_sig_note <- if (subtitle_on) {
+                non_sig_note <- if (length(private$.noIntervalVars) > 0L ||
+                                    length(private$.noStatisticVars) > 0L) {
+                    .("Absence of a statistically significant difference does not establish equivalence. Missing tests or intervals do not establish absence of a difference.")
+                } else if (subtitle_on) {
                     .("Absence of statistically significant difference is not proof of equivalence; inspect the effect size and its confidence interval in the plot subtitle to judge whether clinically meaningful effects remain compatible with the data.")
                 } else {
                     .("Absence of statistically significant difference is not proof of equivalence; enable 'Statistical results' to inspect the effect size and confidence interval in the plot subtitle.")
@@ -2403,7 +2561,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                               p = p_str, method = adj_label, padj = padj_str)
             }
 
-            line <- if (p_verdict < 0.05) {
+            line <- if (isTRUE(st$no_interval)) {
+                .fmt(.("{method} for {var} across {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, bootstrap interval unavailable, n = {nObs})."),
+                     method = method_lbl, var = var_esc, nGroups = n_lev,
+                     statLabel = stat_label, statVal = private$.fmtStatVal(stat_val, opts$k),
+                     pVal = p_str, effLabel = eff_label, effVal = private$.fmtStatVal(est_val, opts$k),
+                     nObs = n_obs)
+            } else if (p_verdict < 0.05) {
                 .fmt(
                     .("{method} showed a statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ciLabel}: {ciLo} to {ciHi}, n = {nObs})."),
                     method = method_lbl, var = var_esc, nGroups = n_lev,
@@ -2441,9 +2605,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 rep(FALSE, length(deps))
             }
-            show_omnibus <- show_omnibus && !all(no_welch)
-            method_deps <- if (show_omnibus) deps[!no_welch] else deps
-            method_subs <- if (show_omnibus) subs[!no_welch] else subs
+            no_variation <- !no_welch & vapply(seq_along(deps), function(i) {
+                private$.noWithinVariation(subs[[i]], grp_col, deps[i], opts)
+            }, logical(1))
+            unavailable <- no_welch | no_variation
+            show_omnibus <- show_omnibus && !all(unavailable)
+            method_deps <- if (show_omnibus) deps[!unavailable] else deps
+            method_subs <- if (show_omnibus) subs[!unavailable] else subs
             n_per_dep <- vapply(method_subs, nrow, integer(1))
             n_total_str <- if (length(unique(n_per_dep)) <= 1L) {
                 as.character(n_per_dep[1])
@@ -2530,6 +2698,12 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ci_pct <- base::format(100 * self$options$conflevel, digits = 12L)
             methods_tail <- if (!show_omnibus) {
                 ""
+            } else if (length(private$.noIntervalVars) > 0L) {
+                if (adjust_endpoints)
+                    .fmt(.("The {method} adjustment covers {k} dependent variables. Effect size intervals are shown where estimable."),
+                         method = adj_label, k = length(deps))
+                else
+                    .("Effect size intervals are shown where estimable.")
             } else if (is_bayes && n_groups <= 2L) {
                 if (identical(bayes_ci_kind, "HDI")) {
                     .fmt(.("Posterior difference estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
@@ -2566,7 +2740,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # module audit 2026-12-07 [LOW]: the Results line says the 3+-group parametric and
             # Kruskal-Wallis effect-size intervals are one-sided (alternative = "greater", upper bound
             # 1); the Methods sentence and the fill-in template still described a plain two-sided CI.
-            one_sided_ci <- show_omnibus && !is_bayes && any(valid_ng >= 3L) &&
+            one_sided_ci <- show_omnibus && !is_bayes &&
+                any(n_groups_vec >= 3L & !method_deps %in% private$.noIntervalVars) &&
                 self$options$typestatistics %in% c("parametric", "nonparametric")
             if (one_sided_ci)
                 methods_tail <- paste(methods_tail, .fmt(
@@ -2621,7 +2796,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            posthoc_clause <- if (!all(no_welch) && self$options$pairwisecomparisons && n_groups > 2) {
+            posthoc_clause <- if (!all(unavailable) && self$options$pairwisecomparisons &&
+                                  n_groups > 2 && private$.hasPairwisePanel(mydata, method_deps)) {
                 if (is_bayes) {
                     paste0(.("Pairwise Bayesian t-tests reported natural-log Bayes factors (log_e BF_01)."), " ")
                 } else if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none")) {
@@ -2659,6 +2835,17 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 ""
             }
+            variation_note <- if (any(no_variation) && identical(opts$typestatistics, "robust")) {
+                paste0(" ", .fmt(
+                    .("Robust comparisons could not be estimated for {vars} because a required Winsorized variance was zero or undefined after 20% trimming."),
+                    vars = htmltools::htmlEscape(paste(deps[no_variation], collapse = ", "))))
+            } else if (any(no_variation)) {
+                paste0(" ", .fmt(
+                    .("Parametric comparisons could not be estimated for {vars} because every group had zero within-group variance."),
+                    vars = htmltools::htmlEscape(paste(deps[no_variation], collapse = ", "))))
+            } else {
+                ""
+            }
 
             report_template <- paste0(
                 "<div style='padding: 15px; background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; margin: 10px 0; color: inherit;'>",
@@ -2674,6 +2861,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 posthoc_clause,
                 methods_tail,
                 welch_note,
+                variation_note,
                 "</p>",
                 multi_var_note,
                 "<h5>", .("Results:"), "</h5>",

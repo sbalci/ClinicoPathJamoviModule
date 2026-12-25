@@ -54,12 +54,10 @@ local({
     cat("\nPLAN ERRORS -- nothing was written:\n", paste0("  ", plan$errors, collapse = "\n"), "\n", sep = "")
     return(finish(1L))
   }
-  # The analysis version that every shipped .a.yaml should carry (jamovi wants x.y.z).
-  shipped_a_yaml <- planned_analysis_yaml(plan)
-  analysis_version <- paste(strsplit(cfg$new_version, ".", fixed = TRUE)[[1]][1:3], collapse = ".")
-
+  version_groups <- analysis_version_groups(plan)
   if (dry_run) {
-    if (length(shipped_a_yaml)) {
+    for (analysis_version in names(version_groups)) {
+      shipped_a_yaml <- version_groups[[analysis_version]]
       stale <- Filter(function(f) {
         l <- readLines(f, warn = FALSE)
         hit <- grep("^version:", l)
@@ -85,13 +83,14 @@ local({
   # Bump the analysis version in the umbrella's OWN .a.yaml for the analyses that ship, BEFORE
   # run_module() copies them, so the umbrella source and every submodule copy carry the same x.y.z.
   # Deliberately NOT gated on cfg$ClinicoPath: that flag only says whether the umbrella package is
-  # itself versioned and built, while every submodule's DESCRIPTION is set to new_version either
+  # itself versioned and built, while each submodule receives its planned version either
   # way. Gating here is what let OncoPath ship DESCRIPTION 1.0.82.07 beside four .a.yaml still
   # claiming 1.0.81, which its own library-audit test fails on.
   # Analyses that ship to no module keep their own versions -- the umbrella carries hundreds of
   # drafts whose numbers are deliberately their own.
-  if (length(shipped_a_yaml)) {
-    bumped <- set_analysis_versions(shipped_a_yaml, cfg$new_version)
+  for (analysis_version in names(version_groups)) {
+    shipped_a_yaml <- version_groups[[analysis_version]]
+    bumped <- set_analysis_versions(shipped_a_yaml, analysis_version)
     cat("\nAnalysis version ", analysis_version, ": ", length(bumped), " of ",
         length(shipped_a_yaml), " shipped umbrella .a.yaml updated\n", sep = "")
     # Each module regenerates its own headers during the build below, but the umbrella's do not:

@@ -498,6 +498,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "</p><p>", .fmt(.("Total N = {n} across {groups} groups"), n = n_total, groups = n_groups),
                 "</p><p><strong>", .("Descriptive statistics by group:"), "</strong></p>"
             )
+            labels <- lapply(stats_by_group[c("mean", "sd", "median", "q1", "q3")],
+                             .jjMeasurementText, unavailable = .("not estimable"))
             for (i in seq_len(nrow(stats_by_group))) {
                 row <- stats_by_group[i, ]
                 grp_lbl <- as.character(row$y)
@@ -505,14 +507,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     grp_lbl <- paste0(grp_lbl, " [", as.character(row$fill), "]")
                 if ("facet" %in% names(stats_by_group))
                     grp_lbl <- paste0(grp_lbl, " (", as.character(row$facet), ")")
-                # release review 2026-12-06 [LOW]: SD of a one-observation group printed "SD=NA"
-                sd_txt <- if (is.finite(row$sd)) sprintf("%.2f", row$sd) else .("not estimable")
                 text_summary <- paste0(text_summary, "<p>", .fmt(
                     .("{group} (n={n}): Mean={mean} (SD={sd}), Median={median} (IQR: {q1}-{q3})"),
                     group = htmltools::htmlEscape(grp_lbl), n = row$n,
-                    mean = sprintf("%.2f", row$mean), sd = sd_txt,
-                    median = sprintf("%.2f", row$median), q1 = sprintf("%.2f", row$q1),
-                    q3 = sprintf("%.2f", row$q3)), "</p>")
+                    mean = labels$mean[i], sd = labels$sd[i], median = labels$median[i],
+                    q1 = labels$q1[i], q3 = labels$q3[i]), "</p>")
             }
             if (has_stats && !is.null(self$results$tests) && self$results$tests$rowCount > 0) {
                 text_summary <- paste0(text_summary, "<p><strong>",
@@ -875,6 +874,18 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .run = function() {
+            # A configured input can fail before the next report is generated.
+            self$results$plot$setState(NULL)
+            for (name in c("clinicalSummary", "reportSummary", "interpretation",
+                           "aboutPanel", "assumptionsPanel"))
+                self$results[[name]]$setContent("<div></div>")
+            .deleteTableRows(self$results$statistics)
+            .deleteTableRows(self$results$tests)
+            self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
+            for (key in c("seed", "effsize_method"))
+                self$results$tests$setNote(key, NULL, init = FALSE)
+            private$.assumptionSwitches <- character(0)
+
             # Reset notice list and hide stale native notices from any previous run
             private$.noticeList <- list()
             private$.renderNotices()

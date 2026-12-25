@@ -200,6 +200,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .relabelOstExpr = function(e, p, dig) {
             p <- suppressWarnings(as.numeric(p)[1L])
             near05 <- .jjPValueNearCutoff(p, 0.05, dig)
+            groups_label <- .("groups")
             walk <- function(x) {
                 if (!is.call(x)) return(x)
                 if (identical(x[[1L]], as.name("==")) && length(x) == 3L) {
@@ -208,7 +209,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         return(x)
                     }
                     if (identical(x[[2L]], quote(italic("n")["obs"]))) {
-                        x[[2L]] <- quote(italic("k")["groups"])
+                        x[[2L]] <- bquote(italic("k")[.(groups_label)])
                         return(x)
                     }
                 }
@@ -251,7 +252,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             switch(as.character(self$options$typestatistics),
                    parametric    = .("Student-t confidence interval"),
                    nonparametric = .fmt(.("percentile bootstrap interval (B = {b})"), b = private$.nbootMedian()),
-                   robust        = .fmt(.("Yuen Winsorized-t interval ({pct}% trim)"), pct = private$.trimPctLabel()),
+                   robust        = .fmt(
+                       .("approximate Winsorized-t interval (trimse, {pct}% trim)"),
+                       pct = private$.trimPctLabel()),
                    bayes         = .fmt(.("percentile bootstrap interval for the empirical kernel mode (B = {b})"), b = private$.nbootMap()),
                    .("confidence interval"))
         },
@@ -524,6 +527,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             xw[seq_len(g_tr)] <- xg[g_tr + 1L]
                             xw[(ng - g_tr + 1L):ng] <- xg[ng - g_tr]
                         }
+                        # trimse uses the requested proportion even when floor(tr * ng) is zero.
                         se_est <- sqrt(stats::var(xw)) / ((1 - 2 * tr) * sqrt(ng))
                         hw <- stats::qt(1 - alpha / 2, df = h_tr - 1L) * se_est
                         ci_lo <- val - hw
@@ -665,6 +669,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             tv <- self$options$testvalue
             conf <- private$.confVal()
             dig <- private$.digitsVal()
+            groups_label <- .("groups")
+            nonzero_label <- .("nonzero")
             ty <- as.character(self$options$typestatistics)
 
             if (all(values == tv)) {
@@ -768,13 +774,22 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
 
+                if (ke < 50L) {
+                    warns <- c(warns, .fmt(
+                        .("The Wilcoxon signed-rank test has {effective} nonzero differences among {total} group summaries. It uses a normal approximation with a continuity correction. The exact distribution can give a different decision near 0.05."),
+                        effective = ke, total = length(values)))
+                }
                 expr <- bquote(list(
                     italic("V")["Wilcoxon"] == .(fmt(V_stat)),
                     italic(p) == .(fmt_p_val(p_val)),
                     widehat(italic("r"))["biserial"]^"rank" == .(fmt(r_rb)),
                     CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                    italic("k")["groups"] == .(as.character(length(values)))
+                    italic("k")[.(groups_label)] == .(as.character(length(values)))
                 ))
+                if (ke < length(values)) {
+                    expr <- as.call(c(as.list(expr),
+                        list(bquote(italic("n")[.(nonzero_label)] == .(as.character(ke))))))
+                }
                 return(list(
                     ok         = TRUE,
                     expression = expr,
@@ -857,7 +872,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         italic(p) < .(bound_p),
                         widehat(mu)["trimmed"] == .(fmt(est)),
                         CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                        italic("k")["groups"] == .(as.character(k_v))
+                        italic("k")[.(groups_label)] == .(as.character(k_v))
                     ))
                 } else {
                     expr <- bquote(list(
@@ -865,7 +880,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         italic(p) == .(fmt_p),
                         widehat(mu)["trimmed"] == .(fmt(est)),
                         CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                        italic("k")["groups"] == .(as.character(k_v))
+                        italic("k")[.(groups_label)] == .(as.character(k_v))
                     ))
                 }
                 return(list(
@@ -924,7 +939,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         widehat(delta)["difference"]^"posterior" == .(fmt(est)),
                         CI[.(ci_pct)]^ETI ~ "[" * .(fmt(qs[1])), .(fmt(qs[2])) * "]",
                         italic("r")["Cauchy"]^"JZS" == .(fmt(bf_r)),
-                        italic("k")["groups"] == .(as.character(length(values)))
+                        italic("k")[.(groups_label)] == .(as.character(length(values)))
                     ))
                 }),
                 error = function(e) NULL
@@ -1041,7 +1056,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(TRUE)
             }
             has_test <- private$.hasMainTest(tab$value)
-            if (has_test) {
+            signed_rank <- has_test && identical(self$options$typestatistics, "nonparametric")
+            if (signed_rank && any(tab$value == tv)) {
+                private$.addNotice(.fmt(
+                    .("The chart shows {k} group medians from {rows} observations. The Wilcoxon signed-rank test uses {effective} nonzero differences from the Reference Value and omits {zeros} exact matches."),
+                    k = k, rows = nrow(mydata), effective = sum(tab$value != tv),
+                    zeros = sum(tab$value == tv)), "INFO")
+            } else if (has_test) {
                 private$.addNotice(.fmt(
                     .("Each of the {k} groups is reduced to one point (its {stat}), so the {test} runs on {k} group summaries, NOT on the {nobs} observations. This tests the unweighted group summaries against the Reference Value; it does not compare the groups with each other."),
                     k    = k,
@@ -1082,13 +1103,6 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ), "WARNING")
             }
 
-            if (has_test && identical(ty, "nonparametric") && k < 50L) {
-                private$.addNotice(.fmt(
-                    .("The Wilcoxon signed-rank p-value is computed by normal approximation with a continuity correction, not the exact distribution, so it can differ from R's wilcox.test() default at this size (k = {k}). Near a 0.05 threshold the two can disagree; treat a borderline p-value as borderline."),
-                    k = k
-                ), "WARNING")
-            }
-
             if (identical(ty, "bayes") && !has_test) {
                 private$.addNotice(.fmt(
                     .("Each point is a kernel mode of the observed measurements. The interval uses percentile bootstrap resampling (B = {bmap})."),
@@ -1112,7 +1126,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     nsmall = n_small,
                     stat   = private$.summaryLabelLower()
                 )
-                if (has_test)
+                if (has_test && !signed_rank)
                     small_msg <- paste(small_msg, .fmt(
                         .("Each group still counts equally in the {test}."),
                         test = private$.testLabel()))
@@ -1163,7 +1177,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (sum(valid_se) >= 2L) {
                 grp_se <- tab$se_est[valid_se]
                 se_ratio <- max(grp_se) / min(grp_se)
-                if (has_test && is.finite(se_ratio) && se_ratio >= 5) {
+                if (has_test && !signed_rank && is.finite(se_ratio) && se_ratio >= 5) {
                     private$.addNotice(.fmt(
                         .("Within-group standard errors vary widely across groups ({se1} to {se2}, {ratio}x ratio), whereas the {test} weights all {k} group summaries equally without inverse-variance weighting; enable 'Weighted sensitivity table' under Output to inspect the DerSimonian-Laird random-effects precision-weighted synthesis."),
                         se1   = base::format(signif(min(grp_se), 3)),
@@ -1239,7 +1253,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (ks < 2L) {
                     one_grp_lvls <- c(one_grp_lvls, sprintf("'%s' (k = %d)", htmltools::htmlEscape(slv), ks))
                 } else {
-                    if (ks < 4L && isTRUE(item$ost$ok)) {
+                    if (ks < 4L && isTRUE(item$ost$ok) &&
+                        !identical(self$options$typestatistics, "nonparametric")) {
                         low_k_info <- c(low_k_info, .fmt(
                             .("'{slv}' ({ks} groups, df = {df})"),
                             slv = htmltools::htmlEscape(slv),
@@ -1507,7 +1522,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!identical(as.character(self$options$typestatistics), "parametric") &&
                 private$.hasMainTest(tab$value))
                 unw_note <- paste(unw_note, .fmt(
-                    .("Its p-value can therefore differ from the {test} in the plot subtitle, which tests the same summaries."),
+                    .("Its p-value can therefore differ from the {test} in the plot subtitle."),
                     test = private$.testLabel()))
 
             # 1. Equal-weight (1/k) group summary benchmark
@@ -1727,6 +1742,11 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
             }
 
+            if (identical(o$typestatistics, "robust") && any(is.finite(plot_df$ci_low))) {
+                caption <- paste(caption,
+                    .("Error bars use approximate Winsorized-t intervals (trimse)."),
+                    sep = "\n")
+            }
             th <- if (isTRUE(o$originaltheme)) ggstatsplot::theme_ggstatsplot() else ggtheme
             p + ggplot2::labs(
                 x        = xlab,

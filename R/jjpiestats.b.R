@@ -21,6 +21,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
+        .gofWarning = NULL,
 
         .addNotice = function(type, title, content) {
             # De-duplicate: render functions may re-run without .run() (e.g. on a
@@ -248,11 +249,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
         
-        # ggpiestats routes parametric, nonparametric and robust alike to Pearson's
-        # chi-squared, so the type label is not the name of the test.
+        # Per-group p-values are independent of the omnibus subtitle switch.
+        .groupGof = function(opts) {
+            !is.null(opts$group) && nzchar(opts$group) && isTRUE(opts$proportiontest) &&
+                !identical(opts$typestatistics, "bayes")
+        },
+
+        .noDiscordance = function(opts, data) {
+            private$.isMcNemar() && !is.null(data) &&
+                isTRUE(private$.pairedDiscordant(data, opts$dep, opts$group, opts$counts) == 0)
+        },
+
         .testName = function(opts, data = NULL) {
-            # release 1.2.1 [LOW]: with the subtitle off no test is computed or shown.
-            if (!isTRUE(opts$resultssubtitle)) return(.("Descriptive statistics (no test shown)"))
+            if (!isTRUE(opts$resultssubtitle)) {
+                if (private$.groupGof(opts))
+                    return(.("Within-group goodness-of-fit tests against expected proportions (unadjusted p-values)"))
+                return(.("Descriptive statistics (no test shown)"))
+            }
+            if (private$.noDiscordance(opts, data))
+                return(.("Paired comparison unavailable because there were no discordant pairs."))
             if (identical(opts$typestatistics, "bayes")) return(.("Bayesian contingency table analysis"))
             if (private$.isMcNemar()) return(.("McNemar's test without continuity correction"))
             if (!is.null(opts$group) && nzchar(opts$group)) {
@@ -321,6 +336,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             gof <- private$.overallGofSentence(opts, df)
+            if (isTRUE(opts$resultssubtitle) && private$.groupGof(opts))
+                gof <- trimws(paste(gof %||% "",
+                    .("Within-group goodness-of-fit tests compare each group's counts with the expected proportions. Their p-values are unadjusted.")))
             gof_info <- if (is.null(gof)) "" else paste0("<p>\u2022 ", gof, "</p>")
 
             glue::glue(
@@ -340,16 +358,17 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             opts <- private$.effectiveOptionsList()
             if (private$.isMcNemar()) {
                 return(paste0("<p>",
+                    if (!is.null(private$.gofWarning)) paste0(private$.gofWarning, " ") else "",
                     .('McNemar analysis requires paired categorical observations with matching category coding. Pairs must be independent of one another. An independent-samples Fisher test is not a replacement.'),
                     " ",
-                    .('The McNemar chi-square reported by the plotting package is computed without a continuity correction, so it will not match the base R default.'),
+                    .('With discordant pairs, the plotting package computes the McNemar chi-square without a continuity correction. This differs from the base R default.'),
                     " ",
                     .('This asymptotic test uses only the discordant pairs. Fagerland et al. (2013) recommend it when a type I error rate slightly above the nominal level (at most 5.37% at 5%) is acceptable, and advise against the exact binomial and continuity-corrected versions in any situation, as both are overly conservative. Few discordant pairs limit its power.'),
                     "</p>"))
             }
             if (identical(opts$typestatistics, "bayes"))
                 return(paste0("<p>", .("Bayesian contingency analysis assumes independent observations and valid case frequencies. Interpret the Bayes factor with its prior; Pearson expected-count diagnostics do not determine Bayesian validity."), "</p>"))
-            warnings_list <- c()
+            warnings_list <- private$.gofWarning
 
             # Check for small sample sizes
             if (!is.null(self$options$group) && self$options$group %in% names(df)) {
@@ -501,6 +520,19 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             opts <- private$.effectiveOptionsList()
             df <- data %||% self$data
             subtitle_on <- isTRUE(opts$resultssubtitle)
+            no_pairs <- subtitle_on && private$.noDiscordance(opts, df)
+            if (no_pairs || (!subtitle_on && private$.groupGof(opts))) {
+                return(paste0("<p>",
+                    if (no_pairs)
+                        .("There were no discordant pairs. Report observed agreement and the paired counts. McNemar's test is undefined.")
+                    else .("Statistical subtitles are disabled."),
+                    if (private$.groupGof(opts)) paste0(" ",
+                        .("Within-group goodness-of-fit tests compare each group's counts with the expected proportions. The p-values are unadjusted. No between-group test is displayed.")) else "",
+                    if (!is.null(private$.gofWarning)) paste0(" ", private$.gofWarning) else "",
+                    if (identical(opts$clinicalpreset, "diagnostic")) paste0(" ",
+                        .("This analysis does not compute sensitivity, specificity or predictive values.")) else "",
+                    "</p>"))
+            }
             # module audit 2026-12-07 [LOW] (C1, C6): on a sparse 2x2 the chart subtitle carries
             # Fisher's exact test (same condition as .testName()), and the Assumptions panel then
             # prints no separate p-value. Describe that test and the odds its OR compares.
@@ -517,11 +549,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     row1 = htmltools::htmlEscape(lv$row[1]), row2 = htmltools::htmlEscape(lv$row[2]),
                     col1 = htmltools::htmlEscape(lv$col[1]), col2 = htmltools::htmlEscape(lv$col[2])))
             } else NULL
-            method_guidance <- if (private$.isMcNemar())
+            one_way <- is.null(opts$group) || !nzchar(opts$group)
+            one_way_freq <- one_way && !identical(opts$typestatistics, "bayes")
+            method_guidance <- if (one_way_freq)
+                .("Pearson's goodness-of-fit test compares the observed category counts with the expected proportions. The expected counts equal the sample size times those proportions.")
+            else if (private$.isMcNemar())
                 .('McNemar\'s test compares the pairs that changed in one direction with those that changed in the other. p < 0.05 indicates that the proportion differs between the paired measurements. The expected-count rule does not apply, and no exact p-value replaces the result on the chart.')
             else if (!is.null(fisher_guidance)) fisher_guidance
             else switch(opts$typestatistics,
-                "parametric" = .('Chi-square test results show whether group differences are statistically significant. Look for p-values < 0.05 for significant associations. Example: \u03c7\u00b2(1) = 5.2, p = 0.023 indicates significant difference between groups.'),
+                "parametric" = .("The chi-square test of association compares the outcome distributions across groups. A within-group test of proportions answers a different question."),
                 # For a contingency table, ggstatsplot computes the SAME Pearson
                 # chi-square for parametric, nonparametric and robust - it offers no
                 # exact test. Telling the user these buttons change the method sent
@@ -537,11 +573,18 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     else "")),
                 .('Statistical analysis will be performed based on your data characteristics.')
             )
-            if (!subtitle_on) {
+            if (subtitle_on && private$.groupGof(opts)) {
+                method_guidance <- paste(method_guidance,
+                    .("The separate p-values for each group compare that group's counts with expected proportions. They do not test for differences across groups."))
+            } else if (!subtitle_on) {
                 method_guidance <- .fmt(.("Statistical subtitles are disabled. {guide}"), guide = method_guidance)
             }
 
-            clinical_context <- switch(opts$clinicalpreset,
+            clinical_context <- if (one_way) {
+                .("Report the counts, proportions and sampling setting. A one-variable distribution cannot establish an effect of treatment or diagnostic accuracy.")
+            } else if (!is.null(private$.gofWarning)) {
+                .("Describe counts and proportions within groups. A within-group departure from expected proportions does not establish a difference between groups.")
+            } else switch(opts$clinicalpreset,
                 # release review 2026-12-06 [LOW]: this preset used to explain sensitivity and
                 # specificity, which this analysis never computes. Say what it does show.
                 "diagnostic" = .('For diagnostic tests: the pie charts show the outcome proportions within each group, and the test asks whether outcome and group are associated. This analysis does not compute sensitivity, specificity or predictive values; use a diagnostic test accuracy analysis for those.'),
@@ -613,7 +656,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # release 1.2.1 [LOW]: the one-way (no grouping variable) Bayesian subtitle shows the
             # Bayes factor and the prior concentration only - there is no credible interval to read.
-            general_guidance <- if (identical(opts$typestatistics, "bayes") &&
+            general_guidance <- if (one_way_freq) {
+                .("Each slice represents its share of the sample. A departure from the expected proportions describes the distribution of this outcome.")
+            } else if (identical(opts$typestatistics, "bayes") &&
                                     (is.null(opts$group) || !nzchar(opts$group))) {
                 .('Pie charts show proportions visually - larger slices represent higher frequencies. In this one-variable Bayesian analysis the subtitle reports the Bayes factor and the prior concentration only, with no credible interval; unlike a p-value, a Bayes factor can quantify relative evidence for either the null or the alternative hypothesis.')
             } else if (identical(opts$typestatistics, "bayes")) {
@@ -622,6 +667,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .('Pie charts show proportions visually - larger slices represent higher frequencies. A significance test reports how compatible the observed data are with the hypothesis of no group difference: a small p-value means data this extreme would be unusual if there were no difference. It is not the probability that the difference is due to chance, nor the probability that the null hypothesis is true, and a large p-value does not establish that the groups are the same. Report both the p-value and the effect size with its confidence interval for complete interpretation.')
             }
 
+            if (!is.null(private$.gofWarning) && !one_way && !subtitle_on)
+                general_guidance <- .("The group labels refer to separate tests of composition. No overall test of association is displayed.")
+            if (!is.null(private$.gofWarning))
+                general_guidance <- paste(private$.gofWarning, general_guidance)
             glue::glue(
                 "<h4>{interpretation_title}</h4>
                 <p><strong>{method_title}:</strong> {method_guidance}</p>
@@ -652,9 +701,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             is_bayes <- identical(opts$typestatistics, "bayes")
             paired_plot <- !private$.isMcNemar() ||
                 (has_group && isTRUE(private$.validatePairedData(df, opts$dep, opts$group)$valid))
-            show_omnibus <- isTRUE(opts$resultssubtitle) && paired_plot &&
+            no_discordance <- isTRUE(opts$resultssubtitle) && private$.noDiscordance(opts, df)
+            show_omnibus <- isTRUE(opts$resultssubtitle) && paired_plot && !no_discordance &&
                 (has_group || !isTRUE(opts$paired))
-            show_proportion <- has_group && isTRUE(opts$proportiontest) && !is_bayes && paired_plot
+            show_proportion <- private$.groupGof(opts) && paired_plot
             # Bayes first: statsExpressions ignores `paired` for type = "bayes".
             method_name <- if (!show_omnibus || !has_group)
                 NULL
@@ -703,6 +753,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                      outcome = htmltools::htmlEscape(self$options$dep))
             }
 
+            if (no_discordance)
+                sample_description <- paste(sample_description,
+                    .("There were no discordant pairs, so McNemar's test was unavailable."))
             gof <- private$.overallGofSentence(opts, df)
             if (!is.null(gof))
                 sample_description <- paste(sample_description, gof)
@@ -710,7 +763,13 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 sample_description <- paste(sample_description,
                     .("Within-group goodness-of-fit tests were displayed with unadjusted p-values."))
             }
-            results_placeholder <- if (show_omnibus) {
+            if (!is.null(private$.gofWarning))
+                sample_description <- paste(sample_description, private$.gofWarning)
+            results_placeholder <- if (no_discordance) {
+                .("[Report observed agreement and the paired counts.]")
+            } else if (!is.null(private$.gofWarning) && !has_group) {
+                .("[Report observed and expected counts. Explain the sparse expectations and any separately performed exact analysis.]")
+            } else if (show_omnibus) {
                 .('[Enter the test statistic, effect estimate, confidence interval and p-value or Bayes factor from the relevant chart.]')
             } else if (show_proportion) {
                 .('[Enter the within-group goodness-of-fit results shown on the charts.]')
@@ -1082,6 +1141,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 lab <- as.character(ld$.p.label)
                 lab[!is.na(near)] <- sprintf("list(~italic(p)=='%s')", near[!is.na(near)])
                 ld$.p.label <- lab
+                # ggpiestats draws .label, including chi-square and N. Keep both
+                # versions synchronized without replacing the rest of the expression.
+                if (".label" %in% names(ld)) {
+                    mapped <- as.character(ld$.label)
+                    for (j in which(!is.na(near)))
+                        mapped[j] <- sub("italic[(]p[)]=='[^']*'",
+                                         sprintf("italic(p)=='%s'", near[j]), mapped[j])
+                    ld$.label <- mapped
+                }
                 plot$layers[[i]]$data <- ld
             }
             plot
@@ -1510,9 +1578,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ratio_info <- opts$ratio_info
             # The proportions feed only the goodness-of-fit subtitle and the per-group
             # proportion tests (not run by a Bayesian analysis).
-            ratio_used <- isTRUE(opts$resultssubtitle) ||
-                (!is.null(group) && nzchar(group) && isTRUE(opts$proportiontest) &&
-                     !identical(opts$typestatistics, "bayes"))
+            ratio_used <- (isTRUE(opts$resultssubtitle) && !isTRUE(opts$paired)) ||
+                private$.groupGof(opts)
             if (length(ratio_info) > 0L && !ratio_used) {
                 private$.addNotice("INFO", .('Expected proportions not used'),
                     .('Expected proportions are used only by the goodness-of-fit test in the subtitle and by the proportion tests, and neither is shown, so they were ignored.'))
@@ -1754,6 +1821,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else if (!is.null(grvar) && nzchar(grvar) && grvar %in% names(prepared_data)) {
                 n_gr_na <- sum(is.na(prepared_data[[grvar]]))
                 if (n_gr_na > 0L) {
+                    freq <- if (!is.null(opts$counts) && nzchar(opts$counts))
+                        prepared_data[[opts$counts]] else rep(1, nrow(prepared_data))
+                    private$.addNotice("INFO", .("Pooled and split samples"), .fmt(
+                        .("The pooled pie chart uses {total} observations, including those missing Split By. The split panels use {used} observations with a known split value."),
+                        total = sum(freq), used = sum(freq[!is.na(prepared_data[[grvar]])])))
                     private$.addNotice("INFO", .('Missing values in Split By excluded from split panels'),
                         sprintf(.('%d row(s) had missing values in Split By (\'%s\') and were excluded from the split-panel chart.'),
                                 n_gr_na, grvar))
@@ -1790,6 +1862,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
 
+            private$.gofWarning <- NULL
             # Reset notices at the top of every run so stale messages from a
             # previous state (e.g. a paired-validation failure the user has since
             # fixed) are cleared; .emitRunNotices() re-populates and re-renders
@@ -1839,6 +1912,21 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.checkpoint()
             prepared_data <- private$.getCachedData()
             prep_time <- round(difftime(Sys.time(), start_time, units = "secs"), 2)
+
+            opts <- private$.effectiveOptionsList()
+            if (!identical(opts$typestatistics, "bayes")) {
+                eligible <- if (private$.isMcNemar()) function(d) {
+                    isTRUE(private$.validatePairedData(d, opts$dep, opts$group)$valid)
+                } else NULL
+                private$.gofWarning <- .jjSparseGof(prepared_data, opts$dep, opts$group,
+                    opts$grvar, opts$counts,
+                    private$.applyRatioLengthGuard(opts$ratio, prepared_data, opts$dep),
+                    overall = opts$resultssubtitle && !opts$paired,
+                    within = opts$proportiontest, pie = TRUE, valid_panel = eligible)
+                if (!is.null(private$.gofWarning))
+                    private$.addNotice("STRONG_WARNING", .("Sparse goodness-of-fit expectations"),
+                                       private$.gofWarning)
+            }
 
             # Refresh clinical panels with the validated, prepared dataset so
             # Assumptions and Copy-Ready Report agree with the plotted data.
