@@ -248,9 +248,10 @@ precision must also be smaller than both the target and 1 minus the target.}
 \item{targetPrecision}{Half-width of the 95 percent confidence interval for
 kappa that the study should achieve, for example 0.1 for kappa 0.8 +/- 0.1.}
 
-\item{raterBiasAnalysis}{For each rater, the share of cases on which their
-rating differs from the most common rating of the other raters, with any
-systematic over- or under-use of a category.}
+\item{raterBiasAnalysis}{For each rater, show disagreement with the most
+common rating of the other raters and differences in category use. This
+peer comparison cannot establish which rating is correct, even if a
+reference is selected separately.}
 
 \item{agreementTrendAnalysis}{Describe how agreement changes over time or
 case sequence. The analysis cannot distinguish learning or fatigue from
@@ -277,9 +278,9 @@ similarity to reveal systematic differences in diagnostic approach.}
 method minimizes within-group variance and is recommended for identifying
 distinct diagnostic styles (Usubutun 2012).}
 
-\item{nStyleGroups}{Number of diagnostic style groups to identify. Original
-study found 3 groups: conservative (under-diagnosis), moderate (majority),
-and sensitive (aligns with expert).}
+\item{nStyleGroups}{Number of groups to form from patterns of category use.
+The default is three. Group membership alone cannot establish diagnostic
+accuracy.}
 
 \item{autoSelectGroups}{Use silhouette method or within-cluster sum of
 squares to automatically determine optimal number of style groups.}
@@ -294,9 +295,11 @@ uses distinct colors per category as in Usubutun (2012).}
 that distinguish diagnostic style groups. These cases are useful for
 training and quality assurance discussions.}
 
-\item{discordantThreshold}{Minimum disagreement proportion for flagging
-discordant cases. 0.5 means at least 50 percent of raters disagreed with
-majority diagnosis.}
+\item{discordantThreshold}{For each case and each pair of style groups,
+calculate the proportion of cross-group rater pairs that disagree. Flag the
+case when the largest such proportion reaches this threshold. For example,
+a group of two unanimous raters and a single rater with a different rating
+score 1.}
 
 \item{referenceStandard}{Expert consensus or reference standard diagnosis.
 Used to compare style groups and identify which group aligns most closely

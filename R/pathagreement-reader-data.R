@@ -20,6 +20,26 @@
        transitionBaseline = "", transitionComparison = "")
 }
 
+# Keep ordinary labels readable and quote both sides when a separator or
+# quote occurs inside a name. Row keys never depend on these display labels.
+.paPairNames <- function(x) {
+  if (any(grepl(" vs | - | and ", x) | grepl('"', x, fixed = TRUE))) {
+    encodeString(x, quote = '"')
+  } else x
+}
+
+# Keep short decimal labels when they round-trip. A rounded string can otherwise
+# hide a threshold crossing (for example, 0.3 versus 0.1 + 0.2).
+.paReaderScoreText <- function(x) {
+  if (!is.numeric(x)) return(as.character(x))
+  # as.character() honors OutDec while numeric parsing always expects a dot.
+  text <- sub(getOption("OutDec", "."), ".", as.character(x), fixed = TRUE)
+  text[is.na(x)] <- NA_character_
+  precise <- is.finite(x) & as.numeric(text) != x
+  if (any(precise)) text[precise] <- .patientIDLabels(x[precise])
+  text
+}
+
 .paReaderPrepare <- function(data, options) {
   o <- utils::modifyList(.paReaderDefaults(), options, keep.null = TRUE)
   . <- .callerTranslator(parent.frame())   # jmvcore's .() needs `self`; a file-level helper has none
@@ -55,7 +75,10 @@
   }
   rows <- seq_len(nrow(data))
   meta <- rep(FALSE, length(rows))
-  if (o$useMetadataRows && length(o$caseID)) {
+  if (o$useMetadataRows) {
+    if (!length(o$caseID)) {
+      return(pending(.("Metadata rows require a case ID variable. Select the variable containing META_ identifiers and run the analysis again.")))
+    }
     meta <- grepl("^META_", as.character(data[[o$caseID]]), ignore.case = TRUE)
   }
   rows <- rows[!meta]
@@ -252,13 +275,13 @@
   }
   ids <- as.character(rows)
   if (length(o$caseID)) {
-    supplied <- as.character(data[[o$caseID]][rows])
+    supplied <- .patientIDLabels(data[[o$caseID]][rows])
     ok <- !is.na(supplied) & nzchar(supplied)
     ids[ok] <- supplied[ok]
   }
   clusters <- NULL
   if (length(o$readerCluster)) {
-    clusters <- as.character(data[[o$readerCluster]][rows])
+    clusters <- .patientIDLabels(data[[o$readerCluster]][rows])
     if (anyNA(clusters) || any(!nzchar(clusters))) stop(.("Every case row must have a patient/cluster ID."))
   }
   pairs <- utils::combn(seq_along(vars), 2, simplify = FALSE)
@@ -284,7 +307,7 @@
                  labels = paste(bad, collapse = ", ")))
   }
   reference_state <- if (!ref_ready) {
-    rep("missing", nrow(raw))
+    rep("inactive", nrow(raw))
   } else {
     ifelse(is.na(ref_raw), "missing", ifelse(is.na(ref), "excluded_level", "eligible"))
   }

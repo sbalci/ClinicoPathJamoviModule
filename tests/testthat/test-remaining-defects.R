@@ -154,7 +154,7 @@ test_that("administrative censoring truncates follow-up only when a time variabl
         data = d, outcome = "out", outcomeLevel = "Dead", recurrenceLevel = NULL,
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         adminCensoring = TRUE, adminDate = "cut", diagnostics = TRUE))
-    expect_match(diag_of(without), "NOT applied")
+    expect_match(diag_of(without), "could not be applied without a Follow-up Time variable")
 
     with_time <- quiet(jsv("outcomeorganizer")(
         data = d, outcome = "out", outcomeLevel = "Dead", recurrenceLevel = NULL,

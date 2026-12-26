@@ -157,9 +157,9 @@ options:
       default: false
       description:
           R: >
-            Enables conditional analysis from a specific time point. Useful for 
-            studying outcomes conditional on having been followed to a landmark time (for
-            example, only participants with at least 6 months of follow-up).
+            Selects follow-up strictly longer than the landmark and subtracts the
+            landmark once. For example, a six-month landmark excludes intervals of
+            six months or less.
 
     - name: landmark_time
       title: Landmark time point
@@ -168,8 +168,8 @@ options:
       min: 0
       description:
           R: >
-            Time point for landmark analysis in the specified output units. 
-            Only participants whose follow-up reaches this time are included. This analysis has
+            Landmark in the chosen output unit. Only observed intervals strictly greater
+            than this value qualify, including when the landmark is zero. This analysis has
             no event indicator, so it selects on LENGTH OF FOLLOW-UP, not on survival: a
             participant excluded here may have died early or may simply have been enrolled
             recently, and this analysis cannot tell the two apart.

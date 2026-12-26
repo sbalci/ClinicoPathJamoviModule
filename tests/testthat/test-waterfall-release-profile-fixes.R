@@ -112,11 +112,11 @@ test_that("R69/R75: the Methods text states the rule that was applied", {
     expect_match(wn(rp), "Categories for 4 patient(s) were taken from the response-category variable", fixed = TRUE)
 })
 
-test_that("R70: the denominator notes exempt the all-patients ORR row", {
+test_that("R70: the denominator notes distinguish both all-patient rates", {
     d <- data.frame(pid = rep(paste0("P", 1:6), each = 2), t = rep(c(0, 2), 6),
                     chg = c(0, -50, 0, -40, 0, 5, 0, 30, 0, NA, 0, NA))
     res <- wr(d, patientID = "pid", responseVar = "chg", timeVar = "t")
-    expect_match(wnotes(res$summaryTable), "except the all-patients ORR row", fixed = TRUE)
+    expect_match(wnotes(res$summaryTable), "all-patient ORR and DCR", fixed = TRUE)
     expect_false(grepl("excluded from every denominator", wnotes(res$summaryTable), fixed = TRUE))
 })
 

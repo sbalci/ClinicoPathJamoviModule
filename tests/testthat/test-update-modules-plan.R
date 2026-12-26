@@ -480,6 +480,13 @@ testthat::test_that("a sibling patch release survives distribution without versi
   groups <- plan_env$analysis_version_groups(plan)
   testthat::expect_equal(basename(groups[["9.9.10"]]), "first.a.yaml")
   testthat::expect_equal(basename(groups[["9.9.9"]]), "second.a.yaml")
+  reg$config$new_version <- "9.9.10"
+  same <- plan_env$compute_distribution_plan(reg)
+  testthat::expect_equal(same$modules$one$description$date, "2026-01-02")
+  testthat::expect_equal(same$modules$two$description$date, "2026-01-01")
+  reg$config$new_date <- "2026-01-03"
+  later <- plan_env$compute_distribution_plan(reg)
+  testthat::expect_equal(later$modules$one$description$date, "2026-01-03")
   reg$config$new_version <- "9.10.0.01"
   reg$config$new_date <- "2026-01-03"
   newer <- plan_env$compute_distribution_plan(reg)

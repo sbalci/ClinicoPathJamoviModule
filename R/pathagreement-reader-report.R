@@ -28,19 +28,20 @@
     (isTRUE(o$referenceAccuracy) && length(o$referenceStandard) > 0L)
   advanced <- isTRUE(prepared$ready) && (isTRUE(o[["readerNondiagnostic"]]) || o$readerFormat == "long")
   mapping_n <- if (advanced) sum(vapply(prepared$original_raw,
-    function(x) length(unique(as.character(x))), integer(1))) else 0L
+    function(x) length(unique(.paReaderScoreText(x))), integer(1))) else 0L
   transitions <- if (isTRUE(prepared$ready) && isTRUE(o$readerTransitions))
     tryCatch(.paReaderTransitions(prepared), error = function(e) list()) else list()
   modality_k <- if (o$modalityPopulation == "all_observed") 4L else 3L
   modality_ready <- isTRUE(prepared$ready) && !is.null(prepared$long) &&
     o$readerModalityComparison && prepared$reference_ready
-  list(readerSettings = seq_len(24L), readerDataSummary = seq_len(length(vars) + 1L),
+  groups <- if (ref_ready) 4L else 1L
+  list(readerSettings = seq_len(24L), readerDataSummary = seq_len(length(vars) + as.integer(ref_ready)),
        readerAccuracyTable = seq_len(if (ref_ready) length(vars) * pops * 3L else 0L),
        cutoffAgreementTable = seq_len(np * (1L + band) * 5L),
        readerOriginalAgreement = seq_len(if (o$readerWorkflow == "ordinal_cutoff") np else 0L),
        kappaBalancedTable = if (isTRUE(o$showKappaBalanced) && o$readerFormat != "long" && is.null(prepared$long) && np > 0L) 1L else integer(0),
        cutoffDisagreementCases = seq_len(case_count),
-       readerAvailability = seq_len(if (advanced) length(vars) * 16L else 0L),
+       readerAvailability = seq_len(if (advanced) length(vars) * groups * 4L else 0L),
        readerMapping = seq_len(mapping_n),
        readerReferenceExclusions = seq_len(if (advanced && ref_ready)
          length(unique(prepared$reference_raw[prepared$reference_state != "eligible"])) else 0L),
@@ -66,29 +67,38 @@
   options_text <- function(x) if (length(x)) paste(x, collapse = ", ") else .("Not selected")
   setting <- function(label, value) add("readerSettings",
     list(setting = label, value = .diagCellText(as.character(value))))
-  setting(.("Status"), .("Ready"))
-  setting(.("Workflow"), o$readerWorkflow)
+  pending_pair <- o$readerWorkflow == "ordinal_cutoff" && o$readerFormat == "wide" &&
+    o$readerTransitions && (!nzchar(o$transitionBaseline) || !nzchar(o$transitionComparison))
+  setting(.("Status"), if (pending_pair)
+    .("Enter both baseline and comparison reader column names to see ordinal transitions.")
+    else .("Ready"))
+  setting(.("Workflow"), switch(o$readerWorkflow, binary = .("Binary reader diagnostics"),
+    numeric_cutoff = .("Numeric clinical cutoff"), ordinal_cutoff = .("Ordinal clinical cutoff")))
   setting(.("Readers"), options_text(d$vars))
   setting(.("Rule"), d$rule)
   setting(.("Reference"), d$reference_message)
-  setting(.("Population"), o$readerPopulation)
+  setting(.("Population"), switch(o$readerPopulation, available = .("Available for each reader"),
+    shared = .("Shared across all readers"), both = .("Both populations")))
   setting(.("Ordinal order"), options_text(d$scale))
-  setting(.("Near-cutoff definition"), if (!d$has_band) .("Not requested") else
+  long <- !is.null(d$long)
+  wide_only <- .("Not applicable to long input")
+  setting(.("Near-cutoff definition"), if (long) wide_only else if (!d$has_band) .("Not requested") else
     if (o$readerWorkflow == "numeric_cutoff")
       .pasteT(.("Either reader within {width} of cutoff (inclusive)"), width = o$nearCutoffWidth) else
         .pasteT(.("Either reader in: {levels}"), levels = gsub("\n", "; ", o$nearCutoffLevels, fixed = TRUE)))
   setting(.("Sampling unit"), if (is.null(d$clusters)) .("Independent case") else
     .pasteT(.("Cluster: {column}"), column = o$readerCluster))
   setting(.("Confidence level"), o$readerConfidence)
-  setting(.("Bootstrap requested"), o$readerIntervals && o$readerBootstrap)
+  setting(.("Bootstrap requested"), if (o$readerIntervals && o$readerBootstrap) .("Yes") else .("No"))
   setting(.("Bootstrap draws"), o$bootstrapSamples)
   setting(.("Seed"), o$seed)
   setting(.("Case rows"), n)
   setting(.("Metadata rows removed"), d$metadata_n)
   setting(.("Readers and weighting"), .("Fixed selected readers; specimen-weighted estimates"))
-  setting(.("Pair selection"), if (o$readerPairs == "all") .("All pairs") else
-    paste(o$readerPair1, "vs", o$readerPair2))
-  setting(.("Display limit"), o$readerCaseLimit)
+  pair_names <- .paPairNames(d$vars)
+  setting(.("Pair selection"), if (long) wide_only else if (o$readerPairs == "all") .("All pairs") else
+    paste(pair_names[d$pairs[[1]]], collapse = " vs "))
+  setting(.("Display limit"), if (long) wide_only else o$readerCaseLimit)
   setting(.("Case identifier"), if (length(o$caseID)) o$caseID else .("Original row number"))
   setting(.("Reference interpretation"), switch(o$referenceType,
     legacy = .("Not specified; interpretation must be declared"),
@@ -97,16 +107,18 @@
   setting(.("Reference description"), o$referenceDescription)
   setting(.("Target definition"), o$targetDefinition)
   setting(.("Nondiagnostic label"), if (o$readerNondiagnostic) o$readerNondiagnosticLevel else .("Not declared"))
-  setting(.("Input format"), o$readerFormat)
+  setting(.("Input format"), if (long) .("Long: case, reader and modality") else .("Wide: one column per reader"))
   for (j in seq_along(d$vars)) {
     missing <- is.na(d$original_raw[[j]])
     add("readerDataSummary", list(reader = d$vars[j], total = n, missing = sum(missing),
       indeterminate = sum(!missing & is.na(d$calls[, j])), usable = sum(!is.na(d$calls[, j]))))
   }
-  add("readerDataSummary", list(reader = .("Reference"), total = n,
-    missing = sum(is.na(d$reference_raw)),
-    indeterminate = sum(!is.na(d$reference_raw) & is.na(d$reference)),
-    usable = sum(!is.na(d$reference))))
+  if (d$reference_ready) {
+    add("readerDataSummary", list(reader = .("Reference"), total = n,
+      missing = sum(is.na(d$reference_raw)),
+      indeterminate = sum(!is.na(d$reference_raw) & is.na(d$reference)),
+      usable = sum(!is.na(d$reference))))
+  }
 
   intervals <- function(df, statistic, idx, point, binomial = list()) {
     result <- data.frame(metric = names(point), estimate = unname(point),
@@ -163,7 +175,7 @@
   for (pair in d$pairs) {
     if (!is.null(checkpoint)) checkpoint()
     i <- pair[1]; j <- pair[2]
-    pair_name <- paste(d$vars[i], "vs", d$vars[j])
+    pair_name <- paste(pair_names[pair], collapse = " vs ")
     observed <- !is.na(d$calls[, i]) & !is.na(d$calls[, j])
     scopes <- if (d$has_band) c("all", "near") else "all"
     for (scope in scopes) {
@@ -192,11 +204,12 @@
     for (row in utils::head(disagree, remaining)) {
       add("cutoffDisagreementCases", list(row = d$rows[row], case = .diagCellText(d$ids[row]),
         pair = .diagCellText(pair_name),
-        score1 = .diagCellText(as.character(d$raw[[i]][row])),
-        score2 = .diagCellText(as.character(d$raw[[j]][row])),
+        score1 = .diagCellText(.paReaderScoreText(d$raw[[i]][row])),
+        score2 = .diagCellText(.paReaderScoreText(d$raw[[j]][row])),
         call1 = if (d$calls[row, i]) .("Positive") else .("Negative"),
         call2 = if (d$calls[row, j]) .("Positive") else .("Negative"),
-        near = if (!d$has_band) .("Not requested") else as.character(d$near[row, i] || d$near[row, j])))
+        near = if (!d$has_band) .("Not requested") else
+          if (d$near[row, i] || d$near[row, j]) .("Yes") else .("No")))
     }
   }
   if (isTRUE(o$showKappaBalanced) && o$readerFormat != "long" && is.null(d$long) && length(d$pairs) > 0L) {
@@ -216,7 +229,7 @@
         .paReaderAgreement(z$x, z$y)[["kappa"]]))
       ci <- intervals(df, stat, idx, stat(df))
       add("kappaBalancedTable", c(list(reader = o$compositeReader,
-        pair = paste(d$vars[pair], collapse = " vs "), n = length(idx),
+        pair = paste(pair_names[pair], collapse = " vs "), n = length(idx),
         sensitivity = acc[["sensitivity"]], specificity = acc[["specificity"]],
         ba = acc[["balanced_accuracy"]], kappa = kap), ci_fields(ci, 1)))
     }
@@ -233,5 +246,39 @@
   output[names(modality)] <- modality
   transitions <- .paReaderTransitions(d)
   output[names(transitions)] <- transitions
+  .paReaderDisplay(output, .)
+}
+
+# Translate only known display columns, after estimation and resampling. Reader
+# identifiers, category labels and raw scores can themselves look like keys.
+.paReaderDisplay <- function(output, .) {
+  labels <- c(
+    positive = .("positive"), negative = .("negative"), missing = .("missing"),
+    excluded_level = .("Excluded level"), determinate = .("determinate"),
+    nondiagnostic = .("nondiagnostic"), unmapped = .("unmapped"),
+    available = .("available"), shared = .("shared"), all_observed = .("All observed"),
+    sensitivity = .("Sensitivity"), specificity = .("Specificity"),
+    balanced_accuracy = .("Balanced accuracy"), observed_agreement = .("Observed agreement"),
+    discordance = .("Discordance"), kappa = .("kappa"),
+    positive_agreement = .("Positive specific agreement"),
+    negative_agreement = .("Negative specific agreement"),
+    unweighted = .("Unweighted"), equal = .("Linear"), squared = .("Quadratic")
+  )
+  display <- list(
+    readerAvailability = c("reference", "result"), readerMapping = "status",
+    readerReferenceExclusions = "status", readerAccuracyTable = c("population", "metric"),
+    cutoffAgreementTable = "metric", readerOriginalAgreement = "weight",
+    readerModalitySummary = "population", readerModalityContrast = "population",
+    readerTransitionMatrix = c("baseline_status", "comparison_status")
+  )
+  for (name in names(display)) {
+    if (!nrow(output[[name]])) next
+    for (field in display[[name]]) {
+      x <- output[[name]][[field]]
+      hit <- x %in% names(labels)
+      x[hit] <- unname(labels[x[hit]])
+      output[[name]][[field]] <- x
+    }
+  }
   output
 }

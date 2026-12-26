@@ -1048,6 +1048,8 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "agreementTrendAnalysis",
                     "sequenceVariable",
                     "referenceStandard",
+                    "referenceType",
+                    "pairwiseAnalysis",
                     "bootstrap",
                     "bootstrapCIType",
                     "bootstrapSamples",
@@ -1063,6 +1065,10 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "caseID",
                     "useMetadataRows",
                     "multiraterMethod",
+                    "kripp",
+                    "pairwiseAnalysis",
+                    "krippMethod",
+                    "wght",
                     "exct"),
                 columns=list(
                     list(
@@ -1645,7 +1651,8 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "caseID",
                     "useMetadataRows",
                     "pathologyContext",
-                    "referenceStandard")))
+                    "referenceStandard",
+                    "referenceType")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="diagnosticStyleDendrogram",
@@ -1957,7 +1964,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `format`="zto"),
                     list(
                         `name`="tendency", 
-                        `title`="Systematic Tendency", 
+                        `title`="Category use vs peers", 
                         `type`="text"),
                     list(
                         `name`="severity", 
@@ -1965,7 +1972,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="recommendation", 
-                        `title`="Recommendation", 
+                        `title`="Interpretation", 
                         `type`="text"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -4102,9 +4109,10 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   precision must also be smaller than both the target and 1 minus the target.
 #' @param targetPrecision Half-width of the 95 percent confidence interval for
 #'   kappa that the study should achieve, for example 0.1 for kappa 0.8 +/- 0.1.
-#' @param raterBiasAnalysis For each rater, the share of cases on which their
-#'   rating differs from the most common rating of the other raters, with any
-#'   systematic over- or under-use of a category.
+#' @param raterBiasAnalysis For each rater, show disagreement with the most
+#'   common rating of the other raters and differences in category use. This
+#'   peer comparison cannot establish which rating is correct, even if a
+#'   reference is selected separately.
 #' @param agreementTrendAnalysis Describe how agreement changes over time or
 #'   case sequence. The analysis cannot distinguish learning or fatigue from
 #'   changes in case mix or difficulty. Select a sequence variable to define the
@@ -4124,9 +4132,9 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param clusteringMethod Hierarchical clustering linkage method. Ward's
 #'   method minimizes within-group variance and is recommended for identifying
 #'   distinct diagnostic styles (Usubutun 2012).
-#' @param nStyleGroups Number of diagnostic style groups to identify. Original
-#'   study found 3 groups: conservative (under-diagnosis), moderate (majority),
-#'   and sensitive (aligns with expert).
+#' @param nStyleGroups Number of groups to form from patterns of category use.
+#'   The default is three. Group membership alone cannot establish diagnostic
+#'   accuracy.
 #' @param autoSelectGroups Use silhouette method or within-cluster sum of
 #'   squares to automatically determine optimal number of style groups.
 #' @param showClusteringHeatmap Display Raters by Cases heatmap with
@@ -4136,9 +4144,11 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param identifyDiscordant Flag cases with high inter-rater disagreement
 #'   that distinguish diagnostic style groups. These cases are useful for
 #'   training and quality assurance discussions.
-#' @param discordantThreshold Minimum disagreement proportion for flagging
-#'   discordant cases. 0.5 means at least 50 percent of raters disagreed with
-#'   majority diagnosis.
+#' @param discordantThreshold For each case and each pair of style groups,
+#'   calculate the proportion of cross-group rater pairs that disagree. Flag the
+#'   case when the largest such proportion reaches this threshold. For example,
+#'   a group of two unanimous raters and a single rater with a different rating
+#'   score 1.
 #' @param referenceStandard Expert consensus or reference standard diagnosis.
 #'   Used to compare style groups and identify which group aligns most closely
 #'   with expert judgment. Cases with missing reference ratings are omitted from

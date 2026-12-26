@@ -487,7 +487,9 @@ options:
       default: false
       description:
           R: >
-            For each rater, the share of cases on which their rating differs from the most common rating of the other raters, with any systematic over- or under-use of a category.
+            For each rater, show disagreement with the most common rating of the other
+            raters and differences in category use. This peer comparison cannot establish
+            which rating is correct, even if a reference is selected separately.
 
     - name: agreementTrendAnalysis
       title: Agreement Trend Analysis
@@ -564,8 +566,8 @@ options:
       default: 3
       description:
           R: >
-            Number of diagnostic style groups to identify. Original study found 3 groups:
-            conservative (under-diagnosis), moderate (majority), and sensitive (aligns with expert).
+            Number of groups to form from patterns of category use. The default is three.
+            Group membership alone cannot establish diagnostic accuracy.
 
     - name: autoSelectGroups
       title: 'Automatically Select Number of Groups'
@@ -615,8 +617,10 @@ options:
       default: 0.5
       description:
           R: >
-            Minimum disagreement proportion for flagging discordant cases.
-            0.5 means at least 50 percent of raters disagreed with majority diagnosis.
+            For each case and each pair of style groups, calculate the proportion of
+            cross-group rater pairs that disagree. Flag the case when the largest
+            such proportion reaches this threshold. For example, a group of two
+            unanimous raters and a single rater with a different rating score 1.
 
     # Rater Characteristics (optional)
     - name: referenceStandard

@@ -160,7 +160,7 @@ test_that("landmark labels every reported duration as measured from the landmark
 
     # the pasteable sentence must disclose the reset
     nl <- strip(r$nlSummary$content)
-    expect_match(nl, "measured from the landmark rather than from the start date", fixed = TRUE)
+    expect_match(nl, "measured from the landmark", fixed = TRUE)
     expect_match(nl, "post-landmark person-months", fixed = TRUE)
 
     # and the completion notice too

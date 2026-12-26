@@ -79827,7 +79827,7 @@ msgstr "Uyumsuzluk Skoru"
 
 #: modalitycomparison/results/lowEndAnalysisTable.columns.title
 msgid "Discordance"
-msgstr ""
+msgstr "Uyumsuzluk"
 
 #: modalitycomparison/results/discordanceTable.columns.title
 msgid "Discordance Pattern"
@@ -132903,7 +132903,7 @@ msgstr "Eksik"
 
 #: R/raincloud.b.R
 msgid "missing"
-msgstr "Eksik"
+msgstr "eksik"
 
 #: outbreakanalysis/results/data_quality_report.columns.title
 msgid "Missing (N)"
@@ -173828,7 +173828,7 @@ msgstr ""
 #: dynamicprediction/results/trajectoryParameters.columns.title
 #: jointmodeling/options/functional_form/quadratic.title
 msgid "Quadratic"
-msgstr ""
+msgstr "Karesel"
 
 #: nonparametricregression/options/loess_degree/quadratic.title
 msgid "Quadratic (2)"
@@ -255802,3 +255802,273 @@ msgstr "±%{pct}"
 
 msgid "nonzero"
 msgstr "sıfırdan farklı"
+
+msgid "%s meta-regression includes covariate levels with fewer than 3 studies (%s). Check the fitted contrast coding below before interpreting polynomial-contrast or other coefficients involving these levels."
+msgstr "%s meta-regresyonunda 3'ten az çalışma içeren ortak değişken düzeyleri var (%s). Bu düzeyleri içeren polinom karşıtlıklarını veya diğer katsayıları yorumlamadan önce aşağıdaki karşıtlık kodlamasını inceleyin."
+
+msgid "95% CI overlaps all other available intervals"
+msgstr "%95 güven aralığı, hesaplanabilen diğer tüm aralıklarla örtüşüyor"
+
+msgid "Same CV band as all other compartments with a computable CV"
+msgstr "CV hesaplanabilen diğer tüm kompartımanlarla aynı CV aralığında"
+
+msgid "Compartment tests were omitted because the measurements appear ordinal or coarsely binned. Compare category distributions or agreement instead."
+msgstr "Ölçümler sıralı veya geniş aralıklara gruplanmış göründüğü için kompartıman testleri yapılmadı. Kategori dağılımlarını veya uyumu karşılaştırın."
+
+msgid "Thresholds for one burden value per patient and visit are disappearance for CR, at least a 30% decrease from baseline for PR short of CR, and at least a 20% increase for PD."
+msgstr "Her hasta ve ziyaret için tek bir tümör yükü değeri kullanılır. CR için yükün kaybolması, PR için tamamen kaybolmadan başlangıca göre en az %30 azalması, PD için ise en az %20 artması gerekir."
+
+msgid "Progression also requires the RECIST v1.1 absolute increase of at least 5 mm from a positive nadir. After a zero measurement, this analysis counts any regrowth as progression."
+msgstr "En düşük ölçüm sıfırdan büyükse progresyon için RECIST v1.1 uyarınca bu ölçüme göre en az 5 mm mutlak artış da gerekir. Sıfır ölçümünden sonraki her yeniden büyüme bu analizde progresyon sayılır."
+
+msgid "One measurement per visit"
+msgstr "Her ziyarette tek ölçüm"
+
+msgid "Enter one burden value per patient per visit. If you record individual target lesions, sum their diameters for each patient and visit before analysis. This module cannot evaluate lesion selection or non-target disease."
+msgstr "Her hasta için her ziyarette tek bir tümör yükü değeri girin. Hedef lezyonları tek tek kaydediyorsanız analizden önce çaplarını hasta ve ziyaret bazında toplayın. Bu modül lezyon seçimini veya hedef dışı hastalığı değerlendiremez."
+
+msgid "The Kaplan-Meier median duration of response accounts for censoring. The crude median treats censored durations as complete and can underestimate duration. The analysis has no death input. Check the last adequate assessment and progression rules before comparing these estimates with a trial endpoint."
+msgstr "Kaplan-Meier medyan yanıt süresi sansürlemeyi dikkate alır. Ham medyan, sansürlü süreleri tamamlanmış kabul eder ve yanıt süresini olduğundan kısa gösterebilir. Analizde ölüm bilgisi için bir giriş yoktur. Bu tahminleri bir klinik çalışma sonlanımıyla karşılaştırmadan önce son yeterli değerlendirmeyi ve progresyon kurallarını kontrol edin."
+
+msgid "CR means a 100% decrease in measured burden here. RECIST v1.1 can classify a complete response with a nonzero sum when residual target lymph nodes have short axes below 10 mm. Review nodal disease separately."
+msgstr "Burada CR, ölçülen tümör yükünün %100 azalmasıdır. RECIST v1.1 kapsamında kalan hedef lenf düğümlerinin kısa eksenleri 10 mm altında olduğunda toplam sıfırdan büyük olsa da tam yanıt saptanabilir. Lenf düğümlerini ayrıca değerlendirin."
+
+msgid "Use exactly one pretreatment baseline row at time 0 per patient. A missing or zero baseline value prevents calculation of percentage change. A supplied response category can still contribute to response rates without a measurable change."
+msgstr "Her hasta için zaman 0 noktasında tedavi öncesine ait tek bir başlangıç satırı kullanın. Başlangıç değeri eksik veya sıfırsa yüzde değişim hesaplanamaz. Değişim ölçülemese de sağlanan yanıt kategorisi yanıt oranlarına katkıda bulunabilir."
+
+msgid "The burden rules used disappearance for CR and a decrease of at least 30% short of disappearance for PR. PD required an increase of at least 20% and 5 mm from a positive nadir or regrowth from zero."
+msgstr "Tümör yükünün kaybolması CR, tamamen kaybolmadan en az %30 azalması PR kabul edildi. PD için sıfırdan büyük en düşük ölçüme göre en az %20 ve 5 mm artış ya da sıfırdan sonra yeniden büyüme arandı."
+
+msgid "The burden rules used disappearance for CR, a decrease of at least 30% short of disappearance for PR and an increase of at least 20% or regrowth from zero for PD. The 5 mm absolute rule was not applied."
+msgstr "Tümör yükünün kaybolması CR, tamamen kaybolmadan en az %30 azalması PR, en az %20 artması veya sıfırdan sonra yeniden büyüme PD kabul edildi. 5 mm mutlak artış kuralı uygulanmadı."
+
+msgid "Complete agreement requires all raters to agree on a case. Pairwise agreement counts matching pairs of ratings and can be higher with more than two raters."
+msgstr "Tam uyum için tüm değerlendiricilerin aynı olguda aynı kararı vermesi gerekir. İkili uyum aynı kararı veren çiftleri sayar ve ikiden fazla değerlendirici olduğunda daha yüksek olabilir."
+
+msgid "Some ratings fall outside the two reference categories. Each one-vs-rest comparison counts these ratings in the rest group. Check label matching and use the binary reader workflow to declare nondiagnostic calls."
+msgstr "Bazı değerlendirmeler iki referans kategorisinin dışında kalıyor. Her bir kategori ile geri kalanı karşılaştırırken bu değerlendirmeler geri kalan grupta sayılır. Etiket eşleşmelerini kontrol edin ve tanı verilemeyen sonuçları belirtmek için ikili okuyucu iş akışını kullanın."
+
+msgid "With two matching categories, macro PPA and macro NPA both average agreement across the two comparator categories. For separate positive and negative agreement, select the binary reader workflow and specify both labels."
+msgstr "İki kategori eşleştiğinde hem makro PPA hem makro NPA iki karşılaştırıcı kategorisindeki uyumun ortalamasıdır. Pozitif ve negatif uyumu ayrı ayrı görmek için ikili okuyucu iş akışını seçin ve her iki etiketi belirtin."
+
+msgid "%d of %d patients were excluded from the response analysis because a usable baseline could not be established (baseline missing, zero, or non-numeric). Excluded: %s. Primary rates use the %d evaluable patients. The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control."
+msgstr "Kullanılabilir bir başlangıç ölçümü olmadığı için (eksik, sıfır veya sayısal olmayan değer) %2$d hastanın %1$d kadarı yanıt analizinden çıkarıldı. Dışlananlar: %3$s. Birincil oranlar değerlendirilebilen %4$d hastayı temel alır. Tüm hastaları kapsayan ORR ve DCR satırlarında dışlanan ve değerlendirilemeyen hastalar yanıt ve hastalık kontrolü göstermemiş sayılır."
+
+msgid "%d of %d patients were excluded from the response analysis because they have no non-missing response value. Excluded: %s. Primary rates use the %d evaluable patients. The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control."
+msgstr "Yanıt değeri bulunmadığı için %2$d hastanın %1$d kadarı yanıt analizinden çıkarıldı. Dışlananlar: %3$s. Birincil oranlar değerlendirilebilen %4$d hastayı temel alır. Tüm hastaları kapsayan ORR ve DCR satırlarında dışlanan ve değerlendirilemeyen hastalar yanıt ve hastalık kontrolü göstermemiş sayılır."
+
+msgid "%d study/studies with a zero cell were corrected by adding 1/N to every cell, where N is the study size. The affected sensitivity or specificity can be 0%% or 100%% before correction. A corrected cell of 1/N can give that estimate almost no weight. Pooled accuracy may rise or fall depending on which cell is zero and how the studies are weighted. In simulations of high-accuracy tests the 95%% confidence interval for pooled sensitivity covered the true value in only 31-55%% of meta-analyses under this option, against 58-69%% under the default. This is not a published correction; use the default unless you are deliberately running a sensitivity analysis."
+msgstr "Sıfır hücresi bulunan %d çalışmada her hücreye 1/N eklendi. N, çalışmadaki katılımcı sayısıdır. Düzeltmeden önce ilgili duyarlılık ya da özgüllük %%0 veya %%100 olabilir. 1/N değerindeki hücre, ilgili tahminin ağırlığını neredeyse sıfıra indirebilir. Hangi hücrenin sıfır olduğuna ve çalışma ağırlıklarına bağlı olarak birleşik doğruluk artabilir veya azalabilir. Yüksek doğruluklu testlerin simülasyonlarında birleşik duyarlılığın %%95 güven aralığı gerçek değeri bu seçenekte meta-analizlerin yalnızca %%31-55’inde, varsayılan seçenekte ise %%58-69’unda kapsadı. Bu düzeltme yayımlanmış bir yöntem değildir. Duyarlılık analizi yapmıyorsanız varsayılan seçeneği kullanın."
+
+msgid "%s %s (%s, %d of %d responders progressed)"
+msgstr "%1$s %2$s (%3$s, yanıt veren %5$d hastanın %4$d tanesinde progresyon görüldü)"
+
+msgid "%s %s (n=%d responders)"
+msgstr "%s %s (yanıt veren hasta sayısı: %d)"
+
+msgid "• Highlights differences in category use for review"
+msgstr "• İncelenmesi gereken kategori kullanım farklarını gösterir"
+
+msgid "<strong>Peer disagreement:</strong> This compares each reader with the other readers. It cannot establish which reader is correct."
+msgstr "<strong>Okuyucular arası uyuşmazlık:</strong> Her okuyucu diğer okuyucularla karşılaştırılır. Bu karşılaştırma hangi okuyucunun doğru olduğunu göstermez."
+
+msgid "95%% CI %.1f%% to %.1f%%"
+msgstr "%%95 GA %%%.1f - %%%.1f"
+
+msgid "A supplied category identifies %d responder(s) without a known response onset. They count toward ORR. Time in response per 100 person-time units cannot be estimated for the cohort. Timing summaries use only responders with a known onset."
+msgstr "Girilen kategoriye göre yanıt veren %d hastada yanıtın ne zaman başladığı bilinmiyor. Bu hastalar ORR hesabına katılır. Kohort için 100 kişi-zaman birimi başına yanıtlı geçen süre tahmin edilemez. Zaman özetleri yalnızca yanıt başlangıcı bilinen hastaları içerir."
+
+msgid "Category use vs peers"
+msgstr "Diğer okuyuculara göre kategori kullanımı"
+
+msgid "Compare category use with peers. Assess accuracy separately against a suitable reference."
+msgstr "Kategori kullanımını diğer okuyucularla karşılaştırın. Doğruluğu uygun bir referansa göre ayrıca değerlendirin."
+
+msgid "Conger's kappa uses unweighted ratings here. For a weighted ordinal coefficient use Krippendorff's alpha (ordinal) or Gwet's AC2."
+msgstr "Burada Conger kappası ağırlıksız değerlendirmelere dayanır. Ağırlıklı sıralı bir katsayı için Krippendorff alfasını (sıralı) veya Gwet AC2’yi kullanın."
+
+msgid "Disagreement counts ratings outside the most frequent choices of the other readers. Category use is compared only when the other readers have a unique most frequent rating. Peer agreement does not establish diagnostic accuracy."
+msgstr "Diğer okuyucuların en sık seçtiği kategorilerin dışında kalan puanlar uyuşmazlık sayılır. Kategori kullanımı yalnızca diğer okuyucuların en sık seçtiği tek bir kategori varsa karşılaştırılır. Okuyucuların uyumu tanısal doğruluğu göstermez."
+
+msgid "Metadata Rows Method Guide:\n\nSelect the case ID column before enabling metadata rows. Use the following format so these rows can be excluded from case counts.\n\n1. Add rows at the bottom of your data\n2. Set case_id to: META_experience, META_specialty,\n   META_institution, or META_volume\n3. Fill rater columns with corresponding values\n\nExample:\ncase_id          | Rater_A | Rater_B | Rater_C\n1                | EIN     | Benign  | EIN\n2                | Benign  | Benign  | Adenoca\nMETA_experience  | 25      | 13      | 8\nMETA_specialty   | GYN     | GYN     | GEN"
+msgstr "Üst veri satırları kılavuzu:\n\nÜst veri satırlarını etkinleştirmeden önce olgu kimliği sütununu seçin. Bu satırların olgu sayısına katılmaması için aşağıdaki biçimi kullanın.\n\n1. Veri kümesinin sonuna satırlar ekleyin\n2. case_id alanına META_experience, META_specialty,\n   META_institution veya META_volume yazın\n3. Okuyucu sütunlarına ilgili değerleri girin\n\nÖrnek:\ncase_id          | Rater_A | Rater_B | Rater_C\n1                | EIN     | Benign  | EIN\n2                | Benign  | Benign  | Adenoca\nMETA_experience  | 25      | 13      | 8\nMETA_specialty   | GYN     | GYN     | GEN"
+
+msgid "Not applicable to long input"
+msgstr "Uzun biçimdeki verilere uygulanmaz"
+
+msgid "not reached (95%% CI lower limit %s %s, %d of %d responders progressed)"
+msgstr "ulaşılmadı (%%95 GA alt sınırı %1$s %2$s, yanıt veren %4$d hastanın %3$d tanesinde progresyon görüldü)"
+
+msgid "ORR and DCR are computed over all %d patients analyzed. The %d recorded as NE (not evaluable) and %d with no recorded response count as non-responders. In the response-evaluable subset of %d patients (CR/PR/SD/PD), ORR would be %.1f%% and DCR %.1f%%."
+msgstr "ORR ve DCR, analiz edilen %d hastanın tümü üzerinden hesaplandı. NE (değerlendirilemez) olarak kaydedilen %d hasta ve yanıtı kaydedilmemiş %d hasta yanıt vermemiş sayıldı. Yanıtı değerlendirilebilen %d hastada (CR/PR/SD/PD) ORR %%%.1f ve DCR %%%.1f olurdu."
+
+msgid "Percentages and primary rates use evaluable patients (CR/PR/SD/PD). The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control. See the notices for exclusions."
+msgstr "Yüzdeler ve birincil oranlar değerlendirilebilen hastalara (CR/PR/SD/PD) dayanır. Tüm hastaları kapsayan ORR ve DCR satırlarında dışlanan ve değerlendirilemeyen hastalar yanıt ve hastalık kontrolü göstermemiş sayılır. Dışlanan hastalar için uyarılara bakın."
+
+msgid "Rater {rater} has no observed ratings."
+msgstr "{rater} adlı okuyucunun gözlenen değerlendirmesi yok."
+
+msgid "Reference not assessed"
+msgstr "Referans değerlendirilmedi"
+
+msgid "Response onset unavailable"
+msgstr "Yanıtın başlangıç zamanı bilinmiyor"
+
+msgid "Show the median time to first response and Kaplan-Meier median duration among responders with known response onset, with counts of responders and events. Review the notes for responders without timing. Requires a time variable (raw measurements or per-visit percentage changes)."
+msgstr "Yanıt başlangıcı bilinen hastalarda medyan ilk yanıt süresini, Kaplan-Meier medyan yanıt süresini, yanıt veren hasta sayısını ve olay sayısını gösterir. Yanıt zamanı bilinmeyen hastalar için notları inceleyin. Zaman değişkeni gereklidir (ham ölçümler veya ziyaret başına yüzde değişimler)."
+
+msgid "The mean of all regions could not be compared with the reference."
+msgstr "Tüm bölgelerin ortalaması referansla karşılaştırılamadı."
+
+msgid "Uses '{category}' less often than peers"
+msgstr "'{category}' kategorisini diğer okuyuculardan daha seyrek kullanıyor"
+
+msgid "Uses '{category}' more often than peers"
+msgstr "'{category}' kategorisini diğer okuyuculardan daha sık kullanıyor"
+
+msgid "We evaluated %d of %d planned comparisons with the reference and skipped %d because fewer than %d cases had the required measurements."
+msgstr "Referansla planlanan %2$d karşılaştırmanın %1$d tanesini değerlendirdik. Gerekli ölçümlerin bulunduğu olgu sayısı %4$d değerinin altında kaldığı için %3$d karşılaştırmayı atladık."
+
+msgid "We evaluated %d of %d planned region pairs and skipped %d because fewer than %d cases had both measurements."
+msgstr "Planlanan %2$d bölge çiftinin %1$d tanesini değerlendirdik. Her iki ölçümün bulunduğu olgu sayısı %4$d değerinin altında kaldığı için %3$d çifti atladık."
+
+msgid "We expressed each difference as a percentage of the mean of the two regions."
+msgstr "Her farkı iki bölgenin ortalamasının yüzdesi olarak ifade ettik."
+
+msgid "We expressed each difference as a percentage of the reference mean."
+msgstr "Her farkı referans ortalamasının yüzdesi olarak ifade ettik."
+
+msgid "We used Fieller intervals for percentage differences. A 90%% interval entirely within the %s%% margin supported equivalence. An interval entirely beyond the margin supported a material difference after Bonferroni adjustment for all planned comparisons, including those skipped."
+msgstr "Yüzde farkları için Fieller aralıklarını kullandık. %%90 güven aralığının tamamının %%%s sınırı içinde kalması eşdeğerliği destekledi. Atlananlar da dahil olmak üzere planlanan tüm karşılaştırmalar için Bonferroni düzeltmesinden sonra aralığın tamamının sınırın ötesinde kalması kayda değer bir farkı destekledi."
+
+msgid "When paired differences varied across cases, we used paired t-tests, 95% confidence intervals for mean differences and Bland-Altman 95% limits of agreement."
+msgstr "Eşleştirilmiş farklar olgular arasında değişkenlik gösterdiğinde eşleştirilmiş t testlerini, ortalama farklar için %95 güven aralıklarını ve Bland-Altman %95 uyum sınırlarını kullandık."
+
+msgid "%d of %d studies were excluded from the meta-regression because the covariate is missing. The remaining %d studies have a covariate value. This exclusion applies only to meta-regression."
+msgstr "Ortak değişken değeri eksik olan %d çalışma, toplam %d çalışma arasından meta-regresyon dışında bırakıldı. Kalan %d çalışmada ortak değişken değeri mevcuttur. Bu dışlama yalnızca meta-regresyon için geçerlidir."
+
+msgid "%d study/studies contain a zero cell. For each eligible study with a zero cell, every model (bivariate, proportional-hazards SROC, heterogeneity and meta-regression) adds 0.5 to all four cells. Meta-regression also requires an available covariate value. Deeks' test and the funnel plot use the raw counts and add 0.5 to every study."
+msgstr "%d çalışmada sıfır değerli hücre var. Her model (iki değişkenli model, orantılı tehlikeler SROC modeli, heterojenlik ve meta-regresyon) sıfır değerli hücre içeren ve analize uygun olan her çalışmanın dört hücresine de 0,5 ekler. Meta-regresyon için ayrıca ortak değişken değerinin mevcut olması gerekir. Deeks testi ve huni grafiği ham sayıları kullanır ve her çalışmaya 0,5 ekler."
+
+msgid "<strong>Negative Likelihood Ratio:</strong> %s - A negative result leaves the odds of disease unchanged."
+msgstr "<strong>Negatif Olabilirlik Oranı:</strong> %s - Negatif sonuç hastalık odds değerini değiştirmez."
+
+msgid "<strong>Positive Likelihood Ratio:</strong> %s - A positive result leaves the odds of disease unchanged."
+msgstr "<strong>Pozitif Olabilirlik Oranı:</strong> %s - Pozitif sonuç hastalık odds değerini değiştirmez."
+
+msgid "<tr style='background-color: rgba(88, 88, 88, 0.06); color: inherit;'><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Kappa value</th><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Convention label</th><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Interpretation note</th></tr>"
+msgstr "<tr style='background-color: rgba(88, 88, 88, 0.06); color: inherit;'><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Kappa değeri</th><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Uzlaşımsal etiket</th><th style='padding: 8px; border: 1px solid #ddd; text-align: left;'>Yorum notu</th></tr>"
+
+msgid "All observed"
+msgstr "Gözlenenlerin tümü"
+
+msgid "An inverse rank correlation at or near -1 was observed for %s. The Fisher interval is undefined at this boundary."
+msgstr "%s için -1 düzeyinde veya buna çok yakın ters yönlü bir sıra korelasyonu gözlendi. Bu sınırda Fisher aralığı tanımsızdır."
+
+msgid "Any reported percentage intervals use the Fieller method and account for uncertainty in the comparison mean."
+msgstr "Bildirilen yüzde aralıklarında karşılaştırma ortalamasındaki belirsizliği hesaba katan Fieller yöntemi kullanılmıştır."
+
+msgid "available"
+msgstr "mevcut"
+
+msgid "Cases with a defined CV out of all cases in each affected compartment: %s. Interpret bands based on few cases cautiously."
+msgstr "Etkilenen her bölmede CV hesaplanabilen olgu sayısı ve toplam olgu sayısı: %s. Az sayıda olguya dayanan sınıfları dikkatle yorumlayın."
+
+msgid "Cases With Defined CV"
+msgstr "CV Hesaplanabilen Olgular"
+
+msgid "Coded raw times"
+msgstr "Kodlanmış ham zamanlar"
+
+msgid "determinate"
+msgstr "değerlendirilebilir"
+
+msgid "Early stage"
+msgstr "Erken evre"
+
+msgid "Enter both baseline and comparison reader column names to see ordinal transitions."
+msgstr "Sıralı geçişleri görmek için başlangıç ve karşılaştırma değerlendiricilerinin sütun adlarını girin."
+
+msgid "Estimated kappa is below zero. Sampling variation and imbalanced category frequencies can produce a low kappa even when observed agreement is high."
+msgstr "Tahmini kappa sıfırın altındadır. Örnekleme değişkenliği ve kategori sıklıklarındaki dengesizlik, gözlenen uyum yüksek olsa bile düşük bir kappa değerine yol açabilir."
+
+msgid "Estimated kappa is in the fair agreement range."
+msgstr "Tahmini kappa zayıf uyum aralığındadır."
+
+msgid "Estimated kappa is in the slight agreement range. Check how often each rater used each category."
+msgstr "Tahmini kappa çok düşük uyum aralığındadır. Her değerlendiricinin her kategoriyi ne sıklıkta kullandığını kontrol edin."
+
+msgid "Excluded level"
+msgstr "Dışlanan düzey"
+
+msgid "For %d of %d comparisons with constant paired differences, the raw mean difference is descriptive. Its paired test, confidence interval and limits of agreement are unavailable."
+msgstr "%2$d karşılaştırmanın %1$d tanesinde eşleştirilmiş farklar sabittir. Bunlarda ham ortalama fark betimleyicidir. Eşleştirilmiş test, güven aralığı ve uyum sınırları hesaplanamaz."
+
+msgid "For Krippendorff's alpha, 0.667 and 0.80 are conventional guides for tentative and reliable conclusions. Neither is a clinical acceptance threshold."
+msgstr "Krippendorff alfa katsayısı için 0,667 ve 0,80 sırasıyla ihtiyatlı ve güvenilir çıkarımlar için geleneksel kılavuz değerlerdir. Her iki değer de klinik kabul eşiği olarak yorumlanmamalıdır."
+
+msgid "kappa"
+msgstr "kappa"
+
+msgid "negative"
+msgstr "negatif"
+
+msgid "Negative specific agreement"
+msgstr "Negatife özgü uyum"
+
+msgid "nondiagnostic"
+msgstr "tanı koydurmayan"
+
+msgid "Not estimable (no jointly complete cases)"
+msgstr "Tahmin edilemez (tüm değerlendiricilerin puanladığı olgu yok)"
+
+msgid "Not estimable: the fitted line has no residual variation"
+msgstr "Hesaplanamıyor. Regresyon doğrusunun etrafında artık değişkenlik yok."
+
+msgid "Observed agreement"
+msgstr "Gözlenen uyum"
+
+msgid "Patient population"
+msgstr "Hasta popülasyonu"
+
+msgid "Percentages use each rater's observed ratings as the denominator. They are undefined for a rater with no observed ratings."
+msgstr "Yüzdelerin paydası her değerlendiricinin gözlenen değerlendirme sayısıdır. Gözlenen değerlendirmesi olmayan değerlendiriciler için yüzdeler tanımsızdır."
+
+msgid "positive"
+msgstr "pozitif"
+
+msgid "Positive specific agreement"
+msgstr "Pozitife özgü uyum"
+
+msgid "Select a reference or comparator for per-rater comparisons."
+msgstr "Değerlendirici bazında karşılaştırmalar için bir referans veya karşılaştırıcı seçin."
+
+msgid "shared"
+msgstr "ortak"
+
+msgid "The 95%% limits of agreement extending furthest from zero are %s to %s (region '%s'): an individual case can differ from the reference by about this much."
+msgstr "Sıfırdan en uzağa uzanan %%95 uyum sınırları %1$s ile %2$s arasındadır. Tek bir olguda '%3$s' bölgesi referanstan bu kadar farklı olabilir."
+
+msgid "The 95%% limits of agreement extending furthest from zero are %s to %s (region '%s'): in an individual case this region can differ from region '%s' by about this much."
+msgstr "Sıfırdan en uzağa uzanan %%95 uyum sınırları %1$s ile %2$s arasındadır. Tek bir olguda '%3$s' bölgesi '%4$s' bölgesinden bu kadar farklı olabilir."
+
+msgid "The most frequent category accounts for {share}% of ratings in this comparison."
+msgstr "En sık kullanılan kategori, bu karşılaştırmadaki değerlendirmelerin %{share} kadarını oluşturur."
+
+msgid "The score is the largest proportion of disagreeing cross-group rater pairs across any two style groups. Cases at or above the threshold are listed."
+msgstr "Puan, herhangi iki stil grubu arasındaki değerlendirici çiftlerinin uyumsuzluk oranlarının en yükseğidir. Eşik değere ulaşan veya bu değeri aşan olgular listelenir."
+
+msgid "The time variable '%s' has labels that differ from its stored numeric values. The analysis uses the stored values. Check their units or supply a numeric column with the intended times."
+msgstr "'%s' zaman değişkeninin etiketleri kayıtlı sayısal değerlerden farklı. Analizde kayıtlı değerler kullanılır. Bu değerlerin birimlerini kontrol edin veya kullanmak istediğiniz zamanları içeren sayısal bir sütun seçin."
+
+msgid "The total of TP, FP, FN and TN exceeds the supported limit of %d participants per study in analysis row(s) %s. Check the counts and column assignments."
+msgstr "TP, FP, FN ve TN toplamı, çalışma başına desteklenen %d katılımcı sınırını şu analiz satırlarında aşıyor: %s. Sayıları ve sütun eşleştirmelerini kontrol edin."
+
+msgid "This pair agreed exactly on {share}% of its cases."
+msgstr "Bu değerlendirici çifti olguların %{share} kadarında tam olarak aynı değerlendirmeyi yaptı."
+
+msgid "unmapped"
+msgstr "eşlenmemiş"
+
+msgid "When paired differences varied, we reported 95% confidence intervals for their means and Bland-Altman 95% limits of agreement. Because the measurements appeared ordinal or coarsely binned, the percentage-margin rules were not applied."
+msgstr "Eşleştirilmiş farklar değişkenlik gösterdiğinde ortalamaları için %95 güven aralıklarını ve Bland-Altman %95 uyum sınırlarını bildirdik. Ölçümler sıralı veya geniş aralıklarla gruplandırılmış göründüğünden yüzde marjı kurallarını uygulamadık."

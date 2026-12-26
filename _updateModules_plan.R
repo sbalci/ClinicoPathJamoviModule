@@ -484,9 +484,11 @@ plan_module <- function(m, routes, index, reg, ignore = character()) {
   delete <- sort(c(setdiff(.plan_managed_files(dir, isTRUE(modes$copy_vignettes)), files$dest), orphan_h))
 
   release <- list(version = cfg$new_version, date = cfg$new_date)
-  if (!is.null(m$minimum_release) &&
-      utils::compareVersion(release$version, m$minimum_release$version) < 0L)
-    release <- m$minimum_release
+  if (!is.null(m$minimum_release)) {
+    compared <- utils::compareVersion(release$version, m$minimum_release$version)
+    if (compared < 0L || (compared == 0L && release$date < m$minimum_release$date))
+      release <- m$minimum_release
+  }
   description <- list(pkg = pkg, version = release$version, date = release$date,
                       collate = if (desc::desc_has_fields("Collate", file = file.path(dir, "DESCRIPTION")))
                         desc::desc_get_collate(file = file.path(dir, "DESCRIPTION")) else character(),

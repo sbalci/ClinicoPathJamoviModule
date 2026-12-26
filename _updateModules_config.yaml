@@ -94,9 +94,11 @@ modes:
     jjsegmentedtotalbar: ["test-jjstatsplot-module-audit-C-20261129.R", "test-jjsegmentedtotalbar-validation.R", "test-jjsegmentedtotalbar-release-review.R"]
     waterfall: ["test-waterfall-column-identity-release.R"]
     diagnosticmeta: ["test-diagnosticmeta-release-interpretation.R"]
-    datetimeconverter: ["test-jsurvival-audit-fixes-20261108.R"]
+    datetimeconverter: ["test-jsurvival-audit-fixes-20261108.R", "test-jsurvival-date-boundaries.R"]
+    outcomeorganizer: ["test-outcomeorganizer-safeguards-20261225.R", "test-jsurvival-prep-integrity.R"]
+    survival: ["helper-jsurvival-engine.R", "test-jsurvival-result-transitions.R", "test-jsurvival-grouped-identity.R", "test-jsurvival-export-precision.R"]
     singlearm: ["helper-jsurvival-audit-failures.R", "test-singlearm-domain-validation.R", "test-singlearm-time-landmark-fixes.R", "test-competing-risk-handoff.R"]
-    multisurvival: ["test-multisurvival-stratify.R", "test-multisurvival-adjusted-cox-consistency.R"]
+    multisurvival: ["test-multisurvival-stratify.R", "test-multisurvival-adjusted-cox-consistency.R", "test-jsurvival-model-hr-repairs.R", "test-jsurvival-cox-identity.R"]
     decision: ["test-meddecide-release-1-1-8-diagnostic.R", "test-decision-release-inputs.R", "test-decision-release-metrics.R", "test-decision-audit-fixes.R", "test-decision-reference-pages.R", "test-decision-release-fixes.R", "test-meddecide-release-review-2026-11-07.R"]
     decisioncalculator: ["test-decisioncalculator-release-inputs.R", "test-decisioncalculator-correction-explanation.R", "test-decisioncalculator-release-fixes.R"]
     decisioncombine: ["test-decisioncombine-release-inputs.R", "test-decisioncombine-correction-explanation.R", "test-decisioncombine-release-fixes.R"]
@@ -257,6 +259,7 @@ modules:
       # - "lassologistic_pannen.rda"
       # - "lassologistic_small.rda"
   jsurvival:
+    minimum_release: {version: "1.2.0", date: "2026-12-25"}
     directory: "/Users/serdarbalci/Documents/GitHub/jsurvival"
     menu_groups: ["Survival"]
     # Declared in jsurvival Imports but referenced by no shipped R file (2026-09-03
@@ -273,6 +276,7 @@ modules:
       - "rpart.plot"
       - "survivalsvm"
       - "SurvMetrics"
+      - "tidyr"
       - "xgboost"
     # stagemigration_*.rda are NOT shipped here: stagemigration is menuGroup OncoPathT
     # (JamoviTest), and no jsurvival analysis, test or vignette uses them.

@@ -689,7 +689,8 @@ outcomeorganizerBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' @param intervalEnd Variable containing the end of the interval when the
 #'   event might have occurred.
 #' @param adminCensoring If true, applies administrative censoring at a
-#'   specified date.
+#'   specified follow-up time. Use the same units and time origin as Follow-up
+#'   Time.
 #' @param adminDate Variable holding each patient's administrative cut-off on
 #'   the follow-up time scale, in the same units and from the same origin as
 #'   Follow-up Time (for example, months from diagnosis to the study closing

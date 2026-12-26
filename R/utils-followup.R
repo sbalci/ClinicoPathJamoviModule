@@ -42,6 +42,11 @@
     else base::format(round(x, 1), nsmall = 1, trim = TRUE)
 }
 
+# Preserve small nonzero times when ordinary reporting precision would erase them.
+.roundFollowupTime <- function(x, digits = 2L) {
+    if (is.finite(x) && abs(x) < 10^(-digits)) x else round(x, digits)
+}
+
 #' Median follow-up by the reverse Kaplan-Meier method
 #'
 #' Estimates how long a cohort was actually observed, by swapping the roles of

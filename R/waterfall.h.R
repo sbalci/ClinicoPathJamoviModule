@@ -1026,10 +1026,12 @@ waterfallBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   data it needs and its key assumptions.
 #' @param showExplanations Show both the clinical summary and the About panel
 #'   (the same panels as Clinical summary and About this analysis).
-#' @param showResponseDuration Show a censoring-aware time-to-response (TTR)
-#'   and duration-of-response (DoR) table. DoR is summarized with the
-#'   Kaplan-Meier median (accounting for responders still in response at last
-#'   follow-up), which the naive median understates.
+#' @param showResponseDuration Show time to response (TTR) and duration of
+#'   response (DoR) for responders with an identifiable response onset. The
+#'   Kaplan-Meier median DoR accounts for right censoring. The naive median
+#'   treats censored times as complete. A supplied response category alone
+#'   cannot establish onset. If any responder lacks timing, the overall time in
+#'   response per 100 person-time units is unavailable.
 #' @param seed Random seed for the reproducible bootstrap confidence interval
 #'   of the median response (used when 'Bootstrap CI of the median' is enabled).
 #'   Change it to draw a different bootstrap sample; the default (123)

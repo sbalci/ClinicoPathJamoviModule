@@ -202,10 +202,12 @@ data it needs and its key assumptions.}
 \item{showExplanations}{Show both the clinical summary and the About panel
 (the same panels as Clinical summary and About this analysis).}
 
-\item{showResponseDuration}{Show a censoring-aware time-to-response (TTR)
-and duration-of-response (DoR) table. DoR is summarized with the
-Kaplan-Meier median (accounting for responders still in response at last
-follow-up), which the naive median understates.}
+\item{showResponseDuration}{Show time to response (TTR) and duration of
+response (DoR) for responders with an identifiable response onset. The
+Kaplan-Meier median DoR accounts for right censoring. The naive median
+treats censored times as complete. A supplied response category alone
+cannot establish onset. If any responder lacks timing, the overall time in
+response per 100 person-time units is unavailable.}
 
 \item{seed}{Random seed for the reproducible bootstrap confidence interval
 of the median response (used when 'Bootstrap CI of the median' is enabled).

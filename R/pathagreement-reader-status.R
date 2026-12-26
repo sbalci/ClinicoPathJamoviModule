@@ -34,13 +34,17 @@
     state <- d$status[, j]
     reference_group <- ifelse(d$reference_state != "eligible", d$reference_state,
                                ifelse(d$reference, "positive", "negative"))
-    for (g in c("positive", "negative", "missing", "excluded_level")) {
+    groups <- if (d$reference_ready) {
+      c("positive", "negative", "missing", "excluded_level")
+    } else "inactive"
+    for (g in groups) {
       for (s in c("determinate", "nondiagnostic", "missing", "unmapped")) {
         availability[[length(availability) + 1L]] <- data.frame(reader = d$vars[j],
-          reference = g, result = s, n = sum(reference_group == g & state == s))
+          reference = if (g == "inactive") .("Reference not assessed") else g,
+          result = s, n = sum(reference_group == g & state == s))
       }
     }
-    labels <- as.character(d$original_raw[[j]])
+    labels <- .paReaderScoreText(d$original_raw[[j]])
     for (value in unique(labels)) {
       idx <- if (is.na(value)) is.na(labels) else !is.na(labels) & labels == value
       mapping[[length(mapping) + 1L]] <- data.frame(reader = .diagCellText(d$vars[j]),

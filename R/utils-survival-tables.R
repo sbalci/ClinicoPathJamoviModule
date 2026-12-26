@@ -1,3 +1,41 @@
+# jamovi can finish an incomplete request at initialization, before .run().
+# A nonempty replacement prevents both restoration of stale HTML from the
+# saved response and retention of the previous report in the desktop preview.
+.clearIncompleteHtml <- function(results, panels = NULL) {
+  for (item in results$items) {
+    if (inherits(item, "Html") && item$name != "todo" &&
+        (is.null(panels) || item$name %in% panels))
+      item$setContent("<div></div>")
+  }
+  invisible(NULL)
+}
+
+# Notes and plot data belong to one fitted cohort. clearWith does not run
+# on same-instance reruns, and an incomplete selection can exit before any
+# of these results are rewritten. The recode scaffold also depends on the
+# event mode. Keep the scaffold unless a change in mode requires new rows.
+.resetSurvivalRunState <- function(self) {
+  for (item in self$results$items) {
+    if (inherits(item, "Table")) {
+      for (key in names(item$notes)) item$setNote(key, NULL)
+    } else if (inherits(item, "Image")) {
+      item$setState(NULL)
+    }
+  }
+  recode <- self$results$eventRecodeTable
+  competing <- isTRUE(self$options$multievent) && identical(self$options$analysistype, "compete")
+  if (!recode$rowCount || competing != ("competing" %in% recode$rowKeys)) {
+    .deleteTableRows(recode)
+    .initEventRecodeTable(recode, self$options)
+  } else {
+    for (i in seq_len(recode$rowCount))
+      recode$setRow(rowNo = i, values = list(levels = "", n = ""))
+  }
+  self$results$todo$setContent("<div></div>")
+  self$results$todo$setVisible(FALSE)
+  invisible(NULL)
+}
+
 # Populate a native result grid without interpreting its display strings.
 # finalfit combines estimates and intervals in text cells; retain that precision.
 # Titles and text cells go through .rocLabel(): the client parses both as HTML, so a level or
@@ -79,4 +117,56 @@
         "did not converge|ran out of iterations|may be infinite",
         messages, ignore.case = TRUE
     )]
+}
+
+# A jamovi filter leaves gaps in spreadsheet row numbers. R callers may
+# instead supply arbitrary identifiers. Integer conversion must be lossless
+# for the entire cohort before any rows are omitted or reordered.
+.survivalRowIds <- function(data) {
+  ids <- rownames(data)
+  rows <- suppressWarnings(as.integer(ids))
+  if (length(rows) != nrow(data) || anyNA(rows) || any(rows <= 0L) ||
+      anyDuplicated(rows) || any(as.character(rows) != ids))
+    return(seq_len(nrow(data)))
+  rows
+}
+
+# finalfit writes its model-metrics line in English (with the counts and the
+# concordance already corrected above). Read its numbers back and say the same
+# thing through one translatable sentence. A line not in finalfit's layout is
+# returned unchanged, so a finalfit format change degrades to English, not to
+# a wrong number.
+.coxMetricsText <- function(x) {
+  . <- .callerTranslator(parent.frame())
+  rx <- paste0(
+    "^Number in dataframe = ([0-9]+), Number in model = ([0-9]+), Missing = ([0-9]+)",
+    "(?:, Excluded by landmark = ([0-9]+))?, Number of events = ([0-9]+), ",
+    "Concordance = ([^ ,]+)(?: \\(SE = ([^)]+)\\))?, ",
+    "R-squared = ([^ ,]+) \\(max possible = ([^)]+)\\), ",
+    "Likelihood ratio test = ([^ ,]+) \\(df = ([^,)]+), (p [<=] [^)]+)\\)$")
+  vapply(x, function(line) {
+    m <- regmatches(line, regexec(rx, line, perl = TRUE))[[1]]
+    if (length(m) == 0L) return(line)
+    conc <- if (nzchar(m[8])) .fmt(.("{value} (SE = {se})"), value = m[7], se = m[8]) else m[7]
+    args <- list(ndata = m[2], nmodel = m[3], nmissing = m[4], nlandmark = m[5],
+                 nevents = m[6], concordance = conc, rsq = m[9], rsqmax = m[10],
+                 lrt = m[11], df = m[12], p = m[13])
+    template <- if (nzchar(m[5]))
+      .("Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Excluded by landmark = {nlandmark}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})")
+    else
+      .("Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})")
+    # Older catalogs translate the landmark label separately.
+    if (nzchar(m[5]) && grepl("Excluded by landmark", template, fixed = TRUE))
+      template <- sub("Excluded by landmark", .("Excluded by landmark"), template, fixed = TRUE)
+    do.call(.fmt, c(list(template), args))
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Preserve the chosen increment and the original CI method. If fixed decimals
+# erase a positive limit, use significant figures for the whole estimate.
+.ratioInterval <- function(estimate, lower, upper, digits = 2L) {
+  values <- c(estimate, lower, upper)
+  small <- is.finite(values) & values > 0 & round(values, digits) == 0
+  text <- if (any(small)) sprintf("%.4g", values) else sprintf("%.*f", digits, values)
+  paste0(text[1], " (", text[2], "-", text[3])
 }

@@ -180,18 +180,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             private$.clearAnalysisOutputs(keep_rows = TRUE, clear_todo = FALSE)
             private$.initializeExplanations()
             if (private$.dependencyError()) return()
-            # Early exits for missing data or variables
+            # init() supplies an empty frame when no variables are selected.
+            if (!private$.inputsReady()) return()
             if (is.null(self$data) || nrow(self$data) == 0) {
                 self$results$todo$setContent(paste0("<div class='alert alert-info'><p>",
                     .("The dataset has no rows to analyse. If a filter is active, check that it leaves some rows."),
                     "</p></div>"))
-                return()
-            }
-
-            if (is.null(self$options$elapsedtime) ||
-                is.null(self$options$outcome) ||
-                is.null(self$options$explanatory) ||
-                length(self$options$explanatory) == 0) {
                 return()
             }
 
@@ -298,12 +292,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 self$results[[name]]$setState(NULL)
             }
             if (!is.null(self$results$riskScore) && !is.null(self$data)) {
-                rn_int <- suppressWarnings(as.integer(rownames(self$data)))
-                row_nums <- if (!is.null(rownames(self$data)) &&
-                                length(rn_int) == nrow(self$data) &&
-                                !anyNA(rn_int) &&
-                                all(rn_int > 0L) &&
-                                anyDuplicated(rn_int) == 0L) rn_int else seq_len(nrow(self$data))
+                row_nums <- .survivalRowIds(self$data)
                 self$results$riskScore$setRowNums(row_nums)
                 self$results$riskScore$setValues(rep(NA_real_, nrow(self$data)))
             }
@@ -605,8 +594,15 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     jmvcore::reject(.("Event level and censored level must be different."))
                 }
 
-                event_level_used <- as.character(event_level_num)
-                censor_level_used <- as.character(censor_level_num)
+                # Round-trip numeric level codes even when as.character()
+                # would print two distinct double values identically.
+                level_text <- function(x) {
+                    short <- as.character(x)
+                    if (isTRUE(suppressWarnings(as.numeric(short)) == x)) return(short)
+                    sprintf("%.17g", x)
+                }
+                event_level_used <- level_text(event_level_num)
+                censor_level_used <- level_text(censor_level_num)
 
                 # Strict two-level encoding
                 status <- rep(NA_real_, length(outcome_num))
@@ -1181,7 +1177,17 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "  time_col <- data[[time_name]]",
                 "  time <- if (!is.null(attr(time_col, 'values'))) attr(time_col, 'values')[as.integer(time_col)] else if (is.factor(time_col)) as.numeric(as.character(time_col)) else as.numeric(time_col)",
                 "  outcome_col <- data[[outcome_name]]",
-                "  outcome <- if (is.logical(outcome_col) && all(c(event_level, censor_level) %in% c('0', '1'))) as.character(as.integer(outcome_col)) else if (is.logical(outcome_col)) toupper(as.character(outcome_col)) else as.character(outcome_col)",
+                "  if (is.logical(outcome_col) && all(c(event_level, censor_level) %in% c('0', '1'))) {",
+                "    outcome_col <- as.integer(outcome_col)",
+                "  }",
+                "  if (is.numeric(outcome_col) && !is.factor(outcome_col)) {",
+                "    outcome <- as.numeric(outcome_col)",
+                "    event_level <- as.numeric(event_level)",
+                "    censor_level <- as.numeric(censor_level)",
+                "  } else {",
+                "    outcome <- if (is.logical(outcome_col)) toupper(as.character(outcome_col)) else as.character(outcome_col)",
+                "  }",
+                "  stopifnot(event_level != censor_level)",
                 "  stopifnot(all(is.na(outcome) | outcome %in% c(event_level, censor_level)))",
                 "  status <- ifelse(is.na(outcome), NA_integer_, as.integer(outcome == event_level))",
                 "  complete <- complete.cases(time, status, predictors)",
@@ -1317,6 +1323,14 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 var_name <- results$data$variable_names[var_idx]
                 coef_val <- results$coef_matrix[var_idx, 1]
                 hr_val <- exp(coef_val)
+                # The fitted log coefficient and predictions remain meaningful
+                # even if an entire predictor unit is too large to exponentiate.
+                outside <- !is.finite(hr_val) || hr_val <= 0
+                if (outside) {
+                    hr_val <- ""  # NA_real_ serializes as a visible NaN in jamovi.
+                    note <- .("The hazard ratio is outside the numeric range. The coefficient is on the log hazard scale. Choose a meaningful predictor unit and refit.")
+                    warning(note, call. = FALSE)
+                }
                 importance <- results$var_importance[var_name]
 
                 table$addRow(rowKey = i, values = list(
@@ -1325,6 +1339,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     hazardRatio = hr_val,
                     importance = importance
                 ))
+                if (outside)
+                    table$addFootnote(rowKey = i, col = "hazardRatio", note = note)
             }
 
             table$setNote("penalized",
@@ -1690,12 +1706,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (!is.null(self$results$riskScore)) {
                 full_risk_scores <- rep(NA_real_, nrow(self$data))
                 full_risk_scores[results$data$complete_cases] <- results$risk_scores
-                rn_int <- suppressWarnings(as.integer(rownames(self$data)))
-                row_nums <- if (!is.null(rownames(self$data)) &&
-                                length(rn_int) == nrow(self$data) &&
-                                !anyNA(rn_int) &&
-                                all(rn_int > 0L) &&
-                                anyDuplicated(rn_int) == 0L) rn_int else seq_len(nrow(self$data))
+                row_nums <- .survivalRowIds(self$data)
                 self$results$riskScore$setRowNums(row_nums)
                 self$results$riskScore$setValues(full_risk_scores)
             }

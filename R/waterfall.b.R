@@ -20,6 +20,13 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             })
         },
 
+        # Keep the usual one decimal for times unless a small positive value
+        # (e.g. one day in years) would lose precision. Numeric cells stay unrounded.
+        .timeText = function(x) {
+          if (is.na(x)) return("")
+          if (x != 0 && abs(x) < 0.1) sprintf("%.3g", x) else sprintf("%.1f", x)
+        },
+
         # Only working frames use these aliases; options and source data retain user names.
         .columnMap = NULL,
         .processedName = function(name) {
@@ -174,7 +181,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             recognised_cats <- c("CR", "PR", "SD", "PD", "UNKNOWN")
             ids <- df[[patientID]]
-            keep_id <- !is.na(ids) & trimws(as.character(ids)) != ""
+            keep_id <- private$.hasPatientID(ids)
             kept <- which(keep_id)
             patient_ids <- unique(ids[keep_id])
             patient_groups <- split(kept, factor(match(ids[keep_id], patient_ids),
@@ -437,11 +444,14 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           # When a time variable is present, only post-baseline (t > 0) rows
           # participate in per-visit derivation so a baseline (t = 0) SD or NE
           # cannot override a post-baseline PD or trigger a false multi-category
-          # warning. Patients whose override appears only at t <= 0 still keep
-          # their static patient-level value from `field` above.
+          # warning. Static patient-level labels can be recorded on any row
+          # only when the column is not being read as per-visit responses.
           has_time <- !is.null(timeVar) && timeVar %in% names(source_df)
           tv_num <- if (has_time) jmvcore::toNumeric(source_df[[timeVar]]) else NULL
-          keep <- !is.na(ids_all) & trimws(as.character(ids_all)) != "" &
+          # Invalid raw patients are also absent from the duration analysis.
+          # Their labels must not switch the entire cohort to per-visit mode.
+          keep <- private$.hasPatientID(ids_all) &
+            !(ids_all %in% attr(wdf, "bad_raw_ids")) &
             !is.na(cat_all) & cat_all != "" &
             (if (has_time) (!is.na(tv_num) & tv_num > 0) else rep(TRUE, length(ids_all)))
           # Treat a supplied PD as the progression at its visit, even if a
@@ -455,6 +465,10 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             split(tv_num[o], factor(match(ids_all[o], u), levels = seq_along(u)))
           } else NULL
           multi <- vapply(seqs, function(s) length(unique(s[s %in% c("CR", "PR", "SD", "PD")])) > 1L, logical(1))
+          # The same column-wide rule governs progression and duration. In
+          # per-visit mode a patient without an eligible label must keep the
+          # computed category, never a label from a baseline or untimed row.
+          if (has_time && any(multi)) user_cat[] <- NA_character_
           num_first_pd <- attr(wdf, "num_first_pd")
           ranks <- c("CR", "PR", "SD", "PD")
           derive <- function(s) {
@@ -726,7 +740,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 raw_df <- self$data
                 raw_has_pid <- if (!is.null(raw_df) && !is.null(patientID) &&
                                    patientID %in% names(raw_df))
-                    !is.na(raw_df[[patientID]]) & trimws(as.character(raw_df[[patientID]])) != "" else logical(0)
+                    private$.hasPatientID(raw_df[[patientID]]) else logical(0)
                 src_vals <- if (!is.null(raw_df) && !is.null(responseVar) &&
                                 identical(inputType, "percentage") &&
                                 responseVar %in% names(raw_df))
@@ -899,9 +913,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # time = 0 baseline, while a percentage patient is dropped only when
             # every response value is missing.
             template <- if (identical(inputType, "raw"))
-              .("%d of %d patients were excluded from the response analysis because a usable baseline could not be established (baseline missing, zero, or non-numeric). Excluded: %s. The response rates are computed over the %d evaluable patients, except the all-patients ORR row, which counts the not-evaluable and excluded patients as non-responders.")
+              .("%d of %d patients were excluded from the response analysis because a usable baseline could not be established (baseline missing, zero, or non-numeric). Excluded: %s. Primary rates use the %d evaluable patients. The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control.")
             else
-              .("%d of %d patients were excluded from the response analysis because they have no non-missing response value. Excluded: %s. The response rates are computed over the %d evaluable patients, except the all-patients ORR row, which counts the not-evaluable and excluded patients as non-responders.")
+              .("%d of %d patients were excluded from the response analysis because they have no non-missing response value. Excluded: %s. Primary rates use the %d evaluable patients. The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control.")
             private$.addNotice(
               type = "WARNING",
               title = .("Patients excluded"),
@@ -1037,7 +1051,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             else
               .("Best response is the smallest post-baseline change."),
             if (abs_rule)
-              .("Progression also requires the RECIST v1.1 absolute increase of at least 5 mm over the nadir.")
+              .("Progression also requires the RECIST v1.1 absolute increase of at least 5 mm from a positive nadir. After a zero measurement, this analysis counts any regrowth as progression.")
             else
               .("The RECIST v1.1 requirement of an absolute increase of at least 5 mm is not applied, so with small tumor sums or after deep responses progression is called more often than RECIST v1.1 would; unseen new or non-target lesions push the other way."),
             if (private$.nOverridden > 0)
@@ -1370,6 +1384,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               # negative size is impossible (a zero BASELINE is handled as an
               # exclusion with its own notice).
               if (any(response_values < 0, na.rm = TRUE)) {
+                # Make the exclusion available before .processData() infers
+                # visit-level coding and computes the progression cutoff.
+                attr(df, "bad_raw_ids") <- unique(df[[patientID]][which(rv_all < 0)])
                 validation_messages <- c(validation_messages,
                   paste0("<br>", .("Warning: Some measurements are negative, which is not a possible tumor size. Please verify these values.")))
               }
@@ -1465,6 +1482,13 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 
       ,
+      # addNA() makes a missing label an ordinary factor code. Check the
+      # decoded label too, retaining the literal string "NA" as a valid ID.
+      .hasPatientID = function(ids) {
+        labels <- trimws(as.character(ids))
+        !is.na(ids) & !is.na(labels) & nzchar(labels)
+      },
+
       # One value per patient for a patient-level field (group, category override,
       # confirmation, ongoing flag). The FIRST non-missing value in time order is used,
       # so a value recorded on a follow-up row is not lost behind an empty baseline
@@ -1474,7 +1498,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         which <- match.arg(which)
         ids <- df[[patientID]]
         v <- df[[var]]
-        keep <- !is.na(ids) & trimws(as.character(ids)) != "" &
+        keep <- private$.hasPatientID(ids) &
                 !is.na(v) & trimws(as.character(v)) != ""
         o <- if (!is.null(timeVar) && timeVar %in% names(df))
           order(jmvcore::toNumeric(df[[timeVar]]), na.last = TRUE) else seq_along(ids)
@@ -1880,16 +1904,17 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           levels = c("CR", "PR", "SD", "PD"))
         pt_by_patient$follow_up_time <- pt_by_patient$last_assessment
         pt_by_patient$time_to_best <- pt_by_patient$time_to_best_response
-        # Only final responders have a duration of response; everyone else has
-        # spent no time in response.
-        is_resp <- pt_by_patient$response_cat %in% c("CR", "PR") &
-          !is.na(pt_by_patient$duration_of_response)
+        # Nonresponders contribute zero. Keep unknown durations missing for
+        # supplied CR/PR categories without an identifiable response onset.
+        is_resp <- pt_by_patient$response_cat %in% c("CR", "PR")
         pt_by_patient$time_in_response <- ifelse(is_resp, pt_by_patient$duration_of_response, 0)
         pt_by_patient$dor_event <- ifelse(is_resp, pt_by_patient$duration_censored, NA_real_)
 
         total_patients <- nrow(pt_by_patient)
         total_person_time <- sum(pt_by_patient$follow_up_time, na.rm = TRUE)
-        total_response_time <- sum(pt_by_patient$time_in_response, na.rm = TRUE)
+        # Count against all final responders, including those absent from the timing data.
+        total_response_time <- if (isTRUE(tte$summary$n_responders_without_time > 0L))
+          NA_real_ else sum(pt_by_patient$time_in_response)
 
         km_median <- function(time, event) {
           ok <- !is.na(time) & !is.na(event)
@@ -2101,7 +2126,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         analysis_data <- self$data
         if (!is.null(safe_patientID) && safe_patientID %in% names(analysis_data)) {
           ids <- analysis_data[[safe_patientID]]
-          no_id <- is.na(ids) | trimws(as.character(ids)) == ""
+          no_id <- !private$.hasPatientID(ids)
           if (any(no_id)) {
             analysis_data <- analysis_data[!no_id, , drop = FALSE]
             private$.addNotice(
@@ -2265,18 +2290,18 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           # The rule actually applied: the first-progression window (with a time
           # variable), whether the 5 mm rule ran, and any supplied categories.
           content = paste(c(
-            .("Categories are thresholds applied to one tumor burden value per patient and visit (CR -100%, PR at least -30%, PD at least +20%)."),
+            .("Thresholds for one burden value per patient and visit are disappearance for CR, at least a 30% decrease from baseline for PR short of CR, and at least a 20% increase for PD."),
             private$.bestResponseRule(),
             .("This is not a RECIST v1.1 assessment: there is no target-lesion summation, no new-lesion or non-target assessment, no confirmation of response and no minimum duration for stable disease, so threshold-derived ORR and DCR are unconfirmed. Use the results for exploratory description; trial endpoints need a lesion-level RECIST v1.1 assessment.")),
             collapse = " ")
         )
 
-        # Warning #2: Single-Lesion Assumption (HIGH)
+        # Explain the unit of analysis before interpreting lesion-level input.
         if (self$options$inputType == "raw") {
           private$.addNotice(
             type = "WARNING",
-            title = .("Single-lesion assumption"),
-            content = .("Raw measurements assume one target lesion per patient timepoint. If your data contains multiple lesions, percent changes will be INCORRECT. RECIST v1.1 requires summing diameters of up to 5 target lesions (max 2 per organ). Pre-process your data to sum target lesions before using this analysis, or switch to 'Percentage changes' input with pre-calculated RECIST-compliant values.")
+            title = .("One measurement per visit"),
+            content = .("Enter one burden value per patient per visit. If you record individual target lesions, sum their diameters for each patient and visit before analysis. This module cannot evaluate lesion selection or non-target disease.")
           )
         }
 
@@ -2309,7 +2334,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           private$.addNotice(
             type = "WARNING",
             title = .("Time-to-event limitations"),
-            content = .("The headline duration of response is the censoring-aware Kaplan-Meier median; the crude median in the Time-to-Response table ignores censoring and understates DoR. Progression is detected as a >=20% increase over the NADIR (the smallest burden recorded so far), or any reappearance after a complete response, following RECIST v1.1. Two limitations remain. (1) The >=5 mm absolute increase that RECIST v1.1 also requires is applied only to raw measurements with a stated unit; without it small sums are called progression more often than RECIST would, which shortens DoR, while unseen new-lesion or non-target progression pushes the other way. (2) No log-rank test or Cox regression for covariates is provided. For formal progression-free survival (PFS) or duration of response analysis, use dedicated survival analysis functions. Current calculations are exploratory only.")
+            content = .("The Kaplan-Meier median duration of response accounts for censoring. The crude median treats censored durations as complete and can underestimate duration. The analysis has no death input. Check the last adequate assessment and progression rules before comparing these estimates with a trial endpoint.")
           )
         }
 
@@ -2318,7 +2343,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           private$.addNotice(
             type = "INFO",
             title = .("Baseline assumption"),
-            content = .("Percent changes calculated assuming time=0 is baseline for each patient. Duplicate time=0 rows are rejected during validation. Verify: (1) No measurements before time=0; (2) time=0 is the pre-treatment baseline (not post-treatment). A patient with no time=0 row stops the analysis; a patient whose time=0 value is missing, zero or non-numeric is excluded and listed in a notice.")
+            content = .("Use exactly one pretreatment baseline row at time 0 per patient. A missing or zero baseline value prevents calculation of percentage change. A supplied response category can still contribute to response rates without a measurable change.")
           )
         }
 
@@ -2453,7 +2478,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           else
             self$results$summaryTable$addRow(rowKey = "recist_Unknown", values = private$.tableValues(unknown_values))
           self$results$summaryTable$setNote("unknown",
-            .("Percentages and the response rates below are computed over evaluable patients only (CR/PR/SD/PD), except the all-patients ORR row, which counts patients with an unknown category as non-responders. See the Important Information panel for who was excluded and why."))
+            .("Percentages and primary rates use evaluable patients (CR/PR/SD/PD). The all-patient ORR and DCR rows count excluded and non-evaluable patients as having neither response nor disease control. See the notices for exclusions."))
         }
 
 
@@ -2461,7 +2486,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$summaryTable$addFootnote(
               rowNo = 1,
               col = "category",
-              .("CR: best change of -100% (the measured burden disappeared). Threshold-based; not a RECIST v1.1 complete response. A RECIST complete response with nodal target lesions keeps their short axes (<10 mm) in the sum, so it appears here as PR.")
+              .("CR means a 100% decrease in measured burden here. RECIST v1.1 can classify a complete response with a nonzero sum when residual target lymph nodes have short axes below 10 mm. Review nodal disease separately.")
             )
 
             self$results$summaryTable$addFootnote(
@@ -2583,7 +2608,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          years = .("years"), .("time units"))
           # A missing Kaplan-Meier limit is spelled out (it was an undefined,
           # untranslated "NR"); a not-reached median keeps its finite lower limit.
-          fmt_lim <- function(x) if (is.na(x)) .("not estimable") else sprintf("%.1f", x)
+          fmt_lim <- function(x) if (is.na(x)) .("not estimable") else private$.timeText(x)
           ci_text <- sprintf(.("95%% CI %s to %s"), fmt_lim(s$km_median_lcl), fmt_lim(s$km_median_ucl))
           # No responder was assessed after their first response: every DoR is 0,
           # censored. The naive median is then unknown, not 0, for any number of
@@ -2594,12 +2619,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             sprintf(.("not estimable (no assessment after the first response for any of the %d responders)"),
                     s$n_responders)
           } else if (!is.na(s$km_median_duration_of_response)) {
-            sprintf(.("%.1f %s (%s; %d of %d responders progressed)"),
-                    s$km_median_duration_of_response, unit, ci_text,
+            sprintf(.("%s %s (%s, %d of %d responders progressed)"),
+                    private$.timeText(s$km_median_duration_of_response), unit, ci_text,
                     s$n_duration_events, s$n_responders)
           } else if (s$n_responders >= 2 && !is.na(s$km_median_lcl)) {
-            sprintf(.("not reached (95%% CI lower limit %.1f %s; %d of %d responders progressed)"),
-                    s$km_median_lcl, unit, s$n_duration_events, s$n_responders)
+            sprintf(.("not reached (95%% CI lower limit %s %s, %d of %d responders progressed)"),
+                    private$.timeText(s$km_median_lcl), unit, s$n_duration_events, s$n_responders)
           } else if (s$n_responders >= 2) {
             sprintf(.("not reached (%d of %d responders progressed)"),
                     s$n_duration_events, s$n_responders)
@@ -2608,8 +2633,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           if (s$n_responders > 0 && !is.na(s$median_time_to_response)) {
             add_metric_row(list(
               metric = .("Median Time to First Response"),
-              value = sprintf(.("%.1f %s (n=%d responders)"),
-                              s$median_time_to_response, unit, s$n_responders)
+              value = sprintf(.("%s %s (n=%d responders)"),
+                              private$.timeText(s$median_time_to_response), unit, s$n_responders)
             ))
           }
           # The headline duration of response is the Kaplan-Meier median: the crude
@@ -2626,7 +2651,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               !is.null(self$results$responseDurationTable)) {
             rdt <- self$results$responseDurationTable
             if (s$n_responders == 0) {
-              rdt$setNote("none", .("No patient reached a response (PR or better, <= -30%) after baseline, so time to response and duration of response are not estimable."))
+              rdt$setNote("none", if (s$n_responders_without_time > 0L) NULL else
+                .("No patient reached a response (PR or better, <= -30%) after baseline, so time to response and duration of response are not estimable."))
               rdt$setNote("dor", NULL)
               rdt$setNote("needs_time", NULL)
               rdt$setRow(rowKey = "ttr", values = private$.tableValues(list(
@@ -2721,6 +2747,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         if (!is.null(person_time_metrics) && personTimeVisible) {
           response_rate_value <- person_time_metrics$summary$response_rate_per_100
+          n_untimed <- tte_metrics$summary$n_responders_without_time
+          if (n_untimed > 0L) {
+            private$.addNotice("WARNING", .("Response onset unavailable"), sprintf(
+              .("A supplied category identifies %d responder(s) without a known response onset. They count toward ORR. Time in response per 100 person-time units cannot be estimated for the cohort. Timing summaries use only responders with a known onset."),
+              n_untimed))
+          }
           add_metric_row(list(
             metric = .("Time in response per 100 person-time units (DoR-based, exploratory)"),
             value = if (!is.na(response_rate_value)) sprintf("%.2f", response_rate_value) else .("Not estimable")
@@ -2730,7 +2762,6 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.checkpoint()  # Checkpoint before person-time table population
             pt <- self$results$personTimeTable
             by_cat <- person_time_metrics$by_category
-            blank_na <- function(x) if (is.na(x)) "" else sprintf("%.1f", x)
             for (i in seq_len(nrow(by_cat))) {
               cat_i <- as.character(by_cat$response_cat[i])
               # "Median time to best response" and the DoR are meaningless for
@@ -2740,14 +2771,14 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 category = cat_i,
                 patients = by_cat$patients[i],
                 patient_pct = sprintf("%.1f%%", by_cat$pct_patients[i]),
-                person_time = sprintf("%.1f", by_cat$person_time[i]),
+                person_time = private$.timeText(by_cat$person_time[i]),
                 time_pct = sprintf("%.1f%%", by_cat$pct_time[i]),
-                median_time = if (is_responder_cat) blank_na(by_cat$median_time_to_response[i]) else "",
+                median_time = if (is_responder_cat) private$.timeText(by_cat$median_time_to_response[i]) else "",
                 median_duration = if (is_responder_cat) {
                   # "not reached" only when it is estimable (>= 2 measured responders)
                   if (by_cat$n_dor[i] < 2) ""
                   else if (is.na(by_cat$median_duration[i])) .("not reached")
-                  else sprintf("%.1f", by_cat$median_duration[i])
+                  else private$.timeText(by_cat$median_duration[i])
                 } else ""
               )))
             }
@@ -2755,7 +2786,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               category = .("Total"),
               patients = person_time_metrics$summary$total_patients,
               patient_pct = if (person_time_metrics$summary$total_patients > 0) "100.0%" else "0.0%",
-              person_time = sprintf("%.1f", person_time_metrics$summary$total_person_time),
+              person_time = private$.timeText(person_time_metrics$summary$total_person_time),
               time_pct = if (person_time_metrics$summary$total_person_time > 0) "100.0%" else "0.0%",
               median_time = "",
               median_duration = ""
@@ -3251,17 +3282,13 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           keep <- !is.na(cats) & cats != "Unknown"
           if (any(keep)) {
             p <- p +
-              ggplot2::geom_text(
-                data = data.frame(
-                  .x = factor(which(keep), levels = levels(factor(seq_len(nrow(df))))),
-                  .y = df$response[keep],
-                  .lab = cats[keep],
-                  stringsAsFactors = FALSE
-                ),
-                mapping = ggplot2::aes(x = .data$.x, y = .data$.y, label = .data$.lab),
+              ggplot2::annotate(
+                "text",
+                x = which(keep),
+                y = df$response[keep],
+                label = cats[keep],
                 vjust = ifelse(df$response[keep] >= 0, -0.6, 1.4),
-                size = 2.8,
-                inherit.aes = FALSE
+                size = 3.2
               )
           }
         }
@@ -3812,8 +3839,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Add clinical interpretation (NA-safe, shared benchmark wording)
         interpretation <- private$.interpretORR(orr, cr_count + pr_count, n_eval)
 
-        # Optional methods note for person-time metrics
-        if (!is.null(person_time_metrics)) {
+        # Only describe the time-in-response ratio when it could be estimated.
+        if (!is.null(person_time_metrics) &&
+            is.finite(person_time_metrics$summary$response_rate_per_100)) {
           summary_text <- paste0(summary_text,
             "<p><em>", .("Methods note:"), " ",
             .("Person-time metrics summarize the total time patients spend in response relative to total follow-up, reported here as response time per 100 person-time units."),
@@ -4069,9 +4097,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           else
             .("Best response was the smallest percent change in tumor burden from baseline over the post-baseline assessments."),
           if (abs_rule)
-            .("Categories used thresholds adapted from RECIST v1.1 (complete response -100%, partial response at least -30%, progressive disease at least +20% and at least 5 mm).")
+            .("The burden rules used disappearance for CR and a decrease of at least 30% short of disappearance for PR. PD required an increase of at least 20% and 5 mm from a positive nadir or regrowth from zero.")
           else
-            .("Categories used thresholds adapted from RECIST v1.1 (complete response -100%, partial response at least -30%, progressive disease at least +20%; the 5 mm absolute rule was not applied)."),
+            .("The burden rules used disappearance for CR, a decrease of at least 30% short of disappearance for PR and an increase of at least 20% or regrowth from zero for PD. The 5 mm absolute rule was not applied."),
           if (private$.nOverridden > 0)
             sprintf(.("For %d patient(s) the category was taken from a supplied response-category variable."), private$.nOverridden),
           .("This is not a RECIST v1.1 assessment: there was no target-lesion summation and no new-lesion or non-target assessment, and threshold-derived categories were not confirmed. Response rates were computed over evaluable patients with exact (Clopper-Pearson) 95% confidence intervals.")),

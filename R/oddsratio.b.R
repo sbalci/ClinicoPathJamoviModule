@@ -353,12 +353,6 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          variable = dependent_var))
                 validation_results$should_stop <- TRUE
             }
-            if (!is.null(dependent_var) && !is.null(self$options$diagnosticPredictor) &&
-                identical(self$options$diagnosticPredictor, dependent_var)) {
-                validation_results$warnings <- c(validation_results$warnings,
-                    .fmt(.("The diagnostic predictor '{variable}' is the same as the outcome variable, so sensitivity and specificity trivially equal 100%. Select an independent diagnostic test variable."),
-                         variable = dependent_var))
-            }
             if (length(explanatory_vars) > 0) {
                 for (var_name in explanatory_vars) {
                     if (var_name %in% names(mydata)) {
@@ -485,13 +479,40 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(validation_results)
         },
 
+        .init = function() {
+            if (is.null(self$options$outcome) || !length(self$options$explanatory) ||
+                is.null(self$options$outcomeLevel) || is.null(self$options$outcomeNegativeLevel)) {
+                .clearIncompleteHtml(self$results)
+                private$.hideOddsResults()
+            }
+        },
+
+        # Empty dynamic tables can retain previous cells in the desktop preview.
+        # Reveal each result only when the current fit provides its replacement.
+        .hideOddsResults = function() {
+            for (key in c("fittedTable", "plot", "diagnosticContingency", "plot_nomogram"))
+                self$results[[key]]$setVisible(FALSE)
+        },
+
+        .setOddsPanel = function(name, content) {
+            self$results[[name]]$setContent(content)
+            self$results[[name]]$setVisible(TRUE)
+        },
+
         # Main execution function that orchestrates the entire odds ratio analysis
         # Handles data preprocessing, model fitting, and result generation
         .prepareOddsRun = function() {
+            # This also runs before missing levels return or validation rejects.
+            # A nonempty Html update erases the saved report in the client.
+            for (name in c("text", "text2", "diagnosticMetrics", "nomogram", "todo")) {
+                self$results[[name]]$setContent("<div></div>")
+                self$results[[name]]$setVisible(FALSE)
+            }
+            private$.hideOddsResults()
+            self$results$plot$setState(NULL)
             for (name in c("fittedTable", "diagnosticContingency"))
                 .populateSurvivalTable(self$results[[name]], data.frame())
-            # Visible on its checkbox alone; say what it is waiting for until it is filled
-            # (.populateSurvivalTable() clears the note when the table is written).
+            # Keep the pending note for API readers until a comparison is available.
             if (isTRUE(self$options$showNomogram))
                 self$results$diagnosticContingency$setNote("pending",
                     .("Select the Diagnostic Predictor and its positive and negative levels to fill this table."))
@@ -529,8 +550,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # https://finalfit.org/articles/all_tables_examples.html#default-1
 
-                html <- self$results$todo
-                html$setContent(todo)
+                private$.setOddsPanel("todo", todo)
                 return()
 
             } else if (is_empty_level(self$options$outcomeLevel) ||
@@ -569,22 +589,12 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Logistic regression needs the same outcome window for every patient. For a status taken from censored or unequal follow-up, use the survival analyses instead.")
                 )
                 
-                html <- self$results$todo
-                html$setContent(todo)
+                private$.setOddsPanel("todo", todo)
                 return()
                 
             }
 
-                # All required selections are present: clear the To Do banner and let
-                # the main outputs fill in below.
-                todo <- ""
-
-                # Insert accumulated notices before main analysis outputs
                 private$.insertNotices()
-
-                html <- self$results$todo
-                html$setContent(todo)
-
 
                 if (nrow(self$data) == 0) {
                     jmvcore::reject(.("No data available for analysis. The dataset has no rows or all observations have been filtered out. Check your data import, verify variable selections, and review missing-value patterns."))
@@ -1155,14 +1165,37 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # Judged per fit: the univariable column comes from its own
                         # one-predictor models, and a term separated there is not
                         # always the term separated in the multivariable model.
+                        uni_fits <- lapply(explanatory_variable_names, function(v)
+                            .quietly(finalfit::glmmulti(
+                                .data = mydata, dependent = formulaDependent,
+                                explanatory = jmvcore::composeTerm(v))))
                         separated <- list(
                             "OR (multivariable)" = private$.separatedTerms(glm_fit),
-                            "OR (univariable)" = unlist(lapply(explanatory_variable_names, function(v)
-                                private$.separatedTerms(.quietly(finalfit::glmmulti(
-                                    .data = mydata,
-                                    dependent = formulaDependent,
-                                    explanatory = jmvcore::composeTerm(v)
-                                ))))))
+                            "OR (univariable)" = unlist(lapply(uni_fits, private$.separatedTerms)))
+                        # finalfit rounds tiny limits to 0.00. Retrieve unrounded limits
+                        # only for ambiguous cells, using the same CI method as the table.
+                        refine_intervals <- function(cells, fits) {
+                            candidates <- which(grepl("(^|[(])0[.]00[ -]", cells))
+                            if (!length(candidates)) return(cells)
+                            for (fit in fits) {
+                                ids <- names(stats::coef(fit))
+                                if (!any(ids %in% fit_ids[candidates])) next
+                                raw <- .quietly(finalfit::fit2df(
+                                    fit, condense = FALSE, confint_type = ci_type))
+                                for (i in candidates) {
+                                    hit <- which(raw$explanatory == fit_ids[i])
+                                    if (length(hit) != 1L) next
+                                    cells[i] <- paste0(
+                                        .ratioInterval(raw$OR[hit], raw$L95[hit], raw$U95[hit]),
+                                        sub("^[^,]+", "", cells[i]))
+                                }
+                            }
+                            cells
+                        }
+                        df_out[["OR (multivariable)"]] <- refine_intervals(
+                            df_out[["OR (multivariable)"]], list(glm_fit))
+                        df_out[["OR (univariable)"]] <- refine_intervals(
+                            df_out[["OR (univariable)"]], uni_fits)
                         hl_txt <- if (length(separated[["OR (multivariable)"]]) > 0)
                             .("not applicable (separation)")
                         else
@@ -1244,7 +1277,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # coefficient, and printing exp() of it states an odds ratio of
                 # ~1e23, or 0.69 (p = 0.997), as fact. A Firth fit has no
                 # `separated` element: its estimate is finite.
-                nonest <- private$.markNonEstimableOR(tOdds[[1]], tOdds[[3]], tOdds$separated)
+                nonest <- private$.markNonEstimableOR(
+                    tOdds[[1]], tOdds[[3]], tOdds$separated, tOdds$tiny)
                 tOdds[[1]] <- nonest$table
                 if (length(nonest$flagged) > 0) {
                     private$.addNotice(
@@ -1315,10 +1349,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
 
 
-                self$results$text2$setContent(text2)
+                private$.setOddsPanel("text2", text2)
 
                 .populateSurvivalTable(self$results$fittedTable, tOdds[[1]])
-                self$results$text$setContent(paste0(
+                self$results$fittedTable$setVisible(self$results$fittedTable$rowCount > 0L)
+                private$.setOddsPanel("text", paste0(
                     "<p><small>", htmltools::htmlEscape(ci_note), "</small></p>"))
 
                 ## plot Data ----
@@ -1374,12 +1409,21 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 #   only (stateVersion 2); the rows were removed on 2026-10-30 (guide section 17)
                 image <- self$results$plot
                 image$setState(plotData)
+                image$setVisible(TRUE)
 
 
 
 
                 if (self$options$showNomogram) {
                     private$.checkpoint()
+
+                    # A failed diagnostic comparison supersedes the initial
+                    # selection prompt in both the table and the text panel.
+                    diagnostic_failure <- function(msg) {
+                        self$results$diagnosticContingency$setNote("pending", .rocLabel(msg))
+                        private$.setOddsPanel("diagnosticMetrics",
+                            paste0("<p>", htmltools::htmlEscape(msg), "</p>"))
+                    }
 
                     # Select predictor for diagnostic metrics
                     diagnostic_predictor <- NULL
@@ -1400,7 +1444,14 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
 
                         # Check if selected predictor is in explanatory variables
-                        if (diagnostic_predictor_original_name %in% self$options$explanatory) {
+                        if (identical(diagnostic_predictor_original_name, self$options$outcome)) {
+                            # A comparison against itself can look perfect or inverted
+                            # depending on level order. Keep the independent model.
+                            msg <- .("Choose a diagnostic predictor different from the outcome. Diagnostic accuracy cannot be assessed by comparing a variable with itself.")
+                            private$.addNotice(jmvcore::NoticeType$WARNING, msg)
+                            diagnostic_failure(msg)
+                            diagnostics_ok <- FALSE
+                        } else if (diagnostic_predictor_original_name %in% self$options$explanatory) {
                             private$.addNotice(jmvcore::NoticeType$INFO,
                                 .fmt(
                                     .("Using '{variable}' (from model) for diagnostic metrics (sensitivity, specificity, likelihood ratios)."),
@@ -1441,9 +1492,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         !(diagnostic_predictor %in% names(diagnostic_source))) {
                         private$.addNotice(jmvcore::NoticeType$WARNING,
                             .("No diagnostic predictor is available. Diagnostic metrics were skipped; the prediction nomogram can still be generated from the regression model."))
-                        self$results$diagnosticMetrics$setContent(
-                            paste0("<p>", .("Diagnostic metrics were not calculated because no diagnostic predictor was available."), "</p>")
-                        )
+                        diagnostic_failure(.("Diagnostic metrics were not calculated because no diagnostic predictor was available."))
                         diagnostics_ok <- FALSE
                     }
 
@@ -1475,9 +1524,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 .fmt(
                                     .("Diagnostic metrics for '{variable}' require paired complete observations with at least two observed categorical predictor levels and two observed outcome levels. The prediction nomogram is unaffected."),
                                     variable = diagnostic_predictor_original_name))
-                            self$results$diagnosticMetrics$setContent(
-                                paste0("<p>", .("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."), "</p>")
-                            )
+                            diagnostic_failure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
                             diagnostics_ok <- FALSE
                         }
                     }
@@ -1504,7 +1551,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 variable = diagnostic_predictor_original_name))
                         }
                         private$.addNotice(jmvcore::NoticeType$INFO, pending_msg)
-                        self$results$diagnosticMetrics$setContent(paste0(
+                        private$.setOddsPanel("diagnosticMetrics", paste0(
                             "<p>", htmltools::htmlEscape(pending_msg), "</p>"
                         ))
                         diagnostics_ok <- FALSE
@@ -1519,9 +1566,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 levels = paste(obs_pred_levels, collapse = ", ")
                             )
                             private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            self$results$diagnosticMetrics$setContent(paste0(
-                                "<p>", htmltools::htmlEscape(err_msg), "</p>"
-                            ))
+                            diagnostic_failure(err_msg)
                             diagnostics_ok <- FALSE
                         } else if (!(predictor_neg_level %in% obs_pred_levels)) {
                             err_msg <- .fmt(
@@ -1530,9 +1575,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 levels = paste(obs_pred_levels, collapse = ", ")
                             )
                             private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            self$results$diagnosticMetrics$setContent(paste0(
-                                "<p>", htmltools::htmlEscape(err_msg), "</p>"
-                            ))
+                            diagnostic_failure(err_msg)
                             diagnostics_ok <- FALSE
                         } else if (identical(as.character(predictor_level), as.character(predictor_neg_level))) {
                             err_msg <- .fmt(
@@ -1541,9 +1584,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 level = predictor_level
                             )
                             private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            self$results$diagnosticMetrics$setContent(paste0(
-                                "<p>", htmltools::htmlEscape(err_msg), "</p>"
-                            ))
+                            diagnostic_failure(err_msg)
                             diagnostics_ok <- FALSE
                         } else {
                             extra_pred_levels <- setdiff(obs_pred_levels, c(predictor_level, predictor_neg_level))
@@ -1577,9 +1618,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     .fmt(
                                         .("Diagnostic metrics for '{variable}' require both outcome levels to be present among the selected positive and negative predictor levels. The prediction nomogram is unaffected."),
                                         variable = diagnostic_predictor_original_name))
-                                self$results$diagnosticMetrics$setContent(
-                                    paste0("<p>", .("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."), "</p>")
-                                )
+                                diagnostic_failure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
                                 diagnostics_ok <- FALSE
                             }
                         }
@@ -1601,9 +1640,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # successfully fitted regression model or prediction nomogram.
                         if (!is.null(lr_results$error) && lr_results$error) {
                             private$.addNotice(jmvcore::NoticeType$WARNING, lr_results$message)
-                            self$results$diagnosticMetrics$setContent(paste0(
-                                "<p>", htmltools::htmlEscape(lr_results$message), "</p>"
-                            ))
+                            diagnostic_failure(lr_results$message)
                             diagnostics_ok <- FALSE
                         }
                     }
@@ -1708,7 +1745,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         "<br>"
                     )
 
-                        self$results$diagnosticMetrics$setContent(metrics_text)
+                        private$.setOddsPanel("diagnosticMetrics", metrics_text)
                     }
 
                     private$.checkpoint()
@@ -1719,7 +1756,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # do not display it when standard MLE estimates are flagged as
                     # non-estimable due to complete or quasi-complete separation.
                     if (isTRUE(self$options$usePenalized)) {
-                        self$results$nomogram$setContent(
+                        private$.setOddsPanel("nomogram",
                             paste0(
                                 "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
                                 .("The odds-ratio model uses Firth penalized likelihood, whereas the available nomogram implementation uses ordinary maximum-likelihood logistic regression."),
@@ -1729,7 +1766,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         private$.addNotice(jmvcore::NoticeType$WARNING,
                             .("The prediction nomogram was not generated because Firth penalized regression is selected. Diagnostic metrics, when available, remain unadjusted 2x2 estimates."))
                     } else if (length(nonest$flagged) > 0) {
-                        self$results$nomogram$setContent(
+                        private$.setOddsPanel("nomogram",
                             paste0(
                                 "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
                                 .fmt(
@@ -1758,6 +1795,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 # library-audit 2026-09-15 jsurvival [LOW] DONE: state is the drawn
                                 #   rms::nomogram object (axis scales, ~4 KB, no rows, no fit), not patient data
                                 self$results$plot_nomogram$setState(list(nom = private$.nom_object))
+                                self$results$plot_nomogram$setVisible(TRUE)
                             } else {
                                 self$results$plot_nomogram$setState(NULL)
                             }
@@ -1777,7 +1815,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     "</pre>"
                                 )
                             }
-                            self$results$nomogram$setContent(paste0(
+                            private$.setOddsPanel("nomogram", paste0(
                                 "<div style='padding: 10px; border-left: 4px solid #f0ad4e; background-color: rgba(138, 155, 172, 0.06); color: inherit;'>",
                                 paste0(
                                     "<p><strong>",
@@ -1806,6 +1844,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .run = function() {
+            # Tables and separately rendered forests compare levels to the first
+            # level. Sum contrasts can silently match the wrong numeric labels.
+            withr::local_options(contrasts = c("contr.treatment", "contr.poly"))
             private$.prepareOddsRun()
         }
 
@@ -2261,7 +2302,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # cell that cannot be read as an estimate, such as a tiny-unit slope whose
         # exp() overflows, says that instead: it is not separation, and a finite
         # estimate is not reported as a missing one. Applies to a Firth table too.
-        .markNonEstimableOR = function(tbl, fit_ids = NULL, separated = NULL) {
+        .markNonEstimableOR = function(tbl, fit_ids = NULL, separated = NULL, tiny = NULL) {
             empty <- list(table = tbl, flagged = character(0), rows = list(),
                           var_col = character(0), extreme = character(0))
             if (is.null(tbl) || !is.data.frame(tbl) || nrow(tbl) == 0) return(empty)
@@ -2296,11 +2337,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     m <- regmatches(cell, regexec(paste0("^(", num_re, ") \\((", num_re, ")-(", num_re, "),"), cell))[[1]]
                     if (length(m) != 4) next
                     shown <- suppressWarnings(as.numeric(m[2:4]))
-                    # Symmetric with the forest-plot filter. A tiny limit printed by
-                    # sprintf("%.2f") reads "0.00" and parses as 0, which is kept: it
-                    # cannot be told apart from an ordinary limit below 0.005.
-                    if (all(is.finite(shown)) && all(shown < 1e12) &&
-                        !any(shown > 0 & shown <= 1e-12)) next
+                    if (!(i %in% tiny[[names(tbl)[j]]]) &&
+                        all(is.finite(shown)) && all(shown < 1e12) &&
+                        all(shown > 1e-12)) next
                     cells[i] <- .("too extreme to print")
                     rows[["extreme"]] <- c(rows[["extreme"]], if (grepl("multivariable", names(tbl)[j])) i)
                     if (!is.na(var_col[i])) extreme <- unique(c(extreme, var_col[i]))
@@ -2413,7 +2452,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # Create HTML content for display
                 html_content <- private$.createNomogramDisplay(nom)
-                self$results$nomogram$setContent(html_content)
+                private$.setOddsPanel("nomogram", html_content)
             } else {
                 private$.addNotice(jmvcore::NoticeType$WARNING, .fmt(
                     .("The nomogram could not be drawn: {reason}"),
@@ -2500,6 +2539,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .plot = function(image, ggtheme, theme, ...) {
+            withr::local_options(contrasts = c("contr.treatment", "contr.poly"))
           # - the plot function ----
                     # plotData <- image$state
                     if (is.null(self$options$explanatory) || is.null(self$options$outcome))
@@ -2580,8 +2620,15 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # labelled rows with NO estimate and a fourth, unlabelled row
                     # carrying the only odds ratio. Precomputing the factorlist at
                     # cont_cut = 0 makes fit_id match the model term.
-                    # Falls back to or_plot's own default if this fails, rather
-                    # than losing the plot entirely. Mirrors R/multisurvival.b.R:4249.
+                    # A default factorlist can bring back excluded terms or
+                    # recode a numeric predictor. Show a message in the image
+                    # itself, also on resize or reopen, without adding notices.
+                    forest_unavailable <- function() {
+                        msg <- .("The odds ratio forest plot could not be drawn. Review the odds ratio table and any model warnings.")
+                        grid::grid.newpage()
+                        grid::grid.text(paste(strwrap(msg, width = 56), collapse = "\n"))
+                        TRUE
+                    }
                     or_factorlist <- tryCatch(
                         finalfit::summary_factorlist(
                             mydata, formulaDependent, formulaExplanatory,
@@ -2597,7 +2644,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ggplot2::xlab("OR, 95% CI"),
                         ggplot2::theme(axis.title = ggplot2::element_text(size = 12)))
                     excluded <- plotList$excludedFitIds
-                    if (length(excluded) > 0 && !is.null(or_factorlist)) {
+                    if (is.null(or_factorlist)) return(forest_unavailable())
+                    if (length(excluded) > 0) {
                         lab <- as.character(or_factorlist$label)
                         block <- cumsum(!is.na(lab) & nzchar(lab))
                         keep <- !(as.character(or_factorlist$fit_id) %in% excluded)
@@ -2616,8 +2664,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             strwrap(not_shown, 45), collapse = "\n"))))
                     }
 
-                    plot <- tryCatch(
-                        finalfit::or_plot(
+                    if (nrow(or_factorlist) == 0L) return(forest_unavailable())
+                    tryCatch({
+                        plot <- finalfit::or_plot(
                             .data = mydata,
                             dependent = formulaDependent,
                             explanatory = formulaExplanatory,
@@ -2633,15 +2682,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             suffix = if (length(plotList$originalExplanatoryNames) > 1)
                                 paste0(": ", .("multivariable OR (95% CI, p-value)")) else paste0(": ", .("OR (95% CI, p-value)")),
                             plot_opts = plot_opts
-                        ),
-                        error = function(e) NULL
-                    )
-
-                    if (is.null(plot))
-                        return(FALSE)
-
-                    print(plot)
-            TRUE
+                        )
+                        if (is.null(plot)) return(forest_unavailable())
+                        print(plot)
+                        TRUE
+                    }, error = function(e) forest_unavailable())
         }
 
 
@@ -3081,9 +3126,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 or      = if (is.null(hit)) NA_real_ else hit$or[1],
                 lower   = if (is.null(hit)) NA_real_ else hit$lower[1],
                 upper   = if (is.null(hit)) NA_real_ else hit$upper[1],
-                or_text = if (is.null(hit)) "-" else sprintf(
-                    "%.2f (%.2f-%.2f, %s)", hit$or[1], hit$lower[1], hit$upper[1],
-                    private$.fmtP(hit$p[1])),
+                or_text = if (is.null(hit)) "-" else paste0(
+                    .ratioInterval(hit$or[1], hit$lower[1], hit$upper[1]),
+                    ", ", private$.fmtP(hit$p[1]), ")"),
                 stringsAsFactors = FALSE)
 
             rows <- list()
@@ -3190,21 +3235,23 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ylim <- c(0.4, nrow(df) + 1.1)
                 hdr  <- nrow(df) + 0.85
 
+                # Leave space between level labels and right-aligned counts
+                # at the default 600-pixel width, including "Mean (SD)" rows.
                 sz <- 3.3
                 t1 <- ggplot2::ggplot(df) +
                     ggplot2::geom_text(ggplot2::aes(x = 0,    y = y, label = var_show),
                                        hjust = 0, size = sz) +
-                    ggplot2::geom_text(ggplot2::aes(x = 1.05, y = y, label = level),
+                    ggplot2::geom_text(ggplot2::aes(x = 0.88, y = y, label = level),
                                        hjust = 0, size = sz) +
-                    ggplot2::geom_text(ggplot2::aes(x = 2.05, y = y, label = n_show),
+                    ggplot2::geom_text(ggplot2::aes(x = 2.45, y = y, label = n_show),
                                        hjust = 1, size = sz) +
-                    ggplot2::geom_text(ggplot2::aes(x = 2.25, y = y, label = or_text),
+                    ggplot2::geom_text(ggplot2::aes(x = 2.60, y = y, label = or_text),
                                        hjust = 0, size = sz) +
                     ggplot2::annotate("text", x = 0,    y = hdr, label = .("Variable"),
                                       hjust = 0, fontface = "bold", size = sz) +
-                    ggplot2::annotate("text", x = 2.05, y = hdr, label = .("all"),
+                    ggplot2::annotate("text", x = 2.45, y = hdr, label = .("all"),
                                       hjust = 1, fontface = "bold", size = sz) +
-                    ggplot2::annotate("text", x = 2.25, y = hdr,
+                    ggplot2::annotate("text", x = 2.60, y = hdr,
                                       label = .("OR (95% CI, p-value)"),
                                       hjust = 0, fontface = "bold", size = sz) +
                     ggplot2::scale_x_continuous(limits = c(0, 4.3), expand = c(0, 0)) +
@@ -3402,7 +3449,13 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
 
             coef_names <- gsub("`", "", names(stats::coef(fit)), fixed = TRUE)
-            return(list(summary_table, metrics, NULL, NULL, scale_notes = private$.perSdNotes(
+            tiny <- list(
+                "OR (multivariable, Firth)" = which(rows$or <= 1e-12 | rows$lower <= 1e-12),
+                "OR (univariable, Firth)" = if (nrow(rows) && nrow(uni$rows))
+                    which(uni$rows$or[idx] <= 1e-12 | uni$rows$lower[idx] <= 1e-12)
+            )
+            return(list(summary_table, metrics, NULL, NULL, tiny = tiny,
+                        scale_notes = private$.perSdNotes(
                 coef_names, unname(stats::coef(fit)), unname(fit$ci.lower), unname(fit$ci.upper),
                 explanatory, .data, all_labels, method = .("profile penalized likelihood"))))
         },
@@ -3414,6 +3467,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paste0(outcome_levels[2], " (\u2212)"))
             .populateSurvivalTable(self$results$diagnosticContingency, values,
                 c("", "dp:0", "dp:0"))
+            self$results$diagnosticContingency$setVisible(TRUE)
             ""
         }
 

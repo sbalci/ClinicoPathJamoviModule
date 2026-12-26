@@ -8,13 +8,17 @@
   if (anyDuplicated(required)) {
     stop(.("Select distinct columns for case ID, reader ID, modality and rating."))
   }
+  # An inactive reference must not restrict the cases in a paired reader study.
+  if (!o$referenceAccuracy) o$referenceStandard <- NULL
   if (o$referenceAccuracy && identical(o$referenceStandard, o$rating)) {
     stop(.("The reference must be a separate column from the reader ratings."))
   }
   if (!all(c(required, o$referenceStandard, o$readerCluster) %in% names(data))) {
     stop(.("A selected long-input column is not in the data."))
   }
-  ids <- lapply(required[1:3], function(v) as.character(data[[v]]))
+  ids <- lapply(required[1:2], function(v) .patientIDLabels(data[[v]]))
+  # Preserve exact matching with short decimal modality labels typed in the UI.
+  ids[[3]] <- .paReaderScoreText(data[[o$modality]])
   if (any(vapply(ids, function(x) anyNA(x) || any(!nzchar(x)), logical(1)))) {
     stop(.("Case, reader and modality IDs must be nonempty on every row."))
   }
@@ -36,7 +40,7 @@
   case_sub <- case[in_mods]
   first <- match(cases, case_sub)
   consistent <- function(v, message) {
-    x <- as.character(data[[v]][in_mods])
+    x <- .patientIDLabels(data[[v]][in_mods])
     if (any(vapply(split(x, case_sub), function(z) length(unique(z)) != 1L, logical(1)))) {
       stop(message)
     }
@@ -62,6 +66,9 @@
   nested$referenceStandard <- if (length(o$referenceStandard)) ".reference" else NULL
   nested$readerCluster <- if (length(o$readerCluster)) ".cluster" else NULL
   nested$readerPairs <- "all"
+  # The wide-only pair bands have no role on a matched modality grid.
+  nested$nearCutoffWidth <- ""
+  nested$nearCutoffLevels <- ""
   result <- .paReaderPrepare(wide, nested)
   if (!isTRUE(result$ready)) return(result)
   if (any(result$status == "unmapped")) {

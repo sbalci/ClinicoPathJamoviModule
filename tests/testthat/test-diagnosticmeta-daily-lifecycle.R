@@ -7,8 +7,14 @@ testthat::test_that('missing required selections clear computed outputs and reco
   opt<-a$options$option(key);old<-opt$value;opt$value<-NULL;a$run()
   for (nm in c('bivariateresults','hsrocresults','heterogeneity','publicationbias','predictiveValues')) {
    tab<-a$results[[nm]]
-   for (col in tab$columns) if(col$type %in% c('number','integer'))
-    testthat::expect_true(all(is.na(tab$asDF[[col$name]])),info=paste(key,nm,col$name))
+   for (col in tab$columns) if(col$type %in% c('number','integer')) {
+    # The fixed benchmark prevalences label the rows even when PPV and NPV clear.
+    if (nm == 'predictiveValues' && col$name == 'prevalence') {
+     testthat::expect_equal(tab$asDF$prevalence, c(0.05, 0.10, 0.20, 0.50))
+    } else {
+     testthat::expect_true(all(is.na(tab$asDF[[col$name]])),info=paste(key,nm,col$name))
+    }
+   }
    testthat::expect_length(tab$notes,0)
   }
   testthat::expect_equal(a$results$individualstudies$rowCount,0)

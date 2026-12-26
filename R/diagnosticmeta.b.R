@@ -130,6 +130,9 @@ diagnosticmetaClass <- R6::R6Class(
             sprintf("%.*f", d, x)
         },
 
+        # A neutral estimate can fall on either side of one after back-transformation.
+        .neutralRatio = function(x) abs(x - 1) <= sqrt(.Machine$double.eps),
+
         # Ratio text for sentences: two decimals unless rounding would cross
         # an LR evidence boundary (0.1/0.2/0.5/2/5/10), or two significant
         # digits below 0.01, where "%.2f" printed a likelihood ratio as "0.00".
@@ -352,7 +355,6 @@ diagnosticmetaClass <- R6::R6Class(
 
         },
         
-        # Normal idle returns do not invoke jamovi's rejected-analysis display.
         # Retain fixed row labels, but discard every data-dependent value and note.
         .clearComputedResults = function() {
             for (name in c("bivariateresults", "hsrocresults", "heterogeneity",
@@ -376,6 +378,8 @@ diagnosticmetaClass <- R6::R6Class(
         },
 
         .run = function() {
+            # Data edits can bypass clearWith. Clear before validation and optional fits.
+            private$.clearComputedResults()
 
             # Reset the notices accumulator and clear any banner content left
             # from the previous run cycle; every .addNotice() below re-renders.
@@ -402,7 +406,6 @@ diagnosticmetaClass <- R6::R6Class(
 
             # Check if data is ready
             if (is.null(self$data)) {
-                private$.clearComputedResults()
                 # Show instructions when no data
                 self$results$instructions$setVisible(TRUE)
                 return()
@@ -433,7 +436,6 @@ diagnosticmetaClass <- R6::R6Class(
             #   Each sentence is a whole translatable unit joined with paste(), not a spliced noun
             #   phrase, so it can be inflected correctly in every language.
             if (!all_provided) {
-                private$.clearComputedResults()
                 self$results$instructions$setVisible(TRUE)
                 n_set <- sum(!vapply(list(study_var, tp_var, fp_var, fn_var, tn_var),
                                      is.null, logical(1)))
@@ -463,7 +465,6 @@ diagnosticmetaClass <- R6::R6Class(
             # excludes every row): stay idle, as for an incomplete selection, but
             # say why nothing appears.
             if (nrow(self$data) == 0) {
-                private$.clearComputedResults()
                 self$results$instructions$setVisible(TRUE)
                 private$.addNotice("WARNING", .("Data contains no rows"),
                     .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
@@ -493,7 +494,14 @@ diagnosticmetaClass <- R6::R6Class(
                 x <- jmvcore::toNumeric(x)
                 if (is.factor(x) || is.character(x))
                     x <- suppressWarnings(as.numeric(as.character(x)))
-                as.numeric(x)
+                x <- as.numeric(x)
+                # Resolve floating-point residue once, before testing for empty
+                # arms and zero cells. Keep genuinely fractional values for the
+                # exclusion notice and negative values for the negative-count check.
+                whole <- round(x)
+                near <- is.finite(x) & x >= 0 & abs(x - whole) <= 1e-8
+                x[near] <- whole[near]
+                x
             }
 
             # Create diagnostic test data structure
@@ -561,7 +569,7 @@ diagnosticmetaClass <- R6::R6Class(
             n_fractional <- 0L
             if (nrow(meta_data) > 0) {
                 counts <- as.matrix(meta_data[, c("tp", "fp", "fn", "tn")])
-                fractional <- rowSums(abs(counts - round(counts)) > 1e-8) > 0
+                fractional <- rowSums(counts != round(counts)) > 0
                 if (any(fractional)) {
                     # Proportions in all four cells is a different mistake, and a
                     # fatal one: every "study" then has 1 or 2 participants.
@@ -576,6 +584,16 @@ diagnosticmetaClass <- R6::R6Class(
                     n_fractional <- sum(fractional)
                     reasons <- c(reasons, sprintf(.("Fractional counts: %d study/studies."), n_fractional))
                 }
+
+                # The four count columns and per-study total are integer cells.
+                # For nonnegative counts a bound on the total covers all five.
+                too_large <- rowSums(meta_data[, names(count_vars), drop = FALSE]) >
+                    .Machine$integer.max
+                if (any(too_large))
+                    jmvcore::reject("{}", code = "study_size_overflow", msg = sprintf(
+                        .("The total of TP, FP, FN and TN exceeds the supported limit of %d participants per study in analysis row(s) %s. Check the counts and column assignments."),
+                        .Machine$integer.max,
+                        paste(utils::head(meta_data$row_id[too_large], 10), collapse = ", ")))
             }
 
             # One disclosure, written after every exclusion step: the notice used
@@ -649,8 +667,8 @@ diagnosticmetaClass <- R6::R6Class(
             # Under the default setting the bivariate and proportional-hazards
             # models add 0.5 to all four cells of each zero-cell study (mada,
             # correction.control = "single"). The univariate heterogeneity and
-            # meta-regression models get the same counts, so every model rests on
-            # every study. They used to drop those studies instead - exactly the
+            # meta-regression models get the same counts for eligible studies.
+            # They used to drop those studies instead - exactly the
             # 100% sensitivity or specificity studies - which biased covariate
             # effects (toward the null, or away from it when one level consisted
             # of small series). Under a user correction no zero cell remains.
@@ -669,7 +687,7 @@ diagnosticmetaClass <- R6::R6Class(
                 sum(rowSums(mada_data[, c("TP", "FP", "FN", "TN"), drop = FALSE] == 0) > 0) else 0L
             if (!isTRUE(prepared_data$continuity_correction) && zero_cell_studies > 0) {
                 private$.addNotice("INFO", .("Zero cells present"), sprintf(
-                    .("%d study/studies contain a zero cell. No correction is applied to the data: every model (bivariate, proportional-hazards SROC, heterogeneity and meta-regression) adds 0.5 to all four cells of those studies, so each model uses every study. Deeks' test and the funnel plot use the raw counts and add 0.5 to every study."),
+                    .("%d study/studies contain a zero cell. For each eligible study with a zero cell, every model (bivariate, proportional-hazards SROC, heterogeneity and meta-regression) adds 0.5 to all four cells. Meta-regression also requires an available covariate value. Deeks' test and the funnel plot use the raw counts and add 0.5 to every study."),
                     zero_cell_studies))
             }
             if (isTRUE(prepared_data$continuity_correction)) {
@@ -680,14 +698,14 @@ diagnosticmetaClass <- R6::R6Class(
                     length(corrected_names),
                     paste(corrected_names, collapse = ", ")))
                 # +1/N is not a published correction. A cell of 1/N gives the
-                # study a logit variance of about N, i.e. almost no weight, and
-                # the zero-cell studies are the perfect-margin ones - so the
-                # pooled accuracy drops. 2026-10-19 review (repro_DM-3.R, 200
+                # margin a logit variance of about N. The effect on the pooled
+                # value depends on the zero cell and the other studies.
+                # 2026-10-19 review (repro_DM-3.R, 200
                 # meta-analyses per scenario, k = 15, tau = 0.5): sensitivity CI
                 # coverage 0.55 / 0.31 against 0.69 / 0.58 under the default.
                 if (identical(private$.correction_method_used, "reciprocal_n"))
                     private$.addNotice("WARNING", .("The +1/N correction down-weights zero-cell studies"), sprintf(
-                        .("%d study/studies with a zero cell were corrected by adding 1/N to every cell, where N is the study size. A cell of 1/N gives such a study a logit variance of about N, so the models give it almost no weight, and these are the studies with 100%% sensitivity or specificity: the pooled accuracy is pulled toward lower values. In simulations of high-accuracy tests the 95%% confidence interval for pooled sensitivity covered the true value in only 31-55%% of meta-analyses under this option, against 58-69%% under the default. This is not a published correction; use the default unless you are deliberately running a sensitivity analysis."),
+                        .("%d study/studies with a zero cell were corrected by adding 1/N to every cell, where N is the study size. The affected sensitivity or specificity can be 0%% or 100%% before correction. A corrected cell of 1/N can give that estimate almost no weight. Pooled accuracy may rise or fall depending on which cell is zero and how the studies are weighted. In simulations of high-accuracy tests the 95%% confidence interval for pooled sensitivity covered the true value in only 31-55%% of meta-analyses under this option, against 58-69%% under the default. This is not a published correction; use the default unless you are deliberately running a sensitivity analysis."),
                         length(corrected_names)))
 
                 # The same disclosure as a note on the bivariate table. It used
@@ -1574,7 +1592,7 @@ diagnosticmetaClass <- R6::R6Class(
             # "useless test" (DM-L1, 2026-12-23).
             # Only an interval wholly below 1 shows worse than chance; a point
             # estimate below 1 with an interval across 1 is an uninformative test.
-            if (is.finite(pooled_dor) && pooled_dor < 1) {
+            if (is.finite(pooled_dor) && pooled_dor < 1 && !private$.neutralRatio(pooled_dor)) {
                 if (is.finite(lr_ci$dor[2]) && lr_ci$dor[2] < 1) {
                     below_txt <- .("Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
                     private$.addNotice("STRONG_WARNING", .("Test performs below chance"), below_txt)
@@ -2150,13 +2168,16 @@ diagnosticmetaClass <- R6::R6Class(
             cov_ok <- if (is.numeric(analysis_data$covariate)) {
                 is.finite(analysis_data$covariate)
             } else {
-                !is.na(analysis_data$covariate) & nzchar(trimws(as.character(analysis_data$covariate)))
+                # addNA() gives a missing label a nonmissing factor code. Check
+                # the label itself, preserving named categories such as "NA".
+                labels <- as.character(analysis_data$covariate)
+                !is.na(labels) & nzchar(trimws(labels))
             }
             analysis_data <- analysis_data[cov_ok, , drop = FALSE]
             if (nrow(analysis_data) < n_before_covariate)
                 self$results$metaregression$setNote("covariate_missing", sprintf(
-                    .("%d of %d studies were excluded from the meta-regression because the covariate is missing; the pooled estimates above use all %d."),
-                    n_before_covariate - nrow(analysis_data), n_before_covariate, n_before_covariate))
+                    .("%d of %d studies were excluded from the meta-regression because the covariate is missing. The remaining %d studies have a covariate value. This exclusion applies only to meta-regression."),
+                    n_before_covariate - nrow(analysis_data), n_before_covariate, nrow(analysis_data)))
 
             if (nrow(analysis_data) < 3) {
                 self$results$metaregression$setNote("insufficient_data",
@@ -2288,32 +2309,6 @@ diagnosticmetaClass <- R6::R6Class(
                             .("%s meta-regression on %d studies with a covariate contributing %d model parameter(s) (%d residual degrees of freedom). The usual recommendation is at least 10 studies per covariate, so estimates may be unstable and confidence intervals unreliable. Report this as exploratory only."),
                             measure, nrow(data), n_param, resid_df))
                     }
-                    # A level's contrast is only as good as the studies in it:
-                    # one PET study among 20 gave a plain-looking coefficient
-                    # with nothing saying it was one study (DM-L2, 2026-12-23).
-                    # The reference level has no row of its own (every other level is
-                    # compared with it) and an ordered factor's .L/.Q contrasts use every
-                    # level, so neither is described as "its own coefficient".
-                    if (is.factor(data$covariate) || is.character(data$covariate)) {
-                        cov_f <- if (is.factor(data$covariate)) droplevels(data$covariate) else factor(data$covariate)
-                        lvl_n <- table(cov_f)
-                        sparse <- names(lvl_n)[lvl_n < 3]
-                        # " [" would be read as a translation context; "<b" as markup
-                        note_safe <- function(x) gsub("<(?=[A-Za-z/!?])", "< ",
-                            gsub(" [", "\u00a0[", x, fixed = TRUE), perl = TRUE)
-                        listed <- paste(sprintf("%s (%d)", note_safe(sparse), lvl_n[sparse]), collapse = ", ")
-                        if (length(sparse) > 0)
-                            metareg_table$setNote(paste0("sparse_level_", key), if (is.ordered(cov_f))
-                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. Every polynomial-contrast coefficient of an ordered covariate uses all of its levels, so all of them rest partly on these few studies."),
-                                    measure, listed)
-                            else if (levels(cov_f)[1] %in% sparse)
-                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. %s is the reference level: every coefficient compares another level with it, so none should be interpreted on its own."),
-                                    measure, listed, note_safe(levels(cov_f)[1]))
-                            else
-                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. The coefficients of these levels rest on these few studies only and should not be interpreted on their own."),
-                                    measure, listed))
-                    }
-
                     fit_mr_once <- function(ctrl = list()) {
                         suppressWarnings(metafor::rma(
                             yi = data[[effect]],
@@ -2420,16 +2415,29 @@ diagnosticmetaClass <- R6::R6Class(
                     }
                 }
 
-                # jamovi table cells are plain text, so the covariate name is
-                # shown as-is; escaping here rendered "Stain & Method" as
-                # "Stain &amp; Method".
-                safe_covariate_label <- covariate_var
+                # A treatment contrast's column name may be unrelated to the
+                # level it selects. Use the fitted indicators for the table,
+                # the reference-level legend and the sparse-level warning.
+                factor_design <- function(model) {
+                    cv <- model$oncopath_covariate
+                    if (!is.factor(cv) && !is.character(cv)) return(NULL)
+                    lv <- if (is.factor(cv)) levels(cv) else sort(unique(cv))
+                    coding <- model$X[match(lv, as.character(cv)), -1, drop = FALSE]
+                    zero <- which(rowSums(abs(coding)) < 1e-10)
+                    treatment <- length(zero) == 1L &&
+                        ncol(coding) == length(lv) - 1L &&
+                        all(abs(coding - round(coding)) < 1e-10) &&
+                        all(coding >= 0 & coding <= 1) &&
+                        all(rowSums(coding[-zero, , drop = FALSE]) == 1) &&
+                        all(colSums(coding) == 1)
+                    selected <- if (treatment) lv[apply(coding, 2L, which.max)] else NULL
+                    list(levels = lv, coding = coding, zero = zero, selected = selected)
+                }
 
                 # Emit one row per non-intercept coefficient. A categorical
                 # covariate with k > 2 levels produces k - 1 contrasts, so
                 # iterate over 2:length(beta) instead of reporting only beta[2].
-                # Label each row with the metafor coefficient name
-                # (rownames(model$beta)); fall back to the covariate name.
+                # Non-treatment contrasts keep their fitted coefficient names.
                 add_metareg_rows <- function(model, measure, key_prefix) {
                     if (is.null(model)) {
                         return()
@@ -2459,6 +2467,7 @@ diagnosticmetaClass <- R6::R6Class(
                         return()
                     }
 
+                    selected <- factor_design(model)$selected
                     beta_names <- rownames(model$beta)
                     for (j in 2:n_coef) {
                         # Show the user's variable name. The model is fitted on an
@@ -2466,7 +2475,9 @@ diagnosticmetaClass <- R6::R6Class(
                         # rownames(model$beta) are "covariate", "covariateB", ...
                         # and the table said "covariate" instead of the variable
                         # the user actually chose.
-                        coef_label <- if (!is.null(beta_names) &&
+                        coef_label <- if (!is.null(selected)) {
+                            paste(covariate_var, selected[j - 1L])
+                        } else if (!is.null(beta_names) &&
                             length(beta_names) >= j &&
                             !is.na(beta_names[j]) &&
                             nzchar(beta_names[j])) {
@@ -2475,7 +2486,7 @@ diagnosticmetaClass <- R6::R6Class(
                             # name directly; a level name is set off by a space.
                             paste0(covariate_var, if (startsWith(suffix, ".")) "" else " ", suffix)
                         } else {
-                            safe_covariate_label
+                            covariate_var
                         }
                         # A table cell is parsed as HTML: a level "<Negative>" would blank.
                         coef_label <- .rocLabel(trimws(coef_label), note = FALSE)
@@ -2506,25 +2517,38 @@ diagnosticmetaClass <- R6::R6Class(
                 # this note sink only (" [" would truncate the note as a
                 # msgctxt; "<" before a letter would blank text).
                 covariate_note <- .rocLabel(covariate_var, note = TRUE)
-                describe_coding <- function(model, measure) {
+                describe_coding <- function(model, measure, key) {
                     if (is.null(model)) return(NULL)
                     cv <- model$oncopath_covariate
-                    if (!is.factor(cv) && !is.character(cv)) {
+                    design <- factor_design(model)
+                    if (is.null(design)) {
                         return(sprintf(
                             .("%s: the coefficient is the change per one-unit increase in %s; the intercept is the logit at zero."),
                             measure, covariate_note))
                     }
-                    lv <- if (is.factor(cv)) levels(cv) else sort(unique(cv))
-                    # X is the fitted design, including any ordered or custom
-                    # contrasts. A reference exists only for treatment coding.
-                    coding <- model$X[match(lv, as.character(cv)), -1, drop = FALSE]
-                    zero <- which(rowSums(abs(coding)) < 1e-10)
-                    treatment <- length(zero) == 1L &&
-                        ncol(coding) == length(lv) - 1L &&
-                        all(abs(coding - round(coding)) < 1e-10) &&
-                        all(coding >= 0 & coding <= 1) &&
-                        all(rowSums(coding[-zero, , drop = FALSE]) == 1) &&
-                        all(colSums(coding) == 1)
+                    lv <- design$levels
+                    coding <- design$coding
+                    zero <- design$zero
+                    treatment <- !is.null(design$selected)
+                    # The first factor level need not be the baseline. Use the same
+                    # fitted design for this warning and the coefficient legend.
+                    counts <- table(factor(cv, levels = lv))
+                    sparse <- names(counts)[counts < 3]
+                    if (length(sparse) > 0) {
+                        note_safe <- function(x) gsub("<(?=[A-Za-z/!?])", "< ",
+                            gsub(" [", "\u00a0[", x, fixed = TRUE), perl = TRUE)
+                        listed <- paste(sprintf("%s (%d)", note_safe(sparse), counts[sparse]),
+                                        collapse = ", ")
+                        metareg_table$setNote(paste0("sparse_level_", key), if (!treatment)
+                            sprintf(.("%s meta-regression includes covariate levels with fewer than 3 studies (%s). Check the fitted contrast coding below before interpreting polynomial-contrast or other coefficients involving these levels."),
+                                measure, listed)
+                        else if (lv[zero] %in% sparse)
+                            sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. %s is the reference level: every coefficient compares another level with it, so none should be interpreted on its own."),
+                                measure, listed, note_safe(lv[zero]))
+                        else
+                            sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. The coefficients of these levels rest on these few studies only and should not be interpreted on their own."),
+                                measure, listed))
+                    }
                     if (treatment) {
                         return(sprintf(
                             .("%s: each coefficient contrasts that level of %s against the reference level '%s'; the intercept is the logit at that reference level."),
@@ -2551,8 +2575,8 @@ diagnosticmetaClass <- R6::R6Class(
                         sprintf(
                             .("Estimates, standard errors and %g%% confidence intervals are on the LOGIT scale (not percentage): a coefficient of 0 means no association."),
                             rma_level),
-                        paste(c(describe_coding(sens_metareg, .("Sensitivity")),
-                                describe_coding(spec_metareg, .("Specificity"))),
+                        paste(c(describe_coding(sens_metareg, .("Sensitivity"), "sens"),
+                                describe_coding(spec_metareg, .("Specificity"), "spec")),
                               collapse = " "))))
                 }
 
@@ -2593,6 +2617,28 @@ diagnosticmetaClass <- R6::R6Class(
             data$log_dor <- log((data$tp * data$tn) / (data$fp * data$fn))
             data$inv_root_ess <- 1 / sqrt(data$ess)
             data
+        },
+
+        # One eligibility decision for the table and the funnel plot. Even an
+        # exact straight line can have a tiny, nonzero residual sum of squares
+        # in floating-point arithmetic. Compare norms on the same ESS scale
+        # before dividing by a standard error made up of rounding noise.
+        .fitDeeks = function(data) {
+            fit <- stats::lm(log_dor ~ inv_root_ess, data = data, weights = data$ess)
+            if (fit$rank < 2L)
+                return(list(aliased = TRUE,
+                    reason = .("Not estimable: all studies have the same effective sample size")))
+
+            residual_norm <- sqrt(stats::deviance(fit))
+            outcome_norm <- sqrt(sum(data$ess * data$log_dor^2))
+            if (residual_norm <= 64 * .Machine$double.eps * outcome_norm)
+                return(list(reason = .("Not estimable: the fitted line has no residual variation")))
+
+            slope <- summary(fit)$coefficients[2L, ]
+            if (!all(is.finite(slope)) || slope[2L] <= 0)
+                return(list(reason = .("Not estimable: regression standard error is zero or undefined")))
+            list(t = unname(slope[3L]), p = unname(slope[4L]), df = stats::df.residual(fit),
+                 fitted = stats::fitted(fit))
         },
 
         .performPublicationBiasAssessment = function(analysis_data) {
@@ -2655,37 +2701,23 @@ diagnosticmetaClass <- R6::R6Class(
                     bias_table$setNote("deeks_method",
                         .("Deeks' test regresses the log diagnostic odds ratio on 1/sqrt(effective sample size). Every study here has the same diagnostic odds ratio (zero variation across study sizes), so the regression slope is identically zero and its test statistic is undefined."))
                 } else {
-                    deeks_fit <- stats::lm(log_dor ~ inv_root_ess,
-                                           data = fit_data, weights = fit_data$ess)
-                    cf <- summary(deeks_fit)$coefficients
-                    if (nrow(cf) < 2) {
-                        # Every study has the same effective sample size - six
-                        # algorithms read on one set of slides, for instance - so
-                        # the predictor is constant, the slope is aliased and the
-                        # fit returns an intercept row only. cf[2, 3] then threw
-                        # "subscript out of bounds" into the notes as a raw error.
+                    deeks_fit <- private$.fitDeeks(fit_data)
+                    if (!is.null(deeks_fit$reason)) {
                         bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
                             statistic = NA_real_, p_value = NA_real_,
-                            interpretation = .("Not estimable: all studies have the same effective sample size"))))
-                        bias_table$setNote("deeks_method",
-                            .("Deeks' test regresses the log diagnostic odds ratio on 1/sqrt(effective sample size). Every study here has the same effective sample size, so there is no variation in study size to relate accuracy to and funnel-plot asymmetry cannot be assessed. This happens when the rows are different tests or readers applied to one common sample, and such rows are not independent studies."))
+                            interpretation = deeks_fit$reason)))
+                        if (isTRUE(deeks_fit$aliased))
+                            bias_table$setNote("deeks_method",
+                                .("Deeks' test regresses the log diagnostic odds ratio on 1/sqrt(effective sample size). Every study here has the same effective sample size, so there is no variation in study size to relate accuracy to and funnel-plot asymmetry cannot be assessed. This happens when the rows are different tests or readers applied to one common sample, and such rows are not independent studies."))
                         return()
                     }
-                    deeks_t <- cf[2, 3]
-                    deeks_p <- cf[2, 4]
-                    deeks_df <- stats::df.residual(deeks_fit)
+                    deeks_t <- deeks_fit$t
+                    deeks_p <- deeks_fit$p
+                    deeks_df <- deeks_fit$df
 
                     # Share of studies whose zero cell forced the correction.
                     zero_share <- n_zero / nrow(analysis_data)
                     too_many_zeros <- zero_share > 0.25
-
-                    if (!is.finite(deeks_t) || !is.finite(deeks_p)) {
-                        bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
-                            statistic = NA_real_, p_value = NA_real_,
-                            interpretation = .("Not estimable: regression standard error is zero or undefined")
-                        )))
-                        return()
-                    }
 
                     bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
                         statistic = deeks_t,
@@ -2908,7 +2940,10 @@ diagnosticmetaClass <- R6::R6Class(
                 # convention). Pooled point + CIs come from the serialized state
                 # (see .populateForestPlot), so they persist across .omv reloads.
                 pooled_data <- NULL
-                pooled_label <- .("Pooled estimate")
+                # The translated summary label is also a discrete axis key.
+                # Reserve a distinct key without changing any study identifier.
+                labels <- make.unique(c(meta_data$study, .("Pooled estimate")), sep = " #")
+                pooled_label <- labels[length(labels)]
                 if (!is.null(pooled_sens) && !is.null(pooled_spec) &&
                     is.finite(pooled_sens) && is.finite(pooled_spec)) {
 
@@ -3362,20 +3397,16 @@ diagnosticmetaClass <- R6::R6Class(
                 if (sum(ok_plot) >= 3) {
                     fd <- meta_data[ok_plot, , drop = FALSE]
                     if (diff(range(fd$log_dor)) >= 1e-10) {
-                        pfit <- stats::lm(log_dor ~ inv_root_ess, data = fd, weights = fd$ess)
-                        fit_line <- data.frame(log_dor = stats::fitted(pfit),
-                                               inv_root_ess = fd$inv_root_ess)
-                        fit_line <- fit_line[order(fit_line$inv_root_ess), , drop = FALSE]
-                        pcf <- summary(pfit)$coefficients
-                        # Every study the same size - six readers on one set of
-                        # slides - makes inv_root_ess constant, the slope aliased and
-                        # this a one-row matrix. Guard NaN/Inf t or p as well.
-                        if (nrow(pcf) >= 2 && is.finite(pcf[2, 3]) && is.finite(pcf[2, 4])) {
+                        pfit <- private$.fitDeeks(fd)
+                        if (is.null(pfit$reason)) {
+                            fit_line <- data.frame(log_dor = pfit$fitted,
+                                                   inv_root_ess = fd$inv_root_ess)
+                            fit_line <- fit_line[order(fit_line$inv_root_ess), , drop = FALSE]
                             fit_label <- private$.deeksFitLabel(
-                                pcf[2, 3], stats::df.residual(pfit), pcf[2, 4],
+                                pfit$t, pfit$df, pfit$p,
                                 k = nrow(fd), zero_share = n_zero_plot / nrow(meta_data))
                         } else {
-                            fit_line <- NULL
+                            fit_label <- pfit$reason
                         }
                     }
                 }
@@ -3474,7 +3505,13 @@ diagnosticmetaClass <- R6::R6Class(
                 .("false_negatives"),
                 "</th>\n                    <th style='border: 1px solid #ddd; padding: 8px;'>",
                 .("true_negatives"),
-                "</th>\n                    <th style='border: 1px solid #ddd; padding: 8px;'>population</th>\n                </tr>\n                <tr>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>Smith_2020</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>47</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>101</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>9</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>738</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>mixed</td>\n                </tr>\n                <tr>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>Johnson_2021</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>126</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>272</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>51</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>1543</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>early_stage</td>\n                </tr>\n            </table>\n            \n            <h3>",
+                "</th>\n                    <th style='border: 1px solid #ddd; padding: 8px;'>",
+                .("Patient population"),
+                "</th>\n                </tr>\n                <tr>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>Smith_2020</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>47</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>101</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>9</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>738</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>",
+                .("Mixed"),
+                "</td>\n                </tr>\n                <tr>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>Johnson_2021</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>126</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>272</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>51</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>1543</td>\n                    <td style='border: 1px solid #ddd; padding: 8px;'>",
+                .("Early stage"),
+                "</td>\n                </tr>\n            </table>\n            \n            <h3>",
                 .("Analysis Methods"),
                 "</h3>\n            <ul>\n                <li>",
                 .("<strong>Bivariate Random-Effects Model (Recommended):</strong> Jointly analyzes sensitivity and specificity accounting for correlation"),
@@ -3830,7 +3867,10 @@ diagnosticmetaClass <- R6::R6Class(
                 if (isTRUE(zm$fp)) {
                     paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false positives); not graded."),
                             private$.fmtRatio(lr_pos)), "</p>")
-                } else if (lr_pos >= 1) {
+                } else if (private$.neutralRatio(lr_pos)) {
+                    paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - A positive result leaves the odds of disease unchanged."),
+                            private$.fmtRatio(lr_pos)), "</p>")
+                } else if (lr_pos > 1) {
                     paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - A positive test is %sx more likely in disease than healthy"),
                             private$.fmtRatio(lr_pos), private$.fmtRatio(lr_pos)), "</p>")
                 } else {
@@ -3845,7 +3885,10 @@ diagnosticmetaClass <- R6::R6Class(
                 if (isTRUE(zm$fn)) {
                     paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false negatives); not graded."),
                             private$.fmtRatio(lr_neg)), "</p>")
-                } else if (is.finite(inv_lr_neg) && lr_neg <= 1) {
+                } else if (private$.neutralRatio(lr_neg)) {
+                    paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative result leaves the odds of disease unchanged."),
+                            private$.fmtRatio(lr_neg)), "</p>")
+                } else if (is.finite(inv_lr_neg) && lr_neg < 1) {
                     paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative test is %sx more likely in healthy than disease"),
                             private$.fmtRatio(lr_neg), private$.fmtRatio(inv_lr_neg)), "</p>")
                 } else if (is.finite(inv_lr_neg) && lr_neg > 1) {
@@ -4174,13 +4217,12 @@ diagnosticmetaClass <- R6::R6Class(
 
             # library-audit 2026-09-16 OncoPath [LOW] DONE: every band is its own whole .() sentence and the
             #   branches test these keys, never a translated word (in Turkish LR+ = Inf printed; NaN crashed)
-            neutral_lr <- function(x) abs(x - 1) <= sqrt(.Machine$double.eps)
             plr_band <- function(x) if (!is.finite(x)) "not_estimable"
-                        else if (neutral_lr(x)) "neutral"
+                        else if (private$.neutralRatio(x)) "neutral"
                         else if (x < 1) "reversed" else if (x > 10) "strong"
                         else if (x >= 5) "moderate" else if (x >= 2) "weak" else "minimal"
             nlr_band <- function(x) if (!is.finite(x)) "not_estimable"
-                        else if (neutral_lr(x)) "neutral"
+                        else if (private$.neutralRatio(x)) "neutral"
                         else if (x > 1) "reversed" else if (x < 0.1) "strong"
                         else if (x <= 0.2) "moderate" else if (x <= 0.5) "weak" else "minimal"
             # A likelihood ratio whose margin has (almost) no errors is set by
@@ -4750,6 +4792,16 @@ diagnosticmetaClass <- R6::R6Class(
         }
     ),
     public = list(
+        #' @description Initialize the welcome view when no variables are selected.
+        #' @param noThrow Whether to record initialization errors in the results.
+        init = function(noThrow = FALSE) {
+            # jmvcore selects a zero-row frame and assigns the supplied row names
+            # when there are no variables. Leave desktop dataset reads untouched.
+            if (is.data.frame(private$.data) && length(self$options$varsRequired) == 0L)
+                private$.data <- data.frame()
+            super$init(noThrow = noThrow)
+        },
+
         #' @description
         #' Generate R source code for diagnostic test meta-analysis
         #' @return Character string with reproducible R syntax

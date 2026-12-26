@@ -248,17 +248,17 @@ test_that("one zero variance component is not reported as two", {
 })
 
 
-test_that("a below-chance PHM area is called model misfit, not a swapped column", {
-  # Was: an ERROR notice reading "the pooled test performs worse than chance.
-  # Check the TP/FP/FN/TN column assignment." theta > 1 puts the Lehmann curve
-  # below the diagonal - that is this model failing, not a data-entry mistake -
-  # and the converged-fit retry routes ordinary data here routinely.
+test_that("a below-diagonal PHM curve prompts comparison with the observed studies", {
+  # A low fitted area alone cannot distinguish a reversed test from model misfit.
   d <- data.frame(study = paste0("S", 1:6), tp = c(45, 2, 60, 22, 80, 5),
                   fp = c(10, 30, 30, 5, 2, 40), fn = c(5, 30, 2, 6, 25, 20),
                   tn = c(90, 10, 60, 60, 150, 20))
-  txt <- af_notice(af_run(d, hsroc_analysis = TRUE))
-  expect_match(txt, "does not describe these studies", fixed = TRUE)
-  expect_match(txt, "pooled sensitivity and specificity above are unaffected", fixed = TRUE)
+  r <- af_run(d, hsroc_analysis = TRUE)
+  expect_lt(r$hsrocresults$asDF$estimate[3], 0.5)
+  txt <- af_notice(r)
+  expect_match(txt, "If both lie below the diagonal, check the count assignments", fixed = TRUE)
+  expect_match(txt, "If the curve and the studies disagree, the model may fit poorly", fixed = TRUE)
+  expect_equal(r$bivariateresults$asDF, af_run(d)$bivariateresults$asDF)
 })
 
 

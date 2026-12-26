@@ -595,14 +595,15 @@ options:
       default: false
       description:
           R: >
-            Show a censoring-aware time-to-response (TTR) and duration-of-response (DoR)
-            table. DoR is summarized with the Kaplan-Meier median (accounting for responders
-            still in response at last follow-up), which the naive median understates.
+            Show time to response (TTR) and duration of response (DoR) for responders
+            with an identifiable response onset. The Kaplan-Meier median DoR accounts
+            for right censoring. The naive median treats censored times as complete.
+            A supplied response category alone cannot establish onset. If any responder
+            lacks timing, the overall time in response per 100 person-time units is unavailable.
           jamovi: >
-            Add a dedicated efficacy table with:
-            - Median time to first response (RECIST PR or better)
-            - Kaplan-Meier median duration of response (censoring-aware)
-            - Number of responders and events
+            Show the median time to first response and Kaplan-Meier median duration
+            among responders with known response onset, with counts of responders
+            and events. Review the notes for responders without timing.
             Requires a time variable (raw measurements or per-visit percentage changes).
 
     - name: addResponseCategory

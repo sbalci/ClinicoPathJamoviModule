@@ -313,7 +313,7 @@ test_that("prediction interval uses t on k-2 df, reproduced from the reitsma fit
   expect_equal(nums[2], sens_pi[2], tolerance = 0.06)
 })
 
-test_that("meta-regression uses the Knapp-Hartung adjustment", {
+test_that("meta-regression uses the modified Knapp-Hartung adjustment", {
   skip_if_not_installed("metafor")
   d <- studies()
   d$grp <- factor(rep(c("a", "b"), 5))
@@ -327,7 +327,7 @@ test_that("meta-regression uses the Knapp-Hartung adjustment", {
   ls <- qlogis(d$tp / (d$tp + d$fn))
   vs <- 1 / d$tp + 1 / d$fn
   ref <- metafor::rma(yi = ls, vi = vs, mods = ~ grp, data = d,
-                      method = "REML", test = "knha")
+                      method = "REML", test = "adhoc")
 
   i_cov <- which(mr$measure == "Sensitivity" & mr$parameter != "Intercept")[1]
   expect_equal(mr$z_value[i_cov], ref$zval[2], tolerance = 1e-6)
@@ -335,7 +335,7 @@ test_that("meta-regression uses the Knapp-Hartung adjustment", {
 
   notes <- vapply(res$metaregression$notes, function(n) n$note, character(1))
   expect_true(any(grepl("UNIVARIATE", notes)))
-  expect_true(any(grepl("Knapp-Hartung", notes)))
+  expect_true(any(grepl("modified Knapp-Hartung", notes)))
   expect_true(any(grepl("Omnibus", notes)))
 })
 

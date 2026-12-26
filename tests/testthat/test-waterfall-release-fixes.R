@@ -466,7 +466,7 @@ test_that("R2-counts: one cohort count across notices, summaries and copy-ready 
   res <- wf_run(d, showClinicalSummary = TRUE, patientID = "pid", responseVar = "size", timeVar = "time", inputType = "raw",
                 generateCopyReadyReport = TRUE, showExplanations = TRUE)
   txt <- wf_notices(res)
-  expect_match(txt, "computed over the 4 evaluable patients")
+  expect_match(txt, "Primary rates use the 4 evaluable patients")
   expect_match(res$clinicalSummary$content, "6 patients \\(4 evaluable\\)")
   expect_match(res$copyReadyReport$content, "Of 6 patients, 4 were evaluable")
 })

@@ -108,6 +108,13 @@ test_that("DM-4: a specificity above 99% is not reported as 0 false alarms per 1
   expect_match(s, "Specificity: 99.5%", fixed = TRUE)
   expect_false(grepl("only 0 out of 100", s, fixed = TRUE))
   expect_false(grepl("identifies 100 out of 100 healthy", s, fixed = TRUE))
+  expect_match(s, "Largely set by the continuity correction", fixed = TRUE)
+  expect_false(grepl("out of 1,000 healthy individuals", s, fixed = TRUE))
+
+  # With observed false positives in every study, 199/200 is directly estimable.
+  d <- transform(rr_data(), fp = 1, tn = 199)
+  s <- rr_summary(rr_run(d, show_analysis_summary = TRUE))
+  expect_match(s, "Specificity: 99.5%", fixed = TRUE)
   expect_match(s, "only 5 out of 1,000 healthy individuals", fixed = TRUE)
   expect_match(s, "identifies 995 out of 1,000 healthy individuals", fixed = TRUE)
 })

@@ -163,7 +163,8 @@ test_that("the static panels make no fitness-for-use or threshold claims (R07, R
   expect_false(grepl("acceptable miss rate for screening", interp, fixed = TRUE))
   expect_match(interp, "about 11-20 of every 100 diseased cases missed", fixed = TRUE)
   expect_false(grepl("so a verdict is always given", interp, fixed = TRUE))
-  expect_match(interp, "The test always uses the raw counts", fixed = TRUE)
+  expect_match(interp, "The test starts from the raw counts and applies its own correction",
+               fixed = TRUE)
   expect_false(grepl("Prioritize high sensitivity", interp, fixed = TRUE))
   expect_false(grepl("Prioritize high specificity", interp, fixed = TRUE))
   expect_match(interp, "the level needed depends on prevalence and on the cost of a missed case", fixed = TRUE)
@@ -344,14 +345,15 @@ test_that("an unconverged PHM fit fills no cell and raises no AUC verdict (R16/R
   # the converged fit has AUC 0.39; with the bivariate model off, the verdict
   # must not refer to a pooled pair "above"
   off <- notice_text(dm_run(d, bivariate_analysis = FALSE, hsroc_analysis = TRUE))
-  expect_match(off, "Proportional-hazards SROC model does not fit", fixed = TRUE)
+  expect_match(off, "Proportional-hazards SROC curve below the diagonal", fixed = TRUE)
   expect_false(grepl("pooled sensitivity and specificity above", off, fixed = TRUE))
-  expect_match(off, "Tick 'Bivariate random-effects model' for the bivariate SROC curve instead", fixed = TRUE)
+  expect_match(off, "Compare its direction with the observed study points", fixed = TRUE)
   pooled <- notice_text(dm_run(d, hsroc_analysis = TRUE))
-  expect_match(pooled, "The pooled sensitivity and specificity above are unaffected", fixed = TRUE)
+  expect_match(pooled, "below the chance diagonal (AUC 0.39)", fixed = TRUE)
   failed <- with_mocked_bindings(notice_text(dm_run(d, hsroc_analysis = TRUE)),
                                  reitsma = function(...) stop("simulated failure"), .package = "mada")
-  expect_match(failed, "The bivariate model gives no usable curve here either", fixed = TRUE)
+  expect_match(failed, "Pooled sensitivity and specificity are unavailable", fixed = TRUE)
+  expect_match(failed, "below the chance diagonal (AUC 0.39)", fixed = TRUE)
   expect_false(grepl("Use the bivariate model", failed, fixed = TRUE))
 
   orig <- mada::phm
@@ -367,6 +369,7 @@ test_that("an unconverged PHM fit fills no cell and raises no AUC verdict (R16/R
   expect_false(grepl("(HSROC)", txt, fixed = TRUE))
   expect_false(grepl("Low SROC AUC", txt, fixed = TRUE))
   expect_false(grepl("does not fit", txt, fixed = TRUE))
+  expect_false(grepl("below the chance diagonal", txt, fixed = TRUE))
   expect_match(txt, "Use the bivariate model and its SROC curve instead", fixed = TRUE)
 })
 
@@ -392,9 +395,9 @@ test_that("option titles use sentence case and one symbol for study size (R23)",
 })
 
 
-test_that("a meta-regression its studies fit exactly reports no inference (S08)", {
-  # Was: Knapp-Hartung scales by a residual variance of zero, so every SE was 0,
-  # z = Inf and p = 0 - read as overwhelming evidence.
+test_that("modified Knapp-Hartung keeps uncertainty for an exact meta-regression fit (S08)", {
+  # The modified residual multiplier is bounded below by 1. With zero
+  # heterogeneity the SEs therefore equal the inverse-variance SEs.
   d <- data.frame(study = paste0("S", 1:6),
                   tp = rep(c(40, 30), each = 3), fn = rep(c(10, 20), each = 3),
                   fp = rep(c(5, 8), each = 3),   tn = rep(c(45, 42), each = 3),
@@ -403,9 +406,16 @@ test_that("a meta-regression its studies fit exactly reports no inference (S08)"
   t <- r$metaregression$asDF
   expect_equal(nrow(t), 4)
   expect_true(all(is.finite(t$estimate)))
-  expect_true(all(is.na(t$std_error) & is.na(t$ci_lower) & is.na(t$ci_upper) &
-                  is.na(t$z_value) & is.na(t$p_value)))
-  expect_true(any(grepl("fit the covariate exactly", notes_of(r$metaregression), fixed = TRUE)))
+  # Three independent studies per group. The treatment contrast subtracts
+  # independent group logits, so their variances add.
+  group_se <- function(a, b) sqrt(c(a, a + b) / 3)
+  se <- c(group_se(1/40 + 1/10, 1/30 + 1/20), group_se(1/45 + 1/5, 1/42 + 1/8))
+  expect_equal(t$std_error, se, tolerance = 1e-7)
+  expect_equal(t$ci_lower, t$estimate - stats::qt(0.975, 4) * se, tolerance = 1e-7)
+  expect_equal(t$ci_upper, t$estimate + stats::qt(0.975, 4) * se, tolerance = 1e-7)
+  expect_equal(t$z_value, t$estimate / se, tolerance = 1e-7)
+  expect_equal(t$p_value, 2 * stats::pt(-abs(t$estimate / se), 4), tolerance = 1e-7)
+  expect_true(any(grepl("modified Knapp-Hartung", notes_of(r$metaregression), fixed = TRUE)))
   expect_equal(t$estimate[t$measure == "Sensitivity"],
                c(stats::qlogis(0.8), stats::qlogis(0.6) - stats::qlogis(0.8)), tolerance = 1e-8)
 })

@@ -393,6 +393,29 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(validation_results)
         },
 
+        .checkOutcomeTimes = function(data, labelled_data) {
+            nonfinite <- function(variable) {
+                if (!length(variable)) return(FALSE)
+                x <- data[[variable[1L]]]
+                if (is.factor(x)) x <- as.character(x)
+                x <- suppressWarnings(as.numeric(x))
+                # Ordinary NA values follow the existing missing-time rules.
+                any(is.infinite(x) | is.nan(x))
+            }
+            message <- NULL
+            if ((self$options$adminCensoring || self$options$useHierarchy) &&
+                nonfinite(labelled_data$followup_var)) {
+                message <- .("Follow-up Time must be finite. Correct infinite or NaN values in the source data before recoding outcomes.")
+            } else if (self$options$adminCensoring && nonfinite(labelled_data$admin_date_var)) {
+                message <- .("Administrative Censoring Time must be finite. Correct infinite or NaN cut-offs in the source data before recoding outcomes.")
+            }
+            if (!is.null(message)) {
+                private$.clearPanels()
+                private$.addNotice(jmvcore::NoticeType$ERROR, message)
+                jmvcore::reject(message)
+            }
+        },
+
         # Main function to organize outcomes with enhanced functionality
         # library-audit 2026-09-15 jsurvival [LOW] DONE: endpoint coding, hierarchy,
         #   interval preparation and administrative censoring have separate phases.
@@ -432,7 +455,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # IDs exist). Prevents the report from overstating what was done.
             applied <- list(hierarchy = FALSE, interval = FALSE, admin = FALSE)
             private$.adminTime <- NULL   # per-run reset; only set when the cut-off truly applies
-
+            private$.checkOutcomeTimes(input_mydata, labelled_data)
 
             if (!multievent || analysistype %in% c('rfs', 'pfs', 'dfs', 'ttp')) {
                 state <- private$.codeBinaryOutcome(mydata, input_mydata, outcome_var,
@@ -850,6 +873,18 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             list(mydata = mydata, diagnostics = diagnostics, applied = applied)
         },
 
+        # A timed priority can resolve a tie only if every death time is observed.
+        # Include the patient's other rows so no censored history survives alone.
+        .conflictingDeathRows = function(keys, status, time) {
+            both <- intersect(keys[status %in% 1L], keys[status %in% 2L])
+            if (!length(both)) return(integer())
+            deaths <- which(status %in% c(1L, 2L) & keys %in% both)
+            first <- deaths[match(keys[deaths], keys[deaths])]
+            conflict <- is.na(time[deaths]) | is.na(time[first]) | time[deaths] != time[first]
+            affected <- unique(keys[deaths[conflict]])
+            which(keys %in% affected)
+        },
+
         .applyOutcomeHierarchy = function(mydata, input_mydata, id_var, labelled_data, diagnostics, applied) {
             # Apply event hierarchy if specified
             if (self$options$useHierarchy) {
@@ -870,13 +905,13 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.addHtmlMessage("warning", .("Event hierarchy not applied"), diagnostics$hierarchy)
                 }
                 if (!is.null(id_var) && !is.null(highest_priority)) {
-                    # group_by() treats NA as one key, so every row with a blank ID
-                    # was one "patient" and a death crossed between strangers. Each
-                    # blank-ID row gets a key of its own.
-                    .ids <- as.character(mydata[[id_var]])
+                    # The input ID may itself be named myoutcome, which the recode
+                    # has already overwritten. Keep real and missing IDs disjoint.
+                    .ids <- as.character(input_mydata[[id_var]])
                     .no_id <- is.na(.ids) | !nzchar(trimws(.ids))
-                    .ids[.no_id] <- paste0(".blank_id_", which(.no_id))
-                    mydata[[".hier_id"]] <- .ids
+                    .keys <- match(.ids, .ids)
+                    .keys[.no_id] <- -which(.no_id)
+                    mydata[[".hier_id"]] <- .keys
 
                     # Validate that there are actually duplicate IDs
                     duplicate_ids <- mydata %>%
@@ -953,6 +988,33 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                         if (has_time) {
                             mydata[[".hier_t"]] <- jmvcore::toNumeric(input_mydata[[fu_var_h[1]]])
+                            if (identical(self$options$analysistype, "compete")) {
+                                rows <- private$.conflictingDeathRows(
+                                    .keys, .mo_vals, mydata[[".hier_t"]])
+                                if (length(rows)) {
+                                    ids <- unique(.keys[rows])
+                                    mydata[["myoutcome"]][rows] <- NA_integer_
+                                    applied$conflict_rows <- rows
+                                    duplicate_ids <- duplicate_ids[
+                                        !duplicate_ids[[".hier_id"]] %in% ids, , drop = FALSE]
+                                    applied$conflict_note <- .fmt(
+                                        .("Excluded all {rows} record(s) for {patients} patient(s) with different causes of death and unequal or missing follow-up times."),
+                                        rows = length(rows), patients = length(ids))
+                                    review <- .fmt(
+                                        .("Affected rows (first 10 shown) include {rows}. Check patient IDs, causes of death and follow-up times against the source records before proceeding."),
+                                        rows = paste(utils::head(private$.outcomeRowNumbers()[rows], 10L),
+                                                     collapse = ", "))
+                                    title <- .("Conflicting causes of death")
+                                    detail <- paste(applied$conflict_note, review)
+                                    # An empty cohort cannot support a zero-event estimate.
+                                    if (all(is.na(mydata[["myoutcome"]]))) {
+                                        private$.clearPanels()
+                                        private$.addHtmlMessage("error", title, detail)
+                                        jmvcore::reject(paste0(title, ". ", detail))
+                                    }
+                                    private$.addHtmlMessage("strong_warning", title, detail)
+                                }
+                            }
                             mydata <- mydata %>%
                                 dplyr::group_by(.data[[".hier_id"]]) %>%
                                 dplyr::mutate(
@@ -988,9 +1050,6 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                         # leave strictly earlier records as coded.
                                         myoutcome == highest_priority & is.na(.hier_t) ~ 0,
                                         !is.na(.hier_t) & .hier_t >= .first_pri ~ 0,
-                                        # In competing-risks mode, a patient cannot die of two mutually
-                                        # exclusive causes; retain only the priority death event.
-                                        isTRUE(identical(self$options$analysistype, "compete")) & myoutcome %in% c(1, 2) ~ 0,
                                         TRUE                                    ~ myoutcome
                                     )
                                 ) %>%
@@ -1033,10 +1092,16 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # the hierarchy provably changed nothing.
                         hierarchy_ran <- !identical(self$options$analysistype, "multistate") &&
                                          highest_priority %in% present_codes
+                        if (length(applied$conflict_rows) && !n_affected) {
+                            diagnostics$hierarchy <- applied$conflict_note
+                            hierarchy_ran <- FALSE
+                        }
                         if (hierarchy_ran) {
                         diagnostics$hierarchy <- sprintf(
                             .("Event hierarchy applied (priority: %s) to %d patient(s) with multiple records."),
                             highest_priority, n_affected)
+                        if (length(applied$conflict_rows))
+                            diagnostics$hierarchy <- paste(diagnostics$hierarchy, applied$conflict_note)
 
                         # Duplicate IDs mean long-format data, which is the
                         # only situation where this option does anything --
@@ -1110,16 +1175,25 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # both, so `.il`/`.ir` came back all-NA, `.inv` was 0, and a
                     # swapped pair of date columns was reported as "Interval
                     # endpoints prepared" with no warning at all.
-                    .l_s <- private$.timeScale(mydata[["interval_L"]])
-                    .r_s <- private$.timeScale(mydata[["interval_R"]])
+                    lower <- mydata[["interval_L"]]
+                    upper <- mydata[["interval_R"]]
+                    .l_s <- private$.intervalScale(lower)
+                    .r_s <- private$.intervalScale(upper)
                     .il <- .l_s$v
                     .ir <- .r_s$v
                     .inv <- sum(!is.na(.il) & !is.na(.ir) & .il > .ir)
+                    # An absent endpoint can encode one-sided censoring. A failed
+                    # conversion must never be mistaken for an open endpoint.
+                    invalid <- sum((!is.finite(.il) & !is.finite(.ir)) |
+                        (is.na(.il) & !is.na(lower)) | (is.na(.ir) & !is.na(upper)) |
+                        is.nan(.il) | is.nan(.ir) | .il %in% Inf | .ir %in% -Inf)
                     # A date start against a numeric end is not an interval, and
                     # comparing them says nothing -- the same cross-scale problem the
                     # administrative cut-off refuses on.
-                    .kind_mismatch <- !identical(.l_s$kind, .r_s$kind) ||
-                                      .l_s$kind == "unreadable"
+                    .kind_mismatch <- (!all(is.na(lower)) && !all(is.na(upper)) &&
+                        !identical(.l_s$kind, .r_s$kind)) ||
+                        (!all(is.na(lower)) && .l_s$kind == "unreadable") ||
+                        (!all(is.na(upper)) && .r_s$kind == "unreadable")
                     # type = "interval2" takes exactly two endpoints and infers
                     # the censoring type from them (NA on the left = left-censored,
                     # NA on the right = right-censored, equal = exact). Passing a
@@ -1145,6 +1219,13 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                        .("Text dates are read only when written year first (for example 2021-12-31)."), " "),
                                    .("These results are identical to leaving interval censoring switched off.")))
                         applied$interval <- FALSE
+                    } else if (invalid > 0L) {
+                        diagnostics$interval_censoring <- .fmt(
+                            .("Interval censoring NOT prepared. Check {count} row(s) with unreadable bounds or no finite endpoint. Each row needs at least one observed bound. Leave only the open side missing for one-sided censoring."),
+                            count = invalid)
+                        private$.addHtmlMessage(
+                            "warning", .("Invalid interval endpoints"), diagnostics$interval_censoring)
+                        applied$interval <- FALSE
                     } else if (.inv > 0) {
                         diagnostics$interval_censoring <- sprintf(
                             .("Interval censoring: %d row(s) have a start later than their end, so the interval runs backwards. Surv(type='interval2') requires start <= end. Check that the two columns are the right way round."),
@@ -1167,11 +1248,11 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .applyOutcomeAdministration = function(mydata, input_mydata, labelled_data, analysistype, diagnostics, applied) {
             # Same silent no-op as interval censoring above.
             if (self$options$adminCensoring && is.null(self$options$adminDate)) {
-                diagnostics$admin_censoring <- .("Administrative censoring NOT applied: no cut-off date variable was selected.")
+                diagnostics$admin_censoring <- .("Administrative censoring was not applied. Select an Administrative Censoring Time variable.")
                 private$.addHtmlMessage(
                     "warning",
                     .("Administrative censoring not applied"),
-                    .("Administrative censoring is switched on but no cut-off date variable is selected, so nothing was truncated and no event status was reset - these results are identical to leaving it switched off."))
+                    .("No Administrative Censoring Time variable is selected. Follow-up times and event statuses are unchanged. Select a cut-off time measured from the same origin and in the same units as Follow-up Time."))
             }
 
             # Handle administrative censoring if specified
@@ -1218,6 +1299,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # refused with a message telling the user to do what they had
                         # already done. Classify the columns instead.
                         fu_s  <- private$.timeScale(input_mydata[[fu_var[1]]])
+                        # Withheld histories must not enter truncation counts or time exports.
+                        excluded <- seq_along(fu_s$v) %in% applied$conflict_rows
+                        fu_s$v[excluded] <- NA_real_
                         # A NEGATIVE FOLLOW-UP IS NOT A TIME.
                         # pmin() happily carries -5 through, and this analysis WRITES
                         # THAT COLUMN BACK, so the negative value lands in the
@@ -1338,7 +1422,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             # mentioned the other 13 -- the user could not tell from any
                             # output that the cut-off had been applied to only part of
                             # the cohort.
-                            n_exempt <- sum(!keep)
+                            n_exempt <- sum(!keep & !excluded)
                             exempt_note <- if (n_exempt > 0) paste0(" ", sprintf(
                                 .("%d patient(s) were left untouched because they have no follow-up time or no cut-off value; they keep their full follow-up and their original event status, so the cut-off applies to only part of the cohort. Supply the missing values, or exclude those rows, before comparing groups."),
                                 n_exempt)) else ""
@@ -1416,15 +1500,15 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             }
                         }
                     } else {
-                        diagnostics$admin_censoring <- .("Administrative cut-off date read, but NOT applied: no Follow-up Time variable was selected, so no follow-up was truncated and no event status was reset. Select a Follow-up Time variable to apply it here.")
+                        diagnostics$admin_censoring <- .("Administrative Censoring Time was supplied but could not be applied without a Follow-up Time variable.")
                         private$.addHtmlMessage(
                             "warning",
                             .("Administrative censoring not applied"),
-                            .("A cut-off date was supplied but no Follow-up Time variable was selected, so nothing was truncated and no event status was reset - these results are identical to leaving administrative censoring switched off. Select a Follow-up Time variable, measured in the same units as the cut-off."))
+                            .("No Follow-up Time variable is selected. Follow-up times and event statuses are unchanged. Select a Follow-up Time variable measured from the same origin and in the same units as Administrative Censoring Time."))
                         applied$admin <- FALSE
                     }
                 } else {
-                    diagnostics$admin_censoring <- .("Administrative censoring: date variable not found in dataset")
+                    diagnostics$admin_censoring <- .("The selected Administrative Censoring Time variable was not found in the dataset.")
                 }
             }
             list(mydata = mydata, diagnostics = diagnostics, applied = applied)
@@ -1434,9 +1518,10 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Keep private$.eventRecode synchronized with the final recoded outcome
             # whenever event hierarchy or administrative censoring modified myoutcome,
             # so eventRecodeInfo matches outputTable, naturalSummary, and addOutcome.
-            if ((isTRUE(applied$hierarchy) || isTRUE(applied$admin)) && !is.null(private$.eventRecode)) {
+            if ((isTRUE(applied$hierarchy) || isTRUE(applied$admin) ||
+                 length(applied$conflict_rows)) && !is.null(private$.eventRecode)) {
                 final_status <- mydata[["myoutcome"]]
-                censored_before <- private$.eventRecode$n_censored
+                before <- private$.eventRecode
                 private$.eventRecode$status     <- final_status
                 private$.eventRecode$n_event    <- sum(final_status == 1, na.rm = TRUE)
                 private$.eventRecode$n_censored <- sum(final_status == 0, na.rm = TRUE)
@@ -1447,9 +1532,12 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # The coding row was written before these steps ran: state the
                 # counts the analysis actually exports next to it.
                 rc <- private$.eventRecode
-                moved <- rc$n_censored - (censored_before %||% rc$n_censored)
-                private$.eventRecode$n_moved_to_censored <- max(0L, moved)
-                if (moved != 0) {
+                moved <- rc$n_censored - before$n_censored
+                private$.eventRecode$n_moved_to_censored <- sum(
+                    before$status %in% c(1L, 2L) & final_status == 0, na.rm = TRUE)
+                # A priority event can replace a competing event without any censoring.
+                if (moved != 0 || rc$n_event != before$n_event ||
+                    rc$n_competing != before$n_competing || rc$n_missing != before$n_missing) {
                     final_counts <- if (isTRUE(rc$has_competing))
                         sprintf(.("Final counts after all recoding steps: %d event(s), %d censored, %d competing, %d missing."),
                                 rc$n_event, rc$n_censored, rc$n_competing, rc$n_missing)
@@ -1557,6 +1645,34 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .clearPanels = function() {
             for (panel in c("summary", "eventRecodeInfo", "naturalSummary"))
                 self$results[[panel]]$setContent("<div></div>")
+        },
+
+        # Administrative cutoffs use civil dates. Interval ordering must also
+        # preserve the clock, including offsets and fractional seconds.
+        .intervalScale = function(x) {
+            if (inherits(x, "POSIXt"))
+                return(list(v = as.numeric(as.POSIXct(x)), kind = "timestamp"))
+            if (!is.character(x) && !is.factor(x)) return(private$.timeScale(x))
+            text <- trimws(as.character(x))
+            date <- "^[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}"
+            clock <- grepl(paste0(date, "[ T][0-9]"), text)
+            if (any(clock)) {
+                # Use one explicit precision and a common origin for both bounds.
+                value <- rep(NA_real_, length(x))
+                pattern <- paste0(date, "[ T][0-9]{1,2}:[0-9]{2}",
+                                  "(:[0-9]{2}(\\.[0-9]+)?)?(Z|[+-][0-9]{2}:?[0-9]{2})?$")
+                fields <- .dateClockFields(text)
+                for (fmt in c("ymd_hm", "ymd_hms")) {
+                    n <- if (fmt == "ymd_hm") 2L else 3L
+                    rows <- which(grepl(pattern, text) & fields == n)
+                    if (length(rows))
+                        value[rows] <- as.numeric(.parseDateText(text[rows], fmt, tz = "UTC"))
+                }
+                return(list(v = value, kind = "timestamp"))
+            }
+            scale <- private$.timeScale(text)
+            if (scale$kind == "date") scale$v[!grepl(paste0(date, "$"), text)] <- NA_real_
+            scale
         },
 
         .timeScale = function(x) {
@@ -2069,7 +2185,30 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.publishOutcomeTables(mydata, results, df_outcome, diagnostics, applied, analysistype, summary_text, rc, esc_event, esc_censored, esc_recurrence, esc_rec_others, handoff_coded)
         },
 
+        .outcomeRowNumbers = function() {
+            .survivalRowIds(self$data)
+        },
+
+        .diagnosticLabel = function(key) {
+            switch(key,
+                binary_check = .("Binary check"),
+                multievent_coding = .("Multievent coding"),
+                multistate_coding = .("Multistate coding"),
+                recoding_warning = .("Recoding warning"),
+                hierarchy = .("Hierarchy"),
+                interval_censoring = .("Interval censoring"),
+                admin_censoring = .("Admin censoring"),
+                ttp_handling = .("TTP handling"),
+                rfs_handling = .("RFS handling"),
+                pfs_handling = .("PFS handling"),
+                dfs_handling = .("DFS handling"),
+                .("Other"))
+        },
+
         .publishOutcomeTables = function(mydata, results, df_outcome, diagnostics, applied, analysistype, summary_text, rc, esc_event, esc_censored, esc_recurrence, esc_rec_others, handoff_coded) {
+            if (length(applied$conflict_rows)) {
+                summary_text <- paste0(summary_text, "<br>", applied$conflict_note, "<br>")
+            }
             if (isTRUE(applied$hierarchy)) {
                 summary_text <- paste(summary_text, paste0(
                     "<br><b>", .("Event Hierarchy Applied:"), "</b> ",
@@ -2089,7 +2228,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (isTRUE(applied$admin)) {
                 summary_text <- paste(summary_text, paste0(
                     "<br><b>", .("Administrative Censoring:"), "</b> ",
-                    .("Observations are censored at a specified administrative date."),
+                    .("Follow-up extending beyond the Administrative Censoring Time is truncated at that time. Events after the cut-off are censored. Events at the cut-off still count."),
                     "<br>"
                 ))
             }
@@ -2185,7 +2324,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     diagnostics_table$addRow(rowKey = i, values = list(
                         # A readable name for the internal key ("pfs_handling"), and no tag
                         # opened by a level such as "<LOD" (the client parses a cell as HTML).
-                        check = sub("^(.)", "\\U\\1", gsub("_", " ", key), perl = TRUE),
+                        check = private$.diagnosticLabel(key),
                         result = .rocLabel(diagnostics[[key]], note = FALSE)
                     ))
                     i <- i + 1
@@ -2253,10 +2392,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # an Output option is not an argument of the generated R wrapper, so it is
             # permanently FALSE from the R API and gating on it would make the column
             # unreachable headless. jamovi already gates delivery via Output$enabled.
-            .rn_out <- rownames(self$data)
-            if (length(.rn_out) != nrow(self$data) || anyNA(suppressWarnings(as.integer(.rn_out)))) {
-                .rn_out <- seq_len(nrow(self$data))
-            }
+            .rn_out <- private$.outcomeRowNumbers()
             if (!is.null(private$.adminTime) &&
                 self$results$addAdminTime$isNotFilled()) {
                 self$results$addAdminTime$setRowNums(.rn_out)
@@ -2440,6 +2576,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         total_n
                     ),
                     state_breakdown,
+                    if (length(applied$conflict_rows)) paste0(" ", applied$conflict_note) else "",
                     if (isTRUE(applied$hierarchy)) paste0(" ", .fmt(
                         .("An event hierarchy with priority code {code} was applied to repeated patient records."),
                         code = self$options$eventPriority)) else "",

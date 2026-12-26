@@ -182,7 +182,7 @@ test_that("the landmark exclusion line separates short follow-up from missing fo
     h <- ti_run(mk_missing_df(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 use_landmark = TRUE, landmark_time = 6)
     expect_match(strip_html(h$r$summary$content),
-                 "excluded by landmark \\(6 months\\): [0-9]+ with follow-up shorter than 6 months and 10 with missing follow-up")
+                 "excluded by landmark \\(6 months\\): [0-9]+ with follow-up at or below 6 months and 10 with missing follow-up")
 })
 
 test_that("the same fact is not stated twice in the Clinical Summary", {

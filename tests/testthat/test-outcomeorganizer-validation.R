@@ -634,7 +634,7 @@ test_that("D7: Interval censoring guards detect missing endpoint, numeric L>R, D
   expect_identical(r_ok$out_df$count, c(15L, 15L))
 })
 
-test_that("D8: Administrative censoring guards catch all 8 misuse patterns", {
+test_that("D8: Administrative censoring checks inputs and flags extreme time-scale ratios", {
   d_adm <- data.frame(
     vital    = factor(rep(c("Dead", "Alive"), each = 15), levels = c("Alive", "Dead")),
     fu       = c(seq(10, 150, by = 10), seq(15, 155, by = 10)),
@@ -660,6 +660,12 @@ test_that("D8: Administrative censoring guards catch all 8 misuse patterns", {
                       adminCensoring = TRUE, followupTime = "fu_num", adminDate = "cut_num", outputTable = TRUE)
   r_all   <- .val_run(data = d_adm, outcome = "vital", outcomeLevel = "Dead",
                       adminCensoring = TRUE, followupTime = "fu", adminDate = "cut_wipe")
+  # One censored patient has follow-up shorter than the cut-off. This isolates
+  # the all-events guard from the separate guard for truncating every patient.
+  d_extreme <- d_adm
+  d_extreme$fu[30] <- 4
+  r_extreme <- .val_run(data = d_extreme, outcome = "vital", outcomeLevel = "Dead",
+                        adminCensoring = TRUE, followupTime = "fu", adminDate = "cut_wipe")
   r_wev   <- .val_run(data = d_adm, outcome = "vital", outcomeLevel = "Dead",
                       adminCensoring = TRUE, followupTime = "fu", adminDate = "cut_w_ev")
   r_ser   <- .val_run(data = d_adm, outcome = "vital", outcomeLevel = "Dead",
@@ -668,7 +674,7 @@ test_that("D8: Administrative censoring guards catch all 8 misuse patterns", {
                       adminCensoring = TRUE, followupTime = "fu_neg0", adminDate = "cut_part")
 
   expect_false(isTRUE(r_miss$org$applied$admin))
-  expect_match(.val_html(r_miss$results$warnings), "no cut-off date variable is selected", fixed = TRUE)
+  expect_match(.val_html(r_miss$results$warnings), "No Administrative Censoring Time variable is selected", fixed = TRUE)
   expect_false(isTRUE(r_scale$org$applied$admin))
   expect_match(.val_html(r_scale$results$warnings), "the follow-up time is a number and the cut-off is a date", fixed = TRUE)
   expect_false(isTRUE(r_ms$org$applied$admin))
@@ -676,8 +682,24 @@ test_that("D8: Administrative censoring guards catch all 8 misuse patterns", {
   expect_identical(r_ms$out_df$count, c(3L, 3L, 4L, 2L))
   expect_false(isTRUE(r_all$org$applied$admin))
   expect_match(.val_html(r_all$results$strongWarnings), "every one of the 15 events would be reset to censored", fixed = TRUE)
-  expect_false(isTRUE(r_wev$org$applied$admin))
-  expect_match(.val_html(r_wev$results$strongWarnings), "every one of the 15 events would be reset to censored", fixed = TRUE)
+  expect_equal(sum(d_extreme$fu > d_extreme$cut_wipe), 29)
+  expect_gte(median(d_extreme$fu) / median(d_extreme$cut_wipe), 10)
+  expect_false(r_extreme$org$applied$admin)
+  expect_null(r_extreme$admin_time)
+  expect_identical(r_extreme$myoutcome, rep(c(1L, 0L), each = 15))
+  expect_match(.val_html(r_extreme$results$strongWarnings),
+               "every one of the 15 events would be reset to censored", fixed = TRUE)
+
+  # Assigning cut-offs by endpoint is a misuse the unit heuristic does not detect.
+  # The median cut-off is 102.5, so the 15 deaths at times 10 to 150 are censored
+  # at 5 while all 15 originally censored follow-up times remain unchanged.
+  expect_equal(median(d_adm$cut_w_ev), 102.5)
+  expect_lt(median(d_adm$fu) / median(d_adm$cut_w_ev), 10)
+  expect_true(r_wev$org$applied$admin)
+  expect_equal(r_wev$admin_time, c(rep(5, 15), seq(15, 155, by = 10)))
+  expect_identical(r_wev$myoutcome, rep(0L, 30))
+  expect_match(.val_html(r_wev$results$warnings),
+               "truncated for 15 of 30 patient(s) and 15 of 15 event(s)", fixed = TRUE)
   expect_false(isTRUE(r_ser$org$applied$admin))
   expect_match(.val_html(r_ser$results$strongWarnings), "Administrative censoring had no effect", fixed = TRUE)
   expect_match(.val_html(r_neg0$results$warnings), "1 patient(s) have a NEGATIVE follow-up time", fixed = TRUE)

@@ -330,7 +330,8 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "bias_margin",
                     "analysis_type",
                     "sampling_strategy",
-                    "generate_recommendations")))
+                    "generate_recommendations",
+                    "variance_components")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="report_sentences",
@@ -631,6 +632,10 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="n_cases", 
                         `title`="Cases", 
+                        `type`="integer"),
+                    list(
+                        `name`="n_cv", 
+                        `title`="Cases With Defined CV", 
                         `type`="integer"),
                     list(
                         `name`="mean_value", 

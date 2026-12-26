@@ -9,12 +9,14 @@
 decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
     R6::R6Class("decisioncalculatorClass",
         inherit = decisioncalculatorBase, private = list(
-            # jmvcore's OptionString$valueAsSource quotes without escaping: a name containing `"`
-            # broke the syntax pane, and a crafted one became R code that runs when pasted into R.
+            # Restored files can supply strings in any option, lists, or undeclared names.
+            # Export only declared scalar arguments and quote restored strings as literals.
             .sourcifyOption = function(option) {
+                if (!option$name %in% names(formals(decisioncalculator))) return("")
                 value <- option$value
-                if (option$name %in% c("cutoff1", "cutoff2", "prevalenceScenarios", "analysisUnit") &&
-                    is.character(value) && length(value) == 1L && !identical(value, option$default))
+                if (is.list(value) || length(value) != 1L) return("")
+                if (is.character(value) && length(value) == 1L && !is.na(value) &&
+                    !identical(value, option$default))
                     return(paste0(option$name, " = ", encodeString(value, quote = '"')))
                 super$.sourcifyOption(option)
             },

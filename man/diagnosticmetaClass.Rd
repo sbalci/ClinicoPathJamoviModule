@@ -15,6 +15,7 @@ Diagnostic Test Meta-Analysis for Pathology
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-diagnosticmetaClass-init}{\code{diagnosticmetaClass$init()}}
     \item \href{#method-diagnosticmetaClass-asSource}{\code{diagnosticmetaClass$asSource()}}
     \item \href{#method-diagnosticmetaClass-clone}{\code{diagnosticmetaClass$clone()}}
   }
@@ -38,7 +39,6 @@ Diagnostic Test Meta-Analysis for Pathology
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="addAddon"><a href='../../jmvcore/html/Analysis.html#method-Analysis-addAddon'><code>jmvcore::Analysis$addAddon()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="asProtoBuf"><a href='../../jmvcore/html/Analysis.html#method-Analysis-asProtoBuf'><code>jmvcore::Analysis$asProtoBuf()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="check"><a href='../../jmvcore/html/Analysis.html#method-Analysis-check'><code>jmvcore::Analysis$check()</code></a></span></li>
-  <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="init"><a href='../../jmvcore/html/Analysis.html#method-Analysis-init'><code>jmvcore::Analysis$init()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="optionsChangedHandler"><a href='../../jmvcore/html/Analysis.html#method-Analysis-optionsChangedHandler'><code>jmvcore::Analysis$optionsChangedHandler()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="postInit"><a href='../../jmvcore/html/Analysis.html#method-Analysis-postInit'><code>jmvcore::Analysis$postInit()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="print"><a href='../../jmvcore/html/Analysis.html#method-Analysis-print'><code>jmvcore::Analysis$print()</code></a></span></li>
@@ -51,6 +51,25 @@ Diagnostic Test Meta-Analysis for Pathology
   <li><code>diagnosticmetaBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-diagnosticmetaClass-init"></a>}}
+\if{latex}{\out{\hypertarget{method-diagnosticmetaClass-init}{}}}
+\subsection{\code{diagnosticmetaClass$init()}}{
+  Initialize the welcome view when no variables are selected.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{diagnosticmetaClass$init(noThrow = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{noThrow}}{Whether to record initialization errors in the results.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-diagnosticmetaClass-asSource"></a>}}
 \if{latex}{\out{\hypertarget{method-diagnosticmetaClass-asSource}{}}}

@@ -13,7 +13,7 @@ children:
         children:
           - type: VariablesListBox
             name: vars
-            enable: (readerFormat:wide && (readerWorkflow:off || readerWorkflow:binary || readerWorkflow:ordinal_cutoff))
+            enable: (readerWorkflow:off || (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff)))
             isTarget: true
             itemDropBehaviour: emptyspace
       - type: TargetLayoutBox
@@ -168,7 +168,7 @@ children:
         enable: (readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
       - type: TextBox
         name: nearCutoffWidth
-        enable: (readerWorkflow:numeric_cutoff)
+        enable: (readerFormat:wide && readerWorkflow:numeric_cutoff)
         format: string
       - type: TextBox
         name: ordinalCutoff
@@ -176,7 +176,7 @@ children:
         format: string
       - type: TextBox
         name: nearCutoffLevels
-        enable: (readerWorkflow:ordinal_cutoff)
+        enable: (readerFormat:wide && readerWorkflow:ordinal_cutoff)
         format: string
       - type: ComboBox
         name: readerPairs
@@ -233,7 +233,7 @@ children:
             label: Data type and weighting
           - type: ComboBox
             name: wght
-            enable: (readerWorkflow:off || readerWorkflow:ordinal_cutoff)
+            enable: (readerWorkflow:off || (readerFormat:wide && readerWorkflow:ordinal_cutoff))
             label: Weighting scheme
       - type: LayoutBox
         margin: large
@@ -487,8 +487,8 @@ children:
               Metadata Rows Method Guide:
 
 
-              If you checked "Metadata rows in the dataset" above, your dataset should
-              include special rows:
+              Select the case ID column before enabling metadata rows. Use the
+              following format so these rows can be excluded from case counts.
 
 
               1. Add rows at the bottom of your data

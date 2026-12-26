@@ -257,7 +257,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             .landmarkNote = function(tbl, results) {
                 sentence <- private$.landmarkSentence(results)
-                if (!is.null(sentence)) tbl$setNote("landmark", sentence)
+                tbl$setNote("landmark", sentence)
                 invisible(NULL)
             },
 
@@ -268,6 +268,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             # A cut-off is an observed marker value: six significant digits keep a
             # small marker from printing as 0 and a large one from moving a patient.
             .cutLabel = function(x) trimws(formatC(as.numeric(x), digits = 6, format = "fg")),
+
+            # Translate only display labels created by surv_categorize().
+            # Keep the fitted groups and exported cut-off column unchanged.
+            .cutGroupLabels = function(x) {
+                labels <- as.character(x)
+                labels[labels == "high"] <- .("high")
+                labels[labels == "low"] <- .("low")
+                labels
+            },
 
             # One year expressed in the selected output time scale. Single source
             # of truth for the factory-value rescaling in .plotEndTime()/.plotBy().
@@ -504,12 +513,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Event rate checks
                 events <- sum(data[[outcome_var]], na.rm = TRUE)
                 event_rate <- events / n
-                if (event_rate < 0.1) {
-                    warnings <- append(warnings, glue::glue(
-                        .('Low event rate ({rate}%). May need larger sample or longer follow-up for reliable survival analysis.'),
-                        rate = round(event_rate * 100, 1)
-                    ))
-                } else if (event_rate > 0.9) {
+                # The strong warning already reports heavy censoring and event counts.
+                if (event_rate > 0.9) {
                     warnings <- append(warnings, glue::glue(
                         .('Very high event rate ({rate}%): few patients are censored. Check that censored patients were not coded as events.'),
                         rate = round(event_rate * 100, 1)
@@ -623,6 +628,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 .initEventRecodeTable(self$results$eventRecodeTable, self$options)
                 # Initialize HTML message outputs
                 private$.initializeMessageOutputs()
+                missing_time <- if (self$options$tint)
+                    is.null(self$options$dxdate) || is.null(self$options$fudate)
+                else is.null(self$options$elapsedtime)
+                if (missing_time || is.null(self$options$outcome) || is.null(self$options$contexpl))
+                    .clearIncompleteHtml(self$results)
                 # Result visibility is declared once in survivalcont.r.yaml
                 # (`visible:`); it is not mirrored here.
             }
@@ -651,16 +661,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     c(internal_names, original_names)
                 )[-seq_along(internal_names)]
                 corrected_labels <- setNames(original_names, names(mydata))
-                rn_int <- suppressWarnings(as.integer(rownames(mydata)))
-                mydata$row_names <- if (!is.null(rownames(mydata)) &&
-                                        length(rn_int) == nrow(mydata) &&
-                                        !anyNA(rn_int) &&
-                                        all(rn_int > 0L) &&
-                                        anyDuplicated(rn_int) == 0L) {
-                    rn_int
-                } else {
-                    seq_len(nrow(mydata))
-                }
+                mydata$row_names <- .survivalRowIds(mydata)
 
                 mydata <- labelled::set_variable_labels(
                     .data = mydata,
@@ -715,6 +716,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             }
             ,
             .clearAnalysisOutputs = function() {
+                .resetSurvivalRunState(self)
                 for (tbl_name in c(
                     "coxTable", "stratifiedCoxTable", "personTimeTable",
                     "rmstTable", "residualsTable", "schoenfeldResidualsTable",
@@ -729,6 +731,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # never refills these panels would keep the previous run's text on screen.
                 for (html_name in c("coxSummary", "tCoxtext2", "personTimeSummary"))
                     self$results[[html_name]]$setContent("<div></div>")
+                self$results$residualDiagnosticsExplanation$setContent("<div></div>")
+                self$results$residualDiagnosticsExplanation$setVisible(FALSE)
                 # Preformatted items are cleared by "".
                 for (pre_name in c("rmstSummary", "medianSummary", "survTableSummary"))
                     self$results[[pre_name]]$setContent("")
@@ -974,16 +978,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 n = plaus$n_implausible, var = col[[2]], example = plaus$examples[1]))
                     }
 
-                    timetypeoutput <- as.character(self$options$timetypeoutput)
-
-
-                    mydata <- mydata %>%
-                        dplyr::mutate(interval = lubridate::interval(start, end))
-
-
-                    mydata <- mydata %>%
-                        dplyr::mutate(mytime = lubridate::time_length(interval,
-                                                                      timetypeoutput))
+                    interval <- lubridate::interval(mydata[["start"]], mydata[["end"]])
+                    mydata[["mytime"]] <- lubridate::time_length(interval, self$options$timetypeoutput)
 
                 }
 
@@ -1373,22 +1369,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # so notices are not duplicated across re-run cycles.
                 private$.initializeMessageOutputs()
                 private$.clearAnalysisOutputs()
-                self$results$clinicalWarnings$setContent("")
+                self$results$clinicalWarnings$setContent("<div></div>")
                 self$results$clinicalWarnings$setVisible(FALSE)
                 private$.eventRecode <- NULL
                 private$.cutoffRan <- FALSE
                 private$.multicutRan <- FALSE
                 private$.multicutFailReason <- NULL
                 self$results$eventRecodeInfo$setContent("<div></div>")  # "" would leave the previous run's disclosure
-
-                # Prevent plots from a previous valid run remaining visible after
-                # a new invalid option or variable selection.
-                for (plot_name in c(
-                    "plot2", "plot3", "plot4", "plot5", "plot6", "plot7",
-                    "plotMultipleCutoffs", "plotMultipleSurvival", "residualsPlot"
-                )) {
-                    self$results[[plot_name]]$setState(NULL)
-                }
 
                 # Errors, Warnings ----
 
@@ -1401,8 +1388,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (not_continue_analysis) {
                     private$.handleIncompleteAnalysis()
                     return()
-                } else {
-                    self$results$todo$setVisible(FALSE)
                 }
 
 
@@ -1519,7 +1504,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         private$.addHtmlMessage(
                             type = "strongWarning",
                             title = .("High Censoring Rate"),
-                            message = sprintf(.("%.1f%% of observations are censored (only %d events out of %d). With such heavy censoring, survival estimates beyond the median may be unreliable or undefined. Confidence intervals will be very wide in the tail. Consider: (1) longer follow-up, (2) focusing on earlier time points, or (3) alternative endpoints with higher event rates."), censoring_rate, n_events, n_total)
+                            message = sprintf(.("%.1f%% of observations are censored (%d events among %d patients). Check the risk table and confidence intervals at prespecified times. Sparse late follow-up can make estimates imprecise or unavailable. Review reasons for censoring."), censoring_rate, n_events, n_total)
                         )
                     } else if (event_rate < 0.30 && event_rate >= 0.20) {
                         censoring_rate <- 100 * (1 - event_rate)
@@ -2004,7 +1989,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         data = mydata)
                     cox_ci <- summary(fit)$conf.int
                     hr_digits <- ceiling(-log10(cox_ci[1, "upper .95"] - cox_ci[1, "lower .95"])) + 1
-                    hr_digits <- if (is.finite(hr_digits)) max(2, hr_digits) else 2
+                    hr_digits <- if (is.finite(hr_digits)) min(15, max(2, hr_digits)) else 2
 
                     table_results <- finalfit::finalfit(
                         .data = mydata,
@@ -2014,6 +1999,17 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         cont_cut = 0,
                         digits = c(hr_digits, hr_digits, 3)
                     )
+                    # Both columns report the same one-predictor Cox model.
+                    # Keep finalfit's p-value and use unrounded model limits.
+                    limits <- cox_ci[1, c("exp(coef)", "lower .95", "upper .95")]
+                    if (all(is.finite(limits)) && all(limits > 0) &&
+                        any(round(limits, hr_digits) == 0)) {
+                        interval <- .ratioInterval(limits[1], limits[2], limits[3], hr_digits)
+                        for (j in 4:5) {
+                            cell <- table_results[[1]][[j]]
+                            table_results[[1]][[j]] <- paste0(interval, sub("^[^,]+", "", cell))
+                        }
+                    }
                     list(fit = fit, table_results = table_results)
                 }, context = .("Cox regression analysis"))
 
@@ -2119,11 +2115,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                    paste0("Number in dataframe = ", n_total_df), metrics_raw)
                 metrics_raw <- sub("Missing = [0-9]+",
                                    paste0("Missing = ", n_missing_df,
-                                          if (n_landmark_df > 0) paste0(", ", .("Excluded by landmark"), " = ", n_landmark_df) else ""),
+                                          if (n_landmark_df > 0) paste0(", Excluded by landmark = ", n_landmark_df) else ""),
                                    metrics_raw)
                 tCoxtext2 <- glue::glue(.('{tooltip}<p><b>Model Metrics:</b> {metrics}</p>'),
                     tooltip = cox_tooltip,
-                    metrics = htmltools::htmlEscape(metrics_raw))
+                    metrics = htmltools::htmlEscape(.coxMetricsText(metrics_raw)))
 
                 if (self$options$uselandmark) {
                     landmark <- jmvcore::toNumeric(self$options$landmark)
@@ -2423,27 +2419,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     tibble::rownames_to_column(.data = .)
 
 
-                results1html[, 1] <- gsub(
-                    pattern = ", ",
-                    replacement = " and ",
-                    x = results1html[, 1]
-                )
-
                 results1table <- results1html
-
                 names(results1table)[1] <- "factor"
-
-
+                groups <- private$.cutGroupLabels(
+                    .stripPrefix(results1table$factor, paste0(mycontexpl, "=")))
                 results2table <- results1table
-
-                # Apply name restoration for better display
-                labelled_data <- private$.getData()
-                results2table$factor <- gsub(pattern = paste0(mycontexpl, "="),
-                                             replacement = paste0(.rocLabel(self$options$contexpl, note = FALSE), " = "),
-                                             x = results1table$factor,
-                                             fixed = TRUE)
-
-
+                results2table$factor <- paste0(.rocLabel(self$options$contexpl, note = FALSE),
+                                                " = ", groups)
 
                 medianTable <- self$results$medianTable
                 .deleteTableRows(medianTable)
@@ -2472,15 +2454,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 results1table %>%
                     dplyr::mutate(
-                        factor_display = gsub(
-                            pattern = paste0(mycontexpl, "="),
-                            replacement = paste0(self$options$contexpl, " is "),
-                            x = factor,
-                            fixed = TRUE
-                        ),
+                        factor_display = .pasteT(.("{variable} is {level}"),
+                            variable = self$options$contexpl, level = groups),
                         lcl_str = ifelse(is.na(x0_95lcl), .("not reached"), as.character(round(x0_95lcl, digits = 2))),
                         ucl_str = ifelse(is.na(x0_95ucl), .("not reached"), as.character(round(x0_95ucl, digits = 2))),
-                        ci_str = paste0("[", lcl_str, " - ", ucl_str, ", 95% CI]"),
+                        ci_str = paste0("[", lcl_str, " - ", ucl_str, ", ", .("95% CI"), "]"),
                         description = dplyr::case_when(
                             is.na(median) ~ as.character(glue::glue(.('When {factor_val}, median survival was not reached during the observation period (the survival curve does not drop below 1/2).'),
                                 factor_val = factor_display)),
@@ -2640,10 +2618,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 km_fit_df2 <- km_fit_df
 
-                km_fit_df2$strata <- gsub(pattern = paste0(mycontexpl, "="),
-                                             replacement = paste0(.rocLabel(self$options$contexpl, note = FALSE), " = "),
-                                             x = km_fit_df2$strata,
-                                             fixed = TRUE)
+                groups <- private$.cutGroupLabels(stratum_levels)
+                km_fit_df2$strata <- paste0(.rocLabel(self$options$contexpl, note = FALSE),
+                                            " = ", groups)
 
                 data_frame <- km_fit_df2
 
@@ -2666,20 +2643,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # survTableSummary 1,3,5-yr survival summary ----
 
-                km_fit_df[, 1] <- gsub(
-                    pattern = paste0(mycontexpl, "="),
-                    replacement = paste0(self$options$contexpl, " is "),
-                    x = km_fit_df[, 1],
-                    fixed = TRUE
-                )
-
+                km_fit_df$strata <- .pasteT(.("{variable} is {level}"),
+                    variable = self$options$contexpl, level = groups)
 
                 km_fit_df %>%
                     dplyr::mutate(
                         ci_str = ifelse(
                             is.na(surv) | is.na(lower) | is.na(upper),
                             "",
-                            paste0("[", scales::percent(lower), "-", scales::percent(upper), ", 95% CI]")
+                            paste0("[", scales::percent(lower), "-", scales::percent(upper), ", ", .("95% CI"), "]")
                         ),
                         description = dplyr::case_when(
                             is.na(surv) ~ as.character(glue::glue(.('When {strata_val}, {time_val} {units} survival is not estimable (exceeds maximum observed follow-up in this group).'),
@@ -2767,7 +2739,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # Under a landmark, 0 is the landmark, not diagnosis.
                     interval=if (isTRUE(results$landmark_offset > 0)) .("Overall (from landmark)") else .("Overall (0-max)"),
                     events=total_events,
-                    person_time=round(total_time, 2),
+                    person_time=.roundFollowupTime(total_time, 2),
                     rate=overall_rate,
                     rate_ci_lower=ci_lower,
                     rate_ci_upper=ci_upper
@@ -2871,7 +2843,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             self$results$personTimeTable$addRow(rowKey=i+1, values=list(
                                 interval=interval_label,
                                 events=events_in_interval,
-                                person_time=round(person_time_in_interval, 2),
+                                person_time=.roundFollowupTime(person_time_in_interval, 2),
                                 rate=interval_rate,
                                 rate_ci_lower=interval_ci_lower,
                                 rate_ci_upper=interval_ci_upper
@@ -2898,7 +2870,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     <p>Overall incidence rate: <b>{rate}</b> per {multiplier} person-{units} {ci_str}</p>
                     <p>{scope}</p>
                     <p>This represents the rate at which events occurred in your study population. The incidence rate is calculated as the number of events divided by the total person-time at risk, accounting for varying follow-up durations across patients.</p>'),
-                    total_time_val = round(total_time, 1),
+                    total_time_val = .roundFollowupTime(total_time, 1),
                     units = htmltools::htmlEscape(.timeUnitWord(time_unit)),
                     events = total_events, rate = round_rate(overall_rate),
                     multiplier = htmltools::htmlEscape(as.character(rate_multiplier)),
@@ -2973,10 +2945,30 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
                 if (inherits(p4, "plot_surv_cutpoint")) {
                     attr(p4, "name") <- display_contexpl
-                    if (!is.null(p4$maxstat))
-                        p4$maxstat <- p4$maxstat + ggplot2::labs(x = display_contexpl)
-                    if (!is.null(p4$distribution))
-                        p4$distribution <- p4$distribution + ggplot2::labs(x = display_contexpl)
+                    if (!is.null(p4$maxstat)) {
+                        p4$maxstat <- p4$maxstat +
+                            ggplot2::labs(x = display_contexpl, colour = NULL) +
+                            ggplot2::theme(legend.position = "bottom")
+                        # The search distribution contains candidate thresholds, not
+                        # patient measurements. Count each tested threshold once.
+                        cuts <- p4$maxstat$data$cuts
+                        # Reserve room for the outer half-bins in both panels so
+                        # their vertical cut-off markers share an x coordinate.
+                        span <- range(cuts)
+                        pad <- if (diff(span) > 0) diff(span) / 30 else 0.5
+                        limits <- span + c(-pad, pad)
+                        p4$maxstat <- p4$maxstat + ggplot2::coord_cartesian(xlim = limits)
+                        p4$distribution <- ggplot2::ggplot(
+                            data.frame(cuts = cuts), ggplot2::aes(x = cuts)
+                        ) +
+                            ggplot2::geom_histogram(bins = 30, fill = "#0173B2", colour = "white") +
+                            ggplot2::geom_vline(xintercept = attr(p4, "cutpoint"),
+                                                linetype = "dashed") +
+                            ggplot2::coord_cartesian(xlim = limits) +
+                            ggplot2::labs(x = display_contexpl, y = .("Count"),
+                                          title = .("Candidate cut-off values")) +
+                            ggplot2::theme_classic()
+                    }
                 }
 
                 .quietly(print(p4))
@@ -4447,6 +4439,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                if (tau <= 0) {
+                    self$results$rmstTable$setNote("support",
+                        .("The automatic RMST horizon is zero. Specify a positive horizon supported by the observed follow-up."))
+                    return()
+                }
+
                 # Calculate RMST for each group in deterministic order
                 rmst_results <- list()
                 groups_without_events_before_tau <- character()
@@ -4532,7 +4530,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Populate RMST table
                 rmst_table <- self$results$rmstTable
                 for (result in rmst_results) {
-                    rmst_table$addRow(rowKey = result$group, values = result)
+                    display <- result
+                    display$group <- private$.cutGroupLabels(result$group)
+                    rmst_table$addRow(rowKey = result$group, values = display)
                     uncertainty_note <- if (result$group %in% groups_without_events_before_tau) {
                         .("No event was observed before the RMST horizon. The standard error and confidence interval are unavailable.")
                     } else {
@@ -4560,6 +4560,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 rmst_results[[group_names[1]]]$se^2
                         )
                         diff_ci <- diff_rmst + c(-1, 1) * stats::qnorm(0.975) * diff_se
+                        group_names <- private$.cutGroupLabels(group_names)
                         if (all(is.finite(diff_ci))) {
                             summary_text <- .pasteT(.("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput} {lb}95% CI: {diffCi} to {diffCi2}]\nDescriptive interpretation: Patients in '{v1}' group had on average {v3} {v4} {timetypeoutput} of observed restricted survival up to {tau} {timetypeoutput}. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."), summaryText = summary_text, v1 = group_names[2], v2 = group_names[1], diffRmst = round(diff_rmst, 2), timetypeoutput = .timeUnitWord(self$options$timetypeoutput), diffCi = round(diff_ci[1], 2), diffCi2 = round(diff_ci[2], 2), v3 = abs(round(diff_rmst, 2)), v4 = if (diff_rmst > 0) .("more") else .("fewer"), tau = base::format(signif(tau, 6), trim = TRUE), lb = "[")
                         } else {
@@ -4745,6 +4746,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     tbl$setNote("novar", .("Select a stratification variable to fit a stratified Cox model."))
                     return()
                 }
+                active_vars <- c(self$options$outcome, self$options$contexpl,
+                    if (isTRUE(self$options$tint)) c(self$options$dxdate, self$options$fudate)
+                    else self$options$elapsedtime)
+                if (strata_var %in% active_vars) {
+                    tbl$setNote("duplicate_role",
+                        .("Choose a separate stratification variable. The outcome, time inputs and continuous predictor cannot define the strata."))
+                    return()
+                }
 
                 mydata <- results$cleanData
                 mytime    <- results$name1time
@@ -4927,13 +4936,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 ci_width <- unname(ci[1, "upper .95"] - ci[1, "lower .95"])
                 if (is.finite(ci_width) && ci_width > 0 && ci_width < 0.01) {
-                    hr_digits <- max(2, ceiling(-log10(ci_width)) + 1)
+                    # Retain narrow intervals near one as well as small positive ratios.
+                    relative_digits <- log10(ci[1, "upper .95"]) - log10(ci_width)
+                    digits <- min(17L, max(6L, ceiling(relative_digits) + 2L))
                     tbl$setNote("precision", .fmt(
                         .("Per one unit of {term} the hazard ratio is {hr} ({lower} to {upper}); the table's rounding hides it. Rescale the variable for a readable ratio."),
                         term = .rocLabel(unname(term_labels[1])),
-                        hr = formatC(unname(sm[1, "exp(coef)"]), format = "f", digits = hr_digits),
-                        lower = formatC(unname(ci[1, "lower .95"]), format = "f", digits = hr_digits),
-                        upper = formatC(unname(ci[1, "upper .95"]), format = "f", digits = hr_digits)))
+                        hr = sprintf("%.*g", digits, sm[1, "exp(coef)"]),
+                        lower = sprintf("%.*g", digits, ci[1, "lower .95"]),
+                        upper = sprintf("%.*g", digits, ci[1, "upper .95"])))
                 }
                 tbl$setNote("method", sprintf(
                     .("Baseline hazard allowed to differ across the %d levels of '%s'. Stratification removes the proportional-hazards assumption for that variable, so no hazard ratio is estimated for it."),
@@ -5092,7 +5103,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # Histogram of deviance residuals
                     p4 <- ggplot2::ggplot(plot_data, ggplot2::aes(x = deviance)) +
                         ggplot2::geom_histogram(bins = 30, alpha = 0.7, fill = "skyblue") +
-                        ggplot2::geom_density(alpha = 0.3, fill = "red") +
                         ggplot2::labs(
                             x = .("Deviance Residuals"),
                             y = .("Frequency"),
@@ -5154,19 +5164,19 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     '</th></tr><tr><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("HR = 1.0"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("No effect"),
+                    .("Equal estimated hazards"),
                     '</td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Variable does not affect survival"),
+                    .("Check the confidence interval for the range of plausible associations."),
                     '</td></tr><tr style="background-color: rgba(255, 196, 33, 0.07); color: inherit;"><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("HR > 1.0"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Increased risk"),
+                    .("Higher estimated hazard"),
                     '</td><td style="padding: 8px; border: 1px solid #ffc107;">',
                     .("HR = 1.05: 5% higher hazard per unit"),
                     '</td></tr><tr><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("HR < 1.0"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Decreased risk (protective)"),
+                    .("Lower estimated hazard"),
                     '</td><td style="padding: 8px; border: 1px solid #ffc107;">',
                     .("HR = 0.95: 5% lower hazard per unit"),
                     '</td></tr></table></div><div style="background-color: rgba(33, 159, 43, 0.1); padding: 12px; border-radius: 5px; margin: 10px 0; color: inherit;"><h4 style="color: inherit; margin-top: 0;">',
@@ -5180,15 +5190,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "</li><li>",
                     .("<strong>10-year difference:</strong> 1.03^10 = 1.34 x the hazard for 70 vs 60 years old - a hazard ratio, not a 34% cumulative-risk difference"),
                     "</li><li>",
-                    .("<strong>Significance:</strong> p<0.05 means this effect is statistically significant"),
+                    .("Interpret the confidence interval and p-value in light of the study design and the number of tests."),
                     '</li></ul></div><div style="background-color: rgba(153, 33, 170, 0.12); padding: 10px; border-radius: 5px; margin: 10px 0; color: inherit;"><strong>',
                     .("Example 2: Biomarker Level"),
                     '</strong><p style="margin: 5px 0;">',
                     .("Protein X HR = 0.98 (95% CI: 0.96-0.99, p=0.02)"),
                     '</p><ul style="margin: 5px 0; padding-left: 20px;"><li>',
-                    .("<strong>Protective factor:</strong> Higher protein X levels multiply the hazard by 0.98 per unit"),
+                    .("Each additional unit of protein X is associated with a 2% lower estimated hazard."),
                     "</li><li>",
-                    .("<strong>Range effect:</strong> 20-point increase \u2192 0.98^20 = 0.67 x the hazard; absolute benefit depends on baseline risk"),
+                    .("For a 20-unit difference, the estimated hazard ratio is 0.98^20 = 0.67 under log-linearity. This association does not establish a treatment benefit."),
                     '</li></ul></div></div><div style="background-color: rgba(255, 169, 33, 0.14); padding: 10px; border-radius: 5px; margin-top: 10px; border-left: 4px solid #ff9800; color: inherit;"><strong>',
                     .("Important Assumptions:"),
                     '</strong><ul style="margin: 5px 0; padding-left: 20px;"><li>',
@@ -5352,7 +5362,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "</p><ul><li>",
                     .("<strong>Martingale Residuals:</strong> Detect functional form problems (should scatter around 0)"),
                     "</li><li>",
-                    .("<strong>Deviance Residuals:</strong> Standardized residuals for outlier detection"),
+                    .("<strong>Deviance residuals.</strong> Transformed martingale residuals help identify observations poorly predicted by the model."),
                     "</li><li>",
                     .("<strong>Score Residuals:</strong> Assess influence of observations on coefficients"),
                     "</li><li>",
@@ -5370,7 +5380,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "</p><ul><li>",
                     .("<strong>Parallel curves:</strong> Roughly parallel, non-crossing lines support the PH assumption (an approximately constant hazard ratio over time)."),
                     "</li><li>",
-                    .("<strong>Crossing or converging curves:</strong> Suggest the hazard ratio changes over time (PH violated); interpret the single Cox hazard ratio with caution."),
+                    .("Clear departures from parallelism may indicate a time-varying hazard ratio. Inspect the uncertainty and numbers at risk before drawing conclusions."),
                     "</li><li>",
                     .("<strong>Constant vertical gap:</strong> The distance between curves approximates the log hazard ratio between groups."),
                     "</li></ul><p>",
@@ -5390,7 +5400,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     '</strong><ul style="margin: 5px 0; padding-left: 20px;"><li>',
                     .("<strong>Two curves:</strong> Higher marker values (above cut-off) vs lower marker values (at or below cut-off)"),
                     "</li><li>",
-                    .("<strong>Separation:</strong> Wider gap between curves = stronger prognostic effect"),
+                    .("The vertical gap estimates an absolute difference in survival probabilities at that time. Selecting the split on these data can exaggerate the gap."),
                     "</li><li>",
                     .("<strong>P-value:</strong> Not shown on curves from a data-derived cut-off, because a p-value after a cut-off search is not a valid test. Use the adjusted p in the cut-off table."),
                     "</li><li>",
@@ -5404,19 +5414,19 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     '</th></tr><tr><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("Wide separation early"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Strong early prognostic effect"),
+                    .("Compare early estimates, confidence intervals and numbers at risk."),
                     '</td></tr><tr style="background-color: rgba(255, 196, 33, 0.07); color: inherit;"><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("Curves converge later"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Effect diminishes over time"),
+                    .("The absolute gap can narrow even with a constant hazard ratio."),
                     '</td></tr><tr><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("Parallel curves"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Consistent proportional hazards"),
+                    .("Ordinary survival curves cannot establish proportional hazards. Inspect the log-log plot and Schoenfeld residuals."),
                     '</td></tr><tr style="background-color: rgba(255, 196, 33, 0.07); color: inherit;"><td style="padding: 8px; border: 1px solid #ffc107;"><strong>',
                     .("Crossing curves"),
                     '</strong></td><td style="padding: 8px; border: 1px solid #ffc107;">',
-                    .("Time-dependent effects (complex interpretation)"),
+                    .("Investigate possible time-varying effects and uncertainty from sparse risk sets."),
                     '</td></tr></table></div><div style="background-color: rgba(33, 159, 43, 0.1); padding: 12px; border-radius: 5px; margin: 10px 0; color: inherit;"><h4 style="color: inherit; margin-top: 0;">',
                     .("Clinical Application Tips"),
                     '</h4><div style="background-color: rgba(255, 255, 255, 0.08); padding: 10px; border-radius: 5px; margin: 10px 0; color: inherit;"><strong>',
@@ -5456,6 +5466,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             .setExplanationContent = function(result_name, content) {
                 tryCatch({
                     self$results[[result_name]]$setContent(content)
+                    if (identical(result_name, "residualDiagnosticsExplanation"))
+                        self$results[[result_name]]$setVisible(
+                            isTRUE(self$options$showExplanations) &&
+                            isTRUE(self$options$residual_diagnostics))
                 }, error = function(e) {
                     # Silently ignore if result does not exist
                 })
@@ -5606,7 +5620,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Remove invalid values
-                valid <- !is.na(time_points) & time_points > 0
+                valid <- is.finite(time_points) & time_points > 0
                 n_dropped <- sum(!valid)
                 time_points <- time_points[valid]
 

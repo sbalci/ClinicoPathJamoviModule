@@ -138,7 +138,8 @@ test_that("the 1900 conversion still matches the bundled expected dates", {
     d <- e$datetimeconverter_excel
     r <- quietly(dtc_priv()$.processNumericVector(
         d$excel_serial_date, character(), d$excel_serial_date, force_format = "excel_serial"))
-    expect_equal(as.Date(r$parsed_dates), as.Date(d$expected_date))
+    # These serials encode local wall times. Compare their local calendar dates.
+    expect_equal(as.Date(r$parsed_dates, tz = Sys.timezone()), as.Date(d$expected_date))
 })
 
 test_that("a negative sentinel no longer decides the epoch or void the column", {

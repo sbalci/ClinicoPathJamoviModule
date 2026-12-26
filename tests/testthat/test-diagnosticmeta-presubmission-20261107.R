@@ -48,9 +48,16 @@ test_that("near-100% sensitivity is not printed as 100.0% with zero misses", {
   expect_no_match(txt, "1000 out of 1,000", fixed = TRUE)
   expect_no_match(txt, "LR- = 0.00,", fixed = TRUE)
   expect_match(txt, "99.98%", fixed = TRUE)
-  expect_match(txt, "fewer than 1 in 1,000 patients with disease", fixed = TRUE)
+  expect_match(txt, "most studies report no false negatives", fixed = TRUE)
+  expect_no_match(txt, "fewer than 1 in 1,000 patients with disease", fixed = TRUE)
   # the copy-ready text carries the same digits
   expect_match(html, "pooled sensitivity of 99.98%", fixed = TRUE)
+
+  # Exercise the rounding branch with one observed miss per 5,000 diseased patients.
+  d <- transform(ps_near_perfect(), tp = 4999, fn = 1)
+  txt <- ps_text(ps_run(d, show_analysis_summary = TRUE)$results$summary$content)
+  expect_match(txt, "99.98%", fixed = TRUE)
+  expect_match(txt, "fewer than 1 in 1,000 patients with disease", fixed = TRUE)
 })
 
 test_that("near-100% specificity is not printed as zero false alarms", {
@@ -61,6 +68,12 @@ test_that("near-100% specificity is not printed as zero false alarms", {
   expect_true(nzchar(txt))
   expect_no_match(txt, "only 0 out of 1,000", fixed = TRUE)
   expect_no_match(txt, "100.0%", fixed = TRUE)
+  expect_match(txt, "most studies report no false positives", fixed = TRUE)
+  expect_no_match(txt, "1 in 1,000 healthy individuals", fixed = TRUE)
+
+  d <- transform(d, tn = 4999, fp = 1)
+  txt <- ps_text(ps_run(d, show_analysis_summary = TRUE)$results$summary$content)
+  expect_match(txt, "99.98%", fixed = TRUE)
   expect_match(txt, "Fewer than 1 in 1,000 healthy individuals test positive", fixed = TRUE)
   expect_match(txt, "fewer than 1 in 1,000 healthy individuals will test positive", fixed = TRUE)
 })

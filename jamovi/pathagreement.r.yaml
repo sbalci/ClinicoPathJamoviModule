@@ -44,6 +44,8 @@ items:
         - agreementTrendAnalysis
         - sequenceVariable
         - referenceStandard
+        - referenceType
+        - pairwiseAnalysis
         - bootstrap
         - bootstrapCIType
         - bootstrapSamples
@@ -58,6 +60,10 @@ items:
         - caseID
         - useMetadataRows
         - multiraterMethod
+        - kripp
+        - pairwiseAnalysis
+        - krippMethod
+        - wght
         - exct
       columns:
         - name: cases
@@ -566,6 +572,7 @@ items:
         - useMetadataRows
         - pathologyContext
         - referenceStandard
+        - referenceType
     - name: diagnosticStyleDendrogram
       title: 'Diagnostic Style Dendrogram'
       type: Image
@@ -861,13 +868,13 @@ items:
           type: number
           format: zto
         - name: tendency
-          title: 'Systematic Tendency'
+          title: 'Category use vs peers'
           type: text
         - name: severity
           title: 'Disagreement Level'
           type: text
         - name: recommendation
-          title: 'Recommendation'
+          title: 'Interpretation'
           type: text
 
     - name: agreementTrendTable

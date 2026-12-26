@@ -49,6 +49,7 @@ items:
         - analysis_type
         - sampling_strategy
         - generate_recommendations
+        - variance_components
 
     - name: report_sentences
       title: Copy-Ready Report Sentences
@@ -326,6 +327,9 @@ items:
           type: text
         - name: n_cases
           title: 'Cases'
+          type: integer
+        - name: n_cv
+          title: 'Cases With Defined CV'
           type: integer
         - name: mean_value
           title: 'Mean Value'

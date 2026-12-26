@@ -57,6 +57,15 @@
 
 .dateHasTime <- function(fmt) grepl("hm", fmt, fixed = TRUE)
 
+# Date-only inputs denote the start of their civil day. If midnight is
+# skipped, use the post-transition instant only when it is still that day.
+.dateLocalMidnight <- function(utc, tz) {
+    post <- lubridate::force_tz(utc, tzone = tz, roll_dst = "post")
+    changed <- as.Date(post, tz = tz) != as.Date(utc, tz = "UTC")
+    post[which(changed)] <- NA
+    post
+}
+
 .isPartialDate <- function(x) grepl(.datePartialPattern, trimws(as.character(x)))
 
 # How many clock fields the text shows: 2 for HH:MM, 3 for HH:MM:SS, NA for a packed digit run,
@@ -72,17 +81,43 @@
     fields
 }
 
+# Validate the recorded clock before accepting the parser's normalized instant.
+# 24:00 denotes the next midnight. Leap seconds cannot be represented in POSIXct.
+.dateClockFits <- function(x, fmt) {
+    clock <- sub(" ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", "", x)
+    # Normalize packed HHMM[SS], including a date and time stored as one number.
+    prefix <- "^(?:.*[ T]|[0-9]{6}|[0-9]{8})"
+    if (endsWith(fmt, "hms"))
+        clock <- sub(paste0(prefix, "([0-9]{2})([0-9]{2})([0-9]{2})$"),
+                     "\\1:\\2:\\3", clock, perl = TRUE)
+    else
+        clock <- sub(paste0(prefix, "([0-9]{2})([0-9]{2})$"), "\\1:\\2", clock, perl = TRUE)
+    valid <- paste0("(?<![0-9:])(?:",
+                    "(?:[01]?[0-9]|2[0-3]):[0-5]?[0-9](?::[0-5]?[0-9](?:\\.[0-9]+)?)?",
+                    "|24:00(?::00(?:\\.0+)?)?)(?![0-9:.])")
+    grepl(valid, clock, perl = TRUE)
+}
+
+# The last token in "15 04 2050" is a year, but "15/04/50 2050" ends in a clock.
+.datePart <- function(x, fmt) {
+    if (!.dateHasTime(fmt)) return(x)
+    sub("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$", "", x)
+}
+
+# A final "-15" in a date by itself is not an offset. A timestamp with an
+# offset can legitimately shift across a year boundary when converted.
+.dateHasOffset <- function(x) {
+    grepl("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", x)
+}
+
 # A standalone 18xx-21xx token is the year as written, so the reading must keep it.
-# Strip trailing clock/offset suffix when checking so military HHMM times (1800-2159)
-# are never mistaken for 4-digit years, and exempt trailing ISO Z / UTC offsets that
-# legitimately shift across a year boundary in another timezone.
-.dateYearKept <- function(x, parsed) {
-    date_part <- sub("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$", "", x)
+.dateYearKept <- function(x, parsed, fmt) {
+    date_part <- .datePart(x, fmt)
     tokens <- regmatches(date_part, gregexpr(.dateYearPattern, date_part, perl = TRUE))
     years <- base::format(parsed, "%Y")
     kept <- as.logical(mapply(function(t, y) length(t) == 0L || is.na(y) || y %in% t,
                               tokens, years, USE.NAMES = FALSE))
-    kept | grepl("([ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", x)
+    kept | .dateHasOffset(x)
 }
 
 # TRUE where the text can be a value of `fmt`, FALSE where `parsed` could only have come from
@@ -98,8 +133,12 @@
     if (.dateHasTime(fmt)) {
         fields <- .dateClockFields(x)
         fits <- fits & (is.na(fields) | fields == (if (endsWith(fmt, "hms")) 3L else 2L))
+        fits <- fits & .dateClockFits(x, fmt)
+        # The written year still belongs to 31 December at 24:00.
+        rollover <- which(fits & grepl("[ T]24:?00(:?00(\\.0+)?)?$", x))
+        if (length(rollover)) parsed[rollover] <- parsed[rollover] - 1
     }
-    fits & .dateYearKept(x, parsed)
+    fits & .dateYearKept(x, parsed, fmt)
 }
 
 # Read x under fmt. A date-only format returns a Date, a time format a POSIXct in tz.
@@ -130,7 +169,7 @@
     txt <- as.character(raw[ok])
     year <- base::format(parsed[ok], "%Y")
     # A value with a zone offset or Z is converted: 2020-12-31T23:30Z in UTC+3 is honestly in 2021.
-    offset <- grepl("([ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", txt)
+    offset <- .dateHasOffset(trimws(txt))
     hit <- which(!offset & !mapply(grepl, year, txt, MoreArgs = list(fixed = TRUE), USE.NAMES = FALSE))
     list(n = length(hit),
          raw = if (length(hit)) txt[hit[1]] else NULL,

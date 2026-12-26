@@ -76,7 +76,33 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
         #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
-        # Add a notice to the collection
+        # Midnight may be skipped. Only accept the transition if it stays on this date.
+        .calendarMidnight = function(utc, tz) {
+            .dateLocalMidnight(utc, tz)
+        },
+
+        .reportClockGap = function(utc, tz_info, examples) {
+            midnight <- as.POSIXct(as.Date(utc, tz = "UTC"), tz = "UTC")
+            skipped <- is.na(private$.calendarMidnight(midnight, tz_info$tz))
+            if (any(skipped))
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Skipped Calendar Date"),
+                    content = .fmt(
+                        .("{count} value(s) were left empty because the calendar date did not exist in {tz} (first affected date {example}). Verify the recorded date and timezone."),
+                        count = sum(skipped), tz = tz_info$summary,
+                        example = base::format(utc[which(skipped)[1]], "%Y-%m-%d", tz = "UTC")))
+            if (any(!skipped))
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Times In A Daylight-Saving Gap"),
+                    content = .fmt(
+                        .("{count} value(s) could not be converted because that clock time does not exist in the {tz} timezone: it falls in the hour skipped when daylight-saving time starts (first: {example}). \u2022 These rows are left empty. \u2022 If the times were recorded in UTC or another fixed offset, set Timezone to UTC; otherwise correct the times at source."),
+                        count = sum(!skipped),
+                        tz = tz_info$summary,
+                        example = examples[which(!skipped)[1]]))
+        },
+
         # An Excel serial is a wall-clock date and time with no timezone: read it in the
         # selected timezone, as text dates are, so a serial and a text date for the same day
         # give the same instant (a UTC reading put them hours apart in the numeric output).
@@ -86,16 +112,17 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             utc <- as.POSIXct(round(numeric_vector * 86400), origin = origin, tz = 'UTC')
             tz_info <- private$.resolveTimezone()
             out <- lubridate::force_tz(utc, tzone = tz_info$tz)
+            # A whole serial denotes a date. As for Date and date-only text inputs,
+            # use the post-transition instant if midnight is skipped on that day.
+            # Preserve failures for explicit clocks and entirely skipped calendar dates.
+            idx <- which(is.na(out) & is.finite(numeric_vector) &
+                         numeric_vector == trunc(numeric_vector))
+            if (length(idx))
+                out[idx] <- private$.calendarMidnight(utc[idx], tz_info$tz)
             gap <- !is.na(utc) & is.na(out)
             if (any(gap))
-                private$.addNotice(
-                    type = "WARNING",
-                    title = .("Times In A Daylight-Saving Gap"),
-                    content = .fmt(
-                        .("{count} value(s) could not be converted because that clock time does not exist in the {tz} timezone: it falls in the hour skipped when daylight-saving time starts (first: {example}). \u2022 These rows are left empty. \u2022 If the times were recorded in UTC or another fixed offset, set Timezone to UTC; otherwise correct the times at source."),
-                        count = sum(gap),
-                        tz = tz_info$summary,
-                        example = base::format(utc[which(gap)[1]], "%Y-%m-%d %H:%M:%S")))
+                private$.reportClockGap(utc[gap], tz_info,
+                    base::format(utc[gap], "%Y-%m-%d %H:%M:%S"))
             out
         },
 
@@ -357,12 +384,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # behaviour is gated on it.
         .fourDigitYearPattern = "(?<![0-9])[0-9]{4}(?![0-9])|[0-9]{7,}",
 
-        .hasTwoDigitYear = function(x) {
+        .hasTwoDigitYear = function(x, fmt) {
             v <- as.character(x)
             v <- v[!is.na(v) & nzchar(trimws(v))]
             if (length(v) == 0) return(FALSE)
-            # Strip trailing clock/offset suffix so HHMM (1430) or +0300 is not read as a 4-digit year.
-            v_date <- sub("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$", "", trimws(v))
+            # In "15 Apr 2050", 2050 is a year. Only a time format can end in HHMM.
+            v_date <- .datePart(trimws(v), fmt)
             !any(grepl(private$.fourDigitYearPattern, v_date, perl = TRUE))
         },
 
@@ -408,6 +435,21 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             quality_vector <- vector
 
+            # Keep the source value in the preview. Infinite instants are
+            # conversion failures, not local dates skipped by a timezone change.
+            if (inherits(vector, c("Date", "POSIXt"))) {
+                bad <- which(is.infinite(vector) | is.nan(vector))
+                if (length(bad)) {
+                    private$.addNotice(
+                        type = "WARNING", title = .("Implausible Dates Detected"),
+                        content = .fmt(
+                            .("Date and time values must be finite. Check {count} value(s) in {column}, starting at row {row}. Correct invalid values or leave them missing."),
+                            count = length(bad), column = self$options$datetime_var,
+                            row = rownames(self$data)[bad[1L]]))
+                    vector[bad] <- NA
+                }
+            }
+
             # Every format() call in this file is qualified base::format on purpose.
             #
             # NAMESPACE does a blanket `import(jmvcore)`, and jmvcore exports its own
@@ -422,20 +464,14 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             #     visible error.
             # Keep the base:: qualifier on any format() added here.
             if (inherits(vector, c('POSIXct', 'POSIXt'))) {
-                # HONOUR THE TIMEZONE OPTION HERE TOO.
-                # as_datetime() keeps the incoming tzone, so the option had NO effect
-                # on this branch -- while the Summary went on asserting "Timezone: UTC".
-                # A multi-centre study standardised to UTC got local-clock hours, and at
-                # day boundaries the wrong DATE, under a label saying otherwise.
-                # with_tz() re-expresses the same instant in the requested zone: the
-                # moment is unchanged, only the calendar/clock fields the components are
-                # read from. tz = "" (the "system" default) means local, which is what
-                # this branch already did, so the default path is unchanged.
+                # as_datetime() preserves the source zone. Express the same instant
+                # in the zone shown in the summary, including the system default.
                 parsed_dates <- lubridate::as_datetime(vector)
                 .tz_req <- private$.resolveTimezone()$tz
-                if (nzchar(.tz_req))
+                if (!nzchar(.tz_req)) .tz_req <- Sys.timezone()
+                if (!is.na(.tz_req) && nzchar(.tz_req))
                     parsed_dates <- lubridate::with_tz(parsed_dates, tzone = .tz_req)
-                original_display <- base::format(vector, usetz = TRUE)
+                original_display <- base::format(quality_vector, usetz = TRUE)
                 notes <- c(notes, .("Detected POSIXct/POSIXt input; using supplied datetimes directly."))
                 format_hint <- 'posixct'
                 return(list(
@@ -450,15 +486,13 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (inherits(vector, 'Date')) {
-                # as.POSIXct(<Date>, tz = "UTC") is UTC midnight; force_tz() with
-                # roll_dst = "post" keeps the 00:00 calendar date and moves the
-                # instant to midnight in the requested zone (matching .parseDatetime()
-                # and avoiding the -1 day shift of bare as.POSIXct(<Date>) in
-                # timezones west of UTC).
-                parsed_dates <- lubridate::force_tz(as.POSIXct(vector, tz = "UTC"),
-                                                    tzone = private$.resolveTimezone()$tz,
-                                                    roll_dst = "post")
-                original_display <- base::format(vector)
+                tz_info <- private$.resolveTimezone()
+                utc <- as.POSIXct(vector, tz = "UTC")
+                parsed_dates <- private$.calendarMidnight(utc, tz_info$tz)
+                original_display <- base::format(quality_vector)
+                gap <- !is.na(utc) & is.na(parsed_dates)
+                if (any(gap))
+                    private$.reportClockGap(utc[gap], tz_info, original_display[gap])
                 notes <- c(notes, .("Detected Date input; converted to POSIXct at midnight."))
                 format_hint <- 'date'
                 return(list(
@@ -1066,9 +1100,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # does not contain. roll_dst moves it to the first instant of that day.
                 parsed_dates <- if (.dateHasTime(format))
                     .parseDateText(datetime_vector, format, tz = tz)
-                else lubridate::force_tz(
-                    as.POSIXct(.parseDateText(datetime_vector, format), tz = "UTC"),
-                    tzone = tz, roll_dst = "post")
+                else private$.calendarMidnight(
+                    as.POSIXct(.parseDateText(datetime_vector, format), tz = "UTC"), tz)
                 private$.flagImplausibleYears(parsed_dates)
                 return(parsed_dates)
             }, error = function(e) {
@@ -1368,7 +1401,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # @param parsed Parsed POSIXct datetime values
         # @param n Number of rows to display
         # @return HTML string containing formatted preview table
-        .generatePreviewTable = function(original, parsed, n = 50) {
+        .generatePreviewTable = function(original, parsed, n = 50, row_nums = seq_along(original)) {
             # Generate HTML preview table
 
             n_clean <- suppressWarnings(as.integer(n)[1])
@@ -1383,12 +1416,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</p>"))
             }
 
-            return(private$.formatPreviewGuide(original, parsed, n_show))
+            return(private$.formatPreviewGuide(original, parsed, n_show, row_nums))
         },
 
-        .formatPreviewGuide = function(original, parsed, n_show) {
+        .formatPreviewGuide = function(original, parsed, n_show, row_nums = seq_len(n_show)) {
             index <- seq_len(n_show)
-            values <- data.frame(row = index, original = as.character(original[index]),
+            values <- data.frame(row = row_nums[index], original = as.character(original[index]),
                 converted = private$.datetimeText(parsed[index]),
                 status = ifelse(is.na(original[index]), "-",
                     ifelse(is.na(parsed[index]), .("Failed"), .("OK"))))
@@ -1402,7 +1435,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # @param components List of extracted components (year, month, day, etc.)
         # @param n Number of rows to display
         # @return HTML string containing formatted component preview table
-        .generateComponentPreview = function(components, n = 50) {
+        .generateComponentPreview = function(components, n = 50, row_nums = seq_along(components[[1L]])) {
             # Generate HTML preview of extracted components
 
             if (length(components) == 0) {
@@ -1423,11 +1456,11 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</p>"))
             }
 
-            return(private$.formatComponentPreviewGuide(components, n_show))
+            return(private$.formatComponentPreviewGuide(components, n_show, row_nums))
         },
 
-        .formatComponentPreviewGuide = function(components, n_show) {
-            values <- data.frame(row = seq_len(n_show), check.names = FALSE)
+        .formatComponentPreviewGuide = function(components, n_show, row_nums = seq_len(n_show)) {
+            values <- data.frame(row = row_nums[seq_len(n_show)], check.names = FALSE)
             int_components <- c("year", "month", "day", "hour", "minute",
                                 "weeknum", "quarter", "dayofyear")
             for (name in names(components)) {
@@ -2067,7 +2100,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             title = .("Values That Cannot Have This Format"),
                             class = "date-suspect",
                             content = .fmt(
-                                .("{count} value(s) were left empty because their text cannot have the format {fmt}, for example \"{example}\". \u2022 Reading them would mean splitting digits in the wrong place or inventing a day that was never recorded. \u2022 Choose the format that matches the text, or select Auto-detect."),
+                                .("{count} value(s) were left empty because they do not match {fmt}, for example \"{example}\". Check the date format, missing fields and clock ranges. Hour 24 is valid only at exactly 24:00. Seconds must be below 60."),
                                 count = length(.misfit),
                                 fmt = private$.formatLabel(detected_format),
                                 example = as.character(parsing_vector[.misfit[1]])))
@@ -2087,18 +2120,14 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # no gaps, so the difference is exactly the nonexistent times.
                     if (!identical(tz_to_use, "UTC")) {
                         .gap <- !is.na(parsing_vector) & is.na(parsed_dates)
-                        if (any(.gap))
-                            .gap[.gap] <- !is.na(
-                                .parseDateText(parsing_vector[.gap], detected_format, tz = "UTC"))
-                        if (any(.gap))
-                            private$.addNotice(
-                                type = "WARNING",
-                                title = .("Times In A Daylight-Saving Gap"),
-                                content = .fmt(
-                                    .("{count} value(s) could not be converted because that clock time does not exist in the {tz} timezone: it falls in the hour skipped when daylight-saving time starts (first: {example}). \u2022 These rows are left empty. \u2022 If the times were recorded in UTC or another fixed offset, set Timezone to UTC; otherwise correct the times at source."),
-                                    count = sum(.gap),
-                                    tz = tz_info$summary,
-                                    example = as.character(parsing_vector[which(.gap)[1]])))
+                        if (any(.gap)) {
+                            examples <- as.character(parsing_vector[.gap])
+                            utc <- as.POSIXct(.parseDateText(examples, detected_format, tz = "UTC"),
+                                              tz = "UTC")
+                            valid <- !is.na(utc)
+                            if (any(valid))
+                                private$.reportClockGap(utc[valid], tz_info, examples[valid])
+                        }
                     }
 
                     # TWO-DIGIT YEARS AND THE CENTURY PIVOT.
@@ -2111,7 +2140,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # Gated on the source having NO four-digit run, so a column with real
                     # four-digit years (where a future date is usually a planned visit)
                     # is never touched.
-                    private$.twoDigitYearSource <- private$.hasTwoDigitYear(parsing_vector)
+                    private$.twoDigitYearSource <- private$.hasTwoDigitYear(
+                        parsing_vector, detected_format)
                     if (identical(self$options$two_digit_year, "past") &&
                         !private$.twoDigitYearSource) {
                         # The gate is all-or-nothing over the column, so ONE value with a
@@ -2133,7 +2163,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     if (identical(self$options$two_digit_year, "past") &&
                         private$.twoDigitYearSource) {
-                        .future <- !is.na(parsed_dates) & parsed_dates > Sys.time()
+                        .future <- !is.na(parsed_dates) &
+                            as.Date(parsed_dates, tz = tz_to_use) > as.Date(Sys.time(), tz = tz_to_use)
                         if (any(.future)) {
                             # On the clock, in UTC: a 19xx date can land on a day with no
                             # midnight in this zone, which emptied it with no notice at all.
@@ -2342,11 +2373,13 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             quality_html <- private$.formatQualityMetricsGuide(quality, success_rate_display)
             self$results$qualityMetrics$setContent(quality_html)
 
-            # Generate preview table
+            # Use one source row mapping for both previews and all exported columns.
+            out_row_nums <- .survivalRowIds(data)
+
             preview_html <- private$.generatePreviewTable(
                 original_display,
                 parsed_dates,
-                self$options$preview_rows
+                self$options$preview_rows, row_nums = out_row_nums
             )
             self$results$previewTable$setContent(preview_html)
 
@@ -2358,7 +2391,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (length(components) > 0) {
                 component_preview_html <- private$.generateComponentPreview(
                     components,
-                    self$options$preview_rows
+                    self$options$preview_rows, row_nums = out_row_nums
                 )
                 self$results$componentPreview$setContent(component_preview_html)
             } else {
@@ -2366,16 +2399,6 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     paste0("<p><em>", .("No components selected for extraction. Use the preview checkboxes or 'Add to Data' toggles in the left panel to extract datetime components."), "</em></p>")
                 )
             }
-
-            # rownames() on a data.frame with automatic row names rebuilds the whole
-            # character vector on every call; the 13 writes below shared it 13 times.
-            # jmvcore's Output$setRowNums() does a bare as.integer(), so a frame with
-            # character row names stores NA row numbers against correct values -- a
-            # silent mis-mapping. jamovi's own data always has integer-coercible names;
-            # this only guards the R-API path.
-            out_row_nums <- rownames(data)
-            if (anyNA(suppressWarnings(as.integer(out_row_nums))))
-                out_row_nums <- seq_len(nrow(data))
 
             # Add outputs to dataset.
             #

@@ -7,9 +7,17 @@
 #
 # The cutpoint helpers are exercised as the REAL functions taken off the R6
 # generator, so the test fails if the source changes -- it does not re-implement
-# them. singlearmClass sources standalone because R6 evaluates `inherit` lazily.
+# them.
 
 library(testthat)
+
+.cif_test_namespace <- function() {
+  path <- testthat::test_path("..", "..", "DESCRIPTION")
+  pkg <- if (file.exists(path)) read.dcf(path, fields = "Package")[1, 1] else
+    testthat::testing_package()
+  if (length(pkg) != 1L || is.na(pkg) || !nzchar(pkg)) stop("Missing package context")
+  asNamespace(pkg)
+}
 
 .singlearm_src <- function() {
   for (p in c("../../R/singlearm.b.R", "../R/singlearm.b.R", "R/singlearm.b.R"))
@@ -18,18 +26,14 @@ library(testthat)
 }
 
 .singlearm_stub <- function(timetypeoutput = "months") {
-  src <- .singlearm_src()
-  skip_if(is.null(src), "R/singlearm.b.R not available (installed-package check)")
-
-  e <- new.env(parent = globalenv())
-  suppressWarnings(suppressMessages(sys.source(src, envir = e)))
-  pm <- e$singlearmClass$private_methods
+  ns <- .cif_test_namespace()
+  pm <- get("singlearmClass", envir = ns, inherits = FALSE)$private_methods
 
   log <- new.env(parent = emptyenv())
   log$msgs <- character()
   add <- function(kind) function(m) log$msgs <- c(log$msgs, paste0(kind, ": ", m))
 
-  stub <- new.env(parent = globalenv())
+  stub <- new.env(parent = ns)
   stub$. <- jmvcore::`.`
   bind <- function(f) { environment(f) <- stub; f }
   # jmvcore's .() resolves `self` from the calling frame and calls

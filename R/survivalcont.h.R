@@ -2212,13 +2212,13 @@ survivalcontBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   groups); the observed survival ordering must be read from the results and
 #'   is not assumed in advance.
 #' @param cutoff_method Method for finding multiple cut-offs. Quantile-based
-#'   uses equally spaced quantiles. Recursive repeatedly finds an optimal split
-#'   after excluding observations close to earlier splits. Tree-based uses
-#'   survival-tree splits. Minimum P-value exhaustively searches up to 1000
-#'   admissible combinations; for larger candidate spaces it evaluates 1000
-#'   unique combinations selected reproducibly from the Random seed. All
-#'   data-derived cut-offs and their group comparisons are exploratory and
-#'   require external validation.
+#'   uses equally spaced quantiles. Recursive compares eligible subgroups and
+#'   splits the one with the largest standardized log-rank statistic. Both
+#'   children must meet the minimum size. Tree-based uses survival-tree splits.
+#'   Minimum P-value exhaustively searches up to 1000 admissible combinations;
+#'   for larger candidate spaces it evaluates 1000 unique combinations selected
+#'   reproducibly from the Random seed. All data-derived cut-offs and their
+#'   group comparisons are exploratory and require external validation.
 #' @param min_group_size Minimum percentage of patients required in each group
 #'   created by cut-offs. Prevents creating groups with insufficient sample
 #'   sizes for reliable analysis.

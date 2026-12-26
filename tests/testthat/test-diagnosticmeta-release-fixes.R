@@ -167,7 +167,8 @@ test_that("no heterogeneity is claimed when none was estimated", {
 
   bn <- notes_of(r$bivariateresults)
   # the wide interval is still shown, with its width attributed correctly
-  expect_true(any(grepl("most of the width comes from having only", bn, fixed = TRUE)))
+  expect_true(any(grepl("smaller than the uncertainty in the pooled mean itself (only 3 studies)",
+                        bn, fixed = TRUE)))
   # and no correlation is printed off two variance components that are zero
   expect_true(any(grepl("not identifiable", bn, fixed = TRUE)))
   expect_false(any(grepl("suggests a threshold effect", bn, fixed = TRUE)))

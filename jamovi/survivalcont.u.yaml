@@ -291,7 +291,7 @@ children:
                 format: string
                 enable: (findcut || multiple_cutoffs)
                 width: large
-                label: "Survival time points (default: 1, 3, 5 years)"
+                label: "Survival time points in the selected unit"
   - type: CollapseBox
     label: Advanced Analysis Options
     collapsed: true

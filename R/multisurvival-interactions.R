@@ -8,10 +8,30 @@
 #'
 #' @noRd
 
+# Cox and finalfit identify a treatment contrast by joining its variable name
+# and level with no separator. A numeric stage2 can therefore share the key of
+# stage at level 2. Protect the keys before fitting, including reference rows
+# used by finalfit. The caller attaches the original labels after this step.
+.coxPredictorNames <- function(data, predictors) {
+  nm <- names(data)
+  if (length(predictors) < 2L) return(nm)
+  keys <- lapply(predictors, function(i) {
+    lv <- levels(data[[i]])
+    if (is.null(lv)) return(nm[i])
+    unique(c(nm[i], paste0(nm[i], lv)))
+  })
+  if (anyDuplicated(unlist(keys, use.names = FALSE))) {
+    # The capital letters cannot occur in janitor's lower-case cleaned names.
+    # A terminator keeps even the keys for columns 1 and 10 prefix-free.
+    nm[predictors] <- paste0("coxTerm", seq_along(predictors), "X")
+  }
+  nm
+}
+
 # Map interaction terms from jamovi display labels to real column names.
 # `interactions`: list of character vectors (self$options$interactions).
 # `all_labels`  : named list (names = real columns, values = display labels).
-.mapInteractionTerms <- function(interactions, all_labels) {
+.mapInteractionTerms <- function(interactions, all_labels, strict = FALSE) {
   if (is.null(interactions) || length(interactions) == 0)
     return(list())
 
@@ -24,13 +44,19 @@
     interactions <- jmvcore::decomposeFormula(interactions)
 
   lapply(interactions, function(term) {
-    # Strip a leading tilde and surrounding whitespace, and drop empty pieces.
-    term <- trimws(sub("^\\s*~\\s*", "", as.character(term)))
-    term <- term[nzchar(term)]
-    vapply(term, function(component) {
-      real <- names(all_labels)[match(component, all_labels)]
-      if (length(real) == 0 || is.na(real)) component else real
-    }, character(1), USE.NAMES = FALSE)
+    # A tilde or leading space can be part of a literal data column name.
+    # Try trimming, then the legacy formula spelling, only on unmatched names.
+    term <- as.character(term)
+    idx <- match(term, all_labels)
+    padded <- is.na(idx)
+    idx[padded] <- match(trimws(term[padded]), all_labels)
+    legacy <- is.na(idx) & grepl("^\\s*~", term)
+    idx[legacy] <- match(trimws(sub("^\\s*~", "", term[legacy])), all_labels)
+    mapped <- names(all_labels)[idx]
+    # Standalone callers can supply already-resolved names. The analysis
+    # requires selected source labels and rejects any unresolved component.
+    if (!strict) mapped[is.na(idx)] <- term[is.na(idx)]
+    unname(mapped)
   })
 }
 

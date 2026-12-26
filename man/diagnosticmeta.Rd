@@ -44,7 +44,10 @@ diagnosticmeta(
 
 \item{true_negatives}{Number of true negative results in each study}
 
-\item{covariate}{Optional covariate for meta-regression analysis}
+\item{covariate}{Optional covariate for meta-regression. Studies with a
+missing or blank covariate are excluded from the regression and may still
+contribute to pooling. A missing factor level in R counts as missing. An
+explicitly named category such as 'Unknown' remains a level in the model.}
 
 \item{bivariate_analysis}{Perform bivariate random-effects meta-analysis}
 
@@ -89,13 +92,14 @@ pooled results (only the study points of the forest and SROC plots differ),
 so 'zero_cells' is the alternative to compare when checking how sensitive a
 result is to the correction. 'zero_cells' adds 0.5 only to the zero cells
 themselves. 'reciprocal_n' adds 1/N to all cells of affected studies, where
-N is the study's total sample size; a cell of 1/N gives that study a logit
-variance of about N, so the zero-cell studies (the 100 percent sensitivity
-or specificity studies) get almost no weight and the pooled accuracy is
-biased downward. In simulations of high-accuracy tests its 95 percent
-confidence interval for pooled sensitivity covered the true value in only
-31-55 percent of meta-analyses, against 58-69 percent under the default; it
-is not a published correction, so prefer the default. Deeks' test and the
+N is the study's total sample size; a corrected cell of 1/N can give the
+affected logit a variance of about N and the estimate almost no weight. A
+zero cell can correspond to zero or perfect sensitivity or specificity. The
+direction of the change in pooled accuracy depends on the data and the
+weights. In simulations of high-accuracy tests its 95 percent confidence
+interval for pooled sensitivity covered the true value in only 31-55
+percent of meta-analyses, against 58-69 percent under the default; it is
+not a published correction, so prefer the default. Deeks' test and the
 funnel plot always use the raw counts, whatever this setting: when any
 study has a zero cell they add 0.5 to EVERY study (correcting only the
 affected studies would build a size-related trend into the test's own

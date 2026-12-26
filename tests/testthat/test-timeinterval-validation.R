@@ -248,7 +248,8 @@ test_that("VAL-timeinterval-03: landmark plausibility and unit-mixup warnings us
   res_na <- timeinterval(data = df_na, dx_date = "s", fu_date = "e",
                          time_format = "ymd", output_unit = "days",
                          use_landmark = TRUE, landmark_time = 6)
-  expect_match(res_na$messages$content, "entering a value meant as months while the output unit is days", fixed = TRUE)
+  expect_match(res_na$messages$content, "excluded no participants with known follow-up", fixed = TRUE)
+  expect_match(res_na$messages$content, "same unit as the results (days)", fixed = TRUE)
 
   # (2) Late-landmark warning must not fire when only 6 of 20 (30%) post-filter observations are below landmark
   df_neg <- data.frame(
@@ -259,7 +260,8 @@ test_that("VAL-timeinterval-03: landmark plausibility and unit-mixup warnings us
   res_neg <- timeinterval(data = df_neg, dx_date = "s", fu_date = "e",
                           time_format = "ymd", output_unit = "months",
                           remove_negative = TRUE, use_landmark = TRUE, landmark_time = 6)
-  expect_false(grepl("more than half the cohort could not reach it", res_neg$messages$content, fixed = TRUE))
+  expect_false(grepl("later than the median observed interval", res_neg$messages$content,
+                     fixed = TRUE))
 })
 
 test_that("VAL-timeinterval-04: ymdhms timestamps on today's date are not falsely flagged as future dates", {

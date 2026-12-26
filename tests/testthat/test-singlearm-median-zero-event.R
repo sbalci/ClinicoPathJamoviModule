@@ -14,21 +14,19 @@
 
 library(testthat)
 
-.msrc <- function(file) {
-  for (p in c(file.path("../../R", file), file.path("../R", file), file.path("R", file)))
-    if (file.exists(p)) return(p)
-  # R CMD check runs against the INSTALLED package, where R/*.b.R is gone.
-  testthat::skip(paste0("R/", file, " not available (installed-package check)"))
+.median_test_namespace <- function() {
+  path <- testthat::test_path("..", "..", "DESCRIPTION")
+  pkg <- if (file.exists(path)) read.dcf(path, fields = "Package")[1, 1] else
+    testthat::testing_package()
+  if (length(pkg) != 1L || is.na(pkg) || !nzchar(pkg)) stop("Missing package context")
+  asNamespace(pkg)
 }
 
 .median_run <- function(status, times = seq(2, 60, length.out = length(status)),
                         competing = FALSE, timetypeoutput = "months",
                         estimand = "overall survival") {
-  src <- .msrc("singlearm.b.R")
-
-  e <- new.env(parent = globalenv())
-  suppressWarnings(suppressMessages(sys.source(src, envir = e)))
-  pm <- e$singlearmClass$private_methods
+  ns <- .median_test_namespace()
+  pm <- get("singlearmClass", envir = ns, inherits = FALSE)$private_methods
 
   rec <- new.env(parent = emptyenv())
   rec$titles <- list(); rec$content <- list(); rec$notes <- list()
@@ -49,13 +47,8 @@ library(testthat)
   )
   add <- function(kind) function(m) rec$msgs <- c(rec$msgs, paste0(kind, ": ", m))
 
-  stub <- new.env(parent = globalenv())
+  stub <- new.env(parent = ns)
   bind <- function(f) { environment(f) <- stub; f }
-  # singlearm.b.R is sourced on its own; give it the R/utils.R helpers it calls
-  # (.fmt, .footnoteMissingCells, ...), which otherwise resolve only under load_all().
-  u <- new.env(parent = globalenv())
-  suppressWarnings(suppressMessages(sys.source(.msrc("utils.R"), envir = u)))
-  for (nm in ls(u, all.names = TRUE)) assign(nm, get(nm, envir = u), envir = stub)
   stub$. <- function(x, ...) x                     # translation shim
   stub$`%>%` <- magrittr::`%>%`
   stub$self <- list(
@@ -149,13 +142,11 @@ test_that("L1/L2: a competing-risk cohort WITH events is unchanged by the zero-e
 
 .clinical_summary <- function(cells, competing, max_time = 48,
                               estimand = "overall survival") {
-  src <- .msrc("singlearm.b.R")
-  e <- new.env(parent = globalenv())
-  suppressWarnings(suppressMessages(sys.source(src, envir = e)))
-  f <- e$singlearmClass$private_methods$.generateClinicalSummary
+  ns <- .median_test_namespace()
+  f <- get("singlearmClass", envir = ns, inherits = FALSE)$private_methods$.generateClinicalSummary
 
   rec <- new.env(parent = emptyenv()); rec$html <- NULL
-  stub <- new.env(parent = globalenv())
+  stub <- new.env(parent = ns)
   stub$. <- function(x, ...) x
   stub$self <- list(
     options = list(timetypeoutput = "months"),
@@ -169,7 +160,7 @@ test_that("L1/L2: a competing-risk cohort WITH events is unchanged by the zero-e
     .isCompetingRisk = function(...) competing,
     .eventRecode     = list(estimand = estimand),
     .landmarkSuffix  = function() "")
-  stub$private$.estimandMeta <- e$singlearmClass$private_methods$.estimandMeta
+  stub$private$.estimandMeta <- get("singlearmClass", envir = ns, inherits = FALSE)$private_methods$.estimandMeta
   environment(stub$private$.estimandMeta) <- stub
   environment(f) <- stub
   f(list(data_quality = list(max_time = max_time)))

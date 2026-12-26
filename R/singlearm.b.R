@@ -135,6 +135,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         .infoMessages = character(0),
 
       .init = function() {
+          if (!private$.validateInputs()$continue_analysis)
+            .clearIncompleteHtml(self$results)
           .initEventRecodeTable(self$results$eventRecodeTable, self$options)
           # R6 field defaults are shallow-copied. An environment declared in
           # `private = list()` is therefore shared by every instance unless it
@@ -247,19 +249,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               metric = unname(dq_labels[[key]]), value = NA, assessment = NA)), silent = TRUE)
         }
 
-        for (spec in list(
-          c("cifTable", "estimand"), c("cifTable", "support"),
-          c("medianTable", "rmst"), c("medianTable", "cr_ci"),
-          c("medianTable", "ci_method"),
-          c("survTable", "cif_note"), c("survTable", "boundary_ci"),
-          c("personTimeTable", "ci"),
-          c("baselineHazardTable", "method"),
-          c("dataQualityTable", "grading"),
-          c("cifTable", "landmark"), c("medianTable", "landmark"),
-          c("survTable", "landmark"), c("personTimeTable", "landmark"),
-          c("baselineHazardTable", "landmark"), c("dataQualityTable", "landmark"))) {
-          try(self$results[[spec[1]]]$setNote(spec[2], NULL), silent = TRUE)
-        }
+        .resetSurvivalRunState(self)
 
         for (nm in c("eventRecodeInfo", "clinicalSummary",
                      "medianSurvivalExplanation",
@@ -275,12 +265,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         self$results$medianSummary$setContent("")
         self$results$survTableSummary$setContent("")
         for (nm in c("eventRecodeInfo", "eventRecodeTable"))
-          self$results[[nm]]$setVisible(isTRUE(self$options$showExplanations))
-
-        for (nm in c("plot", "plot_cif", "plot2", "plot3", "plot6",
-                     "baselineHazardPlot", "smoothedHazardPlot")) {
-          try(self$results[[nm]]$setState(NULL), silent = TRUE)
-        }
+          self$results[[nm]]$setVisible(FALSE)
 
         # The two section headings are now gated declaratively on the required
         # inputs (jamovi/singlearm.r.yaml), so they do not need hiding here.
@@ -750,8 +735,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
       .survPlotLogLog = function(.data, dependent, explanatory, ...) {
         # Keep the finalfit::surv_plot styling contract (Lancet palette, font
-        # sizes, theme_classic, and theme_cleantable on the risk table) while
-        # fitting survival::survfit(..., conf.type = "log-log") so the plotted
+        # sizes and theme_classic). Keep time ticks below the risk counts so
+        # the times are unambiguous even if the two panels have different margins.
+        # Fit survival::survfit(..., conf.type = "log-log") so the plotted
         # confidence ribbon matches .getCachedSurvfit(), medianTable, and survTable.
         invisible(finalfit::surv_plot)
         args <- list(...)
@@ -775,11 +761,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (is.null(args$font.y)) args$font.y <- 14
         if (is.null(args$font.tickslab)) args$font.tickslab <- 12
         if (is.null(args$ggtheme)) args$ggtheme <- ggplot2::theme_classic()
-        ggsurv <- do.call(survminer::ggsurvplot, args)
-        if (!is.null(ggsurv$table)) {
-          ggsurv$table <- ggsurv$table + survminer::theme_cleantable()
-        }
-        ggsurv
+        do.call(survminer::ggsurvplot, args)
       },
 
       .calculateAdaptiveSpan = function(n_points) {
@@ -932,7 +914,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           n_competing = n_competing,
           n_censored = n_censored,
           event_rate = if (n_total > 0) round(n_events / n_total * 100, 1) else NA_real_,
-          median_followup = round(mfu$value, 1),
+          median_followup = .roundFollowupTime(mfu$value, 1),
           median_followup_reverse_km = mfu$reverse,
           min_time = round(min_time, 1),
           max_time = round(max_time, 1)
@@ -1034,16 +1016,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # `row_names`; selecting that variable as time or outcome then analysed
         # the internal row numbers instead of the supplied measurements.
         source_data <- self$data
-        rn_int <- suppressWarnings(as.integer(rownames(source_data)))
-        row_ids <- if (!is.null(rownames(source_data)) &&
-                       length(rn_int) == nrow(source_data) &&
-                       !anyNA(rn_int) &&
-                       all(rn_int > 0L) &&
-                       anyDuplicated(rn_int) == 0L) {
-          rn_int
-        } else {
-          seq_len(nrow(source_data))
-        }
+        row_ids <- .survivalRowIds(source_data)
         mydata <- data.frame(
           # Preserve positive integer spreadsheet row numbers when present (e.g.
           # under a jamovi row filter or subsetted data frame); fall back to
@@ -1228,8 +1201,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
           date_notes <- list(shape = "", two_digit = NULL)
           if (is_numeric_dx && is_numeric_fu) {
-              mydata[["start"]] <- .toDateTime(mydata[[dxdate]])
-              mydata[["end"]]   <- .toDateTime(mydata[[fudate]])
+              # Read both inputs before writing temporary columns such as "start".
+              dx_time <- .toDateTime(mydata[[dxdate]])
+              mydata[["end"]] <- .toDateTime(mydata[[fudate]])
+              mydata[["start"]] <- dx_time
           } else if (!is_numeric_dx && !is_numeric_fu) {
               # Handle text datetime input via lubridate
               lubridate_functions <- list(
@@ -1292,17 +1267,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           if (n_refused > 0L)
             return(NULL)
 
-          timetypeoutput <-
-            jmvcore::constructFormula(terms = self$options$timetypeoutput)
-
-
-          mydata <- mydata %>%
-            dplyr::mutate(interval = lubridate::interval(start, end))
-
-
-
-          mydata <- mydata %>%
-            dplyr::mutate(mytime = lubridate::time_length(interval, timetypeoutput))
+          interval <- lubridate::interval(mydata[["start"]], mydata[["end"]])
+          mydata[["mytime"]] <- lubridate::time_length(interval, self$options$timetypeoutput)
 
 
         }
@@ -1717,8 +1683,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           private$.todo()
           self$results$todo$setVisible(TRUE)
           return()
-        } else {
-          self$results$todo$setVisible(FALSE)
         }
 
         # Active analysis roles must be distinct. Without this guard the same
@@ -3102,7 +3066,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         person_table$addRow(rowKey=1, values=list(
           interval=if (is.null(private$.landmarkInfo)) .("Overall (0-max)") else .("Overall (from landmark)"),
           events=total_events,
-          person_time=round(total_time, 2),
+          person_time=.roundFollowupTime(total_time, 2),
           # Unrounded: round(x, 2) printed a real rate per person-day as 0 (0 to 0).
           rate=overall_rate,
           rate_ci_lower=ci_lower,
@@ -3222,7 +3186,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               person_table$addRow(rowKey=i+1, values=list(
                 interval=interval_label,
                 events=events_in_interval,
-                person_time=round(person_time_in_interval, 2),
+                person_time=.roundFollowupTime(person_time_in_interval, 2),
                 rate=interval_rate,
                 rate_ci_lower=interval_ci_lower,
                 rate_ci_upper=interval_ci_upper
@@ -3232,11 +3196,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         }
 
         # Calculate additional statistics
-        mean_follow_up <- round(total_time / nrow(mydata), 2)
+        mean_follow_up <- .roundFollowupTime(total_time / nrow(mydata), 2)
         # Reverse Kaplan-Meier, not median(observed times) -- see
         # .medianFollowUp() in R/utils-followup.R.
         mfu <- private$.followUp(mydata[[mytime]], results$alive)
-        median_follow_up <- round(mfu$value, 2)
+        median_follow_up <- .roundFollowupTime(mfu$value, 2)
         median_follow_up_label <- .medianFollowUpLabel(mfu)
         # What "median follow-up" means here, which estimator produced it, and
         # the reference. Gated on this analysis's existing explanation toggle
@@ -3245,7 +3209,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .medianFollowUpExplanation(mfu, time_unit) else ""
                 # Create summary text with interpretation
         summary_html <- paste0(
-            .pasteT(.("In this study, {nMydata} subjects were followed for a total of {totalTime} {timeUnit}{lmSuffix}, with a mean observed time (to event or censoring) of {meanFollowUp} {timeUnit} per person. During this observation period, {totalEvents} events occurred, resulting in an incidence rate of {overallRate} events per {rateMultiplier} person-{timeUnit}."), nMydata = nrow(mydata), totalTime = round(total_time, 1), timeUnit = time_unit, lmSuffix = lm_suffix, meanFollowUp = mean_follow_up, totalEvents = total_events, overallRate = signif(overall_rate, 3), rateMultiplier = rate_multiplier),
+            .pasteT(.("In this study, {nMydata} subjects were followed for a total of {totalTime} {timeUnit}{lmSuffix}, with a mean observed time (to event or censoring) of {meanFollowUp} {timeUnit} per person. During this observation period, {totalEvents} events occurred, resulting in an incidence rate of {overallRate} events per {rateMultiplier} person-{timeUnit}."), nMydata = nrow(mydata), totalTime = .roundFollowupTime(total_time, 1), timeUnit = time_unit, lmSuffix = lm_suffix, meanFollowUp = mean_follow_up, totalEvents = total_events, overallRate = signif(overall_rate, 3), rateMultiplier = rate_multiplier),
             " <p>",
             .pasteT(.("<b>Understanding the Rate Multiplier:</b> The rate multiplier of {rateMultiplier} is used to express incidence rates in clinically meaningful terms. Instead of reporting small decimal numbers (e.g., 0.05 events per {timeUnit}), we scale the rate to show events per {rateMultiplier} person-{timeUnit}. For example, {rateMultiplier} patients followed for one {timeUnit} each contribute {rateMultiplier} person-{timeUnit}; the observed aggregate rate corresponds to {overallRate} events per that amount of person-time. This standardized expression makes it easier to understand and compare rates across different studies."), rateMultiplier = rate_multiplier, timeUnit = time_unit, overallRate = signif(overall_rate, 3)),
             "</p> ",
@@ -3254,7 +3218,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "<h4>",
                 .("Person-Time Analysis Summary"),
                 "</h4><p>"),
-            .pasteT(.("Total follow-up time: <b>{totalTime} {timeUnit}</b>"), totalTime = round(total_time, 1), timeUnit = time_unit),
+            .pasteT(.("Total follow-up time: <b>{totalTime} {timeUnit}</b>"), totalTime = .roundFollowupTime(total_time, 1), timeUnit = time_unit),
             "</p> <p>",
             .pasteT(.("Mean observed time (to event or censoring): <b>{meanFollowUp} {timeUnit}</b>"), meanFollowUp = mean_follow_up, timeUnit = time_unit),
             "</p> <p>",
@@ -3627,7 +3591,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             plot_obj <- .quietly(plot_obj +
               ggplot2::scale_color_manual(values = c("#0173B2", "#DE8F05", "#CC78BC", "#029E73", "#D55E00")) +
               ggplot2::scale_fill_manual(values = c("#0173B2", "#DE8F05", "#CC78BC", "#029E73", "#D55E00")) +
-              ggtheme)
+              ggtheme + ggplot2::theme(legend.position = "none"))
 
             # Draw the risk table that was asked for.
             #
@@ -3981,7 +3945,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           )
 
         if (inherits(plot2, "ggsurvplot")) {
-          plot2$plot <- plot2$plot + ggtheme
+          plot2$plot <- plot2$plot + ggtheme + ggplot2::theme(legend.position = "none")
           .quietly(print(plot2))
         } else {
           .quietly(print(plot2 + ggtheme))
@@ -4063,7 +4027,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           )
 
         if (inherits(plot3, "ggsurvplot")) {
-          plot_obj <- plot3$plot + ggtheme
+          plot_obj <- plot3$plot + ggtheme + ggplot2::theme(legend.position = "none")
           median_formula <- jmvcore::asFormula(
             paste0(myformula, " ~ ", myfactor),
             additional_allowed_functions = c("Surv"))

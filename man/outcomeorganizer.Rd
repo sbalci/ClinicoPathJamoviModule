@@ -104,7 +104,8 @@ event might have occurred.}
 event might have occurred.}
 
 \item{adminCensoring}{If true, applies administrative censoring at a
-specified date.}
+specified follow-up time. Use the same units and time origin as Follow-up
+Time.}
 
 \item{adminDate}{Variable holding each patient's administrative cut-off on
 the follow-up time scale, in the same units and from the same origin as

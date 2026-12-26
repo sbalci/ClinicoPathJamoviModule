@@ -62,17 +62,16 @@ the two use different month-end conventions. Standardized uses fixed
 lengths (30.4375 days per month, 365.25 days per year), a constant unit for
 person-time denominators.}
 
-\item{use_landmark}{Enables conditional analysis from a specific time
-point. Useful for  studying outcomes conditional on having been followed to
-a landmark time (for example, only participants with at least 6 months of
-follow-up).}
+\item{use_landmark}{Selects follow-up strictly longer than the landmark and
+subtracts the landmark once. For example, a six-month landmark excludes
+intervals of six months or less.}
 
-\item{landmark_time}{Time point for landmark analysis in the specified
-output units.  Only participants whose follow-up reaches this time are
-included. This analysis has no event indicator, so it selects on LENGTH OF
-FOLLOW-UP, not on survival: a participant excluded here may have died early
-or may simply have been enrolled recently, and this analysis cannot tell
-the two apart.}
+\item{landmark_time}{Landmark in the chosen output unit. Only observed
+intervals strictly greater than this value qualify, including when the
+landmark is zero. This analysis has no event indicator, so it selects on
+LENGTH OF FOLLOW-UP, not on survival: a participant excluded here may have
+died early or may simply have been enrolled recently, and this analysis
+cannot tell the two apart.}
 
 \item{remove_negative}{Automatically exclude negative time intervals (end
 date before start date). Recommended for data quality assurance.}

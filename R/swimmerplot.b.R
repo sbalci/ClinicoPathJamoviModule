@@ -34,6 +34,23 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             })
         },
 
+        # Keep short nonzero times (e.g. one day in years) in numeric cells.
+        .timeValue = function(x, digits = 2L, label = FALSE) {
+            small <- is.finite(x) & abs(x) < 10^(-digits)
+            out <- round(x, digits)
+            out[small] <- if (label) signif(x[small], 3) else x[small]
+            out
+        },
+
+        # Use significant figures when fixed decimals would obscure the time.
+        # Only durations use .1f in these messages. Retain translated argument order.
+        .timeSentence = function(template, ...) {
+            tiny <- function(x) is.numeric(x) && is.finite(x) && x != 0 && abs(x) < 0.1
+            if (any(vapply(list(...), tiny, logical(1))))
+                template <- gsub(".1f", ".3g", template, fixed = TRUE)
+            sprintf(template, ...)
+        },
+
         # Escape notice text and wrap it within the available results width.
         .noticeList = list(),
         # The censoring coding decided once per run by .censorCoding().
@@ -207,7 +224,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     "INFO",
                     .("How ORR and DCR are counted"),
                     sprintf(
-                        .("ORR and DCR are computed over all %d patients, as RECIST 1.1 section 4.9.1 requires: %d recorded as NE (not evaluable) and %d with no recorded response count as non-responders rather than being dropped. Over the %d CR/PR/SD/PD patients alone the rates would be ORR %.1f%% and DCR %.1f%%; those are per-protocol figures and are not what the tables report."),
+                        .("ORR and DCR are computed over all %d patients analyzed. The %d recorded as NE (not evaluable) and %d with no recorded response count as non-responders. In the response-evaluable subset of %d patients (CR/PR/SD/PD), ORR would be %.1f%% and DCR %.1f%%."),
                         n_all, n_excluded, n_missing, recist_n,
                         if (recist_n > 0) orr_count / recist_n * 100 else NA_real_,
                         if (recist_n > 0) dcr_count / recist_n * 100 else NA_real_))
@@ -231,6 +248,32 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             smp <- as.character(x[!is.na(x)])
             any(grepl("^\\d{4}-\\d{2}-\\d{2}", smp)) ||
                 any(grepl("^(19|20)\\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\\d|3[01])$", smp))
+        },
+
+        # Resolve coded raw times before any row selection: subsetting a factor
+        # can discard its jamovi "values" attribute. Plain factors carry only
+        # labels. Keep calendar labels intact for the date parser and guards.
+        .timeColumn = function(variable) {
+            x <- self$data[[variable]]
+            if (self$options$timeType != "raw" || !is.factor(x) ||
+                !is.numeric(attr(x, "values", exact = TRUE))) return(x)
+
+            labels <- trimws(as.character(x))
+            if (private$.looksLikeIsoDates(labels) ||
+                any(grepl("^([0-9]{2}/[0-9]{2}/[0-9]{4}|[0-9]{4}/[0-9]{2}/[0-9]{2})", labels)))
+                return(x)
+
+            values <- jmvcore::toNumeric(x)
+            recorded <- !is.na(labels) & nzchar(labels)
+            values[!recorded] <- NA_real_
+            shown <- suppressWarnings(as.numeric(labels))
+            if (any(recorded & (is.na(shown) | is.na(values) | shown != values))) {
+                private$.addNotice(
+                    "WARNING", .("Coded raw times"),
+                    sprintf(.("The time variable '%s' has labels that differ from its stored numeric values. The analysis uses the stored values. Check their units or supply a numeric column with the intended times."),
+                            variable))
+            }
+            values
         },
 
         # Enhanced clinical date parsing with contextual guidance
@@ -462,8 +505,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 pid_raw[!is.na(pid_raw) & !nzchar(trimws(pid_raw))] <- NA_character_
                 data.frame(
                     patient_id = pid_raw,
-                    start_time = df[[self$options$startTime]],
-                    end_time = df[[self$options$endTime]],
+                    start_time = private$.timeColumn(self$options$startTime),
+                    end_time = private$.timeColumn(self$options$endTime),
                     stringsAsFactors = FALSE
                 )
             }, error = function(e) {
@@ -478,8 +521,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 return(patient_data)
             }
             
-            for (variable in c(self$options$startTime, self$options$endTime)) {
-                values <- df[[variable]]
+            time_vars <- c(self$options$startTime, self$options$endTime)
+            for (i in seq_along(time_vars)) {
+                variable <- time_vars[i]
+                values <- patient_data[[c("start_time", "end_time")[i]]]
                 numeric_values <- if (inherits(values, c("Date", "POSIXt"))) {
                     as.numeric(values)
                 } else suppressWarnings(as.numeric(as.character(values)))
@@ -595,7 +640,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # only, and compact YYYYMMDD dates (20230115, common in registry
                 # and LIS exports) were not recognised at all, so they were
                 # subtracted as plain numbers - 8909 "months" of follow-up.
-                start_sample <- as.character(c(patient_data$start_time, patient_data$end_time))
+                start_sample <- c(as.character(patient_data$start_time),
+                                  as.character(patient_data$end_time))
                 start_sample <- start_sample[!is.na(start_sample)]
 
                 # Detect various date formats. The two-digit/two-digit/four-digit
@@ -698,7 +744,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # to be read as NE and reported as "NE Rate".
                 resp_txt <- tolower(trimws(as.character(resp)))
                 resp[!is.na(resp) & (!nzchar(resp_txt) | resp_txt %in% c("na", "n/a"))] <- NA
-                patient_data$response <- droplevels(resp)
+                # An explicit NA level (addNA) also means no recorded response.
+                patient_data$response <- droplevels(resp, exclude = NA)
 
                 # A second, NORMALISED column for the figure. The lanes were
                 # coloured by the raw factor while every table tabulated the
@@ -1032,8 +1079,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     # then order chronologically (earliest start, then earliest end)
                     # before deduplicating per patient so multi-episode results are
                     # invariant to input row order.
+                    source_dates <- private$.timeColumn(self$options[[date_opt]])
                     if (".src_row" %in% names(episodes)) {
-                        ep_dates <- self$data[[self$options[[date_opt]]]][episodes$.src_row]
+                        ep_dates <- source_dates[episodes$.src_row]
                         ep_ids <- .patientIDLabels(episodes$patient_id)
                         ep_ids[!is.na(ep_ids) & !nzchar(trimws(ep_ids))] <- NA_character_
                         nn <- which(!is.na(ep_ids) & !is.na(ep_dates) &
@@ -1062,7 +1110,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     } else {
                         vr <- attr(patient_data, "valid_rows")
                         src_df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
-                        milestone_dates <- src_df[[self$options[[date_opt]]]]
+                        milestone_dates <- if (!is.null(vr)) source_dates[vr] else source_dates
                         if (!is.null(self$options$patientID) &&
                             self$options$patientID %in% names(src_df)) {
                             src_ids <- .patientIDLabels(src_df[[self$options$patientID]])
@@ -1311,7 +1359,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         src_df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
                         # Ensure all variables exist and get their lengths
                         patient_ids <- .patientIDLabels(src_df[[self$options$patientID]])
-                        event_times <- src_df[[event_time_var]]
+                        event_times <- private$.timeColumn(event_time_var)
+                        if (!is.null(vr)) event_times <- event_times[vr]
                         event_labels <- as.character(src_df[[event_var]])
 
                         # Find the minimum length to avoid row mismatch
@@ -2412,7 +2461,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             interpretation <- list()
             
             # Timeline interpretation
-            interpretation$timeline <- sprintf(
+            interpretation$timeline <- private$.timeSentence(
                 # "Median follow-up" is the reverse-KM quantity reported in the
                 # Advanced Metrics table. What is printed here is the plain median
                 # of observed durations, shown beside the observed range - so it is
@@ -2430,7 +2479,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             )
             
             # Person-time analysis
-            interpretation$person_time <- sprintf(
+            interpretation$person_time <- private$.timeSentence(
                 .("Total person-time: %.1f %s. Mean person-time per patient: %.1f %s."),
                 stats$total_person_time,
                 private$.timeUnitWord(),
@@ -2560,7 +2609,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             lower <- suppressWarnings(as.numeric(lower %||% NA_real_))
             upper <- suppressWarnings(as.numeric(upper %||% NA_real_))
             if (!is.finite(lower) && !is.finite(upper)) return(NA_character_)
-            fmt <- function(x, nr) if (is.finite(x)) sprintf("%.*f", digits, x) else nr
+            fmt <- function(x, nr) {
+                if (!is.finite(x)) return(nr)
+                if (x != 0 && abs(x) < 10^(-digits)) return(sprintf("%.3g", x))
+                sprintf("%.*f", digits, x)
+            }
             # Not "NE": that token is the RECIST "not evaluable" category in
             # the same output.
             paste(fmt(lower, .("not estimable")), "-", fmt(upper, .("NR")))
@@ -3057,9 +3110,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # analysis, so the response rows below are cleared selectively.
             summary_table$setRow(rowKey = 1L, values = private$.tableValues(list(value = stats$n_patients)))
             summary_table$setRow(rowKey = 2L, values = private$.tableValues(list(value = stats$n_observations)))
-            summary_table$setRow(rowKey = 3L, values = private$.tableValues(list(value = round(stats$median_duration, 2))))
-            summary_table$setRow(rowKey = 4L, values = private$.tableValues(list(value = round(stats$mean_duration, 2))))
-            summary_table$setRow(rowKey = 5L, values = private$.tableValues(list(value = round(stats$total_person_time, 2))))
+            summary_table$setRow(rowKey = 3L, values = private$.tableValues(list(value = private$.timeValue(stats$median_duration))))
+            summary_table$setRow(rowKey = 4L, values = private$.tableValues(list(value = private$.timeValue(stats$mean_duration))))
+            summary_table$setRow(rowKey = 5L, values = private$.tableValues(list(value = private$.timeValue(stats$total_person_time))))
 
             # This table has one Value column carrying counts, durations and
             # percentages, and it used to have no note at all unless a response
@@ -3187,8 +3240,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 self$results$personTimeTable$addRow(rowKey = i, values = private$.tableValues(list(
                     response_type = .rocLabel(as.character(person_time_data$response[i]), note = FALSE),
                     n_patients = person_time_data$n_patients[i],
-                    total_time = round(person_time_data$total_time[i], 2),
-                    mean_time = round(person_time_data$mean_time[i], 2),
+                    total_time = private$.timeValue(person_time_data$total_time[i]),
+                    mean_time = private$.timeValue(person_time_data$mean_time[i]),
                     incidence_rate = round(person_time_data$followup_density[i], 3)
                 )))
             }
@@ -3201,8 +3254,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 self$results$personTimeTable$setNote("excluded", .fmt(
                     .("{n} of {N} patients have no recorded response and are not shown here, so these rows sum to {shown} of the {total} {unit} of total person-time reported in the summary."),
                     n = n_excl_pt, N = n_all_pt,
-                    shown = round(sum(patient_summary$person_time, na.rm = TRUE), 2),
-                    total = round(pt_all, 2), unit = private$.timeUnitWord()))
+                    shown = private$.timeValue(sum(patient_summary$person_time, na.rm = TRUE), label = TRUE),
+                    total = private$.timeValue(pt_all, label = TRUE), unit = private$.timeUnitWord()))
 
             self$results$personTimeTable$setNote("density", .fmt(
                 .("Follow-up density = patients per 100 {unit} of person-time (a descriptive measure, not an event rate). It is exactly 100 divided by Mean Time in the same row, so it carries no information beyond that column. Times are in {unit}."),
@@ -3262,7 +3315,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 ) %>%
                 dplyr::mutate(
                     time_range = paste0(
-                        round(min_time, 2), " - ", round(max_time, 2), " ", 
+                        private$.timeValue(min_time, label = TRUE), " - ",
+                        private$.timeValue(max_time, label = TRUE), " ",
                         private$.timeUnitWord()
                     )
                 )
@@ -3272,7 +3326,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 self$results$milestoneTable$addRow(rowKey = i, values = private$.tableValues(list(
                     milestone_name = .rocLabel(as.character(milestone_stats$label[i]), note = FALSE),
                     n_events = milestone_stats$n_events[i],
-                    median_time = round(milestone_stats$median_time[i], 2),
+                    median_time = private$.timeValue(milestone_stats$median_time[i]),
                     time_range = milestone_stats$time_range[i]
                 )))
             }
@@ -3328,7 +3382,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     event_type = .rocLabel(as.character(event_stats$label[i]), note = FALSE),
                     n_events = event_stats$n_events[i],
                     percent = event_stats$percent[i],
-                    median_time = round(event_stats$median_time[i], 2)
+                    median_time = private$.timeValue(event_stats$median_time[i])
                 )))
             }
 
@@ -3366,7 +3420,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             metrics <- if (!want_pt) list() else list(
                 list(
                     key = "median_followup",
-                    value = round(stats$median_followup_km, 2),
+                    value = private$.timeValue(stats$median_followup_km),
                     ci = private$.followUpCIText(stats$median_followup_ci_lower,
                                                  stats$median_followup_ci_upper),
                     unit = private$.timeUnitWord(),
@@ -3392,14 +3446,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 ),
                 list(
                     key = "iqr",
-                    value = round(stats$q3_duration - stats$q1_duration, 2),
+                    value = private$.timeValue(stats$q3_duration - stats$q1_duration),
                     ci = NA_character_,
                     unit = private$.timeUnitWord(),
                     interpretation = .("Middle 50% of follow-up duration range")
                 ),
                 list(
                     key = "person_time",
-                    value = round(stats$total_person_time, 2),
+                    value = private$.timeValue(stats$total_person_time),
                     ci = NA_character_,
                     unit = sprintf(.("%s (cumulative)"), private$.timeUnitWord()),
                     interpretation = .("Total observation time across all patients")
@@ -4248,7 +4302,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             x_label <- if (is_date_scale) .("Date") else .fmt(.("Time ({unit})"), unit = private$.timeUnitWord(opts$timeUnit))
             p <- p + ggplot2::labs(
                 title = .("Patient Timeline Analysis"),
-                subtitle = sprintf(.("N=%d patients | Median duration: %.1f %s | Total person-time: %.1f %s"),
+                subtitle = private$.timeSentence(.("N=%d patients | Median duration: %.1f %s | Total person-time: %.1f %s"),
                                  stats$n_patients, stats$median_duration, private$.timeUnitWord(opts$timeUnit),
                                  stats$total_person_time, private$.timeUnitWord(opts$timeUnit)),
                 x = x_label,
@@ -4288,7 +4342,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         "text",
                         x = stats$median_duration,
                         y = 1,
-                        label = sprintf(.("Median duration: %s"), round(stats$median_duration, 1)),
+                        label = sprintf(.("Median duration: %s"), private$.timeValue(stats$median_duration, 1, label = TRUE)),
                         colour = if (identical(opts$theme, "ggswim_dark")) "grey90" else "grey20",
                         hjust = -0.1,
                         vjust = 0,
@@ -4615,8 +4669,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                                         stats$median_followup_ci_upper,
                                         digits = 1) else NA_character_
             fu_value_text <- if (!is.na(fu_ci))
-                sprintf(.("%.1f %s (95%% CI %s)"), fu_value, private$.timeUnitWord(), fu_ci)
-                else sprintf("%.1f %s", fu_value, private$.timeUnitWord())
+                private$.timeSentence(.("%.1f %s (95%% CI %s)"), fu_value, private$.timeUnitWord(), fu_ci)
+                else private$.timeSentence("%.1f %s", fu_value, private$.timeUnitWord())
             if (identical(fu_method, "reverse_km") &&
                 !is.na(stats$median_followup_n_total) &&
                 stats$median_followup_n_total < stats$n_patients) {
@@ -4632,9 +4686,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                           else sprintf(.("%d patients"), stats$n_patients)
 
             pt_text <- if (isTRUE(self$options$personTimeAnalysis))
-                sprintf(.("Total person-time was %.1f %s."), stats$total_person_time, private$.timeUnitWord())
+                private$.timeSentence(.("Total person-time was %.1f %s."), stats$total_person_time, private$.timeUnitWord())
                 else ""
-            basic_text <- sprintf(
+            basic_text <- private$.timeSentence(
                 .("Patient timelines were analyzed using swimmer plots to visualize treatment courses and clinical outcomes. The study included %s with a %s of %s; observed durations ranged from %.1f to %.1f %s."),
                 n_pat_text,
                 fu_label,
@@ -4671,28 +4725,16 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 dcr_pct <- rates$dcr
 
                 # Calculate 95% CIs for copy-ready text
-                orr_ci_text <- ""
-                dcr_ci_text <- ""
-
-                orr_test <- if (!rates$evaluable) NULL else tryCatch({
-                    binom.test(orr_count, n_eval, conf.level = 0.95)
-                }, error = function(e) NULL)
-
-                if (inherits(orr_test, "htest")) {
-                    orr_ci_text <- sprintf("; 95%% CI: %.1f%%-%.1f%%",
-                                          orr_test$conf.int[1] * 100,
-                                          orr_test$conf.int[2] * 100)
+                rate_ci <- function(count) {
+                    if (!rates$evaluable) return("")
+                    ci <- tryCatch(stats::binom.test(count, n_eval)$conf.int,
+                                   error = function(e) NULL)
+                    if (is.null(ci)) return("")
+                    interval <- sprintf(.("95%% CI %.1f%% to %.1f%%"), ci[1] * 100, ci[2] * 100)
+                    paste0(", ", interval)
                 }
-
-                dcr_test <- if (!rates$evaluable) NULL else tryCatch({
-                    binom.test(dcr_count, n_eval, conf.level = 0.95)
-                }, error = function(e) NULL)
-
-                if (inherits(dcr_test, "htest")) {
-                    dcr_ci_text <- sprintf("; 95%% CI: %.1f%%-%.1f%%",
-                                          dcr_test$conf.int[1] * 100,
-                                          dcr_test$conf.int[2] * 100)
-                }
+                orr_ci_text <- rate_ci(orr_count)
+                dcr_ci_text <- rate_ci(dcr_count)
 
                 response_text <- if (!rates$evaluable && length(rates$unrecognised) > 0) {
                     .("Not every response value was one of CR, PR, SD, PD or NE, so objective response and disease control rates were not calculated.")

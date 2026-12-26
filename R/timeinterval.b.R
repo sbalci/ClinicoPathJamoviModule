@@ -13,7 +13,7 @@
 #' @param time_basis "standardized" (30.4375-day months, 365.25-day years) or "calendar"
 #'   (actual month lengths). Calendar is the default and matches the survival analyses;
 #'   standardized gives a constant unit for person-time denominators.
-#' @param use_landmark Enable landmark analysis (follow-up conditional on reaching the landmark time point)
+#' @param use_landmark Include only observed intervals strictly longer than the landmark.
 #' @param landmark_time Landmark time point in output units
 #' @param remove_negative Remove negative intervals (end before start)
 #' @param remove_extreme Remove extreme outliers (above extreme_multiplier x the 99th
@@ -35,7 +35,7 @@
 #' \itemize{
 #'   \item Multiple date format parsing with automatic detection
 #'   \item Flexible output units (days, weeks, months, years)
-#'   \item Landmark analysis for follow-up conditional on reaching a specified time point
+#'   \item Landmark analysis of observed follow-up beyond a specified time point
 #'   \item Person-time calculations for epidemiological studies
 #'   \item Data quality assessment and validation
 #'   \item Statistical summaries with confidence intervals
@@ -43,9 +43,9 @@
 #' }
 #'
 #' @note
-#'   **Landmark Analysis Exclusion:** When landmark analysis is enabled, participants with missing
-#'   follow-up times (NA values) are implicitly excluded from the "at-risk" cohort because their
-#'   eligibility for landmark criteria cannot be determined.
+#'   A landmark excludes missing intervals and intervals ending at or before it. At a
+#'   zero landmark, only positive intervals remain. The landmark is subtracted from
+#'   every retained interval. The analysis has no event indicator.
 #'
 #' @examples
 #' \dontrun{
@@ -350,12 +350,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             swap <- switch(fmt, dmy = "mdy", mdy = "dmy", dmy_hms = "mdy_hms", mdy_hms = "dmy_hms",
                            dmy_hm = "mdy_hm", mdy_hm = "dmy_hm", NULL)
             if (is.null(swap)) return(invisible(NULL))
-            if (!is.character(start_raw)) start_raw <- as.character(start_raw)
-            if (!is.character(end_raw))   end_raw   <- as.character(end_raw)
-
             tz_cmp <- if (is.null(tz) || !nzchar(tz)) Sys.timezone() else tz
-            sw_start <- suppressWarnings(.parseDateText(start_raw, swap, tz = tz_cmp))
-            sw_end   <- suppressWarnings(.parseDateText(end_raw, swap, tz = tz_cmp))
+            alternate <- function(raw, parsed) {
+                if (inherits(raw, c("Date", "POSIXt"))) return(parsed)
+                value <- suppressWarnings(.parseDateText(as.character(raw), swap, tz = tz_cmp))
+                if (inherits(value, "Date") && inherits(parsed, "POSIXt"))
+                    value <- .dateLocalMidnight(as.POSIXct(value, tz = "UTC"), tz_cmp)
+                value
+            }
+            sw_start <- alternate(start_raw, start_dates)
+            sw_end <- alternate(end_raw, end_dates)
 
             usable <- !is.na(start_dates) & !is.na(end_dates)
             # Compare calendar dates in the SAME timezone so evening/morning local
@@ -844,74 +848,46 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Preserve jamovi's filtered integer rownames, but normalize non-integer
             # character rownames (e.g., R API patient IDs) so Output$setRowNums()
             # never coerces them to NA_integer_.
-            rn_int <- suppressWarnings(as.integer(rownames(data)))
-            if (length(rn_int) != nrow(data) || anyNA(rn_int) || any(rn_int <= 0L) || anyDuplicated(rn_int)) {
-                rownames(data) <- as.character(seq_len(nrow(data)))
-            }
+            rownames(data) <- as.character(.survivalRowIds(data))
 
             # Convert timezone setting to lubridate format
-            tz <- if (timezone_setting == "utc") "UTC" else ""
+            tz <- if (timezone_setting == "utc") "UTC" else Sys.getenv("TZ")
 
-            is_native_temporal <- function(v) inherits(v, c("Date", "POSIXct", "POSIXlt", "POSIXt"))
-            start_native <- is_native_temporal(data[[dx_date]])
-            end_native <- is_native_temporal(data[[fu_date]])
-
-            if (start_native && end_native) {
-                # Native R Date/POSIXt columns are already parsed; bypass string parsing
-                # so midnight POSIXct timestamps ("00:00:00") are not dropped to NA and
-                # manual non-YMD formats do not reject ISO Date strings.
-                has_posix <- inherits(data[[dx_date]], "POSIXt") || inherits(data[[fu_date]], "POSIXt")
-                if (has_posix) {
-                    to_posix <- function(v) {
-                        if (inherits(v, "POSIXt")) {
-                            p <- as.POSIXct(v)
-                            if (identical(tz, "UTC")) lubridate::with_tz(p, "UTC") else p
-                        } else {
-                            as.POSIXct(base::format(v, "%Y-%m-%d"), tz = if (nzchar(tz)) tz else Sys.timezone())
-                        }
-                    }
-                    start_dates <- to_posix(data[[dx_date]])
-                    end_dates <- to_posix(data[[fu_date]])
-                    detected_format <- "ymd_hms"
-                } else {
-                    start_dates <- as.Date(data[[dx_date]])
-                    end_dates <- as.Date(data[[fu_date]])
-                    detected_format <- "ymd"
+            # Native timestamps are instants. Re-parsing their wall clocks can change
+            # the elapsed time, discard subseconds and lose a DST fold.
+            cols <- unique(c(dx_date, fu_date))
+            parsed <- lapply(data[cols], identity)
+            for (col in cols) {
+                x <- parsed[[col]]
+                if (is.numeric(x) || inherits(x, c("Date", "POSIXt"))) {
+                    bad <- which(is.infinite(x) | is.nan(x))
+                    if (length(bad))
+                        jmvcore::reject(.fmt(
+                            .("Date and time values must be finite. Check {count} value(s) in {column}, starting at row {row}. Correct invalid values or leave them missing."),
+                            count = length(bad), column = col, row = rownames(data)[bad[1L]]))
                 }
+            }
+            native <- vapply(parsed, inherits, logical(1), what = c("Date", "POSIXt"))
+            raw_cols <- cols[!native]
+            tz_out <- if (nzchar(tz)) tz else Sys.timezone()
+            epoch <- function(x) is.numeric(x) && .classifyNumericDates(x)$accepted
+            parse_text <- FALSE
+            if (!length(raw_cols)) {
+                detected_format <- if (any(vapply(parsed, inherits, logical(1), what = "POSIXt")))
+                    "ymd_hms" else "ymd"
+            } else if (all(vapply(parsed[raw_cols], epoch, logical(1)))) {
+                for (col in raw_cols)
+                    parsed[[col]] <- as.POSIXct(data[[col]], origin = "1970-01-01", tz = tz_out)
+                detected_format <- "unix_epoch"
             } else {
-                # If only one side is native POSIXt, preserve explicit HH:MM:SS on midnight rows.
-                for (col in c(dx_date, fu_date)) {
-                    if (inherits(data[[col]], "POSIXt")) {
-                        data[[col]] <- base::format(data[[col]], "%Y-%m-%d %H:%M:%S")
-                    } else if (inherits(data[[col]], "Date")) {
-                        data[[col]] <- base::format(data[[col]], "%Y-%m-%d")
-                    }
-                }
-
-                # Trust boundary: both date columns are `permitted: [factor, numeric]`,
-                # Support numeric Unix epoch seconds (matching datetimeconverter's corrected_datetime_numeric
-                # and .classifyNumericDates() in survival analyses).
-                is_unix_dx <- is.numeric(data[[dx_date]]) && .classifyNumericDates(data[[dx_date]])$accepted
-                is_unix_fu <- is.numeric(data[[fu_date]]) && .classifyNumericDates(data[[fu_date]])$accepted
-                if (is_unix_dx && is_unix_fu) {
-                    tz_out <- if (is.null(tz) || !nzchar(tz)) Sys.timezone() else tz
-                    start_dates <- as.POSIXct(data[[dx_date]], origin = "1970-01-01", tz = tz_out)
-                    end_dates   <- as.POSIXct(data[[fu_date]], origin = "1970-01-01", tz = tz_out)
-                    # Disclosed as INFO in .describeIntervalParsing(). Not stored in
-                    # .formatDetectionNote, which means "day/month order unproven" and
-                    # withholds the Clinical Summary; epoch seconds have no order to doubt.
-                    detected_format <- "unix_epoch"
-                } else {
-                # so a raw spreadsheet export can arrive as day-count serials. Checked
-                # before format detection so the guard covers an explicitly chosen
-                # (mis)format too, not just auto-detect.
-                private$.checkDateSerial(data[[dx_date]], dx_date)
-                private$.checkDateSerial(data[[fu_date]], fu_date)
+                parse_text <- TRUE
+                for (col in raw_cols)
+                    private$.checkDateSerial(data[[col]], col)
 
                 # Packed dates lose their zeros as numbers, and as text saved from numbers.
                 # The parser pads a number to an even width and no further, so YYMMDD 000105,
                 # stored as 105, would come back empty.
-                for (col in c(dx_date, fu_date)) {
+                for (col in raw_cols) {
                     digits <- if (is.numeric(data[[col]]))
                         ifelse(is.na(data[[col]]), NA_character_,
                                base::format(data[[col]], trim = TRUE, scientific = FALSE))
@@ -920,61 +896,76 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (!identical(padded, digits)) data[[col]] <- padded
                 }
 
-                # Detect date format if needed
+                # The detector ranks by the weaker column. For a mixed pair only
+                # the unparsed side provides evidence about the date format.
+                first <- raw_cols[1L]
+                last <- raw_cols[length(raw_cols)]
                 detected_format <- private$.detectDateFormat(
-                    data[[dx_date]],
-                    data[[fu_date]],
-                    specified_format = time_format,
-                    start_name = dx_date,
-                    end_name = fu_date
-                )
+                    data[[first]], data[[last]], specified_format = time_format,
+                    start_name = first, end_name = last)
+                reparse <- function(x) private$.parseDate(x, detected_format, tz = tz)
+                for (col in raw_cols)
+                    parsed[[col]] <- reparse(data[[col]])
 
-                # Parse dates with enhanced error handling
-                start_dates <- private$.parseDate(data[[dx_date]], detected_format, tz = tz)
-                end_dates <- private$.parseDate(data[[fu_date]], detected_format, tz = tz)
-
-                # Recorded before the checks below can reject, so a failure can name them.
-                raw_dates <- c(as.character(data[[dx_date]]), as.character(data[[fu_date]]))
+                raw_dates <- unlist(lapply(data[raw_cols], as.character), use.names = FALSE)
+                missing <- unlist(lapply(parsed[raw_cols], is.na), use.names = FALSE)
                 if (detected_format %in% c("ym", "my")) {
-                    private$.partialDateCount <- sum(!is.na(c(start_dates, end_dates)))
+                    private$.partialDateCount <- sum(!missing)
                     private$.partialDateExample <- raw_dates[!is.na(raw_dates)][1]
                 }
                 misfits <- .dateMisfits(raw_dates, detected_format)
                 private$.misfitCount <- length(misfits)
                 private$.misfitExample <- raw_dates[misfits[1]]
                 if (.dateHasTime(detected_format) && !identical(tz, "UTC")) {
-                    gap <- which(is.na(c(as.character(start_dates), as.character(end_dates))) & !is.na(raw_dates))
+                    gap <- which(missing & !is.na(raw_dates))
                     gap <- gap[!is.na(.parseDateText(raw_dates[gap], detected_format))]
                     private$.dstGapCount <- length(gap)
                     private$.dstGapExample <- raw_dates[gap[1]]
                 }
 
-                # Validate parse success for both columns
-                private$.validateParsedDates(start_dates, data[[dx_date]], dx_date, detected_format)
-                private$.validateParsedDates(end_dates, data[[fu_date]], fu_date, detected_format)
-
-                private$.twoDigitYearCount <-
-                    private$.countTwoDigitYears(data[[dx_date]], start_dates) +
-                    private$.countTwoDigitYears(data[[fu_date]], end_dates)
-
-                reparse <- function(x) private$.parseDate(x, detected_format, tz = tz)
-                trail_s <- private$.countTrailingText(data[[dx_date]], start_dates, reparse)
-                trail_e <- private$.countTrailingText(data[[fu_date]], end_dates, reparse)
-                private$.trailingTextCount <- trail_s$n + trail_e$n
-                private$.trailingTextExample <- c(trail_s$example, trail_e$example)[1]
-
-                # Rows entered in the opposite day/month order parse cleanly and stay
-                # positive, so nothing downstream can catch them. Check here, on the
-                # raw strings, while both readings are still recoverable.
-                private$.checkMixedDateOrder(data[[dx_date]], data[[fu_date]],
-                                             detected_format, start_dates, end_dates, tz = tz)
+                for (col in raw_cols) {
+                    x <- data[[col]]
+                    value <- parsed[[col]]
+                    private$.validateParsedDates(value, x, col, detected_format)
+                    private$.twoDigitYearCount <- private$.twoDigitYearCount +
+                        private$.countTwoDigitYears(x, value)
+                    trail <- private$.countTrailingText(x, value, reparse)
+                    if (private$.trailingTextCount == 0 && trail$n > 0)
+                        private$.trailingTextExample <- trail$example
+                    private$.trailingTextCount <- private$.trailingTextCount + trail$n
                 }
             }
 
-            # (An all-NA guard used to sit here. It was dead code: .validateParsedDates()
-            # above already rejects when a column yields zero successful parses, and
-            # again below 80% success, so all(is.na(...)) can never be TRUE at this
-            # point. Its message was also the only remaining multi-line .() string.)
+            # A date paired with an instant uses the converter's start-of-day policy.
+            civil_notes <- character()
+            if (any(vapply(parsed, inherits, logical(1), what = "POSIXt"))) {
+                for (col in cols) {
+                    x <- parsed[[col]]
+                    if (inherits(x, "POSIXt")) {
+                        parsed[[col]] <- lubridate::with_tz(as.POSIXct(x), tz_out)
+                        next
+                    }
+                    stamp <- .dateLocalMidnight(as.POSIXct(x, tz = "UTC"), tz_out)
+                    skipped <- which(!is.na(x) & is.na(stamp))
+                    shifted <- which(base::format(stamp, "%H:%M:%S", tz = tz_out) != "00:00:00")
+                    if (length(skipped))
+                        civil_notes <- c(civil_notes, .fmt(
+                            .("{count} date(s) in {column} did not exist in {tz}, including {date}. Their intervals are missing. Verify the recorded dates and timezone."),
+                            count = length(skipped), column = col, tz = tz_out,
+                            date = base::format(x[skipped[1L]], "%Y-%m-%d")))
+                    if (length(shifted))
+                        civil_notes <- c(civil_notes, .fmt(
+                            .("For {count} date(s) in {column}, midnight was skipped in {tz}. Durations start or end at the first valid time on that date, for example {time}."),
+                            count = length(shifted), column = col, tz = tz_out,
+                            time = base::format(stamp[shifted[1L]], "%Y-%m-%d %H:%M:%S", tz = tz_out)))
+                    parsed[[col]] <- stamp
+                }
+            }
+            start_dates <- parsed[[dx_date]]
+            end_dates <- parsed[[fu_date]]
+            if (parse_text)
+                private$.checkMixedDateOrder(data[[dx_date]], data[[fu_date]],
+                                             detected_format, start_dates, end_dates, tz = tz)
 
             # Calculate time intervals
             calculated_time_raw <- if (identical(time_basis, "calendar")) {
@@ -983,8 +974,11 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.calculateTimeIntervals(start_dates, end_dates, output_unit)
             }
 
+            if (any(is.infinite(calculated_time_raw) | is.nan(calculated_time_raw)))
+                jmvcore::reject(.("Calculated intervals must be finite. Check the date ranges and time units."))
             if (all(is.na(calculated_time_raw))) {
-                jmvcore::reject(.("No valid time intervals could be calculated; please verify start/end dates and selected format."))
+                reason <- .("No valid time intervals could be calculated; please verify start/end dates and selected format.")
+                jmvcore::reject(paste(c(reason, civil_notes), collapse = " "))
             }
 
             # Preserve original parsed vectors for quality assessment
@@ -1118,6 +1112,9 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 quality = quality_assessment,
                 landmark = landmark_result,
                 detected_format = detected_format,
+                calendar_dates_only = inherits(start_dates, "Date") && inherits(end_dates, "Date"),
+                epoch_columns = if (detected_format == "unix_epoch") raw_cols else character(),
+                civil_notes = civil_notes,
                 filter = list(
                     removed_negative = removed_negative,
                     removed_extreme = removed_extreme,
@@ -1336,7 +1333,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 if (private$.misfitCount > 0) {
                     caveats <- c(caveats, .fmt(
-                        .("{count} date value(s) were left empty because their text cannot have the date format used, for example \"{example}\". Reading them would mean splitting digits in the wrong place or inventing a day that was never recorded."),
+                        .("{count} date value(s) were left empty because they do not match the selected format, for example \"{example}\". Check the date format, missing fields and clock ranges. Hour 24 is valid only at exactly 24:00. Seconds must be below 60."),
                         count = private$.misfitCount,
                         example = private$.misfitExample))
                 }
@@ -1430,16 +1427,22 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             for (caveat in parse_caveats())
                 add_message("warning", caveat)
 
-            if (identical(calculated_times$detected_format, "unix_epoch"))
-                add_message("info", .("Both date columns were read as Unix epoch seconds (seconds since 1970-01-01 UTC)."))
+            for (note in calculated_times$civil_notes) add_message("warning", note)
+            if (identical(calculated_times$detected_format, "unix_epoch")) {
+                converted <- calculated_times$epoch_columns
+                add_message("info", if (length(converted) == 2L)
+                    .("Both date columns were read as Unix epoch seconds (seconds since 1970-01-01 UTC).")
+                else if (self$options$dx_date %in% converted)
+                    .("The start date column was read as Unix epoch seconds (seconds since 1970-01-01 UTC).")
+                else
+                    .("The end date column was read as Unix epoch seconds (seconds since 1970-01-01 UTC)."))
+            }
 
             # Timezone reaches only a parser with a time component; every date-only
             # format yields a Date, which carries no zone. Tested against the format
             # ACTUALLY used, because under "auto" the detector may pick a time format and
             # the setting would then be live.
-            if (identical(self$options$timezone, "utc") &&
-                !identical(calculated_times$detected_format, "unix_epoch") &&
-                !.dateHasTime(calculated_times$detected_format)) {
+            if (identical(self$options$timezone, "utc") && calculated_times$calendar_dates_only) {
                 add_message("info", .fmt(
                     .("The UTC timezone setting applies only to values carrying a time of day. These dates were read as \"{format}\", so they are calendar days and the timezone has no effect on the intervals."),
                     format = calculated_times$detected_format))
@@ -1493,7 +1496,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             lm_written <- if (!is.null(calculated_times$landmark))
                               calculated_times$landmark$landmark_time else 0
             self$results$calculated_time$setTitle(
-                if (isTRUE(lm_written > 0))
+                if (isTRUE(self$options$use_landmark) && is.finite(lm_written))
                     .fmt(.("Calculated Time ({unit}, from {landmark} {unit} landmark)"),
                          unit = self$options$output_unit,
                          landmark = base::format(round(lm_written, 4)))
@@ -1598,7 +1601,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # time measured FROM the landmark, not from the start date. Every surface
             # that reports a duration must say so. isTRUE() absorbs the NA carried by
             # the fallback landmark_info above; a bare `&&` would throw there.
-            lm_on   <- isTRUE(landmark_info$landmark_time > 0)
+            lm_on   <- isTRUE(self$options$use_landmark) && is.finite(landmark_info$landmark_time)
             lm_unit <- self$options$output_unit
             if (lm_on) {
                 # Rounded before it reaches any label: the raw option value can be a
@@ -1697,13 +1700,13 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     unit = self$options$output_unit))
             }
             if (self$options$use_landmark && !is.null(landmark_info$excluded_count) && landmark_info$excluded_count > 0) {
-                # Two different facts hide behind one count: follow-up shorter than
+                # Two different facts hide behind one count: follow-up at or below
                 # the landmark, and no interval at all. .applyLandmarkAnalysis()
                 # already keeps them apart (its own comment says so); only this line
                 # used to throw the split away, so a cohort with missing dates saw
                 # them silently absorbed into "excluded by landmark".
                 #
-                # "shorter than", not "<": the same sentence is rendered on three
+                # Use words here. The same sentence is rendered on three
                 # surfaces with two different escaping rules -- this one goes to
                 # setContent() raw (a bare "<" is invalid markup and breaks the
                 # XML-based Word/PDF export), while add_message() below htmlEscapes
@@ -1713,7 +1716,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # into a glue::glue() block and must carry no braces.
                 lm_below <- if (!is.null(landmark_info$below_excluded)) landmark_info$below_excluded else 0
                 lm_na    <- if (!is.null(landmark_info$na_excluded)) landmark_info$na_excluded else 0
-                lm_why   <- c(if (lm_below > 0) .pasteT(.("{lmBelow} with follow-up shorter than {lmAmount}"), lmBelow = lm_below, lmAmount = lm_amount),
+                lm_why   <- c(if (lm_below > 0) .pasteT(.("{lmBelow} with follow-up at or below {lmAmount}"), lmBelow = lm_below, lmAmount = lm_amount),
                               if (lm_na > 0) .pasteT(.("{lmNa} with missing follow-up"), lmNa = lm_na))
                 filter_lines <- c(filter_lines, .pasteT(.("{excludedCount} participant(s) excluded by landmark ({lmAmount}){v1}"), excludedCount = landmark_info$excluded_count, lmAmount = lm_amount, v1 = if (length(lm_why) > 0) paste0(": ", paste(lm_why, collapse = paste0(" ", .("and"), " "))) else ""))
 
@@ -1742,7 +1745,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     # Conditional, not assertive, about selection: this analysis has no
                     # event indicator, so it cannot tell early death from recent accrual.
                     add_message("warning", .fmt(
-                        .("The {landmark} landmark is later than the median observed interval in these data ({median} {unit}), so more than half the cohort could not reach it and {excluded} of {total} observations were excluded. What remains is a subgroup defined by having been followed to the landmark, and the total person-time above is the denominator for that subgroup only: a rate computed from it answers \"among those still under observation at {amount}, how often did events occur\", not the same question for the cohort you enrolled. This analysis has no event indicator, so it cannot tell you whether the excluded participants had short follow-up because they died early or simply because they were enrolled recently - check that before interpreting the selection. Report the landmark, the number excluded and the reason alongside any rate taken from this analysis."),
+                        .("The {landmark} landmark is later than the median observed interval ({median} {unit}). The analysis excluded {excluded} of {total} observations. Only participants followed beyond {amount} contribute person-time, so use this denominator for that subgroup only. This analysis has no event indicator and cannot distinguish early death from recent enrollment. Report the landmark, exclusion count and reasons for exclusion with any rate."),
                         landmark = lm_adj,
                         median = base::formatC(lm_median, format = "f", digits = 1),
                         unit = lm_unit,
@@ -1751,17 +1754,14 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
             } else if (isTRUE(self$options$use_landmark) &&
                        isTRUE(landmark_info$landmark_time == 0)) {
-                # The box is ticked and the landmark is zero, so nothing happened at
-                # all -- no exclusion, no re-basing. Silent before; a user who went
-                # to the trouble of enabling landmark analysis should be told it did
-                # not run rather than left to infer it from unchanged numbers.
-                add_message("warning", .("Landmark analysis is switched on but the landmark time is 0, so nothing was excluded and no interval was shortened - these results are the same as with landmark analysis off. Set a landmark greater than zero, in the same unit as the results, or untick landmark analysis."))
+                add_message("info", .("The landmark time is 0. The landmark left all available intervals unchanged."))
             }
             private$.publishIntervalStatistics(add_message, color, render_messages, calculated_times, time_values, filter_info, landmark_info, lm_on, lm_unit, lm_amount, lm_adj, lm_hdr_suffix, lm_pt_label, lm_mean_label, lm_fu_phrase, lm_pt_phrase, filter_lines, lm_median)
         },
 
         .publishIntervalStatistics = function(add_message, color, render_messages, calculated_times, time_values, filter_info, landmark_info, lm_on, lm_unit, lm_amount, lm_adj, lm_hdr_suffix, lm_pt_label, lm_mean_label, lm_fu_phrase, lm_pt_phrase, filter_lines, lm_median) {
-            if (lm_on && isTRUE((if (!is.null(landmark_info$below_excluded)) landmark_info$below_excluded else landmark_info$excluded_count) == 0)) {
+            # Missing intervals cannot tell us whether this landmark is too short.
+            if (lm_on && landmark_info$landmark_time > 0 && isTRUE(landmark_info$below_excluded == 0)) {
                 # The landmark excluded no valid intervals yet still subtracted
                 # itself from every interval. Legitimate in a cohort with
                 # uniformly long follow-up, but it is also the exact signature
@@ -1776,7 +1776,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (!is.null(lm_median) && is.finite(lm_median) && lm_median > 0 &&
                     landmark_info$landmark_time < 0.05 * lm_median) {
                     add_message("warning", .fmt(
-                        .("The {landmark} landmark excluded no participants, because it is only {share}% of the median observed interval in these data ({median} {unit}). It still subtracted {amount} from every interval, so every duration and the total person-time below are that much smaller than the follow-up observed. Check that the landmark is expressed in the same unit as the results ({unit}): entering a value meant as months while the output unit is days is the usual cause."),
+                        .("The {landmark} landmark excluded no participants with known follow-up. It is only {share}% of the median observed interval ({median} {unit}). Each observed interval was shortened by {amount}. Check that the landmark uses the same unit as the results ({unit})."),
                         landmark = lm_adj,
                         share = base::formatC(100 * landmark_info$landmark_time / lm_median,
                                               format = "f", digits = 1),
@@ -1838,7 +1838,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     # (`negative` used to be computed here and was never read. It was
                     # also provably always 0: without remove_negative the run is
                     # rejected on the first negative interval, with it they are
-                    # filtered out, and the landmark keeps only values >= the
+                    # filtered out, and the landmark keeps only values above the
                     # landmark before subtracting it.)
                     total_person_time = sum(valid_time_values, na.rm = TRUE)
                 )
@@ -2051,7 +2051,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # Add completion info message
                 if (lm_on) {
                     add_message("info", .fmt(
-                        .("Analysis completed using {n} observations that reached the {landmark} landmark. All reported times are measured FROM the landmark, not from the start date ({amount} was subtracted from every interval): mean post-landmark follow-up {mean} {unit}, total post-landmark person-time {total} person-{unit}."),
+                        .("For {n} observations with follow-up beyond the {landmark} landmark, subtracting {amount} from each interval gave a mean post-landmark follow-up of {mean} {unit} and total post-landmark person-time of {total} person-{unit}."),
                         n = summary_stats$n, landmark = lm_adj, amount = lm_amount,
                         mean = base::formatC(summary_stats$mean, format = "f", digits = 1),
                         unit = lm_unit,
@@ -2085,9 +2085,9 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     cause_html <- paste0(
                         "<p>",
                         if (landmark_info$original_n == 1)
-                            .pasteT(.("All {n} participant was excluded by the landmark: none had follow-up reaching <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount)
+                            .pasteT(.("The {n} participant was excluded by the landmark because follow-up did not exceed <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount)
                         else
-                            .pasteT(.("All {n} participants were excluded by the landmark: none had follow-up reaching <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount),
+                            .pasteT(.("All {n} participants were excluded by the landmark. None had recorded follow-up beyond <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount),
                         "</p>",
                         paste0(
                             "<p><strong>",
@@ -2101,7 +2101,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         "<li>", .pasteT(.("Check that the landmark is expressed in the same unit as the results ({unit})"), unit = lm_unit), "</li>",
                         "</ul>")
                     add_message("error", .fmt(
-                        .("Landmark analysis excluded every participant: none of the {n} observations reached the {amount} landmark. Lower the landmark time or switch landmark analysis off."),
+                        .("Landmark analysis excluded every participant. None of the {n} observations had recorded follow-up beyond {amount}. Review the threshold and the dates, or switch off landmark analysis."),
                         n = landmark_info$original_n, amount = lm_amount))
                 } else if (filters_emptied) {
                     cause_html <- paste0(
@@ -2195,13 +2195,13 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     na_n <- if (!is.null(lm$na_excluded)) lm$na_excluded else 0
                     excl_parts <- c()
                     if (below_n > 0)
-                        # "shorter than" rather than "&lt;" or a bare "<". The same
+                        # Use words here. The same
                         # exclusion is stated on three surfaces with two different
                         # escaping rules (this one and the summary render raw, where
                         # a bare "<" breaks the XML-based Word/PDF export; the
                         # messages banner is htmlEscaped, where "&lt;" would appear
                         # literally). One plain-English phrase is right everywhere.
-                        excl_parts <- c(excl_parts, .fmt(.("{n} with follow-up shorter than {amount}"),
+                        excl_parts <- c(excl_parts, .fmt(.("{n} with follow-up at or below {amount}"),
                                         n = below_n, amount = lm_amount))
                     if (na_n > 0)
                         excl_parts <- c(excl_parts, .fmt(.("{n} with missing follow-up"), n = na_n))
@@ -2229,7 +2229,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 lm_clause <- if (lm_on)
                     paste0(
                         " ",
-                        .pasteT(.("Follow-up time was measured from the {lmAdj} landmark rather than from the start date."), lmAdj = lm_adj))
+                        .pasteT(.("Follow-up time was measured from the {lmAdj} landmark."), lmAdj = lm_adj))
                 else ""
                 # The sentence must say what was measured and what a unit is. The
                 # mean/median here are of the OBSERVED time between the two dates,
@@ -2243,7 +2243,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     else if (unit == "months") paste0("; ", .("1 month = 30.4375 days"))
                     else paste0("; ", .("1 year = 365.25 days"))
                 copy_sentence <- if (lm_on)
-                    .pasteT(.("\"A landmark analysis was performed at {lmAmount}: {nObs} {v1} with at least {lmAmount} of follow-up {v2} included, and follow-up time was measured from the landmark rather than from the start date. Observed post-landmark follow-up had a mean of {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} post-landmark person-{unit} of observation time.\""), lmAmount = lm_amount, nObs = n_obs, v1 = if (n_obs == 1) .("participant") else .("participants"), v2 = if (n_obs == 1) .("was") else .("were"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
+                    .pasteT(.("\"The landmark analysis included {nObs} {v1} with more than {lmAmount} of follow-up. Follow-up was measured from the landmark. Mean post-landmark follow-up was {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} post-landmark person-{unit} of observation time.\""), lmAmount = lm_amount, nObs = n_obs, v1 = if (n_obs == 1) .("participant") else .("participants"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
                 else
                     .pasteT(.("\"Follow-up data {v1} available for {nObs} {v2}; the observed time from the start date to the end date had a mean of {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} person-{unit} of observation time.\""), v1 = if (n_obs == 1) .("was") else .("were"), nObs = n_obs, v2 = if (n_obs == 1) .("participant") else .("participants"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
 
@@ -2281,7 +2281,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</dd><dt style='font-weight: bold; margin-top: 10px;'>",
                     .("Landmark Analysis"),
                     "</dt><dd style='margin-left: 20px;'>",
-                    .("Restrict the analysis to participants whose follow-up reaches a chosen time point, and measure time from there. Example: include only participants with at least 6 months of follow-up, so that outcomes are not credited to a period nobody could have been observed in. This analysis has no event indicator, so it selects on length of follow-up, not on survival: short follow-up may mean early death or simply recent enrolment."),
+                    .("Include only participants observed beyond the chosen time and measure subsequent follow-up from there. A 6-month landmark excludes follow-up of exactly 6 months. This analysis has no event indicator and selects participants by length of follow-up. Short follow-up can reflect early death or recent enrollment."),
                     "</dd><dt style='font-weight: bold; margin-top: 10px;'>",
                     .("Negative Interval"),
                     "</dt><dd style='margin-left: 20px;'>",
@@ -2372,7 +2372,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</li> <li>",
                     .("<strong>Date formats must be consistent</strong> - All dates in a column should use the same format"),
                     "</li> <li>",
-                    .("<strong>Landmark analysis excludes participants</strong> - Only those with follow-up \u2265 landmark time are included; participants with missing follow-up are also excluded, because their eligibility cannot be determined"),
+                    .("<strong>Landmark eligibility</strong> requires observed follow-up strictly longer than the landmark. Missing intervals and intervals ending exactly at the landmark are excluded."),
                     "</li> <li>",
                     .("<strong>Landmark analysis re-zeroes the clock</strong> - When a landmark is active, the landmark is subtracted from every retained interval. A participant with 12 months of follow-up and a 6-month landmark contributes 6 months, and the person-time shown is post-landmark person-time. For the retained participants, add the landmark to each individual interval, to the mean and median, and to each range limit to recover time from the start date. Add the number of retained participants times the landmark to the total person-time. The standard deviation is unchanged by subtracting a constant from those same retained intervals. This does not restore excluded participants or reconstruct summaries for the original cohort"),
                     "</li> <li>",
