@@ -3,7 +3,7 @@ name:  agepyramid
 title: Age Pyramid
 menuGroup: Exploration
 menuSubgroup: ClinicoPath Descriptive Plots
-version: '1.2.0'
+version: '1.2.1'
 jas: '1.2'
 weightsSupport: full
 

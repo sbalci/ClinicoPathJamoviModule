@@ -3,7 +3,7 @@ name: diagnosticmeta
 title: Diagnostic Test Meta-Analysis for Pathology
 menuGroup: OncoPath
 menuSubgroup: Meta-Analysis
-version: '1.2.0'
+version: '1.2.1'
 jas: '1.2'
 
 description:
