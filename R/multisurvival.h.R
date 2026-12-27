@@ -2565,7 +2565,7 @@ multisurvivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "multisurvival",
-                version = c(1,2,2),
+                version = c(1,2,3),
                 options = options,
                 results = multisurvivalResults$new(options=options),
                 data = data,

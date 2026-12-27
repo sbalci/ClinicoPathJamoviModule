@@ -967,7 +967,7 @@ swimmerplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "swimmerplot",
-                version = c(1,2,2),
+                version = c(1,2,3),
                 options = options,
                 results = swimmerplotResults$new(options=options),
                 data = data,

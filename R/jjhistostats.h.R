@@ -562,7 +562,7 @@ jjhistostatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjhistostats",
-                version = c(1,2,2),
+                version = c(1,2,3),
                 options = options,
                 results = jjhistostatsResults$new(options=options),
                 data = data,

@@ -5,7 +5,7 @@ menuGroup: OncoPathT
 menuSubgroup: Model Evaluation
 menuTitle: Imbalance-Aware Classifier Benchmark
 menuSubtitle: Balanced accuracy, macro-F1, MCC & baselines
-version: '1.1.7'
+version: '1.2.3'
 jas: '1.2'
 
 description:

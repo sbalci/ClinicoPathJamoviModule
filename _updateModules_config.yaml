@@ -6,6 +6,31 @@
 
 # run  /Applications/jamovi.app/Contents/MacOS/jamovi
 # install.packages('jmvtools', repos=c('https://repo.jamovi.org', 'https://cran.r-project.org'))
+# Rscript -e "install.packages('jmvtools', repos=c('https://repo.jamovi.org', 'https://cran.r-project.org'))"
+
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R ClinicoPathDescriptives
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R jjstatsplot
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R jsurvival
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R OncoPath
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R meddecide
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+# Rscript _updateModules.R JamoviTest
+# Rscript -e "jmvtools::prepare()"
+# Rscript -e "devtools::document()"
+
 
 # Rscript -e "jmvtools::prepare()"
 # Rscript -e "jmvtools::prepare(home = '/Applications/jamovi.app')"
@@ -47,7 +72,7 @@
 # ==============================================
 
 
-new_version: "1.2.2"
+new_version: "1.2.3"
 new_date: "2026-12-27"
 quick: false
 TEST: false

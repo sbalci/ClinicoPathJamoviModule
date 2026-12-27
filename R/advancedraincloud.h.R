@@ -850,7 +850,7 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             super$initialize(
                 package = "ClinicoPath",
                 name = "advancedraincloud",
-                version = c(1,2,2),
+                version = c(1,2,3),
                 options = options,
                 results = advancedraincloudResults$new(options=options),
                 data = data,
