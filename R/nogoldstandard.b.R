@@ -297,7 +297,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         "<p>", .("This analysis estimates latent-class parameters or describes agreement with a reference rule built from the selected tests. Interpretation depends on the chosen method and its assumptions."), "</p>",
                         "<h4 style='color: inherit;'>", .("Required Steps:"), "</h4>",
                         "<ol>",
-                        "<li><strong>", .("Select Test Variables:"), "</strong> ", .("Choose at least 2 diagnostic tests to analyze"), "</li>",
+                        "<li><strong>", .("Select Test Variables:"), "</strong> ", .("Choose at least 3 informative tests for latent class analysis or penalized EM, or at least 2 tests for a reference rule."), "</li>",
                         "<li><strong>", .("Define Positive Levels:"), "</strong> ", .("Specify which level represents a positive test result for each test"), "</li>",
                         "<li><strong>", .("Choose Analysis Method:"), "</strong> ", .("Select from available statistical approaches:"),
                         "<ul>",
@@ -396,7 +396,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         bullets = c(
                             .("This method defines a case as rule positive only when every selected test is positive."),
                             .("Each test is part of the rule against which it is evaluated, so the results are affected by incorporation bias."),
-                            .("The positive-response probability and NPV are fixed at 100% by construction and therefore are left blank."),
+                            .("The rule forces positive agreement and NPV to 100% only when their respective denominators exist. An empty denominator makes that measure undefined. Both entries are left blank."),
                             .("The remaining values describe agreement with the rule and are not estimates of diagnostic accuracy.")
                         ),
                         citations = character(0)
@@ -406,7 +406,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         bullets = c(
                             .("This method defines a case as rule positive when at least one selected test is positive."),
                             .("Each test is part of the rule against which it is evaluated, so the results are affected by incorporation bias."),
-                            .("The negative-response probability and PPV are fixed at 100% by construction and therefore are left blank."),
+                            .("The rule forces negative agreement and PPV to 100% only when their respective denominators exist. An empty denominator makes that measure undefined. Both entries are left blank."),
                             .("The remaining values describe agreement with the rule and are not estimates of diagnostic accuracy.")
                         ),
                         citations = character(0)
@@ -466,6 +466,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                                      .fmt(.("Test {number} ({variable})"), number = i,
                                           variable = self$options[[paste0("test", i)]]),
                                      character(1)), collapse = ", ")))
+                    if (length(private$.configuredTests()) == 1L) {
+                        private$.addNotice("INFO", .("One test configured"),
+                            if (self$options$method %in% c("latent_class", "bayesian"))
+                                .("This method requires at least 3 tests. Select two more tests and their positive levels.")
+                            else
+                                .("This reference rule requires at least 2 tests. Select another test and its positive level."))
+                    }
                     return()
                 }
 
@@ -734,7 +741,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     private$.populateTestMetrics(results)
                     if (isTRUE(private$.degenerateCI))
                         private$.addNotice("WARNING", .("Some bootstrap intervals left blank"),
-                            .("For at least one estimate every bootstrap resample gave the same value, so its percentile interval has zero width. A zero-width interval does not describe the uncertainty and is left blank. This usually happens at 0% or 100%."))
+                            .("For at least one estimate the bootstrap percentile limits are equal or nearly equal. These intervals are left blank because they give little information about uncertainty. Individual resamples can still differ."))
                     if (self$options$method == "latent_class" && !isFALSE(results$converged)) {
                         private$.populateModelFit(results$model)
                         private$.populateConditionalDependence(results$model, tests)
@@ -917,7 +924,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 table$setNote(
                     "ci_provenance",
                     if (isTRUE(self$options$bootstrap))
-                        sprintf(jmvcore::.("%1$.0f%% intervals are bootstrap percentile intervals from %2$d resamples of the cases, refitting the model on each. Seed: %3$s."),
+                        sprintf(jmvcore::.("%1$.12g%% intervals are bootstrap percentile intervals from %2$d resamples of the cases, refitting the model on each. Seed: %3$s."),
                                 # WRONG BEFORE: this printed the RAW option while the note
                                 # directly above it on the same table printed
                                 # private$.seedValue() -- the value withr::local_seed actually
@@ -927,10 +934,10 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                                 conf_pct, self$options$nboot,
                                 base::format(private$.seedValue()))
                     else if (self$options$method %in% c("latent_class", "bayesian"))
-                        sprintf(jmvcore::.("%.0f%% confidence intervals are left blank for latent-model response probabilities and predictive values without bootstrap refitting. Ordinary binomial intervals omit uncertainty from estimating the latent classes and can be substantially too narrow. Enable Bootstrap CI to obtain intervals."),
+                        sprintf(jmvcore::.("%.12g%% confidence intervals are left blank for latent-model response probabilities and predictive values without bootstrap refitting. Ordinary binomial intervals omit uncertainty from estimating the latent classes and can be substantially too narrow. Enable Bootstrap CI to obtain intervals."),
                                 conf_pct)
                     else
-                        sprintf(jmvcore::.("%.0f%% intervals are Wilson score intervals for agreement with the observed reference rule."),
+                        sprintf(jmvcore::.("%.12g%% intervals are Wilson score intervals for agreement with the observed reference rule."),
                                 conf_pct)
                 )
                 table$setNote(
@@ -943,6 +950,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 # being evaluated, so each test is scored against a standard that contains
                 # its own result. That is incorporation bias, and for one metric it is total.
                 meth <- self$options$method
+                for (key in c("latent_label", "penalized_em", "composite_rule"))
+                    table$setNote(key, NULL)
                 if (identical(meth, "latent_class")) {
                     table$setNote(
                         "latent_label",
@@ -959,43 +968,31 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         .("These values describe agreement with a majority-vote rule built from the same tests. They are not estimates of diagnostic accuracy.")
                     )
                 }
-                # A strict majority over two tests is positive only when both tests are
-                # positive, so this special case is exactly the all-positive rule.
-                composite_two <- identical(meth, "composite") && length(tests) == 2
-                if (composite_two) meth <- "all_positive"
-                if (identical(meth, "all_positive") || identical(meth, "any_positive")) {
-                    # WRONG BEFORE: the rule description ("every test is positive") and
-                    # the metric-pair name ("Sensitivity and NPV") were hardcoded ENGLISH
-                    # fragments spliced through %s into a translated format, so the clause
-                    # naming which metrics are meaningless stayed English in every locale.
-                    # The format also carried two unordered %s with no %n$ markers. Both
-                    # branches are now complete, independently translatable sentences.
+                # The rule and the predictive value condition on different groups.
+                # The all-positive identity also applies to a two-test strict majority.
+                degenerate_sens <- identical(meth, "all_positive") ||
+                    (identical(meth, "composite") && length(tests) == 2)
+                degenerate_spec <- identical(meth, "any_positive")
+                incorporation <- NULL
+                if (degenerate_sens || degenerate_spec) {
+                    incorporation <- if (degenerate_sens && results$prevalence == 0) {
+                        .("Positive agreement is undefined because there are no rule-positive cases. NPV is determined by the rule for each test with negative results and is undefined for tests without them.")
+                    } else if (degenerate_spec && results$prevalence == 1) {
+                        .("Negative agreement is undefined because there are no rule-negative cases. PPV is determined by the rule for each test with positive results and is undefined for tests without them.")
+                    } else if (degenerate_sens) {
+                        .("Positive agreement is fixed at 100% by construction. The rule also determines NPV for each test with negative results. NPV is undefined for tests without negative results.")
+                    } else {
+                        .("Negative agreement is fixed at 100% by construction. The rule also determines PPV for each test with positive results. PPV is undefined for tests without positive results.")
+                    }
                     private$.addNotice(
                         "STRONG_WARNING",
                         .("This method cannot estimate accuracy"),
-                        if (identical(meth, "all_positive"))
-                            .("The reference rule is defined as \"every test is positive\", so each test is compared against a rule built from its own result. Sensitivity and NPV are therefore fixed at 100% by construction on every dataset and are left blank rather than reported as findings. The remaining values are also affected by this circularity and describe agreement with the rule, not diagnostic accuracy.")
-                        else
-                            .("The reference rule is defined as \"at least one test is positive\", so each test is compared against a rule built from its own result. Specificity and PPV are therefore fixed at 100% by construction on every dataset and are left blank rather than reported as findings. The remaining values are also affected by this circularity and describe agreement with the rule, not diagnostic accuracy.")
-                    )
-                    table$setNote(
-                        "incorporation",
-                        jmvcore::.("Each test is scored against a reference standard built from the tests themselves, so these are measures of agreement with that rule, not estimates of diagnostic accuracy. The blank column is fixed at 100% by construction and carries no information.")
+                        .fmt(.("Each test helps define its own reference rule. {reason} Both measures are left blank. The remaining values describe agreement with the rule."),
+                             reason = incorporation)
                     )
                 }
+                table$setNote("incorporation", incorporation)
 
-                # Some metrics are fixed at 1 by the CONSTRUCTION of the reference, not
-                # estimated from the data, and reporting them as results is misleading:
-                #   all_positive: the reference is TRUE only when every test is positive,
-                #     so a diseased case can never be test-negative -> FN = 0 ->
-                #     sensitivity == 1 and NPV == 1 for EVERY test, on EVERY dataset.
-                #   any_positive: the reference is FALSE only when every test is negative,
-                #     so FP = 0 -> specificity == 1 and PPV == 1 likewise.
-                # Confirmed on 25/25 random datasets. They are blanked rather than shown
-                # as "100% (95% CI 100-100%)", which reads as a perfect test.
-                degenerate_sens <- identical(self$options$method, "all_positive") ||
-                    (identical(self$options$method, "composite") && length(tests) == 2)
-                degenerate_spec <- identical(self$options$method, "any_positive")
                 no_ci <- list(lower = NA_real_, upper = NA_real_)
 
                 for (i in seq_along(tests)) {
@@ -1524,7 +1521,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     private$.addNotice(
                         "STRONG_WARNING",
                         .("Two-test composite reduces to the all-positive rule"),
-                        .("With two tests, a strict majority requires both tests to be positive; a one-positive tie is rule negative. This is identical to the all-tests-positive rule, so the positive-response probability and NPV are fixed at 100% by construction and are left blank. Add a third test for a non-degenerate majority rule; all values from a self-built rule describe agreement, not diagnostic accuracy.")
+                        .("With two tests, a strict majority requires both tests to be positive. A one-positive tie is rule negative. This gives the same result as the all-positive rule.")
                     )
                 }
                 composite <- rowMeans(binary_data, na.rm = TRUE) > 0.5
@@ -1985,8 +1982,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 values <- values[is.finite(values)]
                 if (length(values) < 20) return(list(lower = NA_real_, upper = NA_real_))
                 q <- stats::quantile(values, c(alpha / 2, 1 - alpha / 2), names = FALSE, na.rm = TRUE)
-                # Every resample gave the same value (in practice 0 or 1): a zero-width
-                # percentile interval reads as certainty, so blank it and say why once.
+                # Equal central percentiles need not imply that all draws are identical.
                 if (q[2] - q[1] < 1e-9) {
                     private$.degenerateCI <- TRUE
                     return(list(lower = NA_real_, upper = NA_real_))
@@ -2271,13 +2267,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     "<h4 style='color: inherit; margin-top: 0;'> ", .("All Tests Positive"), "</h4>",
                     "<p><strong>", .("Description"), ":</strong> ", .("Defines a case as rule positive only when every selected test is positive."), "</p>",
                     "<p><strong>", .("Illustrative context"), ":</strong> ", .("Exploring agreement with the strict rule that every selected test is positive."), "</p>",
-                    "<p><strong>", .("Limitations"), ":</strong> ", .("Each test is part of the rule against which it is evaluated, creating incorporation bias. The positive-response probability and NPV are fixed at 100% by construction and are left blank; the other values describe agreement with the rule, not diagnostic accuracy."), "</p>",
+                    "<p><strong>", .("Limitations"), ":</strong> ", .("Each test contributes to the reference rule, creating incorporation bias. The rule forces positive agreement and NPV to 100% only when their respective denominators exist. An empty denominator makes that measure undefined. Both entries are left blank."), "</p>",
                     "</div>",
                     "<div style='margin: 15px 0; padding: 15px; background-color: rgba(33, 159, 33, 0.1); border-radius: 5px; color: inherit;'>",
                     "<h4 style='color: inherit; margin-top: 0;'> ", .("Any Test Positive"), "</h4>",
                     "<p><strong>", .("Description"), ":</strong> ", .("Defines a case as rule positive when at least one selected test is positive."), "</p>",
                     "<p><strong>", .("Illustrative context"), ":</strong> ", .("Exploring agreement with the permissive rule that at least one selected test is positive."), "</p>",
-                    "<p><strong>", .("Limitations"), ":</strong> ", .("Each test is part of the rule against which it is evaluated, creating incorporation bias. The negative-response probability and PPV are fixed at 100% by construction and are left blank; the other values describe agreement with the rule, not diagnostic accuracy."), "</p>",
+                    "<p><strong>", .("Limitations"), ":</strong> ", .("Each test contributes to the reference rule, creating incorporation bias. The rule forces negative agreement and PPV to 100% only when their respective denominators exist. An empty denominator makes that measure undefined. Both entries are left blank."), "</p>",
                     "</div>",
                     "<div style='margin: 15px 0; padding: 10px; background-color: rgba(255, 203, 33, 0.14); border-radius: 5px; border-left: 3px solid #ffb300; color: inherit;'>",
                     "<h4 style='color: inherit; margin-top: 0;'> ", .("Interpretation Cautions"), "</h4>",
@@ -2454,7 +2450,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     .("Positive-response probabilities in the high-positive class:")
                 }
-                response_value <- if (degenerate_sens) {
+                response_value <- if (rule_based && results$prevalence == 0) {
+                    .("undefined because there are no rule-positive cases")
+                } else if (degenerate_sens) {
                     .("not reported - fixed at 100% by construction")
                 } else {
                     sens_range
@@ -2464,8 +2462,10 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     .("Negative-response probabilities in the low-positive class:")
                 }
-                neg_response_value <- if (degenerate_spec) {
-                    .("not reported - specificity and PPV are fixed at 100% by construction")
+                neg_response_value <- if (rule_based && results$prevalence == 1) {
+                    .("undefined because there are no rule-negative cases")
+                } else if (degenerate_spec) {
+                    .("not reported - fixed at 100% by construction")
                 } else {
                     spec_range
                 }

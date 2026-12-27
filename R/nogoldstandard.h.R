@@ -509,7 +509,8 @@ nogoldstandardResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "test5",
                     "test5Positive",
                     "method",
-                    "seed"),
+                    "seed",
+                    "bootstrap"),
                 columns=list(
                     list(
                         `name`="pair", 
@@ -645,15 +646,21 @@ nogoldstandardBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param test1Positive The positive level for Test 1.
 #' @param test2 Second diagnostic test variable.
 #' @param test2Positive The positive level for Test 2.
-#' @param test3 Third diagnostic test variable (optional).
+#' @param test3 Third diagnostic test variable. Latent class analysis and
+#'   penalized EM require at least three tests. Reference rules require at least
+#'   two.
 #' @param test3Positive The positive level for Test 3.
 #' @param test4 Fourth diagnostic test variable (optional).
 #' @param test4Positive The positive level for Test 4.
 #' @param test5 Fifth diagnostic test variable (optional).
 #' @param test5Positive The positive level for Test 5.
-#' @param method Method for analyzing tests without a gold standard. Composite
+#' @param method Latent class analysis and penalized EM require at least three
+#'   informative tests. Reference rules require at least two. Composite
 #'   Reference uses a strict majority (more than half positive); ties with an
-#'   even number of tests are classified as rule negative.
+#'   even number of tests are classified as rule negative. Rule-based results
+#'   describe agreement. Agreement with an empty rule group is undefined. PPV
+#'   and NPV use each test's positive and negative counts as separate
+#'   denominators.
 #' @param bootstrap Calculate case-resampling percentile confidence intervals.
 #'   For latent-class and penalized-EM models, confidence intervals are reported
 #'   only when this option is enabled because ordinary binomial intervals do not

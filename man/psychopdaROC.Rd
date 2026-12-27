@@ -359,11 +359,13 @@ the decision curve.}
 thresholds from 5 to 50 percent in 5 percent steps.}
 
 \item{harmBenefitRatio}{Ratio of harm from unnecessary treatment to benefit
-from necessary treatment. Lower values favor more aggressive treatment
-policies.}
+from necessary treatment. A ratio h marks the reference threshold h/(1+h)
+when it lies inside the plotted range. This marker does not change the net
+benefit calculations.}
 
-\item{interventionCost}{Include cost-effectiveness considerations in
-clinical utility analysis.}
+\item{interventionCost}{Plot the net reduction in interventions per 100
+patients relative to treating everyone, in place of net benefit. This is a
+threshold-weighted comparison without monetary costs.}
 
 \item{fixedSensSpecAnalysis}{Determine cutoffs based on fixed sensitivity
 or specificity values and display corresponding performance metrics.}

@@ -73,6 +73,8 @@
                              sum(ref[keep] == positive), sum(ref[keep] == negative)))
   if (!any(keep)) stop("No complete reference and score rows remain.")
   y <- as.integer(ref[keep] == positive)
+  single_class <- all(y == 1L) || all(y == 0L)
+  partition_count <- if (partition_selected) length(unique(partition[keep])) else 0L
   score <- score[keep, , drop = FALSE]
   patient <- patient[keep]
   site <- site[keep]
@@ -291,6 +293,9 @@
       sp <- if (sum(1-y)) unname(z['tn']/sum(1-y)) else NA_real_
       w <- .dvWorkload(se, sp, prev[i], if (i == 1 && observed) length(y) else
           options$workloadPopulationSize, options$utilityThreshold)
+      # Keep estimable counts, including observed zeros, under the same reporting
+      # rule as frozenMetrics. A single class cannot validate predictive values.
+      if (single_class) w$ppv <- w$npv <- NA_real_
       workload[[length(workload)+1L]] <- cbind(data.frame(predictor = colnames(score)[j],
           cutoff = cutoff, source = if (i == 1 && observed) "Observed" else "Projected",
           unit = options$analysisUnit), w)
@@ -299,6 +304,7 @@
   list(workload = if (length(workload)) do.call(rbind, workload) else data.frame(),
        context = data.frame(setting = names(context), value = unname(context)),
        ledger = ledger, metrics = do.call(rbind, rows),
+       positives = sum(y == 1L), negatives = sum(y == 0L), partitions = partition_count,
        scores = as.data.frame(score),   # the analysed rows: enhancedROC checks the cutoffs against them (F-09)
        prevalence_warning = prevalence_warning)
 }

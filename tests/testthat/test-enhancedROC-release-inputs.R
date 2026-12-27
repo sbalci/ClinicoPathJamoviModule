@@ -29,3 +29,11 @@ test_that("enhancedROC distinguishes pending, fatal and valid input", {
   expect_false(good$errored)
   expect_true(good$complete)
 })
+
+test_that("enhancedROC refuses a frozen score taken from the outcome itself", {
+  d <- data.frame(y = rep(0:1, 40), x = seq(.1, .9, length.out = 80))
+  expect_error(enhancedROC(data = d, outcome = "y", positiveClass = "1",
+    predictors = c("x", "y"), validationNegative = "0", predictionScale = "probability",
+    validationPanel = TRUE, modelVersion = "fixed"),
+    "reference standard and tests must use different variables")
+})

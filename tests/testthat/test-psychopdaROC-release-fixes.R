@@ -86,3 +86,39 @@ test_that("PR-05 and XA-03: AUC band agrees; a 0.0004 prior is not printed as 0.
   expect_match(n, "At a prevalence of 0.040%", fixed = TRUE)
   expect_false(grepl("0.0%", n, fixed = TRUE))
 })
+
+test_that("psychopdaROC refuses a coded class column used as a marker", {
+  d <- .rfROC_cont()
+  attr(d$y, "values") <- 0:1
+  expect_error(.rfROC_run(d, "y"), "reference standard and tests must use different variables")
+})
+
+test_that("psychopdaROC never calls treating all patients superior to treat-all", {
+  # Symmetric cases imply zero fitted slope. All 41 risks equal 14/41, well above .05.
+  cases <- round(seq(1, 41, length.out = 14))
+  d <- data.frame(x = 1:41, y = factor(ifelse(1:41 %in% cases, "positive", "negative")))
+  r <- .rfROC_run(d, clinicalUtilityAnalysis = TRUE,
+                  treatmentThresholdMin = .05, treatmentThresholdMax = .05)
+  summary <- r$clinicalUtilityTable$asDF
+  curve <- r$decisionCurveTable$asDF
+  expect_equal(summary$net_benefit, (14 - 27 / 19) / 41)
+  expect_equal(summary$net_benefit, summary$treat_all_benefit)
+  expect_equal(curve$net_benefit, summary$net_benefit)
+  expect_equal(curve$interventions_avoided, 0)
+  expect_match(summary$clinical_utility, "exceeds treat-none but not treat-all")
+  expect_match(curve$clinical_value, "^Not beneficial")
+  # The zero slope also has no direction, even if the fitted coefficient is a few ulps off.
+  reverse <- .rfROC_run(d, clinicalUtilityAnalysis = TRUE, direction = "<=",
+                        treatmentThresholdMin = .05, treatmentThresholdMax = .05)
+  expect_null(reverse$decisionCurveTable$notes$dir_x)
+  expect_null(reverse$clinicalUtilityTable$notes$dir_x)
+
+  # The comparison still detects a real gain over both strategies.
+  d <- data.frame(x = rep(0:1, each = 40),
+    y = factor(rep(c("negative", "positive", "negative", "positive"), c(32, 8, 8, 32))))
+  r <- .rfROC_run(d, clinicalUtilityAnalysis = TRUE,
+                  treatmentThresholdMin = .5, treatmentThresholdMax = .5)
+  expect_equal(r$decisionCurveTable$asDF$net_benefit, (32 - 8) / 80)
+  expect_match(r$clinicalUtilityTable$asDF$clinical_utility, "exceeds both")
+  expect_match(r$decisionCurveTable$asDF$clinical_value, "^Beneficial")
+})

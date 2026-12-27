@@ -32,12 +32,12 @@ children:
             stretchFactor: 1
           - type: TextBox
             name: test1_sens
-            label: 'Sensitivity (0-1)'
+            label: 'Sensitivity (0.01–0.99)'
             format: number
             enable: (preset:custom)
           - type: TextBox
             name: test1_spec
-            label: 'Specificity (0-1)'
+            label: 'Specificity (0.01–0.99)'
             format: number
             enable: (preset:custom)
 
@@ -54,12 +54,12 @@ children:
             stretchFactor: 1
           - type: TextBox
             name: test2_sens
-            label: 'Sensitivity (0-1)'
+            label: 'Sensitivity (0.01–0.99)'
             format: number
             enable: (preset:custom)
           - type: TextBox
             name: test2_spec
-            label: 'Specificity (0-1)'
+            label: 'Specificity (0.01–0.99)'
             format: number
             enable: (preset:custom)
 
@@ -95,7 +95,7 @@ children:
         children:
           - type: TextBox
             name: prevalence
-            label: 'Prevalence (0-1)'
+            label: 'Prevalence (0.001–0.999)'
             format: number
             enable: (preset:custom)
 

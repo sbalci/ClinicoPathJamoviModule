@@ -338,7 +338,7 @@ test_that("C08 'roughly half' of studies of the planned size finish short of kap
     expect_gte(short, 0.40); expect_lte(short, 0.60)
     cover <- mean(res[, 1] <= 0.6 & res[, 2] >= 0.6)
     expect_lt(abs(cover - 0.95), 3 * sqrt(.95 * .05 / 1000))
-    expect_match(.kappa_notes(vci_run()), "Roughly half of such studies observe less", fixed = TRUE)
+    expect_match(.kappa_notes(vci_run()), "The lower target governs sample size.", fixed = TRUE)
 })
 
 

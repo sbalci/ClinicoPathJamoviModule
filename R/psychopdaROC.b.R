@@ -19,7 +19,7 @@
 #'
 #' **Advanced Statistical Methods:**
 #' - DeLong test for comparing multiple AUCs
-#' - IDI (Integrated Discrimination Index) with bootstrap CI
+#' - IDI (Integrated Discrimination Improvement) with bootstrap CI
 #' - NRI (Net Reclassification Index) with bootstrap CI
 #' - Partial AUC calculations
 #' - ROC curve smoothing (multiple methods)
@@ -79,7 +79,7 @@
 #'   "<=" (lower values = positive)
 #' @param specifyCutScore Manual cutpoint value (required when method = "oc_manual")
 #' @param delongTest Logical. Perform DeLong test for AUC comparison (requires >=2 variables)
-#' @param calculateIDI Logical. Calculate Integrated Discrimination Index (requires >=2 variables)
+#' @param calculateIDI Logical. Calculate Integrated Discrimination Improvement (requires >=2 variables)
 #' @param calculateNRI Logical. Calculate Net Reclassification Index (requires >=2 variables)
 #' @param refVar Reference variable for IDI/NRI calculations
 #' @param plotROC Logical. Generate ROC curve plots
@@ -95,144 +95,45 @@
 #' @param manualRun When TRUE, defer basic analysis as well until Run is requested.
 #'
 #' @return A psychopdaROCResults object containing:
-#' - `resultsTable`: Detailed results for each threshold
-#' - `sensSpecTable`: Confusion matrix at optimal cutpoint
+#' - `resultsTable`: Operating characteristics at the selected cutpoint(s)
+#' - `sensSpecTable`: Confusion matrix at the selected cutpoint (if requested)
 #' - `plotROC`: ROC curve visualization
-#' - `delongTest`: DeLong test results (if requested)
+#' - `delongComparisonTable`: Paired DeLong test results (if requested)
 #' - `idiTable`: IDI results with confidence intervals (if requested)
 #' - `nriTable`: NRI results with confidence intervals (if requested)
 #' - Additional plots and tables based on options selected
 #'
 #' @examples
-#' \dontrun{
-#' # Load example medical data
-#' data(medical_roc_data)
-#'
-#' # Basic ROC analysis
-#' result1 <- psychopdaROC(
-#'   data = medical_roc_data,
-#'   dependentVars = "biomarker1",
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   refVar = NULL
+#' # Two synthetic marker scores per patient, with higher scores indicating disease.
+#' set.seed(42)
+#' disease <- rep(c(0, 1), each = 60)
+#' patients <- data.frame(
+#'   id = seq_along(disease),
+#'   status = factor(disease, labels = c("Absent", "Present")),
+#'   marker_a = stats::rnorm(120, mean = disease),
+#'   marker_b = stats::rnorm(120, mean = 0.7 * disease)
 #' )
 #'
-#' # Compare multiple biomarkers with DeLong test
-#' result2 <- psychopdaROC(
-#'   run = TRUE,
-#'   data = medical_roc_data,
-#'   dependentVars = c("biomarker1", "biomarker2", "biomarker3"),
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   delongTest = TRUE,
-#'   combinePlots = TRUE,
-#'   refVar = NULL
+#' # Inspect a prespecified cutoff and its confusion matrix.
+#' fixed <- psychopdaROC(
+#'   data = patients, patientID = "id", dependentVars = "marker_a",
+#'   classVar = "status", positiveClass = "Present", negativeClass = "Absent",
+#'   direction = ">=", method = "oc_manual", specifyCutScore = "0.5",
+#'   sensSpecTable = TRUE, run = TRUE
 #' )
+#' fixed$resultsTable[[1]]$asDF
+#' fixed$sensSpecTable[[1]]$asDF
 #'
-#' # Advanced analysis with IDI/NRI
-#' result3 <- psychopdaROC(
-#'   run = TRUE,
-#'   data = medical_roc_data,
-#'   dependentVars = c("biomarker1", "biomarker2"),
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   calculateIDI = TRUE,
-#'   calculateNRI = TRUE,
-#'   refVar = "biomarker1",
-#'   nriThresholds = "0.3,0.7"
+#' # Compare paired AUCs and overlay curves. Youden cutoffs are exploratory.
+#' paired <- psychopdaROC(
+#'   data = patients, patientID = "id", dependentVars = c("marker_a", "marker_b"),
+#'   classVar = "status", positiveClass = "Present", negativeClass = "Absent",
+#'   method = "maximize_metric", metric = "youden", delongTest = TRUE,
+#'   plotROC = TRUE, combinePlots = TRUE, run = TRUE
 #' )
-#'
-#' # Cost-benefit optimization
-#' result4 <- psychopdaROC(
-#'   data = medical_roc_data,
-#'   dependentVars = "biomarker1",
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   method = "oc_cost_ratio",
-#'   costratioFP = 2.5,  # False positives cost 2.5x false negatives
-#'   refVar = NULL
-#' )
-#'
-#' # Subgroup analysis by hospital
-#' result5 <- psychopdaROC(
-#'   data = medical_roc_data,
-#'   dependentVars = "biomarker1",
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   subGroup = "hospital",
-#'   refVar = NULL
-#' )
-#'
-#' # Comprehensive analysis with all features
-#' result6 <- psychopdaROC(
-#'   run = TRUE,
-#'   data = medical_roc_data,
-#'   dependentVars = c("biomarker1", "biomarker2"),
-#'   classVar = "disease_status",
-#'   positiveClass = "Disease", negativeClass = "Healthy",
-#'   method = "maximize_metric",
-#'   metric = "youden",
-#'   plotROC = TRUE,
-#'   sensSpecTable = TRUE,
-#'   showThresholdTable = TRUE,
-#'   delongTest = TRUE,
-#'   calculateIDI = TRUE,
-#'   partialAUC = TRUE,
-#'   bootstrapCI = TRUE,
-#'   precisionRecallCurve = TRUE,
-#'   compareClassifiers = TRUE,
-#'   refVar = NULL
-#' )
-#'
-#' # Financial risk assessment example
-#' data(financial_roc_data)
-#'
-#' financial_result <- psychopdaROC(
-#'   run = TRUE,
-#'   data = financial_roc_data,
-#'   dependentVars = c("credit_score", "income_debt_ratio", "employment_score"),
-#'   classVar = "default_status",
-#'   positiveClass = "Default", negativeClass = "No_Default",
-#'   direction = "<=", # Lower credit scores indicate higher risk
-#'   method = "oc_cost_ratio",
-#'   costratioFP = 0.1, # False positives (rejected good clients) cost less
-#'   subGroup = "client_type", # DeLong comparisons run within each client type
-#'   refVar = NULL
-#' )
-#'
-#' # Educational assessment example
-#' data(education_roc_data)
-#'
-#' education_result <- psychopdaROC(
-#'   run = TRUE,
-#'   data = education_roc_data,
-#'   dependentVars = c("exam_score", "project_score", "peer_score"),
-#'   classVar = "pass_status",
-#'   positiveClass = "Pass", negativeClass = "Fail",
-#'   method = "maximize_metric",
-#'   metric = "accuracy",
-#'   calculateIDI = TRUE,
-#'   refVar = "exam_score",
-#'   subGroup = "class_section"
-#' )
-#'
-#' # Manufacturing quality control example
-#' data(manufacturing_roc_data)
-#'
-#' quality_result <- psychopdaROC(
-#'   run = TRUE,
-#'   data = manufacturing_roc_data,
-#'   dependentVars = c("dimension_score", "surface_score", "strength_score"),
-#'   classVar = "quality_status",
-#'   positiveClass = "Defect", negativeClass = "Pass",
-#'   method = "oc_equal_sens_spec", # Balanced sensitivity/specificity
-#'   plotROC = TRUE,
-#'   showCriterionPlot = TRUE,
-#'   showDotPlot = TRUE,
-#'   subGroup = "production_line",
-#'   refVar = NULL
-#' )
-#' }
+#' paired$aucSummaryTable$asDF
+#' paired$delongComparisonTable$asDF
+#' paired$plotROC[[1]]
 #'
 #' @references
 #' Kottas, M., Kuss, O., & Zapf, A. (2014). A modified Wald interval for the
@@ -414,7 +315,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           notice <- jmvcore::Notice$new(self$options, name = name, type = type)
           self$results$add(notice)
         }
-        notice$set(type, gsub("[\r\n]+", " ", msg))
+        notice$set(type, .noticeText(msg))
         notice$setVisible(TRUE)
         invisible(NULL)
       },
@@ -1133,8 +1034,24 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         factor(as.character(class), levels = c(self$options$negativeClass, positiveClass))
       },
 
+      # Evaluate only requested intervals and preserve point estimates on failure.
+      .aucBootstrapLimits = function(marker, metric, compute) {
+        ci <- tryCatch(compute, error = function(e) {
+          if (identical(e$code, "restart")) stop(e)
+          e
+        })
+        if (is.numeric(ci) && length(ci) >= 3L && all(is.finite(ci[c(1L, 3L)])))
+          return(as.numeric(ci[c(1L, 3L)]))
+        reason <- if (inherits(ci, "error")) conditionMessage(ci) else
+          .("The bootstrap did not return finite limits.")
+        private$.warnUser(.fmt(
+          .("The bootstrap interval for {metric} of {marker} is unavailable ({reason}). The interval cells are blank."),
+          metric = metric, marker = marker, reason = reason))
+        c(NA_real_, NA_real_)
+      },
+
       # Calculate partial AUC using pROC package
-      .calculatePartialAUC = function(x, class, positiveClass, from, to) {
+      .calculatePartialAUC = function(x, class, positiveClass, from, to, marker = "x") {
         # Check package dependencies
         if (!private$.checkPackageDependencies("pROC", "partial AUC calculations")) {
           return(NULL)
@@ -1167,19 +1084,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         # Calculate CI if possible
         if (self$options$bootstrapCI) {
-          ci <- try(pROC::ci.auc(roc_obj,
+          ci <- private$.aucBootstrapLimits(marker, .("raw partial AUC"), pROC::ci.auc(roc_obj,
             partial.auc = c(from, to), partial.auc.focus = "specificity",
             reuse.auc = FALSE, partial.auc.correct = FALSE,
             method = "bootstrap", boot.n = self$options$bootstrapReps
-          ), silent = TRUE)
-
-          if (inherits(ci, "try-error")) {
-            ci_lower <- NA
-            ci_upper <- NA
-          } else {
-            ci_lower <- ci[1]
-            ci_upper <- ci[3]
-          }
+          ))
+          ci_lower <- ci[1]
+          ci_upper <- ci[2]
         } else {
           ci_lower <- NA
           ci_upper <- NA
@@ -1242,7 +1153,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       # Calculate bootstrap confidence intervals for metrics
-      .calculateBootstrapCI = function(x, class, positiveClass, metrics = c("auc", "threshold", "sensitivity", "specificity")) {
+      .calculateBootstrapCI = function(x, class, positiveClass,
+          metrics = c("auc", "threshold", "sensitivity", "specificity"), marker = "x") {
         # Check package dependencies
         if (!private$.checkPackageDependencies("pROC", "bootstrap confidence intervals")) {
           return(NULL)
@@ -1261,15 +1173,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         # Calculate CI for AUC
         if ("auc" %in% metrics) {
-          auc_ci <- try(pROC::ci.auc(roc_obj, method = "bootstrap", boot.n = self$options$bootstrapReps), silent = TRUE)
-
-          if (!inherits(auc_ci, "try-error")) {
-            results$auc <- list(
-              estimate = as.numeric(pROC::auc(roc_obj)),
-              ci_lower = auc_ci[1],
-              ci_upper = auc_ci[3]
-            )
-          }
+          auc_ci <- private$.aucBootstrapLimits(marker, .("full AUC"),
+            pROC::ci.auc(roc_obj, method = "bootstrap", boot.n = self$options$bootstrapReps))
+          results$auc <- list(
+            estimate = as.numeric(pROC::auc(roc_obj)),
+            ci_lower = auc_ci[1],
+            ci_upper = auc_ci[2]
+          )
         }
 
         # This table explicitly reports a Youden reference, independently of the main method.
@@ -1290,8 +1200,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           }
           if (inherits(ci, "try-error")) {
             private$.warnUser(.fmt(
-              .("Bootstrap Youden-reference coordinate intervals are unavailable ({msg}). Point estimates are shown with blank interval cells."),
-              msg = as.character(ci)))
+              .("Bootstrap Youden-reference coordinate intervals for {marker} are unavailable ({msg}). Point estimates are shown with blank interval cells."),
+              marker = marker, msg = as.character(ci)))
           }
         }
 
@@ -1896,6 +1806,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           z = z, p = 2 * stats::pnorm(-abs(z)))
       },
 
+      .pairedMinimum = function() {
+        .("DeLong comparisons require at least two positive and two negative observations with all selected tests measured.")
+      },
+
       # Perform DeLong's test for comparing AUCs
       # Moved from outside the class to inside as a private method
       .deLongTest = function(data, classVar, positiveClass, ref = NULL, conf.level = private$.CONFIDENCE_LEVEL) {
@@ -1930,6 +1844,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # Get counts of positive and negative cases
         nn <- sum(!id.pos) # Number of negative cases
         np <- sum(id.pos) # Number of positive cases
+        if (min(nn, np) < 2L)
+          jmvcore::reject(private$.pairedMinimum(), code = "delong_validation")
         nauc <- ncol(data) # Number of tests
 
         if (!is.null(ref) && ref > nauc)
@@ -2588,6 +2504,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # Strict Validation
           val <- private$.validateInputs()
           if (!is.null(val)) {
+            # The direct tables were reset above. Per-marker tables and plots live
+            # in arrays and can otherwise survive a rejected change of test list.
+            for (item in self$results$items) {
+              if (inherits(item, "Array")) item$clear()
+              if (inherits(item, "Image")) item$setState(NULL)
+            }
+            self$results$delongTest$setContent("")
+            self$results$fixedSensSpecExplanation$setContent("<div></div>")
             # library-audit 2026-10-23 meddecide [LOW] DONE: an error is reported once, by reject(); no summary line or ERROR notice beside it.
             self$results$instructions$setVisible(FALSE)
             jmvcore::reject(val)
@@ -3354,7 +3278,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # patients. With a subgroup variable it runs within each subgroup level - the same
           # stratification every ROC table above uses - and never across levels. (Until 1.1.8 a
           # subgroup made .validateInputs() refuse the whole analysis.) Holm adjusts within each
-          # level; a level where the test is impossible (one outcome class) is skipped and named
+          # level; a level without two complete observations per class is skipped and named
           # in a note instead of stopping the analysis.
           depVarsEscaped <- private$.escapeVar(self$options$dependentVars)
           classVarEscaped <- private$.escapeVar(self$options$classVar)
@@ -3377,6 +3301,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           n_excluded <- 0L
           small_strata <- character()
           skipped_strata <- character()
+          paired_counts <- character()
           degenerate <- FALSE
           printed <- character()
 
@@ -3391,11 +3316,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             n_delong_pos <- sum(classVarData_complete == positiveClass)
             n_delong_neg <- sum(classVarData_complete != positiveClass)
-            if (!is.null(st$label) && min(n_delong_pos, n_delong_neg) < 1) {
-              skipped_strata <- c(skipped_strata, sprintf(.("%1$s (%2$d positive, %3$d negative)"),
-                st$label, n_delong_pos, n_delong_neg))
+            counts <- if (is.null(st$label))
+              sprintf(.("%1$d positive, %2$d negative"), n_delong_pos, n_delong_neg)
+            else
+              sprintf(.("%1$s (%2$d positive, %3$d negative)"), st$label, n_delong_pos, n_delong_neg)
+            if (min(n_delong_pos, n_delong_neg) < 2L) {
+              skipped_strata <- c(skipped_strata, counts)
               next
             }
+            paired_counts <- c(paired_counts, counts)
 
             # Run enhanced DeLong's test with better error handling
             delongResults <- tryCatch(
@@ -3490,19 +3419,24 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # clear with subGroup.
           delongTable$setNote(
             key = "delong_method",
-            note = if (isTRUE(private$.delongUsedFallback)) {
+            note = if (!length(printed)) NULL else if (isTRUE(private$.delongUsedFallback)) {
               .("DeLong's test was computed by this module's own fallback implementation, not by pROC, because the pROC path failed; see the warning above. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
             } else {
               .("DeLong's test uses the validated pROC package implementation. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
             },
             init = FALSE
           )
-          delongTable$setNote("subgroup_delong", if (!is.null(sgValues))
+          delongTable$setNote("subgroup_delong", if (length(printed) && !is.null(sgValues))
             sprintf(.("Comparisons are made within each level of %s, on the patients of that level only; markers are never compared across levels. Holm adjustment is applied within each level."),
               self$options$subGroup))
-          delongTable$setNote("subgroup_skipped", if (length(skipped_strata))
-            sprintf(.("Not tested in %s: DeLong's test needs both outcome classes in a subgroup."),
-              paste(skipped_strata, collapse = "; ")))
+          paired_note <- if (length(paired_counts))
+            sprintf(.("Complete observations for paired comparisons: %s."), paste(paired_counts, collapse = "; "))
+          skipped_note <- if (length(skipped_strata))
+            paste(sprintf(.("Paired DeLong comparisons omitted: %s."), paste(skipped_strata, collapse = "; ")),
+                  private$.pairedMinimum())
+          if (length(skipped_note)) private$.warnUser(skipped_note)
+          delongTable$setNote("paired_counts", if (length(paired_note)) .rocLabel(paired_note))
+          delongTable$setNote("subgroup_skipped", if (length(skipped_note)) .rocLabel(skipped_note))
 
           # Add note about excluded cases if any
           delongTable$setNote(
@@ -3522,12 +3456,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             init = FALSE
           )
 
-          multiplicity_note <- if (is.null(sgValues))
+          multiplicity_note <- if (!length(printed)) NULL else if (is.null(sgValues))
             .("Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls family-wise error across all displayed pairs under the individual tests' assumptions. The 95% confidence intervals are pointwise and unadjusted; the global test evaluates joint equality of the AUCs.")
           else
             .("Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls family-wise error across the pairs within each subgroup level, not across levels. The 95% confidence intervals are pointwise and unadjusted; the global test evaluates joint equality of the AUCs within each level.")
           delongTable$setNote("multiplicity", multiplicity_note)
-          self$results$delongTest$setContent(paste(c(printed, multiplicity_note), collapse = "\n\n"))
+          self$results$delongTest$setContent(
+            paste(c(paired_note, printed, skipped_note, multiplicity_note), collapse = "\n\n"))
 
           delongTable$setNote("degenerate_contrast", if (degenerate)
             .("Some DeLong inference is unavailable because a contrast has zero or non-estimable variance. AUC differences remain descriptive point estimates; blank intervals and p-values do not establish equality or a definite difference. This can occur with identical markers or perfect rankings."),
@@ -3829,6 +3764,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             # Calculate partial AUC
             pAUC_results <- private$.calculatePartialAUC(
+              marker = var,
               x = dependentVar,
               class = classVar,
               positiveClass = positiveClass,
@@ -3911,6 +3847,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             # Calculate bootstrap CIs
             bootstrap_results <- private$.calculateBootstrapCI(
+              marker = var,
               x = dependentVar,
               class = classVar,
               positiveClass = positiveClass
@@ -5511,6 +5448,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         if (ncol(data) < 2) {
           jmvcore::reject(.("Data must contain at least two columns."), code = "delong_validation")
         }
+        if (min(sum(id.pos), sum(!id.pos)) < 2L)
+          jmvcore::reject(private$.pairedMinimum(), code = "delong_validation")
 
         nauc <- ncol(data)
         vars <- colnames(data)
@@ -5697,21 +5636,27 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         output <- character()
 
         # Format AUC table
-        output <- c(output, "Estimated AUC's:")
+        output <- c(output, .("Estimated AUCs"))
         auc_formatted <- base::format(round(x$AUC[, c("AUC", "SD(DeLong)"), drop = FALSE],
           digits = digits, ...), nsmall = digits, ...)
         output <- c(output, capture.output(print(auc_formatted, quote = FALSE)))
 
         # Format pairwise comparisons
-        output <- c(output, "", "Pairwise comparisons:")
+        output <- c(output, "", .("Pairwise comparisons"))
         diff_formatted <- base::format(round(x$difference, digits = digits, ...), nsmall = digits, ...)
+        for (name in intersect(c("P.Value", "P.Holm"), colnames(x$difference))) {
+          diff_formatted[, name] <- format.pval(x$difference[, name], digits = digits,
+                                                eps = 10^(-digits))
+        }
         diff_formatted <- data.frame(Comparison = x$comparison_labels,
           diff_formatted, check.names = FALSE, row.names = NULL)
+        names(diff_formatted)[1L] <- .("Comparison")
         output <- c(output, capture.output(print(diff_formatted, quote = FALSE, row.names = FALSE)))
 
         # Format overall test
         if (!is.na(x$global.p)) {
-          output <- c(output, "", paste("Overall test:", "p-value =", format.pval(x$global.p, digits = digits)))
+          output <- c(output, "", sprintf(.("Overall test: p-value = %s"),
+            format.pval(x$global.p, digits = digits)))
         } else {
           output <- c(output, "", .("Overall test: unavailable (contrast covariance is degenerate or inference could not be computed)."))
         }
@@ -6328,7 +6273,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # one - so say so rather than printing a bare verdict.
                 fitted_slope <- tryCatch(stats::coef(nb_fit)[[2]], error = function(e) NA_real_)
                 declared_up <- identical(self$options$direction, ">=")
-                if (is.finite(fitted_slope) && fitted_slope != 0 &&
+                # x_scaled has unit maximum deviation. Numerical noise around a zero
+                # coefficient does not establish a direction of association.
+                if (is.finite(fitted_slope) && abs(fitted_slope) > sqrt(.Machine$double.eps) &&
                     ((fitted_slope > 0) != declared_up)) {
                   dir_note <- sprintf(
                     .("%s: net benefit is computed on the direction the data support, which is the opposite of the Classification Direction you selected. Under the direction you selected this marker performs worse than shown here."),
@@ -6354,12 +6301,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # Standardized net benefit (guard against zero prevalence)
                 standardized_net_benefit <- if (prevalence_v > 1e-10) net_benefit / prevalence_v else NA
 
-                # Report what the net-benefit comparison shows at this one threshold, not a
-                # verdict on whether the marker should be used in patient care: the cutoff was
-                # found by Youden on these same data and no interval is attached.
-                clinical_utility <- if (net_benefit > max(treat_all_benefit, treat_none_benefit)) {
+                # Match decisioncurve: identical actions can differ by roundoff because
+                # FP/n and 1 - prevalence are calculated separately. Keep the estimates.
+                nb_tol <- 1e-10
+                best_default <- max(treat_all_benefit, treat_none_benefit)
+                clinical_utility <- if (net_benefit - best_default > nb_tol) {
                   .("Net benefit exceeds both treat-all and treat-none at this threshold")
-                } else if (net_benefit > treat_none_benefit) {
+                } else if (net_benefit - treat_none_benefit > nb_tol) {
                   .("Net benefit exceeds treat-none but not treat-all at this threshold")
                 } else {
                   .("Net benefit does not exceed treat-none at this threshold")
@@ -6430,7 +6378,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     # (net_benefit > t * prevalence) appears in no DCA literature and
                     # disagreed with this standard rule on half the rows, every time
                     # calling the marker useless where it was in fact the best option.
-                    clinical_value <- if (net_benefit_t > max(0, treat_all_nb_t)) {
+                    clinical_value <- if (net_benefit_t - max(0, treat_all_nb_t) > nb_tol) {
                       .("Beneficial")
                     } else {
                       .("Not beneficial")
@@ -6610,6 +6558,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
       # Enhanced input validation inspired by old testroc implementation
       .validateInputs = function() {
+        # Repeated names introduce self-comparisons and change the Holm family.
+        if (anyDuplicated(self$options$dependentVars)) {
+          return(.("Select each test variable only once."))
+        }
+        if (isTRUE(self$options$classVar %in% self$options$dependentVars)) {
+          return(.fmt(
+            .("The reference standard and tests must use different variables. Select a different variable for: {variables}."),
+            variables = self$options$classVar))
+        }
         if (isTRUE(self$options$partialAUC) &&
             self$options$partialAUCfrom >= self$options$partialAUCto) {
           return(.("Partial AUC requires the specificity From value to be smaller than the To value. Choose a range with positive width."))

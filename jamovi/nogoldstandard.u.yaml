@@ -29,7 +29,7 @@ children:
             name: test2Positive
             enable: (test2)
       - type: TargetLayoutBox
-        label: Test 3 (Optional)
+        label: Test 3
         children:
           - type: VariablesListBox
             name: test3
@@ -69,6 +69,10 @@ children:
           - type: ComboBox
             name: method
             label: "Analysis method"
+          - type: Label
+            label: "Minimum tests for latent class or penalized EM: 3"
+          - type: Label
+            label: "Minimum tests for reference rules: 2"
 
   - type: CollapseBox
     label: Uncertainty and Diagnostics

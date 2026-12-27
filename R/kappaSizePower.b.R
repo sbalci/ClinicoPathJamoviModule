@@ -112,12 +112,8 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             mean(x2 > stats::qchisq(1 - alpha, 1))
         },
 
-        # N whose simulated power reaches the target, starting from a short n0 with simulated power p0. The
-        # 1-df noncentrality grows about linearly in N, so each step rescales N by lambda(aim) /
-        # lambda(simulated power) and simulates again. Every step uses the one seed the notes show, so each figure
-        # they report is reproducible from it (seed + step made "random seed X" true only of the first). It aims 0.01 above the target and
-        # stops within 0.015 of the aim (about 2.4 Monte Carlo SE at R = 4000), so the N it returns reaches the
-        # stated power to within Monte Carlo error rather than landing just below it; at most 5 steps.
+        # Refine a candidate using the same simulation seed at each step. The
+        # search tolerance describes the stopping rule, not achieved power.
         .simulatedN = function(raters, p, kappa0, kappa1, alpha, power, n0, p0, R, seed) {
             z   <- stats::qnorm(1 - alpha / 2)
             lam <- function(x) {
@@ -135,9 +131,27 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                 if (n > 1e9) return(NULL)
                 pw <- withr::with_seed(seed,
                     private$.simPowerBinary(raters, p, kappa0, kappa1, alpha, n, R))
-                if (abs(pw - aim) <= 0.015) break
+                within <- abs(pw - aim) <= 0.015
+                if (within) break
             }
-            list(n = n, power = pw)
+            list(n = n, power = pw, within = within, aim = aim)
+        },
+
+        .searchStatus = function(est, target) {
+            if (is.null(est$n)) return(NULL)
+            stop_reason <- if (isTRUE(est$within))
+                .fmt(.("The search stopped within tolerance (0.015 of its aim of {aim})."),
+                     aim = base::format(est$aim, trim = TRUE))
+            else
+                .fmt(.("The search stopped after five steps outside tolerance (0.015 of its aim of {aim})."),
+                     aim = base::format(est$aim, trim = TRUE))
+            comparison <- if (est$power_n < target)
+                .("The candidate's simulated power of {achieved} is below the target of {target}.")
+            else
+                .("The candidate's simulated power of {achieved} meets or exceeds the target of {target}.")
+            paste(stop_reason, .fmt(comparison,
+                  achieved = base::format(est$power_n, nsmall = 2, trim = TRUE),
+                  target = base::format(target, nsmall = 2, trim = TRUE)))
         },
 
         # A round sample size pastes as "1e+05" and a large one is unreadable without
@@ -282,12 +296,13 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                         # nsmall, not .fmtPower(): "0.80" beside "0.75", but a typed 0.825 stays 0.825
                         sim = private$.fmtPower(est$power), power = base::format(power, nsmall = 2)),
                     if (is.null(est$n))
-                        .fmt(.("The sample size that reaches the stated power is too large to simulate (random seed {seed})."),
+                        .fmt(.("The next candidate exceeded the simulation limit of one billion subjects (random seed {seed})."),
                              seed = est$seed)
                     else
                         .fmt(.("About {needed} subjects gave a simulated power of about {simN} (random seed {seed})."),
-                             needed = private$.fmtN(est$n), simN = private$.fmtPower(est$power_n),
-                             seed = est$seed)))
+                             needed = private$.fmtN(est$n), simN = base::format(est$power_n, nsmall = 2),
+                             seed = est$seed),
+                    private$.searchStatus(est, power)))
             }
             if (isTRUE(est$type == "cat")) {
                 warn <- c(warn, block(
@@ -419,11 +434,10 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # "each rated by all 2 raters" read oddly: two raters get their own whole sentence.
             both <- isTRUE(raters == 2)
             answer <- if (has_n && isTRUE(est$type == "sim") && !is.null(est$n))
-                .fmt(
-                    if (both) .("Required sample size: <b>{n}</b> {subjects} by the published formula and about <b>{needed}</b> by simulating the recommended test, each rated by both raters.")
-                    else .("Required sample size: <b>{n}</b> {subjects} by the published formula and about <b>{needed}</b> by simulating the recommended test, each rated by all {raters} raters."),
-                    n = private$.fmtN(n_required), subjects = private$.subjects(n_required),
-                    needed = private$.fmtN(est$n), raters = raters)
+                paste(.fmt(
+                    .("The published formula gives <b>{n}</b> subjects. The simulation candidate is <b>{needed}</b> subjects with {raters} raters each."),
+                    n = private$.fmtN(n_required), needed = private$.fmtN(est$n), raters = raters),
+                    private$.searchStatus(est, power))
             else if (has_n)
                 .fmt(
                     if (both) .("Required sample size: <b>{n}</b> {subjects}, each rated by both raters.")
@@ -669,6 +683,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                                                      n_required, sim_p, sim_R, sim_seed)
                         # found is NULL above 1e9 subjects; est$n and est$power_n are then NULL
                         est <- list(type = "sim", power = sim_p, n = found$n, power_n = found$power,
+                                    within = found$within, aim = found$aim,
                                     R = sim_R, seed = sim_seed)
                     }
                 } else if (raters >= 3) {
@@ -686,15 +701,16 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                             subjects = private$.subjects(n_required)),
                         if (isTRUE(est$type == "sim") && is.null(est$n))
                             .fmt(
-                                .("A simulation of the recommended goodness-of-fit test gives a power of about {sim} at this sample size, short of the stated {power}; the sample size that reaches it is too large to simulate (random seed {seed})."),
+                                .("A simulation of the recommended goodness-of-fit test gives a power of about {sim} at this sample size, short of the stated {power}. The next candidate exceeded one billion subjects (random seed {seed})."),
                                 sim = private$.fmtPower(est$power), power = base::format(power, nsmall = 2),
                                 seed = est$seed)
                         else if (isTRUE(est$type == "sim"))
                             .fmt(
-                                .("A simulation of the recommended goodness-of-fit test gives a power of about {sim} at this sample size, short of the stated {power}; about {needed} subjects reach about {simN} (random seed {seed})."),
+                                .("A simulation of the recommended goodness-of-fit test gives a power of about {sim} at this sample size, short of the stated {power}. A candidate of {needed} subjects gave power {simN} (random seed {seed})."),
                                 sim = private$.fmtPower(est$power), power = base::format(power, nsmall = 2),
-                                needed = private$.fmtN(est$n), simN = private$.fmtPower(est$power_n),
+                                needed = private$.fmtN(est$n), simN = base::format(est$power_n, nsmall = 2),
                                 seed = est$seed),
+                        if (isTRUE(est$type == "sim")) private$.searchStatus(est, power),
                         if (isTRUE(est$type == "cat"))
                             .fmt(
                                 .("With three or more raters and three to five categories, this sample size can fall well short of power {power}; confirm it by simulating the intended analysis."),

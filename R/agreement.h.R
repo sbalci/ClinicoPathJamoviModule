@@ -4390,18 +4390,19 @@ agreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   kappa is built. Wald is kappa plus or minus z times the non-null asymptotic
 #'   standard error, clamped to the range minus one to one; it is symmetric and
 #'   reproduces the limits printed by psych::cohen.kappa. Fisher z applies the
-#'   arc-tangent transform, builds the interval on that scale with the
-#'   delta-method standard error, and transforms back; the limits are asymmetric
-#'   and cannot fall outside the range minus one to one. In simulation the Wald
-#'   interval covered the true kappa about 85 to 95 percent of the time between
-#'   20 and 100 cases, while the Fisher z interval held close to its nominal
-#'   level at every sample size when kappa was moderate and the categories
-#'   balanced, but under-covered when one category was rare (about 88 percent at
-#'   20 to 30 cases with a 10 percent positive rate) and when kappa was very
-#'   high (88 to 93 percent up to 50 cases). The setting applies to every table
-#'   that builds a Cohen's kappa interval from the asymptotic standard error:
-#'   the main table with two raters, All-Pairs Kappa, Agreement by Subgroup and
-#'   the inter/intra-rater tables. Bootstrap intervals are not affected.
+#'   inverse hyperbolic tangent transform, builds the interval on that scale
+#'   with the delta-method standard error, and transforms back; the limits are
+#'   asymmetric and cannot fall outside the range minus one to one. In
+#'   simulation the Wald interval covered the true kappa about 85 to 95 percent
+#'   of the time between 20 and 100 cases, while the Fisher z interval held
+#'   close to its nominal level at every sample size when kappa was moderate and
+#'   the categories balanced, but under-covered when one category was rare
+#'   (about 88 percent at 20 to 30 cases with a 10 percent positive rate) and
+#'   when kappa was very high (88 to 93 percent up to 50 cases). The setting
+#'   applies to every table that builds a Cohen's kappa interval from the
+#'   asymptotic standard error: the main table with two raters, All-Pairs Kappa,
+#'   Agreement by Subgroup and the inter/intra-rater tables. Bootstrap intervals
+#'   are not affected.
 #' @param proportionalBias Fit an exploratory ordinary least-squares trend of
 #'   the paired difference against the pair mean. The p-value tests whether that
 #'   slope is zero; it is not, by itself, a valid general test of proportional

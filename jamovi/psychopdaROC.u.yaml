@@ -545,5 +545,5 @@ children:
             enable: (clinicalUtilityAnalysis)
           - type: CheckBox
             name: interventionCost
-            label: Intervention cost analysis
+            label: Net interventions avoided per 100
             enable: (clinicalUtilityAnalysis)

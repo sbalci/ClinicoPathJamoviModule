@@ -1516,7 +1516,18 @@ test_that("panels group controls by question and keep dependants beside their op
   for (name in setdiff(panels, absent)) {
     nodes <- flatten(name)
     childless <- Filter(function(x) identical(x$node$type, "Label") && !length(x$node$children), nodes)
-    expect_length(childless, 0)
+    if (name == "nogoldstandard") {
+      # These are method instructions, not headings. Require both in order beside
+      # the method selector, and continue to reject any other detached label.
+      expect_identical(vapply(childless, function(x) x$node$label, character(1)),
+                       c("Minimum tests for latent class or penalized EM: 3",
+                         "Minimum tests for reference rules: 2"))
+      method <- find(nodes, "method")
+      expect_identical(box_of(nodes, "method"), "Analysis Options")
+      for (hint in childless) expect_identical(hint$path, method$path)
+    } else {
+      expect_length(childless, 0)
+    }
     if (name == "agreement") {
       top <- yaml::read_yaml(file.path(root, "jamovi", "agreement.u.yaml"))$children
       expect_lte(sum(vapply(top, function(n) identical(n$type, "CollapseBox"), logical(1))), 10)

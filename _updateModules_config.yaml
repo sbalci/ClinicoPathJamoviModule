@@ -47,8 +47,8 @@
 # ==============================================
 
 
-new_version: "1.2.0"
-new_date: "2026-12-23"
+new_version: "1.2.1"
+new_date: "2026-12-27"
 quick: false
 TEST: false
 jjstatsplot: false
@@ -99,21 +99,21 @@ modes:
     survival: ["helper-jsurvival-engine.R", "test-jsurvival-result-transitions.R", "test-jsurvival-grouped-identity.R", "test-jsurvival-export-precision.R"]
     singlearm: ["helper-jsurvival-audit-failures.R", "test-singlearm-domain-validation.R", "test-singlearm-time-landmark-fixes.R", "test-competing-risk-handoff.R"]
     multisurvival: ["test-multisurvival-stratify.R", "test-multisurvival-adjusted-cox-consistency.R", "test-jsurvival-model-hr-repairs.R", "test-jsurvival-cox-identity.R"]
-    decision: ["test-meddecide-release-1-1-8-diagnostic.R", "test-decision-release-inputs.R", "test-decision-release-metrics.R", "test-decision-audit-fixes.R", "test-decision-reference-pages.R", "test-decision-release-fixes.R", "test-meddecide-release-review-2026-11-07.R"]
-    decisioncalculator: ["test-decisioncalculator-release-inputs.R", "test-decisioncalculator-correction-explanation.R", "test-decisioncalculator-release-fixes.R"]
-    decisioncombine: ["test-decisioncombine-release-inputs.R", "test-decisioncombine-correction-explanation.R", "test-decisioncombine-release-fixes.R"]
-    enhancedROC: ["test-meddecide-release-1-1-8-enhancedroc.R", "test-enhancedROC-release-inputs.R", "test-enhancedROC-release-parity.R", "test-enhancedROC-release-fixes.R", "test-enhancedROC-release-fixes-2026-10-21.R"]
-    agreement: ["test-meddecide-release-1-1-8-agreement.R", "helper-agreement.R", "test-agreement-release-fallback.R", "test-agreement-audit-fixes.R", "test-agreement-zero-unanimity.R", "test-agreement-release-fixes.R"]
-    decisioncurve: ["test-meddecide-release-1-1-8-models.R", "test-decisioncurve-audit-fixes.R", "test-decisioncurve-release-fixes.R"]
-    lassologistic: ["test-lassologistic-audit-fixes.R", "test-lassologistic-release-fixes.R"]
-    cotest: ["test-meddecide-release-1-1-8-calculators.R", "test-cotest-release-fixes.R"]
-    decisioncompare: ["test-decisioncompare-release-fixes.R"]
+    decision: ["test-decision-release-1226.R", "test-meddecide-release-1-1-8-diagnostic.R", "test-decision-release-inputs.R", "test-decision-release-metrics.R", "test-decision-audit-fixes.R", "test-decision-reference-pages.R", "test-decision-release-fixes.R", "test-meddecide-release-review-2026-11-07.R"]
+    decisioncalculator: ["test-decisioncalculator-audit-1227.R", "test-decisioncalculator-release-1227.R", "test-decisioncalculator-daily-20261226.R", "test-decisioncalculator-release-inputs.R", "test-decisioncalculator-correction-explanation.R", "test-decisioncalculator-release-fixes.R"]
+    decisioncombine: ["test-decisioncombine-release-1226.R", "test-decisioncombine-release-inputs.R", "test-decisioncombine-correction-explanation.R", "test-decisioncombine-release-fixes.R"]
+    enhancedROC: ["test-enhancedROC-audit-1227.R", "test-meddecide-release-1-1-8-enhancedroc.R", "test-enhancedROC-release-inputs.R", "test-enhancedROC-release-parity.R", "test-enhancedROC-release-fixes.R", "test-enhancedROC-release-fixes-2026-10-21.R"]
+    agreement: ["test-agreement-audit-1227.R", "test-agreement-specific-reporting.R", "test-agreement-reporting.R", "test-meddecide-release-1-1-8-agreement.R", "helper-agreement.R", "test-agreement-release-fallback.R", "test-agreement-audit-fixes.R", "test-agreement-zero-unanimity.R", "test-agreement-release-fixes.R"]
+    decisioncurve: ["test-decisioncurve-audit-1227.R", "test-meddecide-release-1-1-8-models.R", "test-decisioncurve-audit-fixes.R", "test-decisioncurve-release-fixes.R"]
+    lassologistic: ["test-lassologistic-audit-1227.R", "test-lassologistic-audit-fixes.R", "test-lassologistic-release-fixes.R"]
+    cotest: ["test-cotest-audit-1227.R", "test-cotest-release-1227.R", "test-meddecide-release-1-1-8-calculators.R", "test-cotest-release-fixes.R"]
+    decisioncompare: ["test-decisioncompare-daily-20261227.R", "test-decisioncompare-release-fixes.R"]
     kappaSizeCI: ["test-kappaSizeCI-release-fixes.R"]
     kappaSizeFixedN: ["test-kappaSizeFixedN-release-fixes.R"]
     kappaSizePower: ["test-kappaSizePower-release-fixes.R"]
-    nogoldstandard: ["test-nogoldstandard-release-fixes.R"]
-    psychopdaROC: ["test-meddecide-release-1-1-8-roc.R", "test-psychopdaROC-release-fixes.R"]
-    sequentialtests: ["test-sequentialtests-release-fixes.R"]
+    nogoldstandard: ["test-nogoldstandard-audit-1227.R", "test-nogoldstandard-denominators.R", "test-nogoldstandard-release-fixes.R"]
+    psychopdaROC: ["test-psychopdaROC-audit-1227.R", "test-meddecide-predictor-inputs.R", "test-meddecide-release-1-1-8-roc.R", "test-psychopdaROC-release-fixes.R"]
+    sequentialtests: ["test-sequentialtests-release-1227.R", "test-sequentialtests-release-fixes.R"]
 
 # Routing -- four categories, by menuGroup suffix:
 #   production  <Group>    e.g. Survival   -> the module whose menu_groups lists it

@@ -66,16 +66,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # Maintenance note: this remains a large multi-family analysis. Split it only
             # feature-by-feature with numerical parity tests; its current kappa, ICC,
             # Krippendorff, Gwet and Bland-Altman paths have dedicated regression coverage.
-            .init = function() {
-                # Pre-initialize tables with column formatting and notes
-
+            .setConfidenceTitles = function() {
                 # Every CI listed below is computed at confLevel, but the .r.yaml
                 # titles carry the literal "95%" default. Four tables used to be
                 # retitled here one hand-written block each, and the other seven
                 # were simply missed: at confLevel = 0.80 their interval narrowed
                 # while the header still read "95% CI". Retitle them all from one
                 # list so a new CI table cannot silently inherit the wrong label.
-                conf_pct <- round(self$options$confLevel * 100, 0)
+                conf_pct <- sprintf("%.12g", 100 * self$options$confLevel)
 
                 # CI columns sharing one spanning "N% CI" super-header
                 for (nm in c("iccTable", "linCCCTable", "bootstrapCITable")) {
@@ -97,6 +95,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     tbl$getColumn("ci_lower")$setTitle(sprintf(.("%s%% CI Lower"), conf_pct))
                     tbl$getColumn("ci_upper")$setTitle(sprintf(.("%s%% CI Upper"), conf_pct))
                 }
+
+            },
+            .init = function() {
+                private$.setConfidenceTitles()
 
                 # The hierarchical block reports INTRACLASS CORRELATIONS, but the
                 # .r.yaml titles them kappa, so a reader can quote an ICC as a
@@ -586,6 +588,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             .createSummary = function(result1, result2, wght, exct, ci_lo = NA_real_, ci_hi = NA_real_) {
+                if (isTRUE(result2$coverage_issue))
+                    return(paste0("<p>", private$.coverageNote(), "</p>"))
+
                 # Create plain-language summary of agreement results
 
                 # Extract values with safety checks
@@ -638,7 +643,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     # sentence with an English conclusion in it. The msgid is the literal itself.
                     interp <- .("not available - kappa could not be computed for these data")
                 } else if (kappa_raw < 0) {
-                    interp <- .("poor agreement (worse than chance)")
+                    interp <- .("poor agreement (below chance in this sample)")
                 } else if (kappa_raw < 0.20) {
                     interp <- .("slight agreement")
                 } else if (kappa_raw < 0.40) {
@@ -684,7 +689,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 <div style='font-size: 14px; color: inherit;'>
                     <p style='margin: 10px 0;'><strong>", .("Method:"), "</strong> ", method, "</p>
-                    <p style='margin: 10px 0;'><strong>", .("Statistical test:"), "</strong> ", sig_text, " ", .("for the null hypothesis that agreement is no better than chance (kappa = 0). A small p-value only rules out zero agreement; it does not say how large the agreement is. The size of kappa answers that, and the interval around kappa says how precisely these cases pin it down."), " ", ci_pointer, "</p>
+                    <p style='margin: 10px 0;'><strong>", .("Statistical test:"), "</strong> ", sig_text,
+                    if (is.finite(p_val)) paste0(". ", .("The two-sided test evaluates the null hypothesis that kappa = 0, meaning agreement equals the level expected by chance. A small p-value can reflect agreement above or below chance. The sign and magnitude of kappa show the direction and size of the departure.")) else ".",
+                    " ", ci_pointer, "</p>
                     <p style='margin: 10px 0;'><strong>", .("Interpretation:"), "</strong> ", interp, "</p>
 
                     <div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 12px; margin: 15px 0; color: inherit;'>
@@ -704,7 +711,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     } else if (kappa_raw >= 0.60) {
                         paste0(.("Agreement is substantial or higher on the Landis &amp; Koch scale - that phrase labels the size of the number, it is not a verdict on any particular use. Kappa is chance-corrected, so it is not the share of cases the raters matched on: that share is the Agreement % shown above, and with three or more raters that column counts only the cases they ALL matched on, which can sit below kappa."), " ", ci_pointer)
                     } else if (kappa_raw < 0) {
-                        paste0(.("A kappa below 0 means the raters agreed LESS often than chance alone would produce: their disagreements are systematic rather than random. Check whether one rater's categories are coded in reverse or shifted, and look at the off-diagonal cells of the contingency table to see which categories are swapped."), " ", ci_pointer)
+                        paste0(.("Observed agreement was below the chance estimate in this sample. A negative estimate alone cannot distinguish systematic disagreement from sampling variation. Check the uncertainty, category coding for each rater and the pattern of disagreements."), " ", ci_pointer)
+                    } else if (kappa_raw == 0) {
+                        paste0(.("Observed agreement equals the agreement expected by chance in this sample. Raters can still agree on many cases, particularly when one category is very common."), " ", ci_pointer)
                     } else if (kappa_raw >= 0.40) {
                         paste0(.("A kappa between 0.40 and 0.60 means the raters agreed moderately more often than chance alone would produce. It is not the proportion of cases they matched on - that is the Agreement % above, which with three or more raters counts only the cases they ALL matched on. A rare rating category can also hold kappa down while raw matching stays high; any low-prevalence note under the table flags that."), " ", ci_pointer)
                     } else {
@@ -2501,8 +2510,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         self$results$lightKappaTableGroup$robinsonATable$setNote(
                             "interpretation",
                             sprintf(
-                                .("A = 1 - within-case variance / total variance (Robinson 1957): 1 means every rater gave every case the same value. Raters who agree no better than chance score about 1/%6$d here, not 0, so the label is read from the chance-corrected value (%6$d A - 1) / %7$d = %8$.3f, which is 0 at chance. %1$s (A = %2$.3f). The interval is a percentile bootstrap over cases (%3$d resamples, seed %4$d) at the %5$d%% level. Bands used for the label, on the chance-corrected value: below 0.50 poor, 0.50 to 0.75 moderate, 0.75 to 0.90 good, 0.90 and above excellent."),
-                                interp, a_value, n_boot, seed_val, round(100 * conf),
+                                .("A = 1 - within-case variance / total variance (Robinson 1957): 1 means every rater gave every case the same value. Raters who agree no better than chance score about 1/%6$d here, not 0, so the label is read from the chance-corrected value (%6$d A - 1) / %7$d = %8$.3f, which is 0 at chance. %1$s (A = %2$.3f). The interval is a percentile bootstrap over cases (%3$d resamples, seed %4$d) at the %5$.12g%% level. Bands used for the label, on the chance-corrected value: below 0.50 poor, 0.50 to 0.75 moderate, 0.75 to 0.90 good, 0.90 and above excellent."),
+                                interp, a_value, n_boot, seed_val, 100 * conf,
                                 as.integer(n_raters), as.integer(n_raters - 1L), a_star
                             )
                         )
@@ -2950,7 +2959,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Clinical interpretation:{tag2} Pathologists agree on relative tumor sizes despite potential measurement variations"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Advantage:{tag2} Simple correlation reveals if raters rank tumors similarly by size"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Scope:{tag2} Pearson correlation measures linear association between tumor sizes."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n\n                    <p style='margin: 0 0 10px 0; font-weight: bold;'>",
                     .("2. Biomarker Quantification (Ki-67 Percentage):"),
                     "</p>\n                    <ul style='margin: 0 0 15px 0; padding-left: 20px; line-height: 1.6;'>\n                        <li>",
@@ -2958,11 +2967,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Challenge:{tag2} Visual estimation varies between observers but should correlate"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Mean r = 0.88:{tag2} High correlation indicates pathologists identify high vs. low proliferation consistently"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Mean r = 0.88:{tag2} Strong linear association does not establish agreement on high versus low proliferation."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}ICC comparison:{tag2} ICC may be lower due to systematic differences in thresholds, but correlation remains high"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}What it shows:{tag2} The pathologists order cases by proliferation similarly. Correlation is unchanged by systematic scaling differences, so it does not show that the reported percentages agree, and no outcome data enter it"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Check paired differences and cross-tabulate classifications at any prespecified cutoff."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n\n                    <p style='margin: 0 0 10px 0; font-weight: bold;'>",
                     .("3. Digital Image Analysis (Nuclear Area Measurement):"),
                     "</p>\n                    <ul style='margin: 0 0 15px 0; padding-left: 20px; line-height: 1.6;'>\n                        <li>",
@@ -2970,11 +2979,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Continuous output:{tag2} Algorithms provide precise continuous measurements"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Mean r = 0.96:{tag2} Excellent correlation - algorithms rank nuclear sizes identically"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Mean r = 0.96:{tag2} Nuclear areas show strong linear association. Rankings can still differ."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Systematic bias:{tag2} One algorithm may consistently measure 5% larger, but correlation remains perfect"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Systematic bias:{tag2} Multiplying one set of measurements by 1.05 leaves its correlation with the others unchanged."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Application:{tag2} Algorithms capture same biological variation despite calibration differences"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Application:{tag2} Check agreement in area units before comparing algorithms."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n\n                    <p style='margin: 0 0 10px 0; font-weight: bold;'>",
                     .("4. Mitotic Count Concordance (Per 10 HPF):"),
                     "</p>\n                    <ul style='margin: 0 0 15px 0; padding-left: 20px; line-height: 1.6;'>\n                        <li>",
@@ -2982,11 +2991,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Count data:{tag2} Discrete counts treated as continuous for correlation"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Mean r = 0.82:{tag2} High correlation - pathologists identify mitotically active vs. inactive tumors"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Mean r = 0.82:{tag2} Mitotic counts tend to increase together."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}What it shows:{tag2} The pathologists order cases by mitotic activity similarly. Counts that differ by a constant factor still correlate perfectly, so this is not agreement on the count that drives the grade, and no outcome data enter it"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Even a perfect correlation can coexist with differences that change the grade."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Training assessment:{tag2} Lower correlations identify pathologists needing mitosis recognition training"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Review:{tag2} Inspect paired counts and discordant grades before drawing conclusions about individual readers."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n\n                    <p style='margin: 0 0 10px 0; font-weight: bold;'>",
                     .("5. Automated Quantification Validation (Collagen Area Fraction):"),
                     "</p>\n                    <ul style='margin: 0; padding-left: 20px; line-height: 1.6;'>\n                        <li>",
@@ -2996,11 +3005,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Comparison:{tag2} AI algorithm vs. three expert hepatopathologists"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Mean r = 0.91:{tag2} Excellent correlation between AI and human quantification"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Mean r = 0.91:{tag2} This average includes both human-human and AI-human pairs."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Scope:{tag2} Correlation describes shared ordering only; a proportional or constant offset leaves it high, so it does not address absolute agreement or calibration and does not on its own answer whether the algorithm is fit for any particular use"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Scope:{tag2} Linear association alone cannot establish absolute agreement or calibration."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Efficiency gain:{tag2} AI provides objective, reproducible measurements with human-level correlation"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Reproducibility:{tag2} Assess repeat measurements separately."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
                     .("Interpretation Guidelines"),
                     "</h4>\n                    <table style='width: 100%; border-collapse: collapse; font-size: 14px;'>\n                        <tr>\n                            <td style='padding: 5px; font-weight: bold; border-bottom: 1px solid #ddd;'>",
@@ -3032,9 +3041,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>\n                    <ul style='margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6;'>\n                        <li>",
                     jmvcore::format(.("{tag1}Perfect correlation (r = 1.0):{tag2} Rater A measures 10, 20, 30 mm; Rater B measures 20, 40, 60 mm\n                            (doubled values - perfect linear relationship but poor agreement)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Good agreement (ICC = 0.95):{tag2} Rater A: 10, 20, 30 mm; Rater B: 11, 19, 31 mm\n                            (nearly identical values - may have slightly lower correlation if measurement error is random)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Two-way absolute agreement, single measurement (ICC(A,1) = 0.9950):{tag2} Rater A measured 10, 20 and 30 mm. Rater B measured 11, 19 and 31 mm."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n                    <p style='margin: 10px 0 0 0; font-size: 13px;'>",
-                    paste0("\n                        ", jmvcore::format(.("{tag1}Recommendation:{tag2} Use Pearson r when assessing if raters {tag3}rank{tag4} measurements similarly.\n                        Use ICC when raters should produce {tag5}identical{tag6} measurements. Often report both for comprehensive assessment."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<em>", tag4 = "</em>", tag5 = "<em>", tag6 = "</em>"), "\n                    "),
+                    paste0("\n                        ", jmvcore::format(.("{tag1}Recommendation:{tag2} Use Pearson r for {tag3}linear association{tag4} and Spearman correlation for rank association. Use an {tag5}absolute-agreement ICC{tag6} to assess agreement in measurement values."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<em>", tag4 = "</em>", tag5 = "<em>", tag6 = "</em>"), "\n                    "),
                     "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
                     .("Key Advantages"),
                     "</h4>\n                    <ul style='margin: 0; padding-left: 20px; font-size: 13px;'>\n                        <li>",
@@ -3321,13 +3330,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "<br>",
                     paste0("\n                            ", jmvcore::format(.("{tag1} CCC = 0.88 (poor on McBride's scale, which needs 0.90)"), tag1 = "&#x2022;")),
                     "<br>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1} Bias correction factor C{tag2}b{tag3} = 0.92 (8% accuracy loss)"), tag1 = "&#x2022;", tag2 = "<sub>", tag3 = "</sub>")),
+                    paste0("\n                            ", jmvcore::format(.("{tag1} Bias correction factor C{tag2}b{tag3} = 0.92"), tag1 = "&#x2022;", tag2 = "<sub>", tag3 = "</sub>")),
                     "<br>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1} Digital consistently 3-5% lower than manual"), tag1 = "&#x2022;"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1} Digital scores average 4 percentage points below manual scores."), tag1 = "&#x2022;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} High correlation (r=0.96) masks systematic underestimation\n                            by digital method. CCC (0.88) correctly identifies poor agreement requiring calibration before\n                            clinical use."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Interpretation:{tag2} The bias correction factor reflects differences in location and scale. It cannot tell us how many cases were misclassified."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} Apply +4% calibration correction to digital scores to achieve\n                            CCC > 0.95 for clinical implementation."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} Check whether bias changes across the measurement range. Evaluate any prespecified correction on independent data against an acceptable difference defined in advance."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                    </div>\n\n                    <div style='margin-bottom: 20px;'>\n                        <h5 style='color: inherit; margin: 10px 0 5px 0;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}2{tag2}\n                            Whole Slide Imaging vs. Glass Slide Mitotic Count"), tag1 = "<span style='background: #C2185B; color: white; padding: 2px 8px; border-radius: 3px; margin-right: 8px;'>", tag2 = "</span>"), "\n                        "),
                     "</h5>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
@@ -3357,13 +3366,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "<br>",
                     paste0("\n                            ", jmvcore::format(.("{tag1} CCC = 0.75"), tag1 = "&#x2022;")),
                     "<br>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1} Bias correction factor C{tag2}b{tag3} = 0.84 (16% accuracy loss)"), tag1 = "&#x2022;", tag2 = "<sub>", tag3 = "</sub>")),
+                    paste0("\n                            ", jmvcore::format(.("{tag1} Bias correction factor C{tag2}b{tag3} = 0.84"), tag1 = "&#x2022;", tag2 = "<sub>", tag3 = "</sub>")),
                     "<br>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1} SP263 scores average 8% higher than 22C3"), tag1 = "&#x2022;"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1} SP263 scores average 8 percentage points above 22C3 scores."), tag1 = "&#x2022;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} CCC=0.75 sits in the band this analysis prints as\n                            moderate concordance (0.70-0.90), despite a high correlation (r=0.89). Correlation only asks\n                            whether the two clones rank cases in the same order; CCC also penalises distance from the line of\n                            identity, and C{tag3}b{tag4}=0.84 locates the loss there - a systematic offset, not scatter."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Interpretation:{tag2} CCC = 0.75 indicates moderate concordance on this scale. Both linear association (r = 0.89) and departures from the line of identity (C{tag3}b{tag4} = 0.84) contribute."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} The systematic offset falls in the range that spans the 1% and 50%\n                            TPS cutoffs, so scores from the two clones are not directly comparable at those cutoffs without\n                            further study of clone-specific behavior."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} Inspect paired differences and classification agreement at each relevant TPS cutoff. An average offset cannot establish agreement at a cutoff."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                    </div>\n\n                    <div style='margin-bottom: 20px;'>\n                        <h5 style='color: inherit; margin: 10px 0 5px 0;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}4{tag2}\n                            Tumor Size: Radiology vs. Pathology Measurement"), tag1 = "<span style='background: #C2185B; color: white; padding: 2px 8px; border-radius: 3px; margin-right: 8px;'>", tag2 = "</span>"), "\n                        "),
                     "</h5>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
@@ -3379,13 +3388,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "<br>",
                     paste0("\n                            ", jmvcore::format(.("{tag1} Imaging overestimates by 3.2 mm on average (includes surrounding edema)"), tag1 = "&#x2022;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} CCC=0.67 sits in the band this analysis prints as fair\n                            concordance (0.40-0.70). Both components are down here: r=0.82 is scatter around the line, and\n                            C{tag3}b{tag4}=0.82 says the line itself sits off identity. Unlike the previous example, the\n                            disagreement is therefore not a pure offset."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Interpretation:{tag2} CCC = 0.67 indicates fair concordance on this scale. Pearson r = 0.82 reflects linear association and C{tag3}b{tag4} = 0.82 reflects differences in location or scale."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}What the numbers do and do not report:{tag2} the 3.2 mm is an average difference over\n                            200 cases and says nothing about how far a single case can be off - the Bland-Altman limits of\n                            agreement in this analysis carry that spread. Because C{tag3}b{tag4} is not the only shortfall,\n                            subtracting the average offset would leave the two measurements still disagreeing."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
                     "</p>\n                    </div>\n\n                    <div style='margin-bottom: 20px;'>\n                        <h5 style='color: inherit; margin: 10px 0 5px 0;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}5{tag2}\n                            HER2/neu Copy Number: FISH vs. Chromogenic ISH"), tag1 = "<span style='background: #C2185B; color: white; padding: 2px 8px; border-radius: 3px; margin-right: 8px;'>", tag2 = "</span>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}5{tag2} HER2/CEP17 ratio by FISH and chromogenic ISH"), tag1 = "<span style='background: #C2185B; color: white; padding: 2px 8px; border-radius: 3px; margin-right: 8px;'>", tag2 = "</span>"), "\n                        "),
                     "</h5>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Scenario:{tag2} Compare HER2 gene copy number (continuous ratio HER2/CEP17) between\n                            FISH and chromogenic ISH (CISH) on 120 breast cancer cases."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Scenario:{tag2} Compare the HER2/CEP17 ratio measured by FISH and chromogenic ISH (CISH) in 120 breast cancer cases."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}Results:{tag2}"), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br>",
@@ -3395,11 +3404,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "<br>",
                     paste0("\n                            ", jmvcore::format(.("{tag1} Bias correction factor C{tag2}b{tag3} = 0.99 (minimal bias)"), tag1 = "&#x2022;", tag2 = "<sub>", tag3 = "</sub>")),
                     "<br>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1} Mean difference: CISH 0.05 ratio units lower (not clinically significant)"), tag1 = "&#x2022;"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1} The mean CISH ratio is 0.05 ratio units lower than the mean FISH ratio."), tag1 = "&#x2022;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} CCC=0.96 sits in the band this analysis prints as\n                            substantial concordance (0.95-0.99), with both high precision (r=0.97) and high accuracy\n                            (C{tag3}b{tag4}=0.99)."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<sub>", tag4 = "</sub>"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} A CCC of this size is consistent with close agreement, but it is not an\n                            equivalence test. Whether the two assays may be used in place of one another at the ratio >=2.0\n                            cutoff requires a prespecified acceptable difference and concordance assessed at that cutoff."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Application:{tag2} Assess paired differences against a prespecified acceptable margin and check agreement at relevant cutoffs. A high CCC alone cannot establish equivalence."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                    </div>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
                     paste0(" ", .("Important Considerations")),
                     "</h4>\n                    <ul style='margin: 0; padding-left: 20px;'>\n                        <li>",
@@ -3653,17 +3662,17 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (used_ztransform && used_wald) {
                             cccTable$setNote(
                                 "ci_method",
-                                sprintf(.("Confidence intervals are %.0f%%. Some rows use Lin's z-transformed interval (DescTools::CCC) and others fall back to a local normal (Wald) approximation of the CCC variance, which is less accurate at high concordance and can run past the (-1, 1) bounds before truncation. The two are not interchangeable."), 100 * self$options$confLevel)
+                                sprintf(.("Confidence intervals are %.12g%%. Some rows use Lin's z-transformed interval (DescTools::CCC) and others fall back to a local normal (Wald) approximation of the CCC variance, which is less accurate at high concordance and can run past the (-1, 1) bounds before truncation. The two are not interchangeable."), 100 * self$options$confLevel)
                             )
                         } else if (used_wald) {
                             cccTable$setNote(
                                 "ci_method",
-                                sprintf(.("Confidence intervals are %.0f%% and come from a local normal (Wald) approximation of the CCC variance, not from Lin's z-transform: DescTools was unavailable or its interval could not be computed. The approximation is less accurate at high concordance and can run past the (-1, 1) bounds before truncation."), 100 * self$options$confLevel)
+                                sprintf(.("Confidence intervals are %.12g%% and come from a local normal (Wald) approximation of the CCC variance, not from Lin's z-transform: DescTools was unavailable or its interval could not be computed. The approximation is less accurate at high concordance and can run past the (-1, 1) bounds before truncation."), 100 * self$options$confLevel)
                             )
                         } else if (used_ztransform) {
                             cccTable$setNote(
                                 "ci_method",
-                                sprintf(.("Confidence intervals are %.0f%% and use Lin's z-transform (DescTools::CCC)."), 100 * self$options$confLevel)
+                                sprintf(.("Confidence intervals are %.12g%% and use Lin's z-transform (DescTools::CCC)."), 100 * self$options$confLevel)
                             )
                         }
 
@@ -4120,7 +4129,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (min(pair_n) < n_min_bound) {
                             self$results$iccGroup$tdiTable$setNote(
                                 "warning",
-                                sprintf(.("Some rater pairs have as few as %1$d paired observations. A distribution-free upper confidence bound on the %2$.0fth percentile at %3$.0f%% confidence needs at least %4$d pairs, so rows with fewer read Inconclusive when the estimate is within the limit; the n behind each row is in the Cases column."),
+                                sprintf(.("Some rater pairs have as few as %1$d paired observations. A distribution-free upper confidence bound on the %2$.0fth percentile at %3$.12g%% confidence needs at least %4$d pairs, so rows with fewer read Inconclusive when the estimate is within the limit; the n behind each row is in the Cases column."),
                                     as.integer(min(pair_n)), coverage * 100, 100 * self$options$confLevel, as.integer(n_min_bound))
                             )
                         }
@@ -4305,130 +4314,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 html <- '<div class="agreement-explanation">'
 
-                # What are Specific Agreement Indices?
-                html <- paste0(html, paste0(
-                    "<h3>",
-                    .("What are Specific Agreement Indices?"),
-                    "</h3>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Specific Agreement Indices{tag2} measure agreement for individual categories rather than overall agreement across all categories. For binary data, this includes:"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Positive Specific Agreement (PSA):{tag2} Agreement on positive cases - proportion of cases rated positive by one rater that are also rated positive by another"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Negative Specific Agreement (NSA):{tag2} Agreement on negative cases - proportion of cases rated negative by one rater that are also rated negative by another"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-                html <- paste0(html, paste0(
-                    "<p>",
-                    .("For multi-category data, calculates agreement index for each category separately."),
-                    "</p>"
-                ))
-
-                # Why Use Specific Agreement?
-                html <- paste0(html, paste0(
-                    "<h3>",
-                    .("Why Use Specific Agreement?"),
-                    "</h3>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Limitations of Overall Kappa:{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Treats all disagreements equally (benign\u2192malignant = malignant\u2192benign)"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Cannot identify which specific categories have poor agreement"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("May mask problems with critical categories (e.g., cancer diagnosis)"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Affected by category prevalence (low prevalence categories contribute less)"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Advantages of Specific Agreement:{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Focus on clinically critical categories (cancer, adverse events)"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Show separately how well the raters agree on the positive and on the negative calls"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Guide targeted training for problematic categories"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Essential for diagnostic test validation"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-
-                # Interpretation
-                html <- paste0(html, paste0(
-                    "<h3>",
-                    .("Interpretation"),
-                    "</h3>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Specific Agreement Values:{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}0.90 to 1.00:{tag2} {tag3}Excellent{tag4} - category has strong agreement between raters"), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<span style=\"color: green;\">", tag4 = "</span>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}0.75 to {tag2}0.90:{tag3} {tag4}Good{tag5} - acceptable agreement, monitor for improvement"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}0.60 to {tag2}0.75:{tag3} {tag4}Fair{tag5} - category needs attention, consider additional training"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}{tag2}0.60:{tag3} {tag4}Poor{tag5} - unreliable for this category, requires intervention"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: red;\">", tag5 = "</span>"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
+                html <- paste0(html,
+                    "<h3>", .("What are Specific Agreement Indices?"), "</h3>",
+                    "<p>", .("Specific agreement counts matching calls for one category. A case where both readers choose the category contributes two matched calls. A case where only one chooses it contributes one unmatched call."), "</p>",
+                    "<p>", .("For binary ratings, positive specific agreement (PSA) concerns positive calls and negative specific agreement (NSA) concerns negative calls. With more categories you can examine each separately or compare one category with all others combined."), "</p>",
+                    "<p>", .("Each pair needs at least 10 jointly rated cases. If neither reader used a category on those cases, agreement for that category is undefined."), "</p>",
+                    "<h3>", .("Interpretation"), "</h3>",
+                    "<p>", .("Poor (below 0.60), fair (0.60 to below 0.75), good (0.75 to below 0.90) and excellent (0.90 or higher) are display conventions. Assess the estimate, its uncertainty and the consequences of disagreements for the intended use."), "</p>",
+                    "<p>", .("Without an independent reference standard, agreement alone cannot tell which reader was correct or how often either reader missed a diagnosis."), "</p>"
+                )
 
                 # A PSA/NSA gap was read here as over- or under-diagnosis. Both share
                 # the discordant cells b and c (PSA = 2a/(2a+b+c), NSA = 2d/(2d+b+c)),
@@ -4445,173 +4339,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>"
                 ))
 
-                # Clinical Examples
-                html <- paste0(html, paste0(
-                    "<h3>",
-                    .("Pathology Examples"),
-                    "</h3>"
-                ))
-                html <- paste0(html, '<div class="clinical-examples">')
-
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Example 1: Cancer Diagnosis{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Context:{tag2} Two pathologists diagnosing breast biopsies (Benign vs. Malignant)."), tag1 = "<em>", tag2 = "</em>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Overall Kappa:{tag2} 0.73 (substantial agreement)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}PSA (Malignant):{tag2} 0.95 (excellent agreement on cancer cases)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}NSA (Benign):{tag2} 0.78 (good but lower agreement on benign cases)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Interpretation:{tag2} Pathologists are very reliable at identifying cancer but have some inconsistency in benign diagnoses. May benefit from training on benign mimics."), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Clinical Impact:{tag2} Low PSA would be concerning (missed cancers), but here PSA is excellent."), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Example 2: Tumor Grade Classification{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Context:{tag2} Inter-rater reliability for tumor grade (G1, G2, G3)."), tag1 = "<em>", tag2 = "</em>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Overall Weighted Kappa:{tag2} 0.83 (almost perfect)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}G1 Specific Agreement:{tag2} 0.92 (excellent)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}G2 Specific Agreement:{tag2} 0.52 (poor)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}G3 Specific Agreement:{tag2} 0.88 (good)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Action:{tag2} The low G2 agreement indicates intermediate grade is ambiguous. Consider collapsing into G1+G2 vs. G3, or developing clearer G2 criteria."), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Example 3: Immunostaining Interpretation{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Context:{tag2} Ki-67 scoring (Negative, Low, High)."), tag1 = "<em>", tag2 = "</em>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Negative Specific Agreement:{tag2} 0.95 (excellent)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Low Specific Agreement:{tag2} 0.58 (poor)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}High Specific Agreement:{tag2} 0.89 (good)"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Problem:{tag2} \"Low\" category has poor agreement, often confused with Negative or High"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    jmvcore::format(.("{tag1}Solution:{tag2} Consider binary classification (Low/Negative vs. High) or use quantitative cutoffs"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
-
-                html <- paste0(html, "</div>")
-
-                # When to Use
-                html <- paste0(html, paste0(
-                    "<h3>",
-                    .("When to Use Specific Agreement Indices"),
-                    "</h3>"
-                ))
-                html <- paste0(html, paste0(
-                    "<p>",
-                    jmvcore::format(.("{tag1}Essential for:{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</p>"
-                ))
-                html <- paste0(html, "<ul>")
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Diagnostic test validation where false positives and false negatives have different implications"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Cancer diagnosis studies (critical to have high PSA)"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Quality control focusing on specific problematic categories"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Identifying need for category clarification or combination"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Training assessment showing which categories need improvement"),
-                    "</li>"
-                ))
-                html <- paste0(html, paste0(
-                    "<li>",
-                    .("Regulatory submissions requiring category-specific reliability"),
-                    "</li>"
-                ))
-                html <- paste0(html, "</ul>")
+                # The example has 38 concordant positive and 8 concordant negative
+                # pairs, with 2 disagreements in each direction.
+                html <- paste0(html,
+                    "<h3>", .("Pathology Examples"), "</h3>",
+                    "<p>", .("Two pathologists assess 50 biopsies. Both call 38 malignant and 8 benign. In 2 cases only the first pathologist calls malignancy and in 2 only the second does."), "</p>",
+                    "<p>", .("The pathologists match on 76 of 80 malignant calls (PSA = 0.95) and 16 of 20 benign calls (NSA = 0.80). Both make 40 malignant calls, so the difference between PSA and NSA occurs despite identical positive rates."), "</p>",
+                    "<p>", .("For a tumor graded G1, G2 or G3, examine the cross-tabulation to see whether disagreements on G2 involve G1, G3 or both. Combining grades changes the question and requires a clinical rationale."), "</p>",
+                    "<p>", .("For an immunostain scored negative, low or high, check how many times each reader used the low category. A few disagreements can substantially change its estimate when low scores are rare."), "</p>"
+                )
 
                 # Calculation Method
                 html <- paste0(html, paste0(
@@ -4653,7 +4389,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 html <- paste0(html, paste0(
                     "<p>",
-                    jmvcore::format(.("{tag1}Confidence Intervals:{tag2} the bootstrap is recommended; the Wilson interval is an approximation, because specific agreement is not a simple proportion of cases"), tag1 = "<strong>", tag2 = "</strong>"),
+                    .("The Wilson interval is approximate because calls from the same case are paired. The exploratory bootstrap resamples whole cases or clusters and can give intervals that are too narrow, especially for rare categories."),
                     "</p>"
                 ))
 
@@ -4708,7 +4444,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 ))
                 html <- paste0(html, paste0(
                     "<td style=\"border: 1px solid #ddd; padding: 8px;\">",
-                    .("Identify problematic categories"),
+                    .("Compare agreement across categories"),
                     "</td></tr>"
                 ))
                 html <- paste0(html, paste0(
@@ -4749,7 +4485,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # R-side clearWith and Table has no reset), so a band or disclosure note
                 # written on a success path survives into a later failed run. Clear every
                 # key this function writes, then let each branch write only its own.
-                for (nk in c("ci_approx", "ci_bootstrap", "collapsed", "error", "info", "scale"))
+                for (nk in c("ci_approx", "ci_bootstrap", "collapsed", "error", "info", "scale",
+                            "omitted_pairs"))
                     self$results$specificAgreementGroup$specificAgreementTable$setNote(nk, NULL)
 
                 tryCatch(
@@ -4786,9 +4523,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         pair_counts <- integer(0)
+                        omitted <- character(0)
                         for (i in 1:(n_raters - 1)) {
                             for (j in (i + 1):n_raters) {
-                                pair_counts <- c(pair_counts, sum(!is.na(ratings[[i]]) & !is.na(ratings[[j]])))
+                                n_pair <- sum(!is.na(ratings[[i]]) & !is.na(ratings[[j]]))
+                                pair_counts <- c(pair_counts, n_pair)
+                                if (n_pair < 10) {
+                                    omitted <- c(omitted, sprintf(.("%1$s vs %2$s (n = %3$d)"),
+                                        private$.noteSafe(names(ratings)[i]),
+                                        private$.noteSafe(names(ratings)[j]), n_pair))
+                                }
                             }
                         }
                         max_pair_n <- if (length(pair_counts) > 0) max(pair_counts) else 0L
@@ -4875,6 +4619,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         # Calculate for all pairwise combinations
                         saTable <- self$results$specificAgreementGroup$specificAgreementTable
+                        if (length(omitted)) {
+                            saTable$setNote("omitted_pairs", .fmt(
+                                .("These pairs were omitted because they had fewer than 10 jointly rated cases ({pairs})."),
+                                pairs = paste(omitted, collapse = ", ")))
+                        }
                         rater_names <- colnames(ratings)
 
                         for (i in 1:(n_raters - 1)) {
@@ -4907,20 +4656,20 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     rater2_positive <- sum(rater2 == category)
                                     total_positive <- rater1_positive + rater2_positive
 
-                                    if (total_positive == 0) {
-                                        # Category not used by either rater
-                                        next
-                                    }
+                                    # Keep an explicitly requested category and its binary
+                                    # complement visible even when their denominator is zero.
+                                    if (total_positive == 0 && !binary_split &&
+                                        !identical(category, positive_category)) next
+                                    specific_agreement <- if (total_positive > 0)
+                                        (2 * both_positive) / total_positive else NA_real_
 
-                                    # Specific Agreement = 2 * (both positive) / (rater1 positive + rater2 positive)
-                                    specific_agreement <- (2 * both_positive) / total_positive
-
-                                    # Approximate CI with Wilson interval on specific agreement scale
-                                    # Use Dice denominator 2*a + b + c (total_positive) to match numerator 2*a
                                     attempted <- valid <- undefined <- 0L
                                     ci_method <- .("Not requested")
                                     units <- if (is.null(cluster_values)) n_cases else length(unique(cluster_values))
-                                    if (include_ci && self$options$specificCIMethod == "bootstrap") {
+                                    if (total_positive == 0) {
+                                        ci_lower <- ci_upper <- NA_real_
+                                        if (include_ci) ci_method <- .("Not estimable")
+                                    } else if (include_ci && self$options$specificCIMethod == "bootstrap") {
                                         pair_data <- data.frame(x = rater1 == category, y = rater2 == category)
                                         stat <- function(z) {
                                             denom <- sum(z$x) + sum(z$y)
@@ -4957,7 +4706,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     }
 
                                     # Interpretation
-                                    if (specific_agreement >= 0.90) {
+                                    if (total_positive == 0) {
+                                        interp <- .("Neither rater used this category on the paired cases. Specific agreement is undefined.")
+                                    } else if (specific_agreement >= 0.90) {
                                         # The verdict a clinician actually reads was a bare English literal spliced
                                         # into an otherwise translated sentence, so a Turkish user got a Turkish
                                         # sentence with an English conclusion in it. The msgid is the literal itself.
@@ -4965,18 +4716,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     } else if (specific_agreement >= 0.75) {
                                         interp <- .("Good agreement for this category")
                                     } else if (specific_agreement >= 0.60) {
-                                        interp <- .("Fair agreement - category needs attention")
+                                        interp <- .("Fair agreement for this category")
                                     } else {
-                                        interp <- .("Poor agreement - unreliable for this category")
+                                        interp <- .("Poor agreement for this category")
                                     }
 
                                     # Add note for binary PSA/NSA interpretation
                                     if (nzchar(positive_category) && category == positive_category) {
                                         type_label <- sprintf(.("%s (Positive)"), category)
-                                        # Below the "Good" band only: at 0.75-0.80 it read "Good agreement ... Critical".
-                                        if (specific_agreement < 0.75) {
-                                            interp <- paste(interp, .("- Critical: Low PSA indicates inconsistent positive diagnosis"))
-                                        }
                                     } else if (binary_split) {
                                         type_label <- sprintf(.("%s (Negative)"), category)
                                     } else {
@@ -5014,7 +4761,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             else NULL)
                         self$results$specificAgreementGroup$specificAgreementTable$setNote(
                             "scale",
-                            .("The labels use the 0.60, 0.75 and 0.90 cut-points. No published source defines interpretive bands for specific agreement, so these are a display convention of this module and not a standard; report the proportion itself.")
+                            .("The 0.60, 0.75 and 0.90 cut-points are display conventions. Report the proportions and uncertainty. Clinical acceptability depends on the intended use.")
                         )
                         if (collapse_negative) {
                             self$results$specificAgreementGroup$specificAgreementTable$setNote(
@@ -5031,7 +4778,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (include_ci && self$options$specificCIMethod == "legacy") {
                             self$results$specificAgreementGroup$specificAgreementTable$setNote(
                                 "ci_approx",
-                                sprintf(.("The %.0f%% interval is an <i>approximation</i>: a Wilson interval applied to specific agreement, which is not a binomial proportion, on n = 2a + b + c, the number of times either rater assigned the category (a case both raters placed in it counts twice, so the interval is narrower than one based on cases). Actual coverage is not guaranteed, and the interval is least trustworthy for rare categories and for values near 0 or 1. de Vet and colleagues (2013) recommend a bootstrap interval instead; treat these limits as indicative."),
+                                sprintf(.("The %.12g%% interval is an <i>approximation</i>: a Wilson interval applied to specific agreement, which is not a binomial proportion, on n = 2a + b + c, the number of times either rater assigned the category (a case both raters placed in it counts twice, so the interval is narrower than one based on cases). Actual coverage is not guaranteed, and the interval is least trustworthy for rare categories and for values near 0 or 1. de Vet and colleagues (2013) recommend a bootstrap interval instead; treat these limits as indicative."),
                                     100 * self$options$confLevel)
                             )
                         }
@@ -5991,7 +5738,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     ggplot2::geom_vline(xintercept = 0, linetype = "dashed", color = "gray50") +
                     ggplot2::labs(
                         title = "Agreement by Subgroup (Forest Plot)",
-                        subtitle = sprintf("Point estimates with %.0f%% confidence intervals",
+                        subtitle = sprintf(.("Point estimates with %.12g%% confidence intervals"),
                                            100 * self$options$confLevel),
                         x = "Agreement Statistic",
                         y = "Subgroup"
@@ -6216,17 +5963,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         # than build one from the null SE (see .pairKappaWithCI).
                                         if (!got_ci && n_raters == 2 && is.finite(agreement_stat))
                                             used_null_se <- TRUE
-                                        # A subgroup whose every rating is one category has
-                                        # chance agreement 1, so kappa is 0/0: it printed NaN
-                                        # (Cohen) or Inf (Fleiss) with "Error calculating
-                                        # agreement" and no reason. Chance agreement reaches
-                                        # 1 only then, so a non-finite kappa here means
-                                        # exactly that; show NA and say why once, below.
+                                        # Distinguish a single category from inconsistent coverage.
                                         if (length(agreement_stat) != 1L || !is.finite(agreement_stat)) {
                                             agreement_stat <- NA_real_
                                             ci_lower <- NA_real_
                                             ci_upper <- NA_real_
-                                            one_category_levels <- c(one_category_levels, as.character(level))
+                                            if (isTRUE(kappa_result$coverage_issue)) {
+                                                stat_type <- .("Uneven rater coverage")
+                                                self$results$subgroupAgreementTable$setNote(
+                                                    "coverage", private$.coverageNote())
+                                            } else {
+                                                one_category_levels <- c(one_category_levels, as.character(level))
+                                            }
                                         }
                                     } else {
                                         agreement_stat <- NA
@@ -8533,14 +8281,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                             if (identical(kc_inter$method, "irr-fallback")) {
                                                 private$.noNonNullSeNote()
                                             } else if (identical(self$options$kappaCIMethod, "fisherz")) {
-                                                sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (arc-tangent) scale and transformed back, so the limits are asymmetric about kappa and do not match psych::cohen.kappa. The p-value is a Wald test of H0: kappa = 0 that divides kappa by the same standard error."),
+                                                sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (inverse hyperbolic tangent) scale and transformed back, so the limits are asymmetric about kappa and do not match psych::cohen.kappa. The p-value is a Wald test of H0: kappa = 0 that divides kappa by the same standard error."),
                                                     100 * self$options$confLevel)
                                             } else {
                                                 # p here is kc_inter$p = 2 * pnorm(-|kappa / ASE|) with
                                                 # the same non-null ASE; the headline table's p is
                                                 # irr::kappa2's null-SE test. The note used to give this
                                                 # table the headline's sentence.
-                                                sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The p-value is a Wald test of H0: kappa = 0 that divides kappa by the same standard error."),
+                                                sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The p-value is a Wald test of H0: kappa = 0 that divides kappa by the same standard error."),
                                                     100 * self$options$confLevel)
                                             }
                                         )
@@ -9928,6 +9676,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 private$.mergeDeclaredLevels(
                     lapply(sub, function(x) levels(as.factor(x))))
             },
+            .coverageNote = function() {
+                .("Kappa was withheld because it fell outside the usual range of -1 to 1. With uneven rater coverage, the ratings used for chance agreement can differ from those used for observed agreement. Check which cases each rater scored before interpreting agreement.")
+            },
             # Headline Fleiss (exact = FALSE) / Conger (exact = TRUE) kappa for 3+
             # raters on EVERY observed rating, via irrCAC (Gwet 2014, ch. 2 and 5).
             # A case with 2+ ratings enters observed agreement; every case with 1+
@@ -9974,11 +9725,17 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     kappa <- (fit$est$pa - fit$est$pe) / (1 - fit$est$pe)
                 }
+                # Singly rated cases affect the chance term only. The generalized
+                # estimate can then fall below -1, reversing a bounded interval.
+                # Withhold the estimate and its inference instead of clipping it.
+                coverage_issue <- is.finite(kappa) && abs(kappa) > 1 + 1e-10
+                if (coverage_issue) kappa <- NA_real_
+                if (is.finite(kappa)) kappa <- max(-1, min(1, kappa))
                 se <- fit$est$coeff.se
                 ok <- is.finite(kappa) && length(se) == 1L && is.finite(se) && se > 0 && n >= 2
                 stat <- if (ok) kappa / se else NA_real_
                 crit <- if (ok) stats::qt(1 - (1 - conf) / 2, n - 1) else NA_real_
-                list(value = kappa,
+                list(value = kappa, coverage_issue = coverage_issue,
                      se = if (ok) se else NA_real_,
                      statistic = stat,
                      p.value = if (ok) 2 * stats::pt(-abs(stat), n - 1) else NA_real_,
@@ -10109,6 +9866,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # It does not sort on its own unless the columns are numeric, and these
                 # are character codes.
                 res <- irr::kappa2(ratings = sub, weight = irr_weight, sort.levels = TRUE)
+                # irr subtracts the lower-tail CDF from 1 and loses small p-values.
+                if (is.finite(res$statistic))
+                    res$p.value <- 2 * stats::pnorm(-abs(res$statistic))
                 res$scale_ambiguous <- scale_ambiguous
                 res
             },
@@ -10556,7 +10316,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (degenerate_se) {
                     tbl$setNote(
                         "no_ci",
-                        sprintf(.("An empty confidence interval means the interval is not estimable for that category, not that it is zero-width: the category is backed by a single case, or by cases that all share the same within-case agreement rate, so the between-case standard error is zero. The mean agreement shown is still the observed value. %.0f%% intervals are Wald intervals on the case-level mean, bounded to the range 0 to 1."),
+                        sprintf(.("An empty confidence interval means the interval is not estimable for that category, not that it is zero-width: the category is backed by a single case, or by cases that all share the same within-case agreement rate, so the between-case standard error is zero. The mean agreement shown is still the observed value. %.12g%% intervals are Wald intervals on the case-level mean, bounded to the range 0 to 1."),
                             100 * self$options$confLevel)
                     )
                 } else {
@@ -11082,8 +10842,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         self$results$iccGroup$iccTable$setNote(
                             "interpretation",
                             if (is.finite(ci_lo) && is.finite(ci_hi) && !identical(band_lo, band_hi))
-                                sprintf(.("Interpretation: %1$s on the point estimate (Koo & Li, 2016). Koo & Li grade the confidence interval, and the %2$d%% interval runs from %3$.3f (%4$s) to %5$.3f (%6$s), so the data are consistent with anything in that range. Consider using Bland-Altman plot for visual assessment of agreement."),
-                                        interp, as.integer(round(100 * self$options$confLevel)),
+                                sprintf(.("Interpretation: %1$s on the point estimate (Koo & Li, 2016). Koo & Li grade the confidence interval, and the %2$.12g%% interval runs from %3$.3f (%4$s) to %5$.3f (%6$s), so the data are consistent with anything in that range. Consider using Bland-Altman plot for visual assessment of agreement."),
+                                        interp, 100 * self$options$confLevel,
                                         ci_lo, band_lo, ci_hi, band_hi)
                             else
                                 sprintf(.("Interpretation: %s (Koo & Li, 2016). Consider using Bland-Altman plot for visual assessment of agreement."), interp)
@@ -12859,6 +12619,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     if (sum(rowSums(!is.na(sub)) >= 2) < 2) return(no_kappa("too_few", n))
                     fk <- tryCatch(private$.fleissAllRatings(sub, exact, self$options$confLevel),
                         error = function(e) NULL)
+                    if (isTRUE(fk$coverage_issue)) return(no_kappa("coverage", n))
                     if (is.null(fk) || !is.finite(fk$value)) return(no_kappa("undefined", n))
                     list(n = n, kappa = fk$value, se = fk$se,
                          ci = c(fk$ci_lower, fk$ci_upper), method = "gwet")
@@ -12892,9 +12653,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         c(max(-1, strat - zc * se_s), min(1, strat + zc * se_s))
                     }
                 }
-                pooled <- cluster_kappa(ratings)$kappa
+                pooled_fit <- cluster_kappa(ratings)
+                pooled <- pooled_fit$kappa
 
                 hier_tbl <- self$results$hierarchicalGroup$hierarchicalOverallTable
+                if (any(methods == "coverage"))
+                    hier_tbl$setNote("coverage", .fmt(
+                        .("Uneven rater coverage put kappa outside the usual range of -1 to 1 in these institutions, which were excluded from the stratified estimate: {groups}."),
+                        groups = paste(private$.noteSafe(cluster_labels[methods == "coverage"]), collapse = ", ")))
+                if (identical(pooled_fit$method, "coverage"))
+                    hier_tbl$setNote("pooled_coverage", .("Uneven rater coverage put pooled kappa outside the usual range of -1 to 1, so the pooled estimate is omitted."))
                 hier_tbl$setTitle(.("Hierarchical Agreement - Overall (Stratified Kappa)"))
                 hier_tbl$getColumn("overall_kappa")$setTitle(.fmt(.("Stratified {kappa}"), kappa = kappa_label))
                 hier_tbl$setRow(rowNo = 1, values = list(
@@ -12914,7 +12682,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     else
                         .("Stratified kappa averages the per-institution kappas with weights equal to each institution's number of cases used (Barlow, Lai and Azen, 1991). It measures agreement within institution and assumes agreement is similar across institutions - read the cluster-specific table to judge that.")
                     interval <- if (all(is.finite(strat_ci)))
-                        sprintf(.("Its %1$.0f%% confidence interval is %2$.3f to %3$.3f, combining the per-institution standard errors as independent strata."),
+                        sprintf(.("Its %1$.12g%% confidence interval is %2$.3f to %3$.3f, combining the per-institution standard errors as independent strata."),
                                 100 * self$options$confLevel, strat_ci[1], strat_ci[2])
                     else
                         .("No interval is shown for it: at least one institution's kappa had no non-null standard error.")
@@ -12949,6 +12717,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         else if (any(methods == "irr-fallback"))
                             .("At least one institution has no confidence interval: vcd::Kappa returned no finite non-null standard error for its table (most often a category unused there), and the null-hypothesis standard error describes the spread of kappa only at kappa = 0, so no interval is built from it.")
                         else NULL)
+                    if (any(methods == "coverage"))
+                        cl_tbl$setNote("coverage", private$.coverageNote())
                     n_undef <- sum(methods == "undefined")
                     cl_tbl$setNote("undefined",
                         if (n_undef > 0)
@@ -14214,7 +13984,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     # headline's name.
                                     tryCatch(
                                         {
-                                            result$kappa <- private$.fleissAllRatings(boot_ratings, boot_exact, conf)$value
+                                            fit <- private$.fleissAllRatings(boot_ratings, boot_exact, conf)
+                                            result$kappa <- fit$value
+                                            result$coverage_issue <- fit$coverage_issue
                                         },
                                         error = function(e) NULL
                                     )
@@ -14447,7 +14219,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             ))
                         }
 
-                        if (!is.na(obs$kappa)) {
+                        if (isTRUE(obs$coverage_issue)) {
+                            table$setNote("coverage", private$.coverageNote())
+                        } else if (!is.na(obs$kappa)) {
                             ci_kappa <- tryCatch(bca_ci(obs$kappa, boot_kappa, "kappa"), error = function(e) pct_ci(obs$kappa, boot_kappa))
                             table$addRow(rowKey = "kappa", values = list(
                                 metric = lbl_kappa, estimate = obs$kappa,
@@ -14536,7 +14310,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 )
             },
             .populateBootstrapCIExplanation = function() {
-                conf_pct <- round(100 * self$options$confLevel)
+                conf_pct <- sprintf("%.12g", 100 * self$options$confLevel)
                 html <- paste0(paste0(
                     "<div style='font-family: Arial, sans-serif; max-width: 700px; line-height: 1.5;'>\n                <h3>",
                     .("Bootstrap Confidence Intervals"),
@@ -14546,9 +14320,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Interpreting Results"),
                     "</h4>\n                <ul>\n                    <li>",
                     jmvcore::format(.("{tag1}Boot SE{tag2}: Standard deviation of bootstrap distribution"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>\n                    <li><strong>"
-                ), conf_pct, "% CI</strong>: an interval from a procedure that captures the true value in about ", conf_pct, "% of repeated studies. It does not mean the true value lies in this particular interval with ", conf_pct, paste0(
-                    .("% probability"),
+                    "</li>\n                    <li>"
+                ), .fmt(.("{open}{level}% CI{close} describes a procedure intended to cover the true value in {level}% of repeated studies. It does not mean the true value lies in this particular interval with {level}% probability."),
+                        open = "<strong>", close = "</strong>", level = conf_pct), paste0(
                     "</li>\n                    <li>",
                     jmvcore::format(.("{tag1}Bias{tag2}: Mean bootstrap estimate minus observed; large bias suggests instability"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                </ul>\n                <div style='background-color: rgba(155, 155, 155, 0.06); padding: 12px; border-left: 4px solid #333; margin-top: 15px; color: inherit;'>",
@@ -14833,6 +14607,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         condB_vars <- self$options$conditionBVars
                         if (is.null(condB_vars) || length(condB_vars) < 2) {
                             private$.subAnalysisFailed(self$results$pairedAgreementGroup$pairedAgreementTable, .("Select at least 2 rater variables for Condition B."))
+                            return()
+                        }
+
+                        if (anyDuplicated(condB_vars)) {
+                            private$.subAnalysisFailed(self$results$pairedAgreementGroup$pairedAgreementTable,
+                                .("Select each rater variable only once within Condition B."))
                             return()
                         }
 
@@ -15236,7 +15016,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 )$N[1]
                             )
 
-                            n_required <- max(1L, as.integer(ceiling(n_est)))
+                            # Both N and N times the number of raters can exceed 32-bit integers.
+                            if (!isTRUE(is.finite(n_est) && n_est > 0)) {
+                                private$.subAnalysisFailed(table, .("The kappa design did not yield a finite positive sample size. Check the difference between the two kappa values."))
+                                return()
+                            }
+                            n_required <- ceiling(as.double(n_est))
                             metric_label <- private$.ssMetricLabel()
                         } else {
                             # ICC: Walter, Eliasziw & Donner (1998)
@@ -15283,6 +15068,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             )
                             n_required <- max(n_required, k + 1)
                             metric_label <- private$.ssMetricLabel()
+                        }
+
+                        if (!is.finite(n_required) || n_required * n_raters > 2^53 - 1) {
+                            private$.subAnalysisFailed(table, .("The design requires more readings than can be counted exactly. Check the difference between the null and expected values."))
+                            return()
                         }
 
                         # Keys and labels were scaffolded in .init() (private$.fixedRowTables());
@@ -15373,11 +15163,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         min = base::format(min_s, scientific = FALSE, trim = TRUE),
                                         below = sum(e_cells < 5), total = length(e_cells)),
                                     " ",
-                                    .("Fewer raters, fewer rating categories, or a larger study would each leave more cases in every agreement pattern.")))
+                                    .("Consider increasing the sample size and reassess the expected counts.")))
                             }
                             if (n_raters >= 3L && n_cat >= 3L) {
                                 table$setNote("power_shortfall",
-                                    .("With three or more raters and three to five categories, the published formula treats expected proportions as known and can achieve less power than stated when proportions are re-estimated. Confirm the sample size in kappaSizePower or by simulation."))
+                                    .("With three or more raters and three to five categories, estimating category proportions can reduce power below the nominal target. Simulate the intended analysis for this design. The kappaSizePower simulation covers only binary outcomes."))
                             } else {
                                 table$setNote("power_shortfall", NULL)
                             }
@@ -16120,7 +15910,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     ggplot2::labs(
                         x = .("Grading tendency (latent SD units, 0 = panel average)"),
                         y = NULL,
-                        subtitle = sprintf(.("Points with %.0f%% confidence intervals; right of 0 = grades higher than the panel average"),
+                        subtitle = sprintf(.("Points with %.12g%% confidence intervals; right of 0 = grades higher than the panel average"),
                                            100 * self$options$confLevel))
                 print(p)
                 TRUE
@@ -16294,6 +16084,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # A failed optional sub-analysis is a WARNING notice naming it (.subAnalysisFailed);
                 # analysis-wide input checks reject(). Last run's notices go before anything is computed.
                 private$.resetSubAnalysisNotices()
+                # A confidence-level change may re-use this analysis object.
+                private$.setConfidenceTitles()
 
                 # Every rows:0 table below is rebuilt with addRow(), and jmvcore never checks
                 # for duplicate row keys, so an option toggle absent from a table's clearWith
@@ -16394,6 +16186,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     isTRUE(o_vis$hierarchicalKappa) && isTRUE(o_vis$testClusterHomogeneity))
 
                 # Validate input ----
+                if (anyDuplicated(self$options$vars)) {
+                    self$results$summary$setContent("")
+                    jmvcore::reject(.("Select each rater variable only once. Repeating a column counts the same rating more than once."))
+                }
                 if (is.null(self$options$vars) || length(self$options$vars) < 2) {
                     self$results$computedVariablesInfo$setContent("")
                     self$results$welcome$setVisible(TRUE)
@@ -16406,7 +16202,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                <h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>",
                     .("Setup Progress"),
                     "</h3>\n                <div style='margin-bottom: 10px; font-size: 14px;'>",
-                    paste0("\n                ", jmvcore::format(.("{tag1} {tag2} Raters: 0/2 minimum - Select at least 2 rater variables to begin"), tag1 = "[", tag2 = "]"), "\n                "),
+                    paste0("\n                ", jmvcore::format(.("{tag1} {tag2} Raters: {count}/2 minimum. Select at least two rater variables to begin."), tag1 = "[", tag2 = "]", count = length(self$options$vars)), "\n                "),
                     "</div>\n                </div>\n\n                <div style='margin-bottom: 20px;'>\n                <h4 style='margin: 0 0 10px 0; font-size: 15px;'>",
                     .("Quick Start"),
                     "</h4>\n                <ol style='margin: 0; padding-left: 20px; font-size: 14px;'>\n                <li>",
@@ -16793,24 +16589,23 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # null SE, so a fallback never reaches this branch; the
                                 # else below names it.
                                 table2$setNote("ci_method", if (identical(self$options$kappaCIMethod, "fisherz")) {
-                                    sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (arc-tangent) scale and transformed back. The limits are asymmetric about kappa and therefore do NOT match the symmetric limits printed by psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
+                                    sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (inverse hyperbolic tangent) scale and transformed back. The limits are asymmetric about kappa and therefore do NOT match the symmetric limits printed by psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
                                         100 * self$options$confLevel)
                                 } else {
-                                    sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
+                                    sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
                                         100 * self$options$confLevel)
                                 })
 
                                 # Disclose the scale the weights were laid over. The
                                 # ordinal weights use only the categories that occur
                                 # in the data, so an unused middle grade makes the two
-                                # grades either side of it adjacent and the weighted
-                                # kappa comes out slightly higher than the declared
-                                # scale would give. Silent before; say it once.
+                                # grades either side of it adjacent. The observed and
+                                # chance distances can change in different proportions.
                                 if (!identical(wght, "unweighted") &&
                                     !isTRUE(kc$scale_ambiguous) &&
                                     length(kc$unused_levels) > 0) {
                                     table2$setNote("weight_scale", sprintf(
-                                        .("Weighted kappa is computed over the categories that actually occur: %s never appear in these data and are not part of the weight matrix, so two grades either side of an unused one count as adjacent. Expect a slightly higher weighted kappa than the full declared scale would give."),
+                                        .("Weighted kappa uses only observed categories. Unused categories (%s) are omitted, so grades on either side of a gap count as adjacent. This can give a higher or lower kappa than using the full declared scale."),
                                         paste(private$.noteSafe(kc$unused_levels), collapse = ", ")))
                                 }
                             } else {
@@ -16831,7 +16626,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             ci_lo <- result2[["ci_lower"]]
                             ci_hi <- result2[["ci_upper"]]
                             table2$setNote("ci_method", if (is.finite(ci_lo)) {
-                                sprintf(.("%1$.0f%% confidence interval from Gwet's subject-sampling standard error (irrCAC), which treats these raters as fixed: it reflects the sampling of cases, not of pathologists, and a new panel of raters would add uncertainty it does not show. The interval is kappa plus or minus the t quantile on %2$d degrees of freedom times that SE, with the upper limit capped at 1. The z column is kappa divided by the same SE and its p-value is two-sided against t on %2$d degrees of freedom."),
+                                sprintf(.("%1$.12g%% confidence interval from Gwet's subject-sampling standard error (irrCAC), which treats these raters as fixed: it reflects the sampling of cases, not of pathologists, and a new panel of raters would add uncertainty it does not show. The interval is kappa plus or minus the t quantile on %2$d degrees of freedom times that SE, with the upper limit capped at 1. The z column is kappa divided by the same SE and its p-value is two-sided against t on %2$d degrees of freedom."),
                                     100 * self$options$confLevel, as.integer(result2[["subjects"]] - 1L))
                             } else {
                                 .("No confidence interval could be computed for this kappa: Gwet's subject-sampling standard error is zero or unavailable, as it is when every rater gives every case the same category or fewer than two cases were rated.")
@@ -16863,7 +16658,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # +/-Inf is still blanked, because a negative infinity is graded
                         # "worse than chance", the opposite of what the data show.
                         kappa_out <- result2[["value"]]
-                        if (!is.null(kappa_out) && length(kappa_out) == 1 &&
+                        if (isTRUE(result2$coverage_issue)) {
+                            table2$setNote("ci_method", NULL)
+                            table2$setNote("small_sample", NULL)
+                            table2$setNote("coverage", private$.coverageNote())
+                        } else if (!is.null(kappa_out) && length(kappa_out) == 1 &&
                             (is.nan(kappa_out) || (!is.na(kappa_out) && !is.finite(kappa_out)))) {
                             # NA, not NaN. One undefined quantity must have ONE presentation:
                             # the 3+ rater path already blanked it, so leaving NaN here showed

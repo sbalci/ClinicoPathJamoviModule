@@ -358,13 +358,11 @@ levels}
 
 \item{multiClassStrategy}{Strategy for multi-class ROC analysis}
 
-\item{multiClassAveraging}{Method for averaging AUC across classes. Both
-averages are reported side by side for the One-vs-Rest strategy: Macro
-weights every class equally, Weighted weights each class by how many cases
-it contains. The One-vs-One strategy reports only its own unweighted
-average over class pairs, which is what that statistic is defined as. Both
-averages are always shown, so this setting changes no displayed value; with
-One-vs-One, Weighted only raises a notice.}
+\item{multiClassAveraging}{One-vs-Rest always reports both averages. Macro
+gives every class equal weight and Weighted uses the observed class
+proportions. One-vs-One reports only the unweighted mean across class
+pairs. Selecting Weighted for One-vs-One displays a warning. Neither
+selection changes the AUC values.}
 
 \item{clinicalImpact}{Calculate observed or projected workload at
 independently supplied score cutoffs}

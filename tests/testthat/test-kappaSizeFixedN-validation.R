@@ -211,7 +211,7 @@ test_that("C16 kappaSize's walk out of the model is never shown; the in-model ro
         reest <- !(K == 2 && R == 2)
         expect_gte(b, vfn_floor(K, R, if (reest) rep(1 / K, K) else pv) - 0.0005)
         if (K > 2) expect_identical(vfn_bound_str(res), if (K == 5) "-0.037" else "-0.062")
-        expect_match(.kappa_warnings(res), "This sample size cannot demonstrate agreement.", fixed = TRUE)
+        expect_match(.kappa_warnings(res), "The expected lower bound is at or below zero.", fixed = TRUE)
         expect_match(vfn_flat(res$text_summary$content), "stepped past the lowest agreement the model allows", fixed = TRUE)
     }
 })
@@ -253,7 +253,7 @@ test_that("C13 with kappa0 <= 0.40 no design reaches 0.40; just above 0.40 one d
     # 0.40 (Codex: 0.40013 at n = 1e6); just above 0.40 that is not true of every design (IR-04, tested in
     # the release-review file), which is why the remedy is chosen by .liftable()
     expect_gte(best(0.4009), 0.40); expect_gte(best(0.41), 0.40)
-    expect_false(grepl("cannot support a reliability claim", .kappa_warnings(vfn_run(kappa0 = 0.4009, props = "0.5",
+    expect_false(grepl("expected lower bound is below 0.40", .kappa_warnings(vfn_run(kappa0 = 0.4009, props = "0.5",
                        alpha = 0.2, n = 1000000L)), fixed = TRUE))
 })
 
@@ -329,17 +329,17 @@ test_that("VAL-kappaSizeFixedN-01 verdicts use the solved bound, not kappaSize's
     expect_equal((0.2 - sqrt(t * (1 + t - 0.04))) / (1 + t), 0.000532, tolerance = 1e-3)
     r68 <- vfn_run(kappa0 = 0.2, props = "0.5", n = 68L)
     expect_identical(vfn_bound_str(r68), "0.00053")
-    expect_false(grepl("This sample size cannot demonstrate agreement.", .kappa_warnings(r68), fixed = TRUE))
+    expect_false(grepl("The expected lower bound is at or below zero.", .kappa_warnings(r68), fixed = TRUE))
     expect_false(grepl("at or below zero", r68$text2$content, fixed = TRUE))
     expect_false(grepl("e-16", paste(r68$text1$content, r68$text2$content, r68$text_summary$content), fixed = TRUE))
     # defaults at n = 83: exact limit 0.40012 - not "a bound under 0.40" (kappaSize walked to 0.3999999999999998)
     expect_gt(vfn_root(2, 2, 0.2, 0.6, 83, vfn_crit(0.05)), 0.40)
     r83 <- vfn_run(n = 83L)
     expect_identical(vfn_bound_str(r83), "0.400")
-    expect_false(grepl("This design cannot support a reliability claim.", .kappa_warnings(r83), fixed = TRUE))
+    expect_false(grepl("The expected lower bound is below 0.40.", .kappa_warnings(r83), fixed = TRUE))
     # and on the other side of the threshold the amber block still fires (n = 82: exact limit below 0.40)
     expect_lt(vfn_root(2, 2, 0.2, 0.6, 82, vfn_crit(0.05)), 0.40)
-    expect_match(.kappa_warnings(vfn_run(n = 82L)), "This design cannot support a reliability claim.", fixed = TRUE)
+    expect_match(.kappa_warnings(vfn_run(n = 82L)), "The expected lower bound is below 0.40.", fixed = TRUE)
 })
 
 test_that("VAL-kappaSizeFixedN-02 binary 3+ raters: the sparse notice judges the pooled cells of the 1-df test", {
@@ -362,7 +362,7 @@ test_that("VAL-kappaSizeFixedN-03 3+ raters / 3-5 categories: the bound also hol
     expect_true(vfn_shown_ok(vfn_bound(res), vfn_gov(2, 6, c(.05, .95), 0.7, 50, 0.05)))
     expect_identical(vfn_fixed_shown(res), 0.405)
     expect_lt(vfn_bound(res), 0.40)                                  # crosses 0.40 once re-estimated
-    expect_match(.kappa_warnings(res), "This design cannot support a reliability claim.", fixed = TRUE)
+    expect_match(.kappa_warnings(res), "The expected lower bound is below 0.40.", fixed = TRUE)
     for (r in list(vfn_run(props = "0.1", raters = "4"),
                    vfn_run(outcome = "3", kappa0 = 0.44, props = "0.11, 0.70, 0.19", raters = "3", n = 171L)))
         expect_match(r$methodology$content, "maximum likelihood", fixed = TRUE)

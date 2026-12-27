@@ -121,15 +121,31 @@ test_that("A-4 a kappa exactly on a cut-point takes the higher band despite floa
     expect_equal(a$.__enclos_env__$private$.iccBandLabel(0.75 - 1e-15), "Good")
 })
 
-test_that("A-5 the summary says a negative kappa is agreement LESS often than chance", {
+test_that("A-5 the summary describes negative kappa relative to chance in this sample", {
     L <- c("Neg", "Pos")
     x <- c(rep(1, 12), rep(2, 8))
     d <- data.frame(A = factor(L[x], L), B = factor(L[3 - x], L))
     a <- .r118agreement_run(d, vars = c("A", "B"), showSummary = TRUE)
     txt <- .r118agreement_item(a, "summary")$content
     expect_lt(.r118agreement_item(a, "irrtable")$asDF$kappa, 0)
-    expect_match(txt, "LESS often than chance", fixed = TRUE)
+    expect_match(txt, "below the chance estimate in this sample", fixed = TRUE)
+    expect_match(txt, "sampling variation", fixed = TRUE)
     expect_false(grepl("little more often than chance", txt, fixed = TRUE))
+})
+
+test_that("A-5 zero kappa can coincide with 82 percent raw agreement", {
+    # Under independence with 90% in one category, expected agreement is 82%.
+    d <- .r118agreement_from_table(matrix(c(81, 9, 9, 1), 2), c("Neg", "Pos"))
+    a <- .r118agreement_run(d, vars = c("A", "B"), showSummary = TRUE)
+    tab <- .r118agreement_item(a, "irrtable")$asDF
+    txt <- .r118agreement_item(a, "summary")$content
+    expect_equal(tab$peragree, 82)
+    expect_equal(tab$kappa, 0, tolerance = 1e-10)
+    expect_equal(tab$p, 1, tolerance = 1e-10)
+    expect_match(txt, "two-sided test", fixed = TRUE)
+    expect_match(txt, "null hypothesis that kappa = 0", fixed = TRUE)
+    expect_match(txt, "agreement above or below chance", fixed = TRUE)
+    expect_false(grepl("rules out zero agreement|no better than chance|little more often", txt))
 })
 
 test_that("A-6 perfect agreement with two raters shows no interval built from the null SE", {

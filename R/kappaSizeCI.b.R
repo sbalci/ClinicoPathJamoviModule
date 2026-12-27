@@ -188,16 +188,22 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             rhos <- rhos[is.finite(rhos)]
 
             per <- list()
-            for (rho in rhos) {
-                e <- kappaSizeGofCells(params$outcome, params$raters, params$props, rho) *
-                     required_n
+            # Use the same null cells as the slope selected at each limit. Restricted
+            # fits already pool all split calls in the binary model.
+            gov <- private$.governingSlopes(params)
+            for (i in seq_along(rhos)) {
+                rho <- rhos[i]
+                restricted <- !is.null(gov$rml) && gov$rml[i] < gov$fixed[i]
+                cells <- if (restricted) gov$rml_cells[[i]] else
+                    kappaSizeGofCells(params$outcome, params$raters, params$props, rho)
+                e <- required_n * cells
                 # Binary, 3+ raters: judge the cells of the test the n is for. That test pools every
                 # split call into one disagreement cell (Altaye, Donner & Klar 2001 p.586), and under
                 # their eq. (4) pooling leaves the chi-square, and so n, unchanged. Judging the
                 # 'exactly k of n' cells flagged 19 of 40 designs whose pooled cells are comfortable --
                 # n = 976 with pooled counts 882 / 70 / 24 read as "less dependable"
                 # (VAL-kappaSizeCI-02, validation 2026-10-15). Same pooling as R/kappaSizePower.b.R.
-                if (params$outcome == 2 && params$raters >= 3)
+                if (!restricted && params$outcome == 2 && params$raters >= 3)
                     e <- c(e[1], sum(e[2:params$raters]), e[params$raters + 1])
                 if (!all(is.finite(e)) || any(e < 0)) next   # degenerate here; not assessable
                 per[[length(per) + 1L]] <- list(
@@ -356,11 +362,11 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             rhos <- rhos[is.finite(rhos)]
             if (length(rhos) == 0) return(NULL)
 
-            out <- vapply(rhos, function(rho) {
+            fits <- lapply(rhos, function(rho) {
                 t <- if (rho >= 0) 0
                      else if (params$outcome == 2) (-rho / (1 - rho))^(1 / (R - 1))
                      else -(R - 1) * rho / (1 - rho)
-                if (K * t >= 1 || 1 + (R - 2) * rho <= 0) return(NA_real_)
+                if (K * t >= 1 || 1 + (R - 2) * rho <= 0) return(NULL)
                 to_props <- function(th) { e <- exp(c(th, 0) - max(c(th, 0))); t + (1 - K * t) * e / sum(e) }
                 nll <- function(th) {
                     b <- pooled(to_props(th), rho)
@@ -386,15 +392,18 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     f <- fit_from(st)
                     if (!is.null(f) && (is.null(fit) || f$objective < fit$objective)) fit <- f
                 }
-                if (is.null(fit)) return(NA_real_)
+                if (is.null(fit)) return(NULL)
                 p <- to_props(fit$par)
-                if (!in_model(p, rho)) return(NA_real_)
+                if (!in_model(p, rho)) return(NULL)
                 b <- pooled(p, rho)
-                if (!all(is.finite(b)) || any(b <= 0)) return(NA_real_)
-                sum((q - b)^2 / b)
-            }, numeric(1))
+                if (!all(is.finite(b)) || any(b <= 0)) return(NULL)
+                list(slope = sum((q - b)^2 / b), cells = b)
+            })
+            if (any(vapply(fits, is.null, logical(1)))) return(NULL)
+            out <- vapply(fits, function(f) f$slope, numeric(1))
             if (!all(is.finite(out))) return(NULL)
-            stats::setNames(out, rhos)
+            list(slopes = stats::setNames(out, rhos),
+                 cells = lapply(fits, function(f) f$cells))
         },
 
         # The slope that governs n at each limit. It is the smaller of the two analyses', so the
@@ -415,9 +424,11 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             fixed <- private$.limitSlopes(params)
             if (is.null(fixed) || !all(is.finite(fixed))) return(NULL)
             applies <- private$.reestimationApplies(params$outcome, params$raters)
-            rml <- if (applies) private$.rmlSlopes(params) else NULL
-            if (!is.null(rml) && length(rml) != length(fixed)) rml <- NULL
-            list(fixed = fixed, rml = rml, rml_failed = applies && is.null(rml),
+            fit <- if (applies) private$.rmlSlopes(params) else NULL
+            if (length(fit$slopes) != length(fixed)) fit <- NULL
+            rml <- fit$slopes
+            list(fixed = fixed, rml = rml, rml_cells = fit$cells,
+                 rml_failed = applies && is.null(rml),
                  eff = stats::setNames(if (is.null(rml)) fixed else pmin(fixed, rml), names(fixed)))
         },
 
@@ -687,19 +698,16 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Determine the required sample size to estimate \u03ba\u2080 = {kappa0} so that the expected lower confidence limit reaches {kappaL} in an interobserver agreement study."),
                     kappa0 = params$kappa0, kappaL = params$kappaL)
             } else {
-                # Name the limit that GOVERNS n, not the one geometrically nearer kappa0.
-                # kappaSize stops when the chi-square clears the critical value at BOTH limits,
-                # so the binding limit is the one with the smaller slope. Over 4,000 random
-                # two-sided designs the two disagree about 18% of the time, and when they do the
-                # geometrically-nearer limit has no influence on n whatsoever.
+                # A confidence limit binds through its chi-square contribution,
+                # which also depends on the expected cell probabilities.
                 binding <- private$.bindingLimit(params)
                 near_txt <- if (!is.null(binding))
                     .fmt(
-                        .("\u2022 The limit that drives the sample size is {rho}, which is {dist} from \u03ba\u2080 (it is this distance, not the full interval width, that sets n)"),
+                        .("\u2022 The limit that drives the sample size is {rho}, which is {dist} from \u03ba\u2080."),
                         rho = binding$rho, dist = round(binding$distance, 3))
                 else
                     .fmt(
-                        .("\u2022 Distance from \u03ba\u2080 to the nearer limit: {dist} (this is what drives the sample size, not the full width)"),
+                        .("\u2022 Distance from \u03ba\u2080 to the nearer limit: {dist}."),
                         dist = round(min(params$kappa0 - params$kappaL,
                                          params$kappaU - params$kappa0), 3))
                 # The bracketed interval is passed in as a value: a literal " [" inside a .()
@@ -911,7 +919,8 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                                  alpha = NA_real_, one_sided = FALSE,
                                  outcome = NA_integer_, raters = NA_integer_,
                                  rml_checked = TRUE, props = NULL,
-                                 show_details = FALSE, show_summary = FALSE) {
+                                 show_details = FALSE, show_summary = FALSE,
+                                 binding = NULL) {
             # The confidence level was previously only ever shown symbolically as
             # "100(1 - alpha)%", so a clinician never saw the number. Both citype values deliver
             # 100(1 - alpha)%: two-sided uses qchisq(1 - alpha, 1) = z(1 - alpha/2)^2 and
@@ -948,16 +957,15 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # (/review-function 2026-10-16: the Notes ran to ~480 words on every run).
             caveats <- paste0(
                 info_div,
-                # The engine's own Summary pane says n subjects "ensure" the limits are met.
-                # There is no assurance probability anywhere in this design: the limits are the
-                # ones obtained IF the observed kappa lands exactly on kappa0, and P(khat < kappa0)
-                # is about 0.5. Inverting the engine's chi-square at the default design
-                # (n = 118, kappa0 = 0.60, target [0.40, 0.80]) gives [0.400, 0.749] at
-                # khat = 0.60 but [0.348, 0.708] at khat = 0.55 -- only 0.54 SD below kappa0 and
-                # already short of the 0.40 floor.
-                # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not the border colour alone.
+                # The planning statistic does not give a probability of attainment.
                 "<b>", .("Note"), ": ", .("This is a planning expectation, not a guarantee."), "</b> ",
-                .("The sample size delivers the stated limits only if the study observes the anticipated kappa. Roughly half of such studies observe less and finish with a lower limit short of the target, so plan on a conservative anticipated kappa or enroll above the figure shown."), " ",
+                if (one_sided || identical(binding, "lower"))
+                    .("The lower target governs sample size.")
+                else if (identical(binding, "upper"))
+                    .("The upper target governs sample size. A lower estimate may still meet the lower target.")
+                else
+                    .("Sampling variation can move either limit outside the requested range."),
+                " ", .("Assumed kappa and proportions determine precision. The probability of reaching it is unknown."), " ",
                 # Agreement software rarely computes the goodness-of-fit interval: ClinicoPath's own
                 # agreement analysis gives Cohen's kappa a Wald or Fisher-z interval and pooled Fleiss'
                 # kappa none (R/agreement.b.R, 2026-10-16). At the default design a simulated Wald
@@ -1208,6 +1216,9 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # not on kappaSize's own marginal check -- see kappaSizeGofCells. The engine's own
                 # marginal line is left untouched in the Summary pane.
                 verdict <- private$.sparseVerdict(params, required_n)
+                slopes <- params$governing$eff
+                binding <- if (length(slopes) == 2L && slopes[1] != slopes[2])
+                    c("lower", "upper")[which.min(slopes)]
                 notes <- private$.buildNotices(
                     required_n,
                     alpha         = params$alpha,
@@ -1221,7 +1232,8 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     sparse_total  = verdict$total,
                     props         = params$props,
                     show_details  = show_details,
-                    show_summary  = show_summary)
+                    show_summary  = show_summary,
+                    binding       = binding)
 
                 # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
                 #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).

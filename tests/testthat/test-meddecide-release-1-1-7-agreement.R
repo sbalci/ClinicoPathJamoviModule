@@ -130,7 +130,7 @@ test_that("S1-3 and S3-4: Gwet's AC handles 0 shared cases, single-category SE=N
     expect_equal(df_u$ci_upper[1], min(1, df_u$coefficient[1] + t_crit * df_u$se[1]), tolerance = 1e-10)
 })
 
-test_that("S2-1: kappaSizeFixedN normalizes/sorts engine props, restores binary proportion, gates note, and uses enroll", {
+test_that("S2-1: kappa planning uses normalized inputs and conditional advice", {
     skip_if_not_installed("kappaSize")
     fn_fixed <- .rel117_fn("kappaSizeFixedN")
     fn_ci <- .rel117_fn("kappaSizeCI")
@@ -151,16 +151,24 @@ test_that("S2-1: kappaSizeFixedN normalizes/sorts engine props, restores binary 
     expect_true(nzchar(r_un$text_summary$content))
     expect_false(grepl("could not be run", r_un$text_summary$content, fixed = TRUE))
 
-    # American spelling: enroll (not enrol) in kappaSizeCI and kappaSizeFixedN notices
+    # The default planning note identifies the binding target without promising attainment.
     r_ci <- suppressWarnings(fn_ci())
-    expect_match(.kappa_notes(r_ci), "enroll above", fixed = TRUE)
+    expect_match(.kappa_notes(r_ci), "The lower target governs sample size.", fixed = TRUE)
+    expect_match(.kappa_notes(r_ci), "The probability of reaching it is unknown.", fixed = TRUE)
     expect_false(grepl("\\benrol\\b", .kappa_notes(r_ci), ignore.case = TRUE))
+
+    # Check enrollment wording where the small-sample notice actually recommends it.
+    r_small <- fn_ci(citype = "one_sided", props = "0.5", kappa0 = 0.9, kappaL = 0.1)
+    expect_match(.kappa_warnings(r_small), "consider enrolling at least 25 subjects", fixed = TRUE)
 
     r_low <- suppressWarnings(fn_fixed(
         outcome = "2", kappa0 = 0.20, props = "0.20, 0.80", raters = "2",
         alpha = 0.05, n = 15L
     ))
-    expect_match(.kappa_notes(r_low), "Enroll more subjects", fixed = TRUE)
+    expect_match(.kappa_warnings(r_low), "the planned interval includes chance agreement", fixed = TRUE)
+    expect_match(.kappa_warnings(r_low), "Consider evaluating a larger sample or more raters.", fixed = TRUE)
+    expect_match(.kappa_warnings(r_low), "increases the risk of a false positive", fixed = TRUE)
+    expect_match(.kappa_warnings(r_low), "enrolling more subjects", fixed = TRUE)
     expect_false(grepl("\\benrol\\b", .kappa_notes(r_low), ignore.case = TRUE))
 })
 

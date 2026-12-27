@@ -357,7 +357,7 @@ test_that("the explanation does not claim the interval width drives the sample s
     # The explanation now names the limit that GOVERNS n rather than the geometrically nearer
     # one; at the defaults ([0.40, 0.80] around 0.60) they coincide at kappaL = 0.4.
     expect_match(txt, "The limit that drives the sample size is 0.4", fixed = TRUE)
-    expect_match(txt, "not the full interval width", fixed = TRUE)
+    expect_match(txt, "which is 0.2 from", fixed = TRUE)
     expect_false(grepl("Precision width", txt, fixed = TRUE))
     expect_false(grepl("nearer limit", txt, fixed = TRUE))
 })
@@ -395,11 +395,18 @@ test_that("sparseness is judged on the test's goodness-of-fit cells, not the out
                         list(outcome = "3", props = "0.20, 0.60, 0.20", raters = "3")))
         expect_match(.kappa_notes(do.call(ci_run, design)), "Sparse categories",
                      info = paste(unlist(design), collapse = "/"))
-    # p = .05 with 4 raters was sparse at the fixed-proportion n (211). At the reported n, which
-    # now also covers re-estimating the proportions (251, IR-kappaSizeCI-01), its pooled cells hold
-    # 218 / 28 / 5.0 and 232 / 9.3 / 10.0 at the two limits: Cochran's rule is met, so it is quiet.
-    expect_false(grepl("Sparse categories",
-                       .kappa_notes(ci_run(props = "0.05, 0.95", raters = "4")), fixed = TRUE))
+    # Restricted ML at the lower target moves the smallest count below five.
+    r <- ci_run(props = "0.05, 0.95", raters = "4")
+    pooled <- function(p, k) {
+        yes <- k * p + (1 - k) * p^4
+        no <- k * (1 - p) + (1 - k) * (1 - p)^4
+        c(yes, no, 1 - yes - no)
+    }
+    q <- pooled(.05, .6)
+    fit <- optimize(function(p) -sum(q * log(pooled(p, .4))), c(0, 1), tol = 1e-10)
+    expect_gt(ci_n(r) * min(pooled(.05, .4)), 5)
+    expect_equal(ci_n(r) * min(pooled(fit$minimum, .4)), 3.961293, tolerance = 1e-5)
+    expect_match(.kappa_notes(r), "smallest expected count is 4,", fixed = TRUE)
 
     # well-populated designs stay quiet
     expect_false(grepl("Sparse categories", .kappa_notes(ci_run())))
@@ -668,7 +675,9 @@ test_that("every kappaSizeCI msgid has a Turkish translation with the same place
 test_that("a smallest expected count just under 5 is not printed as 5 (review-function 2026-10-16)", {
     # signif(x, 2) turned 4.95-4.99 into "5", so ten binary designs read "the smallest expected count is 5,
     # and the number of cells below 5 is 1 of 3". Same guard as R/kappaSizePower.b.R .fmtCount (VAL-11).
-    res <- ci_run(raters = "3", props = "0.24, 0.76", kappa0 = 0.50, kappaL = 0.30, kappaU = 0.70)
+    # At p=.5 the lower target sets n=54 and the upper disagreement cell
+    # has expected count 54 * (1 - .816) / 2 = 4.968.
+    res <- ci_run(raters = "2", props = "0.50, 0.50", kappa0 = 0.60, kappaL = 0.35, kappaU = 0.816)
     txt <- .kappa_notes(res)
     expect_match(txt, "number of cells below 5 is 1 of 3", fixed = TRUE)
     m <- regmatches(txt, regexpr("smallest expected count is [0-9.]+", txt))

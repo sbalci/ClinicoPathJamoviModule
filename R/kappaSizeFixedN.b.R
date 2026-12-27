@@ -308,12 +308,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 k = base::format(signif(rare_k, 2), scientific = FALSE, trim = TRUE),
                 n = private$.fmtN(n))
 
-            # A bound at or below zero is the clinically decisive case: the study cannot exclude
-            # agreement no better than chance, whatever the point estimate turns out to be.
-            # "Use a less extreme prevalence" used to be offered here, but in the low-kappa0 /
-            # small-n region that triggers this block balancing the prevalence LOWERS the bound
-            # (kappa0 0.2, n 30: prevalence 0.30 -> -0.088, 0.50 -> -0.099, 0.05 -> -0.025), so
-            # only the three remedies that move the bound the right way are listed.
+            # This is an expected bound, conditional on the design assumptions.
             # The tests run on the SOLVED bound. They used to run on kappaSize's walked float, which
             # lands on 0 as -1.6e-16 and on 0.400 as 0.3999999999999998 for every two-decimal kappa0,
             # and which is the first value rejected, so even an exact 0 meant chance WAS excluded
@@ -321,9 +316,9 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # +0.00053) (VAL-01).
             if (has_bound && kappaL_val <= 0) {
                 warn <- c(warn, block("red",
-                    .("This sample size cannot demonstrate agreement."),
+                    .("The expected lower bound is at or below zero."),
                     .fmt(
-                        .("The expected lower bound is {bound}, at or below zero, so even if the study observes the anticipated kappa it will not be able to rule out agreement no better than chance. Enroll more subjects, add raters, or relax the significance level."),
+                        .("The expected lower bound is {bound}. Under these assumptions, the planned interval includes chance agreement. Consider evaluating a larger sample or more raters. Increasing alpha lowers confidence and increases the risk of a false positive."),
                         bound = private$.fmtBound(kappaL_val))))
             } else if (has_bound && kappaL_val < 0.40 && !too_few) {
                 # A positive bound is not automatically a usable one. Below 0.40 the study
@@ -341,20 +336,20 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 # `liftable` (.liftable(), computed in .run()) decides; NA means not known, and the
                 # general remedy stays.
                 remedy <- if (isTRUE(kappa0 <= 0.40))
-                    .("The bound is a confidence limit around the anticipated kappa and approaches it from below without ever reaching it, so while the anticipated kappa is itself 0.40 or below no sample size, number of raters or significance level can lift the bound past 0.40; the anticipated agreement, not the number of subjects, is what binds here.")
+                    .("With anticipated kappa at or below 0.40, the expected lower bound cannot exceed 0.40 by increasing the sample size or number of raters.")
                 else if (isFALSE(liftable))
-                    .fmt(.("With an anticipated kappa of {kappa0} and these proportions, even 1,000,000 subjects, up to six raters and a significance level of 0.20 (the largest this analysis allows) leave the expected lower bound below 0.40, so changing the sample size, the raters or the significance level cannot support a claim of moderate or better reliability here."),
+                    .fmt(.("With anticipated kappa {kappa0}, even 1,000,000 subjects, up to six raters and alpha 0.20 leave the expected lower bound below 0.40. Increasing alpha lowers confidence and increases the risk of a false positive."),
                          kappa0 = kappa0)
                 else
-                    .("Enroll more subjects, add raters, or relax the significance level.")
+                    .("Assess whether a larger sample or more raters would meet your prespecified criterion. Increasing alpha lowers confidence and increases the risk of a false positive.")
                 # With sparse cells the chi-square the bound inverts is not dependable, so neither the
                 # exclusion of agreement below the bound nor "exceeds chance" is claimed (F1).
                 body <- if (isTRUE(sparse_cells))
-                    .("The expected lower bound is {bound}, which on the Landis and Koch scale is no better than fair agreement, so these subjects cannot establish moderate or better reliability even if the raters perform exactly as anticipated. The goodness-of-fit cells are too sparse at this sample size (see Sparse categories) for the bound to be relied on, so it does not show that agreement exceeds chance either.")
+                    .("The expected lower bound is {bound}. Sparse expected counts make this approximation uncertain. The Landis and Koch convention is descriptive. Define the minimum acceptable agreement for your study in advance.")
                 else
-                    .("The expected lower bound is {bound}. The study excludes agreement below that value but leaves everything above it open, and on the Landis and Koch scale a bound under 0.40 is no better than fair agreement. These subjects can therefore show that agreement exceeds chance, but cannot establish moderate or better reliability even if the raters perform exactly as anticipated.")
+                    .("The expected lower bound is {bound} under the design assumptions. The Landis and Koch convention is descriptive. Define the minimum acceptable agreement for your study in advance.")
                 warn <- c(warn, block("amber",
-                    .("This design cannot support a reliability claim."),
+                    .("The expected lower bound is below 0.40."),
                     .fmt(body, bound = private$.fmtBound(kappaL_val)),
                     remedy))
             }
@@ -467,7 +462,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 .("This is a planning expectation, not a guarantee."),
                 # The bound conditions on the proportions too: two raters, n 250, observed kappa exactly
                 # 0.6 give 0.510 at prevalence .5 and 0.489 at .2 (/fix-function 2026-10-17).
-                .("This is the bound the study reaches if the agreement it observes lands exactly on the anticipated kappa and its category proportions match the anticipated ones. Roughly half of such studies will observe less agreement than anticipated and end with a lower bound below the figure shown, so read it as a planning expectation rather than a guarantee."),
+                .("This bound assumes the anticipated kappa and category proportions. The observed lower limit can be higher or lower."),
                 # As kappaSizeCI: ClinicoPath's own agreement analysis gives Cohen's kappa a Wald or
                 # Fisher-z interval, not this one (R/agreement.b.R, 2026-10-16).
                 .("This bound is for the model-based goodness-of-fit interval; the Wald, Fisher-z or bootstrap intervals that agreement software usually reports for Cohen's or Fleiss' kappa can give a different lower limit for the same data. Report the goodness-of-fit interval, or plan for the interval that will be reported."),
@@ -494,7 +489,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 .fmt(
                     .("With the sample size already fixed, this reports the expected lower bound of the one-sided {level} goodness-of-fit confidence interval for the intraclass (Fleiss-type) kappa of the common-correlation model, on the models of Donner and Eliasziw (two raters, binary outcome), Altaye, Donner and Klar (binary outcome, more raters) and Altaye, Donner and Eliasziw (three to five categories), in the confidence-interval approach of Rotondi and Donner implemented in the kappaSize package; for two raters with equal marginal frequencies this kappa coincides with Cohen's kappa."),
                     level = conf_pct),
-                .("It answers 'given the subjects I have, how little agreement am I still unable to rule out?' - the mirror image of the sample-size question; every kappa below the bound is excluded."),
+                .("The calculation describes the lower limit under the planning assumptions. Only the observed interval can show which values the study excludes."),
                 if (reest && !identical(rml, "failed"))
                     .("The bound shown is the lower of two: the one obtained holding the category proportions at their anticipated values (the published calculation, and kappaSize's) and the one obtained re-estimating them by maximum likelihood at each value of kappa (the interval that keeps its stated coverage)."),
                 # VAL-04: kappaSize's own search (Summary panel) is up to 0.00115 below the root - while it
@@ -772,10 +767,14 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 prev_txt <- if (outcome == 2 && length(parsed$tokens) == 1) {
                     .fmt(.("Further suppose that the prevalence of the trait is {p}."),
                                     p = parsed$tokens[1])
+                } else if (sum(props4) != 1) {
+                    used <- vapply(props_used, function(p)
+                        base::format(p, digits = 8, trim = TRUE, scientific = FALSE), character(1))
+                    .fmt(.("After normalization, the category proportions used are {props}."),
+                         props = private$.formatProps(used))
                 } else {
-                    .fmt(
-                        .("Further suppose that the proportions of the outcome categories are {props}."),
-                        props = private$.formatProps(parsed$tokens))
+                    .fmt(.("Further suppose that the proportions of the outcome categories are {props}."),
+                         props = private$.formatProps(parsed$tokens))
                 }
 
                 # A lower confidence bound is the smallest kappa still compatible with the
@@ -789,7 +788,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                         prev_txt)),
                     "\n",
                     private$.wrap(.fmt(
-                        .("They would like to know how low the one-sided {conf}% lower confidence bound for kappa can be expected to fall - the smallest agreement the study would still be unable to rule out; every value below it is excluded."),
+                        .("They want to estimate the one-sided {conf}% lower confidence bound for kappa under these assumptions."),
                         conf = base::format(100 * (1 - alpha), scientific = FALSE))),
                     "\n",
                     private$.wrap(.fmt(
@@ -802,7 +801,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     else "",
                     if (bound <= 0)
                         paste0("\n", private$.wrap(
-                            .("A bound at or below zero means this many subjects cannot rule out agreement no better than chance.")))
+                            .("The planned interval includes chance agreement under these assumptions. The observed interval may differ.")))
                     else "")
                 self$results$text2$setContent(text2)
             }

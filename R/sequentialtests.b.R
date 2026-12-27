@@ -59,6 +59,19 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
 
                 private$.noticeList <- list()
 
+                if (isTRUE(self$options$show_cost_analysis)) {
+                    test1_cost <- self$options$test1_cost
+                    test2_cost <- self$options$test2_cost
+                    valid_cost <- function(x) {
+                        is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 0
+                    }
+                    if (!valid_cost(test1_cost) || !valid_cost(test2_cost)) {
+                        private$.addNotice("ERROR", .("Invalid unit cost"),
+                            .("Enter a finite, non-negative unit cost for each test."))
+                        .diagRejectInputErrors(private$.noticeList)
+                    }
+                }
+
                 # Get parameters from options
                 test1_name <- self$options$test1_name
                 test1_sens <- self$options$test1_sens
@@ -561,9 +574,6 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
 
                 # --- Cost Analysis ---
                 if (self$options$show_cost_analysis) {
-                    test1_cost <- self$options$test1_cost
-                    test2_cost <- self$options$test2_cost
-                    
                     # Calculate number of tests
                     n_test1 <- pop_size
                     n_test2 <- 0
@@ -579,6 +589,11 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     total_cost1 <- n_test1 * test1_cost
                     total_cost2 <- n_test2 * test2_cost
                     total_combined <- total_cost1 + total_cost2
+                    if (any(!is.finite(c(total_cost1, total_cost2, total_combined)))) {
+                        private$.addNotice("ERROR", .("Total cost out of range"),
+                            .("The expected cost is too large to calculate. Check the unit costs or express both in larger currency units."))
+                        .diagRejectInputErrors(private$.noticeList)
+                    }
                     
                     costTable <- self$results$cost_analysis_table
                     costTable$setTitle(private$.formatTranslated(

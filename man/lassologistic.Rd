@@ -52,14 +52,16 @@ set the outcome's measure type to Nominal and choose the level. From R the
 argument has no default: pass the level, or NULL for a 0/1 outcome.}
 
 \item{explanatory}{Variables to be considered for selection. At least 2
-required. Constant variables are removed automatically.}
+required. Predictors with fewer than two observed values or no variation
+are removed before complete-case filtering.}
 
 \item{penalty}{Type of regularization penalty. LASSO (L1) produces sparse
 models by setting coefficients to zero. Ridge (L2) shrinks but retains all.
 Elastic Net combines both.}
 
-\item{alpha}{Mixing parameter for elastic net. Only used when penalty is
-elasticnet.}
+\item{alpha}{Elastic net mixing parameter from 0.01 to 0.99 inclusive.
+Smaller values approach ridge and larger values approach LASSO. Select
+ridge or LASSO directly under Penalty type for a pure penalty.}
 
 \item{lambda}{Method for selecting the optimal lambda from
 cross-validation. 1SE rule tends to select fewer variables (more

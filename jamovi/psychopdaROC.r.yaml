@@ -973,6 +973,7 @@ items:
         - positiveClass
         - negativeClass
         - direction
+        - aucInference
         - metaAnalysisMethod
         - heterogeneityTest
       columns:

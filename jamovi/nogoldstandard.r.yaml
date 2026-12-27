@@ -256,6 +256,7 @@ items:
         - test5Positive
         - method
         - seed
+        - bootstrap
       columns:
         - name: pair
           title: 'Test Pair'

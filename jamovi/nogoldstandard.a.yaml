@@ -87,7 +87,8 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            Third diagnostic test variable (optional).
+            Third diagnostic test variable. Latent class analysis and penalized EM
+            require at least three tests. Reference rules require at least two.
       default: NULL
 
     - name: test3Positive
@@ -143,7 +144,7 @@ options:
       title: Analysis method
       type: List
       options:
-        - title: Latent class analysis
+        - title: Latent class analysis (3+ tests)
           name: latent_class
         - title: Composite reference (strict majority)
           name: composite
@@ -153,18 +154,17 @@ options:
           name: any_positive
         - title: Penalized EM (MAP-like; fixed priors; 3+ tests)
           name: bayesian
-      # BEHAVIOUR CHANGE (1.0.4): the default was `all_positive`, which defines the
-      # reference standard as "every test positive" and therefore fixes sensitivity and NPV
-      # at 100% for every test on every dataset -- it cannot estimate accuracy at all.
-      # `latent_class` is the only method here that estimates sensitivity and specificity
-      # without building the reference out of the tests themselves. It requires 3+ tests and
-      # says so; with 2 tests no method in this analysis can estimate accuracy.
+      # Rule-based methods use the same tests for classification and evaluation.
+      # A forced agreement requires a nonempty conditioning group.
       default: latent_class
       description:
           R: >
-            Method for analyzing tests without a gold standard. Composite Reference uses
+            Latent class analysis and penalized EM require at least three informative
+            tests. Reference rules require at least two. Composite Reference uses
             a strict majority (more than half positive); ties with an even number of tests
-            are classified as rule negative.
+            are classified as rule negative. Rule-based results describe agreement.
+            Agreement with an empty rule group is undefined. PPV and NPV use each
+            test's positive and negative counts as separate denominators.
 
     - name: bootstrap
       title: Bootstrap CI

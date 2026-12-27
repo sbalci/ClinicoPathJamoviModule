@@ -219,7 +219,7 @@ test_that("DeLong skips a level left with one class by listwise deletion instead
     df <- r$delongComparisonTable$asDF
     expect_equal(nrow(df), 1L)
     expect_true(startsWith(df$comparison, "A: "))
-    expect_match(.r118roc_notes(r$delongComparisonTable), "Not tested in B (0 positive, 12 negative)", fixed = TRUE)
+    expect_match(.r118roc_notes(r$delongComparisonTable), "Paired DeLong comparisons omitted: B (0 positive, 12 negative).", fixed = TRUE)
 })
 
 test_that("DeLong without a subgroup is unchanged: one family, no subgroup note", {

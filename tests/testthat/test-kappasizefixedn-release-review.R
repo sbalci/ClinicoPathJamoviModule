@@ -99,7 +99,7 @@ test_that("kappaSize's walk past the model floor is never shown as the bound", {
     res <- fn_run(kappa0 = 0.01, n = 11, props = "0.02, 0.98", alpha = 0.001)
     # two raters: floor -p / (1 - p) = -0.020408; root -0.020387 (independent bisection), shown -0.020
     expect_equal(bound_of(res), -0.020)
-    expect_match(.kappa_warnings(res), "cannot demonstrate agreement")
+    expect_match(.kappa_warnings(res), "expected lower bound is at or below zero")
     expect_match(flat(res$text_summary$content), "stepped past the lowest agreement the model allows")
     raw3 <- kappaSize::FixedNBinary(kappa0 = 0.01, n = 100, props = 0.02,
                                     alpha = 0.2, raters = 3)$kappaL
@@ -116,8 +116,8 @@ test_that("kappaSize's walk past the model floor is never shown as the bound", {
     # kappaSize's walk gave -0.293; the solved root is -0.2925, shown to nearest as -0.292.
     res <- fn_run(kappa0 = 0.20, n = 20, props = "0.30, 0.70", alpha = 0.001)
     expect_match(flat(res$text2$content), "-0.292", fixed = TRUE)
-    expect_match(flat(res$text2$content), "no better than chance")
-    expect_match(.kappa_warnings(res), "cannot demonstrate agreement")
+    expect_match(flat(res$text2$content), "includes chance agreement")
+    expect_match(.kappa_warnings(res), "expected lower bound is at or below zero")
     expect_false(grepl("less extreme category distribution", .kappa_warnings(res)))
 })
 
@@ -154,7 +154,7 @@ test_that("the explanation states the answer and reads correctly for one prevale
     expect_match(two, "The expected lower bound for kappa is")
     expect_match(two, "proportions of the outcome categories are 0.30 and 0.70", fixed = TRUE)
     # a lower bound is the smallest kappa NOT ruled out; the old sentence said the opposite
-    expect_match(two, "still be unable to rule out")
+    expect_match(two, "lower confidence bound for kappa under these assumptions")
     expect_false(grepl("lowest value of kappa that the study can expect to rule out", two))
     # and it fits the non-wrapping Preformatted pane
     expect_lte(max(nchar(strsplit(fn_run(props = "0.30, 0.70")$text2$content, "\n")[[1]])), 80L)
@@ -228,7 +228,7 @@ test_that("the Notes panel states the method and the kappa0 hazard", {
     expect_match(plain, "the anticipated kappa here is the agreement you expect")
     expect_match(plain, "kappaSizePower", fixed = TRUE)
     expect_false(grepl("Sparse categories", plain, fixed = TRUE))
-    expect_false(grepl("cannot demonstrate agreement", plain, fixed = TRUE))
+    expect_false(grepl("expected lower bound is at or below zero", plain, fixed = TRUE))
     expect_identical(build(0.44, sparse_cells = FALSE), "")   # no warning, no panel text
 
     expect_match(build(0.44, sparse_cells = TRUE, sparse_min = 0.11, sparse_below5 = 2L,
@@ -236,9 +236,9 @@ test_that("the Notes panel states the method and the kappa0 hazard", {
                  "smallest expected count is 0.11, and the number of cells below 5 is 2 of 7")
 
     # a bound at or below zero is the decisive clinical case and gets its own red block
-    expect_match(build(-0.29), "cannot demonstrate agreement")
-    expect_match(build(0), "cannot demonstrate agreement")
-    expect_false(grepl("cannot demonstrate agreement", build(0.001), fixed = TRUE))
+    expect_match(build(-0.29), "expected lower bound is at or below zero")
+    expect_match(build(0), "expected lower bound is at or below zero")
+    expect_false(grepl("expected lower bound is at or below zero", build(0.001), fixed = TRUE))
 })
 
 
@@ -352,11 +352,11 @@ test_that("the Notes panel says the bound is a best case, not a guarantee", {
     # kappa0; about half of such studies do worse. Without this a planner reads the bound
     # as a floor the study is guaranteed to clear.
     notes <- fn_run()$methodology$content
-    expect_match(notes, "lands exactly on the anticipated kappa", fixed = TRUE)
+    expect_match(notes, "assumes the anticipated kappa", fixed = TRUE)
     # and only if the proportions are the anticipated ones: observed kappa exactly 0.6, n 250, two raters gives
     # 0.510 at prevalence .5 and 0.489 at .2 (/fix-function 2026-10-17)
-    expect_match(notes, "and its category proportions match the anticipated ones", fixed = TRUE)
-    expect_match(notes, "planning expectation rather than a guarantee", fixed = TRUE)
+    expect_match(notes, "anticipated kappa and category proportions", fixed = TRUE)
+    expect_match(notes, "planning expectation, not a guarantee", fixed = TRUE)
 })
 
 
@@ -559,20 +559,20 @@ test_that("IR-04 the amber remedy is offered only when a design within the optio
     amber <- function(...) .kappa_warnings(fn_run(...))
     # kappa0 0.4001: 0.399 even at n 1e6, 6 raters, alpha 0.20 - "enrol more" cannot be followed
     hi <- amber(kappa0 = 0.4001, props = "0.5", raters = "6", alpha = 0.2, n = 1000000)
-    expect_match(hi, "This design cannot support a reliability claim.", fixed = TRUE)
-    expect_false(grepl("Enroll more subjects", hi, fixed = TRUE))
-    expect_match(hi, "the largest this analysis allows", fixed = TRUE)
+    expect_match(hi, "The expected lower bound is below 0.40.", fixed = TRUE)
+    expect_false(grepl("Assess whether a larger sample", hi, fixed = TRUE))
+    expect_match(hi, "even 1,000,000 subjects", fixed = TRUE)
     # the reported bound is the lower of two: the fixed one reaches 0.40 (0.40005) but the re-estimated
     # one does not (0.39999), so this is not reachable either (Codex counterexample)
     rml <- amber(outcome = "3", kappa0 = 0.4005, props = "0.11, 0.70, 0.19", raters = "6",
                  alpha = 0.2, n = 1000000)
-    expect_match(rml, "the largest this analysis allows", fixed = TRUE)
+    expect_match(rml, "even 1,000,000 subjects", fixed = TRUE)
     # reachable: kappa0 0.41, 30 subjects
     ok <- amber(kappa0 = 0.41, props = "0.5", n = 30)
-    expect_match(ok, "This design cannot support a reliability claim.", fixed = TRUE)
-    expect_match(ok, "Enroll more subjects, add raters, or relax the significance level.", fixed = TRUE)
+    expect_match(ok, "The expected lower bound is below 0.40.", fixed = TRUE)
+    expect_match(ok, "Assess whether a larger sample or more raters would meet your prespecified criterion.", fixed = TRUE)
     # kappa0 at or below 0.40 keeps its own explanation
-    expect_match(amber(kappa0 = 0.40, props = "0.5", n = 200), "is what binds here", fixed = TRUE)
+    expect_match(amber(kappa0 = 0.40, props = "0.5", n = 200), "anticipated kappa at or below 0.40", fixed = TRUE)
 })
 
 test_that("IR-04 .liftable() tests the limits the options actually have", {
@@ -598,7 +598,7 @@ test_that("the Methodology panel sits at the foot and warnings are banners above
     expect_length(.native_notices(res), 0L)
     expect_match(res$methodology$content, "Methodology", fixed = TRUE)
     warned <- fn_run(kappa0 = 0.2, props = "0.5", n = 30)
-    expect_match(.kappa_warnings(warned), "This sample size cannot demonstrate agreement.", fixed = TRUE)
+    expect_match(.kappa_warnings(warned), "The expected lower bound is at or below zero.", fixed = TRUE)
     expect_false(grepl("Methodology", .kappa_warnings(warned), fixed = TRUE))
 })
 
@@ -618,9 +618,9 @@ test_that("the notice builder follows its arguments, not self$options", {
     an <- ClinicoPath:::kappaSizeFixedNClass$new(
         options = ClinicoPath:::kappaSizeFixedNOptions$new(kappa0 = 0.60), data = data.frame())
     build <- function(...) .kappa_built(an$.__enclos_env__$private$.buildNotices(...))
-    expect_match(build(0.30, kappa0 = 0.35), "is what binds here", fixed = TRUE)
-    expect_match(build(0.30, kappa0 = 0.50), "Enroll more subjects", fixed = TRUE)
-    expect_match(build(0.30, kappa0 = 0.4001, liftable = FALSE), "the largest this analysis allows", fixed = TRUE)
+    expect_match(build(0.30, kappa0 = 0.35), "anticipated kappa at or below 0.40", fixed = TRUE)
+    expect_match(build(0.30, kappa0 = 0.50), "Assess whether a larger sample", fixed = TRUE)
+    expect_match(build(0.30, kappa0 = 0.4001, liftable = FALSE), "even 1,000,000 subjects", fixed = TRUE)
     meth <- an$.__enclos_env__$private$.buildMethodology
     expect_false(grepl("lower of two", meth(outcome = 2, raters = 2, alpha = 0.05), fixed = TRUE))
     expect_match(meth(outcome = 2, raters = 3, alpha = 0.05), "lower of two", fixed = TRUE)
@@ -639,11 +639,11 @@ test_that("F1 a sparse design no longer claims that agreement exceeds chance", {
     res <- fn_run(props = "0.05", raters = "3", n = 30)
     expect_gt(fn_bound(res), 0)
     notes <- .kappa_warnings(res)
-    expect_match(notes, "This design cannot support a reliability claim.", fixed = TRUE)
+    expect_match(notes, "The expected lower bound is below 0.40.", fixed = TRUE)
     expect_match(notes, "Sparse categories.", fixed = TRUE)
     expect_false(grepl("can therefore show that agreement exceeds chance", notes, fixed = TRUE))
     expect_false(grepl("The study excludes agreement below", notes, fixed = TRUE))
-    expect_match(notes, "does not show that agreement exceeds chance either", fixed = TRUE)
+    expect_match(notes, "Sparse expected counts make this approximation uncertain", fixed = TRUE)
     # 5% is not "under 5%" (kappaSizeCI's strict rule), so no Rare category block here
     expect_false(grepl("Rare category", notes, fixed = TRUE))
     # F1c: a category under 5% gets kappaSizeCI's block, with the counts of THIS design
@@ -651,9 +651,9 @@ test_that("F1 a sparse design no longer claims that agreement exceeds chance", {
     expect_match(rare, "Rare category.", fixed = TRUE)
     expect_match(rare, "expected in 4% of ratings, so each rater is expected to place only about 1.2 of the 30 subjects",
                  fixed = TRUE)
-    # a design with healthy cells keeps the claim and gets no Rare category block
+    # a design with healthy cells keeps the conditional interpretation and gets no Rare category block
     ok <- .kappa_warnings(fn_run(kappa0 = 0.45, props = "0.30, 0.70", raters = "2", n = 100))
-    expect_match(ok, "can therefore show that agreement exceeds chance", fixed = TRUE)
+    expect_match(ok, "under the design assumptions", fixed = TRUE)
     expect_false(grepl("Sparse categories", ok, fixed = TRUE))
     expect_false(grepl("Rare category", ok, fixed = TRUE))
 })
@@ -667,7 +667,7 @@ test_that("F1 fewer than one expected subject per rater in the rarest category i
     expect_match(notes, "Too few expected subjects in the rarest category.", fixed = TRUE)
     expect_match(notes, "only about 0.22 of the 11 subjects in it, fewer than one", fixed = TRUE)
     expect_match(notes, "cannot support a dependable conclusion", fixed = TRUE)
-    expect_false(grepl("cannot support a reliability claim", notes, fixed = TRUE))    # no amber on top
+    expect_false(grepl("expected lower bound is below 0.40", notes, fixed = TRUE))    # no amber on top
     expect_false(grepl("can therefore show", notes, fixed = TRUE))
     expect_false(grepl("Rare category.", notes, fixed = TRUE))                        # not said twice
     # 3-5 categories too, with the same wording
@@ -699,7 +699,7 @@ test_that("F2 Study Explanation, method detail and kappaSize's summary are off b
     m <- flat(res$methodology$content)
     # always shown: what the number promises, which interval and which kappa it is about
     expect_match(m, "This is a planning expectation, not a guarantee.", fixed = TRUE)
-    expect_match(m, "Roughly half of such studies", fixed = TRUE)
+    expect_match(m, "The observed lower limit can be higher or lower", fixed = TRUE)
     expect_match(m, "Wald, Fisher-z or bootstrap", fixed = TRUE)
     expect_match(m, "equals Cohen's kappa when the raters share the same category frequencies", fixed = TRUE)
     expect_match(m, "not a null hypothesis value", fixed = TRUE)

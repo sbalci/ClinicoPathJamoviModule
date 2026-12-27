@@ -200,8 +200,10 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 )
             },
 
-            .runComparator = function(mydata, testVariable, goldVariable,
+            .runComparator = function(mydata, test_col, gold_col,
                                       goldNegative = NULL, testNegative = NULL) {
+                testVariable <- self$options$newtest
+                goldVariable <- self$options$gold
                 text <- private$.diagText()
                 negative <- function(variable, recoded, resolved) {
                     observed <- unique(as.character(mydata[[variable]][mydata[[recoded]] == "Negative"]))
@@ -212,9 +214,9 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 .diagReferenceDefinition(self$results, self$options,
                     .fmt(.("{gold}: positive = {gpos}; negative = {gneg} | {test}: positive = {tpos}; negative = {tneg}"),
                         gold = goldVariable, gpos = self$options$goldPositive,
-                        gneg = negative(goldVariable, "goldVariable2", goldNegative),
+                        gneg = negative(gold_col, "goldVariable2", goldNegative),
                         test = testVariable, tpos = self$options$testPositive,
-                        tneg = negative(testVariable, "testVariable2", testNegative)),
+                        tneg = negative(test_col, "testVariable2", testNegative)),
                     .("Selected binary pairs only; missing and unselected levels excluded"),
                     text = text)
                 call <- rep(NA, nrow(self$data))
@@ -714,11 +716,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
             # Prepare analysis data with efficient processing
             .prepareAnalysisData = function() {
-                # The option values are the column names (see .validateCategoricalInputs).
-                testVar <- self$options$newtest
-                goldVar <- self$options$gold
-
-                vars_needed <- unique(c(testVar, goldVar))
+                vars_needed <- unique(c(self$options$newtest, self$options$gold))
                 if (length(vars_needed) < 2) {
                     private$.addNotice(
                         type = "ERROR",
@@ -731,6 +729,12 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # Restrict case removal to variables used in the diagnostic table
                 # Track original row indices BEFORE filtering
                 subset_data <- self$data[, vars_needed, drop = FALSE]
+                # Give both inputs private names before adding any working fields.
+                # Otherwise a reference named testVariable2 is overwritten by the
+                # recoded test, making an imperfect test appear to agree perfectly.
+                testVar <- "raw_test"
+                goldVar <- "raw_reference"
+                names(subset_data) <- c(testVar, goldVar)
                 # Spreadsheet row identity, not a position in the filtered frame: the
                 # FP/FN tables render this under a column titled "Row", and with a jamovi
                 # row filter active a positional index points at the wrong patient.
@@ -825,8 +829,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 }
                 gold_candidates <- setdiff(gold_actual_levels, self$options$goldPositive)
                 test_candidates <- setdiff(test_actual_levels, self$options$testPositive)
-                declared_test_candidates <- if (is.factor(self$data[[testVar]])) {
-                    setdiff(levels(self$data[[testVar]]), self$options$testPositive)
+                declared_test_candidates <- if (is.factor(subset_data[[testVar]])) {
+                    setdiff(levels(subset_data[[testVar]]), self$options$testPositive)
                 } else {
                     character(0)
                 }
@@ -1922,13 +1926,16 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 }
 
                 mydata <- prepared_data$data
-                testVariable <- prepared_data$testVar
-                goldVariable <- prepared_data$goldVar
+                test_col <- prepared_data$testVar
+                gold_col <- prepared_data$goldVar
+                # Public names belong in titles and notes only, never in the working frame.
+                testVariable <- self$options$newtest
+                goldVariable <- self$options$gold
                 # Again, now that an inferred negative level is known (it was blank above).
                 private$.fillReferenceDefinition(prepared_data$goldNegative, prepared_data$testNegative)
 
                 if (.diagReferenceMode(self$options$referenceType)$comparator) {
-                    private$.runComparator(mydata, testVariable, goldVariable,
+                    private$.runComparator(mydata, test_col, gold_col,
                                            goldNegative = prepared_data$goldNegative,
                                            testNegative = prepared_data$testNegative)
                     return()
@@ -1940,17 +1947,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # Level labels. A negative level inferred from a dichotomous variable is
                 # known only here, and the 2x2 table note below needs it whether or not
                 # the raw data tables are shown.
-                test_levels <- if (is.factor(mydata[[testVariable]])) {
-                    levels(mydata[[testVariable]])
-                } else {
-                    sort(unique(as.character(mydata[[testVariable]])))
-                }
-
-                gold_levels <- if (is.factor(mydata[[goldVariable]])) {
-                    levels(mydata[[goldVariable]])
-                } else {
-                    sort(unique(as.character(mydata[[goldVariable]])))
-                }
+                test_levels <- levels(mydata[[test_col]])
+                gold_levels <- levels(mydata[[gold_col]])
 
                 # Determine gold negative level (explicit or infer)
                 has_gold_negative <- length(self$options$goldNegative) > 0 && nchar(self$options$goldNegative) > 0
@@ -1975,13 +1973,11 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     self$results$missingDataSummary$setContent(
                         private$.analyzeMissingData(original_data, mydata))
 
-                    results1 <- mydata %>%
-                        dplyr::select(dplyr::all_of(c(testVariable, goldVariable))) %>%
-                        table()
+                    results1 <- table(mydata[[test_col]], mydata[[gold_col]])
 
                     # Level-combination counts for the rawCounts table
                     combination_counts <- mydata %>%
-                        dplyr::count(.data[[testVariable]], .data[[goldVariable]]) %>%
+                        dplyr::count(.data[[test_col]], .data[[gold_col]]) %>%
                         dplyr::ungroup()
 
                     # Populate raw contingency jamovi table (using user's selected levels, not lexicographic order)
@@ -2123,8 +2119,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                     combo_for_table <- combination_counts %>%
                         dplyr::mutate(
-                            test_level = as.character(.data[[testVariable]]),
-                            gold_level = as.character(.data[[goldVariable]]),
+                            test_level = as.character(.data[[test_col]]),
+                            gold_level = as.character(.data[[gold_col]]),
                             count = as.integer(.data$n)
                         ) %>%
                         dplyr::select(test_level, gold_level, count) %>%
@@ -2574,7 +2570,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                     # Always create classifications if output is requested or analysis is shown
                     if (self$options$showMisclassified || has_output_var) {
-                        private$.analyzeMisclassifiedCases(mydata, goldVariable, testVariable)
+                        private$.analyzeMisclassifiedCases(mydata, gold_col, test_col)
                     }
                 }, error = function(e) {
                     # .analyzeMisclassifiedCases() calls private$.checkpoint() inside both

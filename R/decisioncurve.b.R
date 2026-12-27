@@ -181,6 +181,8 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # .modelColumnNames() is a pure function of the names, and the names .run() uses
         # (names(private$.dcaResults)) are exactly self$options$models, so both paths agree.
         .init = function() {
+            # Do not scaffold pairs for a selection that .run() will reject.
+            if (anyDuplicated(self$options$models)) return(invisible(NULL))
             # .parseModelNames(), NOT self$options$models. .run() keys the table columns off
             # names(private$.dcaResults), which are the parsed DISPLAY labels -- so when
             # modelNames is set, building the columns from the raw variable names here left the
@@ -891,6 +893,18 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .parseModelNames = function() {
             model_names_str <- self$options$modelNames
             model_vars <- self$options$models
+            # Aliases must not turn one source into several members of the Holm family.
+            if (anyDuplicated(model_vars)) {
+                for (table in self$results$items) {
+                    if (!inherits(table, "Table")) next
+                    .deleteTableRows(table)
+                    for (key in names(table$notes)) table$setNote(key, NULL)
+                }
+                private$.fatal(
+                    .("Repeated prediction variable"),
+                    .("Select each prediction variable only once, even when using different model names.")
+                )
+            }
 
             # is.null FIRST: `NULL == ""` is logical(0), and `logical(0) || x` is an error
             # in R >= 4.3 rather than a usable FALSE.
@@ -1457,6 +1471,13 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (isTRUE(self$options$clinicalDecisionRule) && !is.null(private$.ruleStrategyLabel())) {
                 rule_var <- self$options$decisionRuleVar
                 rule_positive <- self$options$decisionRulePositive
+                if (outcome_var %in% rule_var) {
+                    private$.fatal(
+                        .("Variables Must Be Distinct"),
+                        .fmt(.("The reference standard and tests must use different variables. Select a different variable for: {variables}."),
+                             variables = outcome_var)
+                    )
+                }
             } else if (isTRUE(self$options$clinicalDecisionRule)) {
                 # Ticked, but the variable or its positive level is still empty: a half-configured
                 # rule, not an error (review guide section 25), so the models still run. Say so, or the

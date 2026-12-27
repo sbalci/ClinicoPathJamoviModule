@@ -895,15 +895,17 @@ options:
       description:
           R: >
             Ratio of harm from unnecessary treatment to benefit from necessary treatment.
-            Lower values favor more aggressive treatment policies.
+            A ratio h marks the reference threshold h/(1+h) when it lies inside the plotted range.
+            This marker does not change the net benefit calculations.
 
     - name: interventionCost
-      title: Intervention cost analysis
+      title: Net interventions avoided per 100
       type: Bool
       default: false
       description:
           R: >
-            Include cost-effectiveness considerations in clinical utility analysis.
+            Plot the net reduction in interventions per 100 patients relative to treating everyone,
+            in place of net benefit. This is a threshold-weighted comparison without monetary costs.
 
     # ==========================================
     # FIXED SENSITIVITY/SPECIFICITY ANALYSIS

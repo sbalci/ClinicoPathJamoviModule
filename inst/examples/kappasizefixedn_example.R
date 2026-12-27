@@ -9,8 +9,8 @@
 #
 # WHAT THE RESULT MEANS
 #
-#   The number returned (kappaL) is the smallest level of agreement the study
-#   would still be UNABLE TO RULE OUT. Every kappa below it is excluded.
+#   The reported kappaL is a lower confidence bound under the assumed kappa
+#   and category proportions. The study's observed bound can differ.
 #
 #   kappaL is ALWAYS BELOW kappa0 - it is a confidence limit around the
 #   anticipated value, not a detectable alternative. The distance
@@ -32,10 +32,9 @@
 #   Landis-Koch scale, but ideally a threshold justified by the clinical use.
 #   Then ask whether kappaL clears it:
 #
-#     kappaL >= your floor  -> the fixed n can support the claim
-#     kappaL <  your floor  -> it cannot; enrol more subjects, add raters,
-#                              relax alpha, or report the limitation openly
-#     kappaL <= 0           -> the study cannot even rule out chance agreement
+#     kappaL >= your floor  -> the expected bound reaches the planning target
+#     kappaL <  your floor  -> consider more subjects or raters under the model
+#     kappaL <= 0           -> the expected interval includes chance agreement
 #
 #   One caveat runs through every example below: kappaL is what the study
 #   reaches IF the observed agreement lands exactly on kappa0 and the category
@@ -66,8 +65,7 @@ kappaSizeFixedN(
 
 # Result: kappaL = 0.052
 # - Anticipating kappa = 0.40, 30 cases leave a lower bound of only 0.05.
-# - The study would exclude nothing above chance agreement in any useful sense:
-#   it cannot distinguish "slight" from "moderate" agreement.
+# - The expected bound leaves substantial uncertainty about the agreement.
 # - The 10% prevalence is doing much of the damage; the analysis also flags
 #   sparse agreement-pattern cells here, so even 0.052 is optimistic.
 # - Verdict: adequate for feasibility/logistics only. Do not report a kappa
@@ -395,15 +393,11 @@ result_n300 <- kappaSizeFixedN(
 
 # 2. Reading the result
 #
-#    Report kappaL, not kappa0. kappa0 is your assumption; kappaL is what the
-#    study can defend. Never describe kappaL as a "detectable" kappa or as a
-#    "minimum detectable difference" - no hypothesis is tested here.
+#    Report the planning assumption kappa0 and expected bound kappaL together.
+#    This calculation does not test a hypothesis or estimate achieved power.
 #
 #      gap = kappa0 - kappaL
-#      small gap (<= 0.05)  -> the sample size is generous
-#      moderate gap (~0.10) -> workable; report the bound as the finding
-#      large gap (>= 0.20)  -> the study will not settle the question
-#      kappaL <= 0          -> chance agreement cannot be excluded at all
+#    Assess this gap against the precision required for the intended use.
 
 # 3. What actually moves the bound (all verified with this function)
 #

@@ -508,9 +508,10 @@ cotestClass <- if (requireNamespace("jmvcore"))
 
             # Calculate likelihood ratios with numerical stability checks
             .calculateLikelihoodRatio = function(numerator, denominator, scenario_name) {
-                tol <- private$NUMERICAL_TOLERANCE
-                num_zero <- abs(numerator) < tol
-                den_zero <- abs(denominator) < tol
+                # The joint model constructs structural zeros explicitly. Rare events can
+                # have well-defined likelihood ratios even when both cells are tiny.
+                num_zero <- numerator == 0
+                den_zero <- denominator == 0
 
                 # A zero cell here is not a rounding accident. The dependence parameters can push
                 # a joint probability onto its Frechet bound, which forces one of the four test
@@ -553,40 +554,37 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 odds / (1 + odds)
             },
 
-            # Clamp probabilities to valid ranges while providing informative notices
-            .clampProbability = function(value, lower, upper, context) {
-                if (is.nan(value) || is.infinite(value)) {
+            # The four cells (++,+-,-+,--) vary linearly with phi. Interpolate from
+            # independence to the Frechet bound instead of subtracting nearly equal
+            # marginal and joint probabilities. At the bound the limiting cell is
+            # exactly zero. Just inside, it retains its small positive probability.
+            .jointCells = function(p, q, phi, context) {
+                if (!all(is.finite(c(p, q, phi)))) {
                     jmvcore::reject(.("{ctx} resulted in a non-finite probability."),
                                     code = NULL, ctx = context)
                 }
+                independent <- c(p * q, p * (1 - q), (1 - p) * q, (1 - p) * (1 - q))
+                if (phi == 0) return(independent)
 
-                adjusted <- value
-
-                # No notice is raised here. The CALLER already reports every clamp that matters,
-                # in clinical terms and with both values (see .calculateDependentTestProbabilities).
-                # Emitting a second, info-severity message naming an internal quantity
-                # ("P(Test1+, Test2+ | Disease+) adjusted from 0.755885 to 0.750000") meant a
-                # doubly-infeasible rho produced five notices for one problem, burying the
-                # degenerate-likelihood-ratio warning that is the one the reader needs.
-                if (adjusted < lower - private$NUMERICAL_TOLERANCE)
-                    adjusted <- lower
-
-                if (adjusted > upper + private$NUMERICAL_TOLERANCE)
-                    adjusted <- upper
-
-                adjusted <- min(max(adjusted, lower), upper)
-                return(adjusted)
+                # Positive dependence depletes discordances, negative dependence
+                # depletes concordances. The first cell to vanish sets |phi|max:
+                # min(a,b) / sqrt(a*b) for the two depleting independence cells.
+                if (phi > 0) {
+                    shrinking <- independent[c(2, 3)]
+                    bound <- c(min(p, q), max(0, p - q), max(0, q - p), 1 - max(p, q))
+                } else {
+                    shrinking <- independent[c(1, 4)]
+                    excess <- p + q - 1
+                    bound <- c(max(0, excess), min(p, 1 - q), min(1 - p, q), max(0, -excess))
+                }
+                limit <- sqrt(min(shrinking) / max(shrinking))
+                if (phi < 0 && p + q == 1) limit <- 1
+                if (abs(phi) >= limit) return(bound)
+                remaining <- (limit - abs(phi)) / limit
+                remaining * independent + (abs(phi) / limit) * bound
             },
 
-            # Confirm the four joint probability cells really are a distribution, and that they
-            # reproduce the marginals they were built from.
-            #
-            # Checking only that the cells sum to 1 is vacuous: the fourth cell is DEFINED as
-            # 1 minus the other three, so that sum is 1 by construction and the test can never
-            # fail. The invariants worth checking are that no cell has left [0, 1] and that
-            # P(both) + P(first only) still equals the sensitivity (or false-positive rate) the
-            # cells were derived from -- clamping one cell without adjusting the rest would
-            # silently change the test parameters the user entered.
+            # Confirm the cells sum to one and reproduce the entered marginals.
             .validateJointDistribution = function(p_both, p_first_only, p_second_only, p_neither,
                                                   marginal1, marginal2, label) {
                 cells <- c(p_both, p_first_only, p_second_only, p_neither)
@@ -598,8 +596,6 @@ cotestClass <- if (requireNamespace("jmvcore"))
                     return(invisible(FALSE))
                 }
 
-                # Kept for completeness even though the caller derives the fourth cell by
-                # subtraction, which makes this true by construction today.
                 if (abs(sum(cells) - 1) > 1e-6) {
                     private$.addNotice(sprintf(
                         .("The joint probabilities for %1$s sum to %2$.6f rather than 1. Review the dependence parameters."),
@@ -748,10 +744,12 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 p_both_pos_D_raw <- (test1_sens * test2_sens) + (cond_dep_pos * sqrt(
                     test1_sens * (1 - test1_sens) * test2_sens * (1 - test2_sens)
                 ))
-                lower_pos_D <- max(0, test1_sens + test2_sens - 1)
-                upper_pos_D <- min(test1_sens, test2_sens)
-                p_both_pos_D <- private$.clampProbability(p_both_pos_D_raw, lower_pos_D, upper_pos_D,
-                                                          "P(Test1+, Test2+ | Disease+)")
+                diseased <- private$.jointCells(test1_sens, test2_sens, cond_dep_pos,
+                                                "P(Test1+, Test2+ | Disease+)")
+                p_both_pos_D <- diseased[1]
+                p_t1_only_D <- diseased[2]
+                p_t2_only_D <- diseased[3]
+                p_both_neg_D <- diseased[4]
                 if (abs(p_both_pos_D_raw - p_both_pos_D) > private$NUMERICAL_TOLERANCE) {
                     # Worded from the REALIZED value rather than asserting a direction. The old
                     # text always said "a more strongly dependent model" and "lower the value",
@@ -763,31 +761,28 @@ cotestClass <- if (requireNamespace("jmvcore"))
                         cond_dep_pos, p_both_pos_D_raw, p_both_pos_D), "warning")
                 }
 
-                p_t1_only_D <- private$.clampProbability(test1_sens - p_both_pos_D, 0, test1_sens,
-                                                         "P(Test1+, Test2- | Disease+)")
-                p_t2_only_D <- private$.clampProbability(test2_sens - p_both_pos_D, 0, test2_sens,
-                                                         "P(Test1-, Test2+ | Disease+)")
-                p_both_neg_D <- 1 - (p_both_pos_D + p_t1_only_D + p_t2_only_D)
-
                 # Probability of both tests positive given disease absent (false positives)
                 p_both_pos_nD_raw <- (fp_test1 * fp_test2) + (cond_dep_neg * sqrt(
                     fp_test1 * (1 - fp_test1) * fp_test2 * (1 - fp_test2)
                 ))
-                lower_pos_nD <- max(0, fp_test1 + fp_test2 - 1)
-                upper_pos_nD <- min(fp_test1, fp_test2)
-                p_both_pos_nD <- private$.clampProbability(p_both_pos_nD_raw, lower_pos_nD, upper_pos_nD,
-                                                          "P(Test1+, Test2+ | Disease-)")
+                non_diseased <- private$.jointCells(fp_test1, fp_test2, cond_dep_neg,
+                                                    "P(Test1+, Test2+ | Disease-)")
+                p_both_pos_nD <- non_diseased[1]
+                p_t1_only_nD <- non_diseased[2]
+                p_t2_only_nD <- non_diseased[3]
+                p_both_neg_nD <- non_diseased[4]
                 if (abs(p_both_pos_nD_raw - p_both_pos_nD) > private$NUMERICAL_TOLERANCE) {
                     private$.addNotice(sprintf(
                         .("The dependence parameter for the non-diseased group (%1$.2f) is not attainable with these specificities, so the joint false-positive probability was truncated from %2$.4f to its bound %3$.4f. The model actually fitted is therefore not the one you specified, and at least one combination of results becomes impossible in that group. Move the value toward 0 until this note disappears; the realized correlation is reported in the Test Dependence panel."),
                         cond_dep_neg, p_both_pos_nD_raw, p_both_pos_nD), "warning")
                 }
 
-                p_t1_only_nD <- private$.clampProbability(fp_test1 - p_both_pos_nD, 0, fp_test1,
-                                                          "P(Test1+, Test2- | Disease-)")
-                p_t2_only_nD <- private$.clampProbability(fp_test2 - p_both_pos_nD, 0, fp_test2,
-                                                          "P(Test1-, Test2+ | Disease-)")
-                p_both_neg_nD <- 1 - (p_both_pos_nD + p_t1_only_nD + p_t2_only_nD)
+                joint <- c(diseased, non_diseased)
+                if (any(joint > 0 & joint < 0.00005)) {
+                    private$.addNotice(
+                        .("At least one possible test pattern has a probability below 0.00005 within a disease group. The dependence panel rounds it to 0.0000. The calculation uses unrounded probabilities and can be sensitive to small changes in the correlations."),
+                        "warning")
+                }
 
                 # Ensure each set is a valid distribution that still reproduces its marginals
                 private$.validateJointDistribution(
@@ -1034,21 +1029,13 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 reason <- NULL
                 if (!finite1(lr_positive_rule) || !finite1(lr_negative_rule)) {
                     reason <- .("The Fagan nomogram was not drawn because one of the combined likelihood ratios is not a finite number with these parameters: a combination of results is impossible in one disease group because the dependence is at, or was truncated to, the limit the entered values allow (see the notice above). Move the dependence toward 0.")
+                } else if (isTRUE(all.equal(lr_positive_rule, lr_negative_rule))) {
+                    # Opposing test effects can cancel when discordant patterns are pooled.
+                    reason <- .("The Fagan nomogram was not drawn because both likelihood ratios for the parallel rule are approximately 1. A positive or negative result under this rule leaves the disease probability essentially unchanged. Individual tests and specific result patterns can still be informative.")
                 } else if (lr_positive_rule < 1) {
-                    reason <- sprintf(.("The Fagan nomogram was not drawn because the positive-rule likelihood ratio is %.2f, which is below 1. A Fagan nomogram assumes a positive result raises the probability of disease; here it lowers it, which means the tests as specified perform worse than chance. Check the sensitivity and specificity values you entered."), lr_positive_rule)
+                    reason <- sprintf(.("The Fagan nomogram was not drawn because a positive result under the parallel rule lowers the probability of disease (LR+ = %.4g). Check the test directions and the dependence assumptions."), lr_positive_rule)
                 } else if (lr_negative_rule <= 0) {
                     reason <- .("The Fagan nomogram was not drawn because the negative-rule likelihood ratio is zero, which cannot be placed on the nomogram's logarithmic axis: two negative results are impossible in subjects with the disease because the dependence is at, or was truncated to, the limit the entered values allow (see the notice above). Move the dependence toward 0.")
-                } else if (abs(lr_positive_rule - lr_negative_rule) < .Machine$double.eps ||
-                           isTRUE(all.equal(lr_positive_rule, lr_negative_rule))) {
-                    # nomogrammer() stop()s on equal ratios ("PLR and NLR cannot be equal"). This
-                    # happens whenever BOTH tests sit exactly on the chance diagonal
-                    # (sensitivity = 1 - specificity for each): the parallel rule then gives
-                    # LR+ = LR- = 1. Without this branch drawable stayed TRUE, no notice was
-                    # written, and the renderer surfaced nomogrammer's raw internal error.
-                    # all.equal() also catches the near-equal case (|LR+ - LR-| ~ 4e-16), which
-                    # squeaked past the eps test and drew a nomogram for two worthless tests.
-                    reason <- sprintf(.("The Fagan nomogram was not drawn because the two tests together carry no information: the positive-rule and negative-rule likelihood ratios are both %.2f, so neither a positive nor a negative combined result changes the probability of disease. Each test is sitting on the chance diagonal (sensitivity = 1 - specificity). Check the sensitivity and specificity values you entered."),
-                        lr_positive_rule)
                 }
 
                 if (!is.null(reason)) {

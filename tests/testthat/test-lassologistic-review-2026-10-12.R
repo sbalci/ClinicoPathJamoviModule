@@ -144,7 +144,7 @@ test_that("R7 individual controls are sentence case and the backend quotes them 
   expect_identical(unname(titles[c("outcomeLevel", "penalty", "alpha", "lambda", "nfolds", "random_seed",
                                    "bootstrapN", "scoringMethod", "scoringMaxPoints", "scoreCutMethod",
                                    "scoreCutPoints")]),
-                   c("Event level", "Penalty type", "Elastic net mixing (0 = ridge, 1 = LASSO)",
+                   c("Event level", "Penalty type", "Elastic net mixing (0.01 to 0.99)",
                      "Lambda selection method", "Number of CV folds", "Random seed", "Bootstrap iterations",
                      "Scoring method", "Maximum points per feature", "Cut point for continuous predictors",
                      "Manual cut points"))

@@ -394,7 +394,7 @@ test_that("the required sample size is its own Notes block, not the last sentenc
     for (res in list(run_kp(),                                            # plain
                      run_kp(props = "0.05", raters = "6"))) {             # simulated N shown
         b   <- blocks(res)
-        req <- grep("Required sample size:", b, fixed = TRUE)
+        req <- grep("Required sample size:|The published formula gives", b)
         met <- grep("Methodology.", b, fixed = TRUE)
         expect_length(req, 1L)
         expect_length(met, 1L)

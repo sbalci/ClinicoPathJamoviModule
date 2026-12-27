@@ -74,3 +74,13 @@ test_that("DC-21-03 messages name the controls by their current labels", {
   expect_false(grepl("Clinical Decision Rule Integration", err, fixed = TRUE))
   expect_match(err, "Clinical decision rule", fixed = TRUE)
 })
+
+test_that("decisioncurve refuses an outcome reused as a rule, only when enabled", {
+  d <- data.frame(y = factor(rep(c("none", "event"), 40)), r = seq(.1, .9, length.out = 80))
+  run <- function(enabled) {
+    rf_run(d, clinicalDecisionRule = enabled, decisionRuleVar = "y",
+           decisionRulePositive = "event")
+  }
+  expect_error(run(TRUE), "reference standard and tests must use different variables")
+  expect_true(all(is.finite(run(FALSE)$resultsTable$asDF$model_r)))
+})

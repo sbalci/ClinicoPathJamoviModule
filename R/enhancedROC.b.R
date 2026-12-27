@@ -452,6 +452,16 @@ enhancedROCClass <- R6::R6Class(
             for (name in c("validationContext", "denominatorLedger", "frozenMetrics", "screeningWorkload")) {
                 .deleteTableRows(self$results$results$get(name))
             }
+            # A numeric reference can otherwise masquerade as a perfect frozen score.
+            if (private$.outcome %in% private$.predictors) {
+                private$.addNotice(
+                    type = "ERROR", title = .("Variables Must Be Distinct"),
+                    content = .fmt(.("The reference standard and tests must use different variables. Select a different variable for: {variables}."),
+                                   variables = private$.outcome)
+                )
+                .diagRejectInputErrors(private$.noticeList)
+                return()
+            }
             if (isTRUE(self$options$validationPanel)) {
                 # Translate the helper's input error, then reject outside the catch so
                 # jamovi records a failed analysis and retains the explanatory notice.
@@ -463,14 +473,38 @@ enhancedROCClass <- R6::R6Class(
                     .diagRejectInputErrors(private$.noticeList)
                     return()
                 }
+                if (report$partitions > 1L) {
+                    private$.addNotice(type = "WARNING", title = .("Partitions pooled"),
+                        content = .fmt(.("Results pool rows from {n} partitions. The partition check detects patient overlap but does not select a validation set. Filter to the intended held-out partition before interpreting validation performance."),
+                            n = report$partitions))
+                }
+                single_class <- report$positives == 0L || report$negatives == 0L
+                workload_notes <- private$.undefinedRatioNotes()
+                if (single_class) {
+                    reason <- if (report$negatives == 0L)
+                        .("No negative reference cases remain. The data cannot estimate specificity, PPV, NPV or projections requiring specificity.")
+                    else
+                        .("No positive reference cases remain. The data cannot estimate sensitivity, PPV, NPV or projections requiring sensitivity.")
+                    private$.addNotice(type = "WARNING",
+                        title = .("Only one reference class remains"),
+                        content = .fmt(.("{positive} positive and {negative} negative cases have complete scores. {reason}"),
+                            positive = report$positives, negative = report$negatives, reason = reason))
+                    # Never explain a missing rate as zero positive or negative calls.
+                    workload_notes$ppv <- workload_notes$npv <- reason
+                }
                 for (pair in list(c("validationContext", "context"), c("denominatorLedger", "ledger"),
                                   c("frozenMetrics", "metrics"), c("screeningWorkload", "workload"))) {
                     table <- self$results$results$get(pair[1])
                     frame <- report[[pair[2]]]
                     # NA would print as "NaN"; frozenMetrics' status column already says why a cell is empty
-                    reasons <- if (identical(pair[1], "screeningWorkload")) private$.undefinedRatioNotes() else list()
+                    is_workload <- identical(pair[1], "screeningWorkload")
                     for (i in seq_len(nrow(frame))) {
                         values <- private$.frozenRow(pair[1], as.list(frame[i, ]))   # display labels
+                        reasons <- if (is_workload) workload_notes else list()
+                        if (is_workload && single_class && (!is.finite(values$tp) || values$tp > 0)) {
+                            # A known zero TP still gives the usual no-detections footnote.
+                            reasons$flags_per_detected <- reasons$tests_per_detected <- reason
+                        }
                         table$addRow(rowKey = as.character(i), values = values)
                         private$.blankUndefined(table, as.character(i), values, reasons)
                     }
@@ -488,9 +522,12 @@ enhancedROCClass <- R6::R6Class(
                     }
                 }
                 # F-09: the frozen panel evaluates the same fixed cutoffs (direction is explicit here).
-                scores <- as.list(report$scores)
-                private$.warnDegenerateCutoffs(scores, .dvNumbers(self$options$impactCutoffs),
-                    stats::setNames(rep(identical(self$options$direction, "higher"), length(scores)), names(scores)))
+                # The all/none cutoff messages give both class-conditional rates.
+                if (!single_class) {
+                    scores <- as.list(report$scores)
+                    private$.warnDegenerateCutoffs(scores, .dvNumbers(self$options$impactCutoffs),
+                        stats::setNames(rep(identical(self$options$direction, "higher"), length(scores)), names(scores)))
+                }
                 # F-47: the metrics weight every analysed row equally, whatever unit the user
                 # declared; "weighted by slides" contradicted 'Unit of observation: patient'.
                 unit <- trimws(self$options$analysisUnit %||% "")
@@ -1574,7 +1611,7 @@ enhancedROCClass <- R6::R6Class(
         .undefinedRatioNotes = function() {
             no_tp <- .("Undefined: no true positive is expected at this cutoff.")
             list(
-                nnt = .("Undefined: the net benefit at this cutoff is 0 or negative, so there is no number needed to treat."),
+                nnt = .("Inverse net benefit is only reported for positive net benefit."),
                 nnd = .("Undefined: sensitivity + specificity is 1 or less at this cutoff, so the marker does no better than chance here."),
                 ppv = .("Undefined: no patient is classified as positive at this cutoff."),
                 npv = .("Undefined: every patient is classified as positive at this cutoff."),
@@ -6254,7 +6291,7 @@ enhancedROCClass <- R6::R6Class(
                             ht_quote <- mean(ovr_pair_aucs, na.rm = TRUE)
                             ovr_pair_range <- private$.pairRange(ovr_pair_aucs)
                             avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
-                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("OVR Macro Average")),
+                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("One-vs-rest averages")),
                                 macro_auc = ovr_macro_auc,
                                 # This column used to be filled with the PAIRWISE AUC, which is
                                 # an unweighted statistic over class pairs - printing it under a

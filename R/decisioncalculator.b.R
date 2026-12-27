@@ -81,6 +81,14 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
             },
             .epirNumberStats = function() c("lr.pos", "lr.neg", "diag.or", "youden", "nndx"),
 
+            # These are entered frequencies. Rounding even a small positive weight to
+            # zero would let a fractional table through the integer-only interval gate.
+            .wholeCounts = function(x) all(is.finite(x) & x == trunc(x)),
+
+            # At 2^53 a double can no longer distinguish n from n + 1. This
+            # affects count-based intervals even if every input appears integral.
+            .largeCounts = function(x) isTRUE(sum(x) >= 2^53),
+
             # Youden's index = TP/n1 - FP/n0, a difference of two INDEPENDENT binomial
             # proportions. Agresti & Caffo (2000): add one success and one failure to each
             # group, Wald interval of the adjusted difference, clamped to [-1, 1]; the
@@ -100,16 +108,20 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
             # J < 0 occurs about half the time for an uninformative but correctly coded test, so
             # the STRONG_WARNING needs the whole Agresti-Caffo interval below 0 (one-sided 2.5%);
             # J < 0 within sampling variation, or with fractional counts (no interval), is INFO.
-            # J < 0 <=> TP * n0 < FP * n1: exact for integer counts while the products stay below
-            # 2^53, i.e. any realistic table; no tolerance, so J = 0 (1/3 + 2/3) is not "below 0".
+            # Compare the two conditional rates directly. Cross products can overflow
+            # or underflow even when the proportions and the total are representable.
             # When J < 0 and the interval is below 0, the 0.5-corrected LR+ is below 1 as well (the
             # shrunk difference is linear in the shrinkage), so this never contradicts the nomogram.
             .inversionGrade = function(tp, fn, fp, tn) {
                 n1 <- tp + fn
                 n0 <- fp + tn
-                if (!(as.numeric(tp) * n0 < as.numeric(fp) * n1)) return("none")
+                tpr <- tp / n1
+                fpr <- fp / n0
+                # Independently scaled fractions can represent the same rate a few
+                # ulps apart. Keep the tolerance relative to the rates themselves.
+                if (fpr - tpr <= 8 * .Machine$double.eps * max(tpr, fpr)) return("none")
                 counts <- c(tp, fn, fp, tn)
-                if (any(abs(counts - round(counts)) > 1e-6)) return("info")
+                if (!private$.wholeCounts(counts) || private$.largeCounts(counts)) return("info")
                 if (private$.youdenCI(tp, n1, fp, n0)[["upper"]] < 0) "strong" else "info"
             },
 
@@ -280,7 +292,8 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # specificity, accuracy, likelihood ratios, DOR and Youden's J, but not
                 # for the Bayes-adjusted predictive values. The CI tables therefore omit
                 # prevalence-dependent epiR rows in that option combination.
-                if (ci && pp) {
+                large_counts <- private$.largeCounts(c(TP, FP, TN, FN))
+                if (ci && pp && !large_counts) {
                     private$.addNotice(
                         "INFO",
                         .("Partial confidence intervals with population prevalence"),
@@ -306,6 +319,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # Check for non-negative values
                 if (TP < 0 || FP < 0 || TN < 0 || FN < 0) {
                     private$.addNotice("ERROR", .("Negative counts detected"), .("All counts (TP, FP, TN, FN) must be non-negative. Check the input values."))
+                    .diagRejectInputErrors(private$.noticeList)
+                }
+
+                if (!is.finite(TP + FP + TN + FN)) {
+                    private$.addNotice("ERROR", .("Frequency total out of range"),
+                        .("The total frequency is too large to represent. Check the four counts."))
                     .diagRejectInputErrors(private$.noticeList)
                 }
 
@@ -423,9 +442,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # Fractional frequencies can represent weighted data, but binomial
                 # confidence intervals require integer event and trial counts unless an
                 # effective sample size or survey design is supplied.
-                fractional_counts <- any(
-                    abs(c(TP, FP, TN, FN) - round(c(TP, FP, TN, FN))) > 1e-6
-                )
+                fractional_counts <- !private$.wholeCounts(c(TP, FP, TN, FN))
+                interval_counts <- !fractional_counts && !large_counts
+                precision_note <- .("Confidence intervals are omitted for tables with a total of 2^53 or more because adjacent integer counts cannot be distinguished reliably. Point estimates are retained.")
                 if (fractional_counts) {
                     private$.addNotice(
                         "WARNING",
@@ -460,7 +479,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 lrp_corr <- rules$lrp == "corrected"
                 lrn_corr <- rules$lrn == "corrected"
                 dor_corr <- rules$dor == "corrected"
-                # Doubles: the DOR and the nomogram's cross products multiply these.
+                # Keep the zero-cell correction specific to each ratio.
                 cc <- function(x, on) if (on) x + 0.5 else as.numeric(x)
                 TP_cc <- cc(TP, dor_corr)
                 FP_cc <- cc(FP, dor_corr)
@@ -623,8 +642,13 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     (TP_lrp / (TP_lrp + FN_lrp)) / (FP_lrp / (TN_lrp + FP_lrp)))
                 LRN <- switch(rules$lrn, undefined = NA_real_, zero = 0,
                     (FN_lrn / (TP_lrn + FN_lrn)) / (TN_lrn / (TN_lrn + FP_lrn)))
-                DOR <- switch(rules$dor, undefined = NA_real_, zero = 0,
-                    (TP_cc * TN_cc) / (FN_cc * FP_cc))
+                DOR <- switch(rules$dor, undefined = NA_real_, zero = 0, {
+                    # Form within-class odds before multiplying. For extreme imbalances
+                    # even one odds ratio can exceed the range of a double.
+                    value <- (TP_cc / FN_cc) * (TN_cc / FP_cc)
+                    if (is.finite(value) && value > 0) value else
+                        exp((log(TP_cc) - log(FN_cc)) + (log(TN_cc) - log(FP_cc)))
+                })
                 no_pos_tests <- TestP == 0
                 no_neg_tests <- TestN == 0
 
@@ -636,8 +660,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # the Fagan path used to say so, so with the nomogram off 20/90/80/30 raised nothing.
                 # Graded, see .inversionGrade(); the interval and n are quoted, as in decision.
                 inversion <- private$.inversionGrade(TP, FN, FP, TN)
-                if (inversion != "none") {
-                    yci <- private$.youdenCI(TP, DiseaseP, FP, DiseaseN)
+                if (large_counts) {
+                    private$.addNotice("WARNING",
+                        if (inversion == "none") .("Confidence intervals could not be computed")
+                        else .("Youden's index below 0"), precision_note)
+                } else if (inversion != "none") {
+                    if (!fractional_counts) yci <- private$.youdenCI(TP, DiseaseP, FP, DiseaseN)
                     youden_txt <- sprintf("%.3f", YoudenIndex)
                     if (inversion == "strong") {
                         # base::format(): jmvcore::format() printed a round double count as "1e+05" (R
@@ -673,18 +701,13 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     F1Score <- NA_real_
                 }
 
-                # Matthews Correlation Coefficient (MCC)
-                # In double (see "Read numbers from input"); raw counts, not the corrected ones.
-                mcc_numerator <- (as.numeric(TP) * TN) - (as.numeric(FP) * FN)
-                mcc_denominator <- sqrt(as.numeric(TP + FP) * (TP + FN) * (TN + FP) * (TN + FN))
-                if (mcc_denominator > 0) {
-                    MCC <- mcc_numerator / mcc_denominator
-                } else {
-                    MCC <- NA_real_
-                }
-
-
-                # nTable Populate Table ----
+                # Normalize each cell by its two margins separately. Each term is
+                # bounded by one, avoiding overflow and underflow in the four-margin product.
+                MCC <- if (TestP > 0 && TestN > 0) {
+                    scaled <- function(x, row, col) x / sqrt(row) / sqrt(col)
+                    scaled(TP, TestP, DiseaseP) * scaled(TN, TestN, DiseaseN) -
+                        scaled(FP, TestP, DiseaseN) * scaled(FN, TestN, DiseaseP)
+                } else NA_real_
 
                 nTable <- self$results$nTable
                 nTable$setRow(
@@ -890,10 +913,10 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     # state, so the Fagan nomogram came up blank with no explanation, even
                     # though every table above had already been filled successfully. Both
                     # now only skip the proportion intervals, the only ones epiR supplies.
-                    epir_ok <- !fractional_counts &&
+                    epir_ok <- interval_counts &&
                         requireNamespace("epiR", quietly = TRUE)
 
-                    if (!fractional_counts && !epir_ok) {
+                    if (interval_counts && !epir_ok) {
                         private$.addNotice(
                             "ERROR",
                             .("epiR package missing"),
@@ -977,7 +1000,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     # 0.96-0.98 for the DOR. Restore it here AND in decision/decisioncombine if
                     # coverage at extreme accuracy matters more than the shared definition.
                     # Youden: Agresti-Caffo on the observed counts.
-                    if (!fractional_counts) {
+                    if (interval_counts) {
                         z <- stats::qnorm(0.975)
                         # Finite Haldane-Anscombe limits on the corrected counts, as decision and
                         # decisioncombine print for the same table (maintainer decision 2026-10-21;
@@ -1091,6 +1114,13 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         total <- tp + fp + tn + fn
                         diseased <- tp + fn
                         healthy <- tn + fp
+
+                        if (!is.finite(total)) {
+                            private$.addNotice("ERROR", .("Frequency total out of range"),
+                                .fmt(.("The total frequency for {cutoff} is too large to represent. Check the four counts."),
+                                     cutoff = cutoff_name))
+                            return(NULL)
+                        }
 
                         # Validate that we have cases to analyze
                         if (total == 0) {
@@ -1273,10 +1303,15 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     # both thresholds, which summary counts cannot supply; because the
                     # scenarios classify the same patients, non-overlap of separate intervals
                     # is a conservative signal of a difference, and overlap establishes none.
-                    integer_scenarios <- vapply(cell, function(x) all(abs(x - round(x)) <= 1e-6), logical(1))
+                    integer_scenarios <- vapply(cell, private$.wholeCounts, logical(1))
+                    large_scenarios <- vapply(cell, private$.largeCounts, logical(1))
+                    if (!large_counts && any(large_scenarios))
+                        private$.addNotice("WARNING", .("Confidence intervals could not be computed"),
+                                           precision_note)
                     j_ci <- lapply(seq_along(cell), function(i) {
                         x <- cell[[i]]
-                        if (!integer_scenarios[i] || x[1] + x[2] <= 0 || x[3] + x[4] <= 0)
+                        if (!integer_scenarios[i] || large_scenarios[i] ||
+                            x[1] + x[2] <= 0 || x[3] + x[4] <= 0)
                             return(c(NA_real_, NA_real_))
                         unname(private$.youdenCI(x[1], x[1] + x[2], x[3], x[3] + x[4])[c("lower", "upper")])
                     })
@@ -1288,17 +1323,26 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         )
                     }
 
-                    optimal_msg <- .("Descriptive comparison unavailable")
-                    if (any(is.finite(ys))) {
-                        best <- which.max(replace(ys, !is.finite(ys), -Inf))
+                    eligible <- which(is.finite(ys))
+                    optimal_msg <- .("Descriptive comparison unavailable. At least two rows need an estimable Youden's J.")
+                    if (length(eligible) >= 2L) {
+                        # Allow for rounding of mathematically equal sums of two rates.
+                        tied <- eligible[max(ys[eligible]) - ys[eligible] <= 8 * .Machine$double.eps]
+                        best <- tied[1]
                         margin <- ys[best] - ys[1]                      # vs the current cut-off
                         ov <- NA                                        # do the J intervals overlap?
                         if (best != 1L && all(is.finite(c(j_ci[[best]], j_ci[[1]]))))
                             ov <- j_ci[[best]][1] <= j_ci[[1]][2] && j_ci[[1]][1] <= j_ci[[best]][2]
 
-                        if (best == 1L || !is.finite(margin) || margin <= 0) {
+                        if (length(tied) > 1L) {
                             optimal_msg <- .fmt(
-                                .("Current cut-off has the highest Youden's J ({youden}) of the three."),
+                                .("{cutoffs} tie for the highest Youden's J ({youden})."),
+                                cutoffs = paste(cand_names[tied], collapse = ", "),
+                                youden = sprintf("%.3f", ys[best])
+                            )
+                        } else if (best == 1L) {
+                            optimal_msg <- .fmt(
+                                .("Current cut-off has the highest Youden's J ({youden})."),
                                 youden = sprintf("%.3f", ys[1])
                             )
                         } else if (isTRUE(ov)) {
@@ -1322,9 +1366,16 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         }
                     }
 
+                    if (length(eligible) == 2L) {
+                        optimal_msg <- paste(
+                            .fmt(.("Rows with estimable Youden's J are {rows}."),
+                                 rows = paste(cand_names[eligible], collapse = ", ")),
+                            optimal_msg)
+                    }
+
                     multipleCutoffTable$setNote(
                         "sameData",
-                        jmvcore::.("The named scenarios are illustrative examples, not clinical guides. The current row reports which scenario has the highest Youden's J and whether its separately calculated Youden's J interval overlaps the current row. Choosing a cut-off on the same data used to assess it is optimistically biased and does not establish clinical utility.")
+                        jmvcore::.("The named scenarios are illustrative examples, not clinical guides. The current row compares Youden's J only when at least two rows have estimable values. Choosing a cut-off on the same data used to assess it is optimistically biased and does not establish clinical utility.")
                     )
 
                     multipleCutoffTable$setNote(
@@ -1379,17 +1430,11 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # fair objection -- a positive result that argues AGAINST disease inverts the
                 # nomogram's meaning -- but it arrived as an unexplained crash. Detect it here, where
                 # a notice can still be rendered, and tell the plot to decline instead.
-                # Decided on the counts, not on the derived double: sens 1/3, spec 2/3 is an
-                # LR+ of exactly 1 but is stored as 0.9999999999999999, and `LRP >= 1` then
-                # declined the plot and told the user the test coding was inverted.
-                # LR+ >= 1  <=>  TP (TN + FP) >= FP (TP + FN), on the counts LR+ uses.
-                # Half-integer cross products are exact in floating point; the relative
-                # tolerance only guards fractional or very large counts. Each ratio gets its
-                # own test: LR+ within rounding of 1 does not make LR- 1.
-                lr_pos_cross <- TP_lrp * (TN_lrp + FP_lrp) - FP_lrp * (TP_lrp + FN_lrp)   # sign of LR+ - 1
-                lr_neg_cross <- FN_lrn * (TN_lrn + FP_lrn) - TN_lrn * (TP_lrn + FN_lrn)   # sign of LR- - 1
-                lr_pos_one <- abs(lr_pos_cross) <= 1e-12 * TP_lrp * (TN_lrp + FP_lrp)
-                lr_neg_one <- abs(lr_neg_cross) <= 1e-12 * TN_lrn * (TP_lrn + FN_lrn)
+                # Compare the ratios computed from the class-specific counts above.
+                # Cancelling the denominator from the cross-product comparison avoids
+                # overflow and underflow while preserving its relative tolerance.
+                lr_pos_one <- abs(LRP - 1) <= 1e-12 * LRP
+                lr_neg_one <- abs(LRN - 1) <= 1e-12
                 # The nomogram is a log-odds scale: a likelihood ratio of exactly 0 (an empty
                 # numerator cell) or one that is not estimable cannot be placed on it. NULL = drawable.
                 fagan_reason <- if (no_pos_tests)
@@ -1402,10 +1447,10 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     .("No reference-positive subject tested negative (FN = 0), so the negative likelihood ratio is exactly 0. A ratio of 0 cannot be placed on the nomogram's logarithmic scale.")
                 else if (!is.finite(LRP) || !is.finite(LRN))
                     .("A likelihood ratio is not estimable for this table (see the notices above), so it cannot be placed on the nomogram.")
-                else if (!(lr_pos_cross > 0 || lr_pos_one)) .fmt(
+                else if (!(LRP > 1 || lr_pos_one)) .fmt(
                     .("The positive likelihood ratio is {lr}, so a positive result lowers the probability of a reference-positive outcome rather than raising it. A nomogram assumes that a positive result raises it. Check the test coding."),
                     lr = sprintf("%.3f", LRP))
-                else if (!(lr_neg_cross < 0 || lr_neg_one)) .fmt(
+                else if (!(LRN < 1 || lr_neg_one)) .fmt(
                     .("The negative likelihood ratio is {lr}, so a negative result raises the probability of a reference-positive outcome rather than lowering it. A nomogram assumes that a negative result lowers it. Check the test coding."),
                     lr = sprintf("%.3f", LRN))
                 # nomogrammer rejects sensitivity or specificity of exactly 0 or 1, and recomputes the
@@ -1498,7 +1543,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         negative_sentence <- if (lr_neg_one) .fmt(
                                 .("A negative result has a likelihood ratio of {lr} and leaves the probability at {prevalence}."),
                                 lr = sprintf("%.3f", LRN), prevalence = private$.pct(pre))
-                            else if (lr_neg_cross > 0) .fmt(
+                            else if (LRN > 1) .fmt(
                                 .("A negative result has a likelihood ratio of {lr} and raises the probability from {prevalence} to {posttest}."),
                                 lr = sprintf("%.3f", LRN), prevalence = private$.pct(pre), posttest = private$.pct(post_neg))
                             else .fmt(

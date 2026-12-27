@@ -117,8 +117,9 @@
   z <- .dvCounts(y, scores, cutoff, higher)
   div <- function(a, b) if (b > 0) unname(a / b) else NA_real_
   pr <- .dvPR(scores, y, 1, higher)
-  n1 <- sum(y == 1)
-  n0 <- sum(y == 0)
+  # Counts fit in an integer even when the number of case-control pairs does not.
+  n1 <- as.double(sum(y == 1))
+  n0 <- as.double(sum(y == 0))
   ranks <- rank(if (higher) scores else -scores)
   auc <- if (n1 * n0 > 0) (sum(ranks[y == 1]) - n1 * (n1 + 1) / 2) / (n1 * n0) else NA_real_
   ans <- c(auc = auc, ap = if (is.null(pr)) NA_real_ else pr$avg_precision,

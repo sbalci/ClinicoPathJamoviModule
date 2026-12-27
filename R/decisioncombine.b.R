@@ -160,6 +160,16 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 num / den
             },
 
+            .prevalencePercent = function(p) {
+                # Keep two significant digits of a rare class when one decimal
+                # would make the observed prevalence look like 0% or 100%.
+                pct <- 100 * p
+                digits <- 1L
+                if (p > 0 && p < 1 && round(pct, 1) %in% c(0, 100))
+                    digits <- 1L - floor(log10(100 * min(p, 1 - p)))
+                base::format(round(pct, digits), nsmall = 1, digits = 15, scientific = FALSE)
+            },
+
             .patternFilterLabel = function(value) {
                 switch(value,
                     all = .("All Patterns"),
@@ -1313,7 +1323,7 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                             # tables use. Name it precisely: the notices panel sits above
                             # those tables, so this is read before they are.
                             .("Extreme disease prevalence in the combination analysis: {percent}% ({diseased}/{observed} complete cases). PPV and NPV are highly sensitive to prevalence and may not generalize to populations with different disease rates. Sensitivity and specificity can also vary across settings and case mix, and with so few cases in one arm the likelihood ratios and diagnostic odds ratios for every pattern rest on a very small denominator. Individual-test tables use their own pairwise denominators, so their prevalence may differ."),
-                            percent = base::format(round(100 * prevalence, 1), nsmall = 1),
+                            percent = private$.prevalencePercent(prevalence),
                             diseased = n_gold_pos,
                             observed = n_gold_obs
                         )
@@ -1563,8 +1573,8 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     "ppv_npv",
                     if (all(gold_classes > 0)) {
                         .fmt(jmvcore::.("PPV and NPV are computed at this sample's prevalence of {percent}% and apply to another population only if its prevalence is similar."),
-                             percent = base::format(round(100 * gold_classes[["Positive"]] /
-                                                              sum(gold_classes), 1), nsmall = 1))
+                             percent = private$.prevalencePercent(
+                                 gold_classes[["Positive"]] / sum(gold_classes)))
                     }
                 )
 

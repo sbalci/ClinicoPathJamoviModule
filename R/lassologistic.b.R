@@ -149,6 +149,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     return()
                 }
 
+                private$.clearPredictions()
+            },
+            .clearPredictions = function() {
                 if (!is.null(self$results$predictions) && !is.null(self$data) && nrow(self$data) > 0) {
                     # setRowNums BEFORE setValues. An Output column given a bare vector is
                     # written positionally -- value i lands in spreadsheet row i -- so under an
@@ -318,17 +321,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     )
                 }
 
-                # Constant predictors are dropped in .cleanData; say so, otherwise
-                # "Candidate predictors" silently disagrees with what was selected.
+                if (length(data$dropped_sparse)) {
+                    private$.addNotice("WARNING", .("Too few observations for some predictors"),
+                        data$sparse_message)
+                }
                 if (isTRUE(data$n_dropped_constant > 0)) {
-                    private$.addNotice(
-                        "WARNING",
-                        .("Constant predictors removed"),
-                        sprintf(
-                            .("%1$d selected variable(s) had the same value in every case and were removed before fitting: %2$s. A constant carries no information and cannot be penalised or selected. %3$d variables remain and are shown as Variables analyzed."),
-                            data$n_dropped_constant,
-                            paste(data$dropped_constant, collapse = ", "), data$n_vars)
-                    )
+                    private$.addNotice("WARNING", .("Constant predictors removed"),
+                        sprintf(.("These predictors had the same value in all observed cases and were removed before fitting. %1$s. %2$d variables remain and are shown as Variables analyzed."),
+                                data$constant_labels, data$n_vars))
                 }
                 # Not "the same value in every case": the spreadsheet shows these varying.
                 if (length(data$dropped_single) > 0) {
@@ -431,6 +431,19 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 if (length(explanatory_vars) < 2) {
                     jmvcore::reject(.("At least 2 explanatory variables are required for LASSO regression."))
                 }
+                # Subsetting by repeated names creates extra design columns and
+                # can change the fitted penalty and individual predictions.
+                if (anyDuplicated(explanatory_vars)) {
+                    # A refit on the same object can skip .init() and retain the
+                    # previous fit's patient-level risks and interpretation notes.
+                    private$.clearPredictions()
+                    for (item in self$results$items) {
+                        if (inherits(item, "Table"))
+                            for (key in names(item$notes)) item$setNote(key, NULL)
+                        if (inherits(item, "Html")) item$setContent("<div></div>")
+                    }
+                    jmvcore::reject(.("Select each explanatory variable only once."))
+                }
                 # R API only (jamovi's variable list will not place one column twice): the
                 # outcome as its own predictor separates the classes perfectly.
                 if (outcome_var %in% explanatory_vars)
@@ -486,25 +499,29 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 status[outcome_chr == event_level] <- 1
                 status[outcome_chr == ref_level] <- 0
 
-                # Remove constant variables
-                constant_vars <- sapply(predictors, function(x) {
-                    if (is.numeric(x)) {
-                        v <- var(x, na.rm = TRUE)
-                        is.na(v) || v == 0
-                    } else {
-                        length(unique(na.omit(x))) <= 1
-                    }
-                })
-                # Report what was removed. Silently shrinking the candidate set made
-                # "Candidate predictors" in the Model Summary smaller than what the
-                # user actually selected, with nothing on screen saying why.
-                dropped_constant <- names(predictors)[constant_vars]
+                # A sample variance needs two observations. Separate missingness from
+                # genuine constants before filtering rows on the remaining predictors.
+                observed <- vapply(predictors, function(x) sum(!is.na(x)), integer(1))
+                sparse <- observed < 2L
+                constant <- !sparse & vapply(predictors, function(x)
+                    length(unique(x[!is.na(x)])) == 1L, logical(1))
+                labels <- function(mask) {
+                    if (!any(mask)) return("")
+                    paste(sprintf(.("%1$s (%2$d observed)"), names(observed)[mask],
+                                  observed[mask]), collapse = ", ")
+                }
+                dropped_constant <- names(predictors)[constant]
                 n_dropped_constant <- length(dropped_constant)
-                if (any(constant_vars)) {
-                    predictors <- predictors[, !constant_vars, drop = FALSE]
+                dropped_sparse <- names(predictors)[sparse]
+                sparse_message <- if (any(sparse))
+                    sprintf(.("The following predictors were removed before complete-case filtering because fewer than two values were observed. %s."), labels(sparse))
+                if (any(constant | sparse)) {
+                    predictors <- predictors[, !(constant | sparse), drop = FALSE]
                     explanatory_vars <- names(predictors)
                 }
-                if (ncol(predictors) < 2) jmvcore::reject(.("Fewer than 2 non-constant predictors remain."))
+                if (ncol(predictors) < 2)
+                    jmvcore::reject(trimws(paste(.("Fewer than 2 non-constant predictors remain."),
+                        if (any(sparse)) no_braces(sparse_message) else "")))
 
                 # Complete-case filtering
                 complete <- complete.cases(status, predictors)
@@ -656,6 +673,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     n_excl_pred = n_excl_pred,
                     n_dropped_constant = n_dropped_constant,
                     dropped_constant = dropped_constant,
+                    constant_labels = labels(constant),
+                    dropped_sparse = dropped_sparse,
+                    sparse_message = sparse_message,
                     dropped_single = dropped_single,
                     # ncol(X) counts design-matrix COLUMNS (a 5-level factor is 4 of
                     # them), so it cannot stand in for "variables you selected".
@@ -767,12 +787,10 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     } else {
                         checks$collinearity <- list(
                             status = "red", label = .("Collinearity"),
-                            # Collinearity destabilises WHICH correlated predictor is kept, not the
-                            # predictions; the remedy depends on the penalty actually fitted.
                             detail = if (identical(self$options$penalty, "lasso"))
-                                sprintf(.("Max |r| = %.2f (>=0.9: high; LASSO keeps one of the correlated predictors more or less arbitrarily, so the selected set is unstable; elastic net or ridge keeps them together)"), max_cor)
+                                sprintf(.("Max |r| = %.2f (high, >=0.9). LASSO may select different members of a correlated group across samples."), max_cor)
                             else
-                                sprintf(.("Max |r| = %.2f (>=0.9: high; the coefficients of the correlated predictors are not separately interpretable)"), max_cor)
+                                sprintf(.("Max |r| = %.2f (high, >=0.9). The separate contributions of correlated predictors may be difficult to interpret."), max_cor)
                         )
                     }
                 }
@@ -802,12 +820,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 if (n_red > 0) {
                     red_keys <- names(checks)[sapply(checks, function(x) x$status == "red")]
                     red_items <- paste(sapply(checks[red_keys], function(x) x$label), collapse = "; ")
-                    # "Collect more data" is a sample-size remedy; collinearity alone does not make
-                    # the predictions unreliable, so it gets its own sentence (see the table row).
+                    # Address collinearity separately from sample size concerns.
                     private$.addNotice(
                         "STRONG_WARNING", .("Data Suitability"),
                         if (identical(red_keys, "collinearity"))
-                            sprintf(.("Data suitability: high collinearity detected (%s). The predictions are not affected as such, but the choice and coefficients of correlated predictors are unstable; see the Data Suitability table."),
+                            sprintf(.("High collinearity detected (%s). Correlated predictors can make variable selection and coefficients unstable. Predictions may also change. Check predictive performance on independent data."),
                                 red_items)
                         else
                             sprintf(.("Data suitability: %1$d major concern(s) detected (%2$s). Results may be unreliable; consider reducing predictors or collecting more data."),
@@ -1191,7 +1208,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # estimates on the selected variables"; that table reports AUC, AIC and
                 # Brier only, no estimates.
                 table$setNote("ci_note",
-                    .("Penalized coefficients are shrunken toward zero and have no valid standard confidence intervals; they are omitted rather than shown as blanks. Bootstrap validation estimates optimism-corrected performance (AUC, Brier score, calibration slope), not coefficient uncertainty."))
+                    .("Penalized coefficients are shrunken toward zero and have no valid standard confidence intervals; they are omitted rather than shown as blanks. Bootstrap validation estimates optimism for the AUC, Brier score and calibration slope when estimable. Slope correction requires a finite apparent slope and usable slopes on both datasets for each included replicate."))
                 table$setNote("scale_note", if (isTRUE(self$options$standardize))
                     .("Predictors were standardized before fitting so that the penalty treats them comparably, but the Coefficient and Odds Ratio columns are reported on the ORIGINAL measurement scale (per 1 unit of a continuous predictor, or present vs absent for a binary one). The Importance column is the per-standard-deviation magnitude, which is what can be compared across predictors with different units. Odds ratios remain penalized (shrunk toward 1).")
                 else
@@ -2432,23 +2449,41 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             #    observed outcome is regressed on logit(predicted prob). 1.0 = ideal;
             #    < 1 signals over-extreme (overfitted) predictions. ----------------
             .calibrationSlope = function(y, p) {
+                failed <- function(why) structure(NA_real_, failure = why)
+                if (any(!is.finite(p)) || length(unique(y)) < 2L) return(failed("fit"))
                 lp <- qlogis(pmin(pmax(p, 1e-6), 1 - 1e-6))
-                if (length(unique(lp)) < 2) {
-                    return(NA_real_)
-                }
+                if (length(unique(lp)) < 2L) return(failed("constant"))
                 # With one covariate the logistic slope is finite only when the classes
                 # overlap on it. Under complete or quasi-complete separation glm stops at
                 # an arbitrary large value: 11.9 apparent and 48.6 "corrected" on the
                 # bundled PanNEN data, printed as if they were calibration slopes.
                 if (max(lp[y == 0]) <= min(lp[y == 1]) || max(lp[y == 1]) <= min(lp[y == 0]))
-                    return(structure(NA_real_, separated = TRUE))
+                    return(failed("separation"))
                 fit <- suppressWarnings(tryCatch(
                     stats::glm(y ~ lp, family = stats::binomial),
                     error = function(e) NULL
                 ))
-                if (is.null(fit) || !isTRUE(fit$converged)) return(NA_real_)
+                if (is.null(fit) || !isTRUE(fit$converged)) return(failed("fit"))
                 slope <- unname(stats::coef(fit)[2])
-                if (length(slope) == 1L && is.finite(slope)) slope else NA_real_
+                if (length(slope) == 1L && is.finite(slope)) slope else failed("fit")
+            },
+
+            .slopeNotes = function(boot) {
+                missing <- if (is.na(boot$apparent_slope))
+                    switch(boot$apparent_failure,
+                        separation = .("The calibration slope is not estimable. The clipped predictions separate the two outcome classes completely or quasi-completely. No finite slope exists."),
+                        constant = .("The calibration slope is not estimable. The predictions are constant after clipping extreme probabilities."),
+                        .("The calibration fit did not produce a finite slope. Check for convergence problems."))
+                else if (is.na(boot$mean_optimism_slope))
+                    .("No bootstrap replicate yielded a usable pair of slopes, so the apparent slope could not be corrected.")
+                subset <- NULL
+                if (boot$n_slope < boot$n_ok) {
+                    counts <- boot$slope_failures
+                    subset <- sprintf(
+                        .("The calibration-slope estimate of optimism rests on %1$d of the %2$d completed replicates. The first unavailable slope in each excluded pair was due to separation in %3$d, constant predictions after clipping in %4$d, and other fitting problems in %5$d. Excluding replicates with separation can understate optimism."),
+                        boot$n_slope, boot$n_ok, counts[["separation"]], counts[["constant"]], counts[["fit"]])
+                }
+                list(na = missing, subset = subset)
             },
 
             # ==================================================================
@@ -2471,7 +2506,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     standardize = isTRUE(self$options$standardize), terms = colnames(data$X),
                     data = rlang::hash(cbind(data$y, data$X)))
                 boot <- table$state
-                if (is.null(boot) || !identical(boot$key, key)) {
+                if (is.null(boot$slope_failures) || !identical(boot$key, key)) {
                     boot <- private$.bootstrapSummary(data, fit)
                     boot$key <- key
                     table$setState(boot)
@@ -2486,21 +2521,10 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 mean_optimism_slope <- boot$mean_optimism_slope
                 table$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$random_seed))
 
-                slope_na <- if (isTRUE(boot$separated))
-                    .("The calibration slope is not estimable: the predicted probabilities separate the two outcome classes completely on these data, so the slope is infinite rather than a number. Treat the apparent performance as an artefact of separation.")
-                    else if (is.na(apparent_slope))
-                    .("The calibration slope is not estimable: every case received the same predicted probability, so there is no linear predictor to calibrate.")
-                    else if (is.na(mean_optimism_slope))
-                    .("No bootstrap replicate produced a calibration slope (each replicate model gave every case the same probability), so the apparent slope could not be corrected.")
-                    else NULL
-                table$setNote("slope_na", if (!is.null(slope_na))
-                    paste(slope_na, .("The calibration-slope cells without a value are left blank.")))
-                # A replicate whose model separates its own resample has no finite slope and
-                # drops out of the slope optimism only, so say how many the correction rests on.
-                table$setNote("slope_subset", if (!is.na(mean_optimism_slope) && boot$n_slope < n_ok)
-                    sprintf(.("The calibration-slope optimism rests on %1$d of the %2$d completed replicates: in the others the replicate model separated the outcome classes or gave every case the same probability, so it had no finite slope. Separation is most likely in the replicates that overfit most, so this correction may be too small."),
-                        boot$n_slope, n_ok)
-                    else NULL)
+                notes <- private$.slopeNotes(boot)
+                table$setNote("slope_na", if (!is.null(notes$na))
+                    paste(notes$na, .("The calibration-slope cells without a value are left blank.")))
+                table$setNote("slope_subset", notes$subset)
                 corrected_auc <- apparent_auc - mean_optimism_auc
                 corrected_brier <- apparent_brier - mean_optimism_brier
                 corrected_slope <- apparent_slope - mean_optimism_slope
@@ -2621,6 +2645,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 optimism_auc <- rep(NA_real_, B)
                 optimism_brier <- rep(NA_real_, B)
                 optimism_slope <- rep(NA_real_, B)
+                slope_failure <- rep("fit", B)
 
                 for (b in seq_len(B)) {
                     # Keep the UI responsive / allow cancellation during the (heavy)
@@ -2668,6 +2693,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             slope_orig <- private$.calibrationSlope(data$y, prob_boot_orig)
                             if (!is.na(slope_boot) && !is.na(slope_orig)) {
                                 optimism_slope[b] <- slope_boot - slope_orig
+                            } else {
+                                failed <- if (is.na(slope_boot)) slope_boot else slope_orig
+                                slope_failure[b] <- attr(failed, "failure")
                             }
                         },
                         error = function(e) {}
@@ -2687,11 +2715,16 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # Its replicates still produced an optimism, which sat in the row beside
                 # two blank cells with nothing to correct.
                 if (is.na(apparent_slope)) mean_optimism_slope <- NA_real_
+                completed <- !is.na(optimism_auc) | !is.na(optimism_brier) | !is.na(optimism_slope)
+                excluded <- slope_failure[completed & is.na(optimism_slope)]
                 list(
                     B = B,
-                    n_ok = sum(!is.na(optimism_auc) | !is.na(optimism_brier) | !is.na(optimism_slope)),
+                    n_ok = sum(completed),
                     n_slope = sum(!is.na(optimism_slope)),
-                    separated = isTRUE(attr(apparent_slope, "separated")),
+                    slope_failures = vapply(c("separation", "constant", "fit"),
+                        function(reason) sum(excluded == reason), integer(1)),
+                    apparent_failure = attr(apparent_slope, "failure"),
+                    separated = identical(attr(apparent_slope, "failure"), "separation"),
                     apparent_auc = apparent_auc,
                     apparent_brier = apparent_brier,
                     apparent_slope = as.numeric(apparent_slope),
@@ -3220,7 +3253,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 self$results$methodologyNotes$setContent(paste0(
                     "<h4>", .("Technical Notes"), "</h4>",
                     "<ul>",
-                    .("<li>Penalized coefficients do not have standard errors or p-values, and this analysis provides no coefficient inference. Bootstrap validation estimates optimism-corrected performance (AUC, Brier score, calibration slope), not coefficient uncertainty.</li>"),
+                    .("<li>Penalized coefficients do not have standard errors or p-values, and this analysis provides no coefficient inference. Bootstrap validation estimates optimism for the AUC, Brier score and calibration slope when estimable. Slope correction requires a finite apparent slope and usable slopes on both datasets for each included replicate.</li>"),
                     standardize_note,
                     if (identical(self$options$penalty, "ridge"))
                         .("<li>With correlated predictors, Ridge shares the coefficient among them rather than picking one, which is one reason to prefer it when predictors are collinear.</li>")

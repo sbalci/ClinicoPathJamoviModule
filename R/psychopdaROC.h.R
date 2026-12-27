@@ -1877,6 +1877,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "positiveClass",
                     "negativeClass",
                     "direction",
+                    "aucInference",
                     "metaAnalysisMethod",
                     "heterogeneityTest"),
                 columns=list(
@@ -2481,10 +2482,12 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param treatmentThresholdStep Step between thresholds. The defaults give
 #'   thresholds from 5 to 50 percent in 5 percent steps.
 #' @param harmBenefitRatio Ratio of harm from unnecessary treatment to benefit
-#'   from necessary treatment. Lower values favor more aggressive treatment
-#'   policies.
-#' @param interventionCost Include cost-effectiveness considerations in
-#'   clinical utility analysis.
+#'   from necessary treatment. A ratio h marks the reference threshold h/(1+h)
+#'   when it lies inside the plotted range. This marker does not change the net
+#'   benefit calculations.
+#' @param interventionCost Plot the net reduction in interventions per 100
+#'   patients relative to treating everyone, in place of net benefit. This is a
+#'   threshold-weighted comparison without monetary costs.
 #' @param fixedSensSpecAnalysis Determine cutoffs based on fixed sensitivity
 #'   or specificity values and display corresponding performance metrics.
 #' @param fixedAnalysisType Choose whether to fix sensitivity or specificity

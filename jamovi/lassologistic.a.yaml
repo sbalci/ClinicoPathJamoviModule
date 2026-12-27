@@ -60,7 +60,8 @@ options:
       description:
         R: >
           Variables to be considered for selection. At least 2 required.
-          Constant variables are removed automatically.
+          Predictors with fewer than two observed values or no variation
+          are removed before complete-case filtering.
 
     - name: penalty
       title: Penalty type
@@ -80,14 +81,16 @@ options:
           Elastic Net combines both.
 
     - name: alpha
-      title: Elastic net mixing (0 = ridge, 1 = LASSO)
+      title: Elastic net mixing (0.01 to 0.99)
       type: Number
       default: 0.5
       min: 0.01
       max: 0.99
       description:
         R: >
-          Mixing parameter for elastic net. Only used when penalty is elasticnet.
+          Elastic net mixing parameter from 0.01 to 0.99 inclusive. Smaller values
+          approach ridge and larger values approach LASSO. Select ridge or LASSO
+          directly under Penalty type for a pure penalty.
 
     - name: lambda
       title: Lambda selection method

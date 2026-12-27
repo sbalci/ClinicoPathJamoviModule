@@ -84,7 +84,7 @@ options:
             Scale on which the confidence interval for Cohen's kappa is built.
             Wald is kappa plus or minus z times the non-null asymptotic standard error,
             clamped to the range minus one to one; it is symmetric and reproduces the
-            limits printed by psych::cohen.kappa. Fisher z applies the arc-tangent
+            limits printed by psych::cohen.kappa. Fisher z applies the inverse hyperbolic tangent
             transform, builds the interval on that scale with the delta-method standard
             error, and transforms back; the limits are asymmetric and cannot fall outside
             the range minus one to one. In simulation the Wald interval covered the true

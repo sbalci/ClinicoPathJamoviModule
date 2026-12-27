@@ -69,30 +69,18 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 value
             },
 
-            # jmvcore's OptionVariable$valueAsSource returns the column name verbatim, so the
-            # exported syntax read `gold = Golden Standart` -- not parseable R for any name with a
-            # space or symbol, including the bundled histopathology example
-            # (VAL-decisioncompare-03). Emit escaped character literals instead (the wrapper's
-            # resolveQuo() resolves a string to the same column); level labels likewise, which
-            # jmvcore quotes but does not escape. Same override as decisioncombine.
+            # Restored options may bypass their declared types and include unknown names.
+            # Export declared scalar arguments only, with every character value escaped.
             .sourcifyOption = function(option) {
-                quoted <- c("gold", "test1", "test2", "test3", "stratify",
-                            "goldPositive", "goldNegative",
-                            "test1Positive", "test1Negative", "test2Positive", "test2Negative",
-                            "test3Positive", "test3Negative")
+                # jmvcore supplies this synthetic placeholder; the parent emits data = data.
+                if (identical(option$name, "data")) return(super$.sourcifyOption(option))
+                if (!option$name %in% names(formals(decisioncompare))) return("")
                 value <- option$value
-                if (option$name %in% quoted && is.character(value) &&
-                    length(value) == 1L && nzchar(value)) {
+                if (is.list(value) || (!is.null(value) && length(value) != 1L)) return("")
+                if (is.character(value) && !is.na(value) &&
+                    !identical(value, option$default))
                     return(paste0(option$name, " = ", encodeString(value, quote = '"')))
-                }
-                # Free-text options: jmvcore does not escape quotes or backslashes, so
-                # `Consensus of 3 "expert" pathologists` would export unparseable syntax.
-                free_text <- c("referenceDescription", "targetDefinition", "cohortRole",
-                               "samplingDesign", "thresholdSource", "modelVersion", "analysisUnit")
-                if (option$name %in% free_text && is.character(value) && length(value) == 1L &&
-                    nzchar(value) && !identical(value, option$default)) {
-                    return(paste0(option$name, " = ", encodeString(value, quote = '"')))
-                }
+                # Required Level arguments must still be emitted as NULL when unset.
                 super$.sourcifyOption(option)
             },
 

@@ -42,7 +42,9 @@ recommendations, or substitutes for a study-specific analysis plan.}
 
 \item{test2Positive}{The positive level for Test 2.}
 
-\item{test3}{Third diagnostic test variable (optional).}
+\item{test3}{Third diagnostic test variable. Latent class analysis and
+penalized EM require at least three tests. Reference rules require at least
+two.}
 
 \item{test3Positive}{The positive level for Test 3.}
 
@@ -54,9 +56,13 @@ recommendations, or substitutes for a study-specific analysis plan.}
 
 \item{test5Positive}{The positive level for Test 5.}
 
-\item{method}{Method for analyzing tests without a gold standard. Composite
+\item{method}{Latent class analysis and penalized EM require at least three
+informative tests. Reference rules require at least two. Composite
 Reference uses a strict majority (more than half positive); ties with an
-even number of tests are classified as rule negative.}
+even number of tests are classified as rule negative. Rule-based results
+describe agreement. Agreement with an empty rule group is undefined. PPV
+and NPV use each test's positive and negative counts as separate
+denominators.}
 
 \item{bootstrap}{Calculate case-resampling percentile confidence intervals.
 For latent-class and penalized-EM models, confidence intervals are reported

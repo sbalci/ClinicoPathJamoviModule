@@ -38,6 +38,7 @@ items:
           - outcomeLevel
           - explanatory
           - suitabilityCheck
+          - penalty
 
     - name: modelSummary
       title: Model Summary
