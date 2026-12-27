@@ -568,7 +568,7 @@ sequentialtestsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             super$initialize(
                 package = "ClinicoPath",
                 name = "sequentialtests",
-                version = c(1,2,1),
+                version = c(1,2,2),
                 options = options,
                 results = sequentialtestsResults$new(options=options),
                 data = data,

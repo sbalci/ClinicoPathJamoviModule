@@ -740,7 +740,7 @@ lassocoxBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "lassocox",
-                version = c(1,2,1),
+                version = c(1,2,2),
                 options = options,
                 results = lassocoxResults$new(options=options),
                 data = data,

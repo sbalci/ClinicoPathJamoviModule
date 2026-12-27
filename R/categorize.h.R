@@ -374,7 +374,7 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "categorize",
-                version = c(1,2,1),
+                version = c(1,2,2),
                 options = options,
                 results = categorizeResults$new(options=options),
                 data = data,
