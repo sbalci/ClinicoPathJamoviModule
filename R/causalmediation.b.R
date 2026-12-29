@@ -158,30 +158,18 @@ causalmediationClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 return()
             }
 
-            # Check for mediation package
-            if (!requireNamespace('mediation', quietly = TRUE)) {
-                # MOCK MODE if package missing
-                self$results$modelInfo$setContent("<h3>Note: 'mediation' package not installed. Showing MOCK results.</h3>")
-                
-                # Mock result object mimicking mediate output
-                mediation_result <- list(
-                    d.avg = 0.5,
-                    d.avg.ci = c(0.1, 0.9),
-                    d.avg.p = 0.01,
-                    z.avg = 0.3,
-                    z.avg.ci = c(0.0, 0.6),
-                    z.avg.p = 0.05,
-                    tau.coef = 0.8,
-                    tau.ci = c(0.4, 1.2),
-                    tau.p = 0.001,
-                    n.avg = 0.625,
-                    n.avg.ci = c(0.2, 0.8),
-                    n.avg.p = 0.01
-                )
-                
-                 private$.mediation_results <- mediation_result
-                 private$.formatBasicMediationResults(mediation_result)
-                 return()
+            if (!.causalmediation_has_dependency()) {
+                # Drop values from an earlier successful run before reporting failure.
+                private$.mediation_results <- NULL
+                .deleteTableRows(self$results$effectsTable)
+                .deleteTableRows(self$results$proportionMediated)
+                .deleteTableRows(self$results$sensitivityTable)
+                self$results$modelInfo$setContent(paste0(
+                    "<h3>Basic Mediation unavailable</h3>",
+                    "<p>The 'mediation' package is required. ",
+                    "No estimates were computed.</p>"
+                ))
+                return(invisible(NULL))
             }
 
             # Get data
@@ -203,19 +191,19 @@ causalmediationClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # Fit mediator model
             mediator_model_type <- self$options$mediator_model %||% "lm"
             if (mediator_model_type == "lm") {
-                model_m <- lm(mediator_formula, data = data)
+                model_m <- eval(bquote(lm(.(mediator_formula), data = data)))
             } else if (mediator_model_type == "glm_logit") {
-                model_m <- glm(mediator_formula, data = data, family = binomial(link = "logit"))
+                model_m <- eval(bquote(glm(.(mediator_formula), data = data, family = binomial(link = "logit"))))
             } else if (mediator_model_type == "glm_poisson") {
-                model_m <- glm(mediator_formula, data = data, family = poisson(link = "log"))
+                model_m <- eval(bquote(glm(.(mediator_formula), data = data, family = poisson(link = "log"))))
             }
 
             # Fit outcome model
             outcome_model_type <- self$options$outcome_model %||% "lm"
             if (outcome_model_type == "lm") {
-                model_y <- lm(outcome_formula, data = data)
+                model_y <- eval(bquote(lm(.(outcome_formula), data = data)))
             } else if (outcome_model_type == "glm_logit") {
-                model_y <- glm(outcome_formula, data = data, family = binomial(link = "logit"))
+                model_y <- eval(bquote(glm(.(outcome_formula), data = data, family = binomial(link = "logit"))))
             } else if (outcome_model_type == "survival") {
                 jmvcore::reject("Survival models not yet implemented for mediation")
             }
@@ -563,3 +551,7 @@ causalmediationClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
         }
     )
 )
+
+.causalmediation_has_dependency <- function() {
+    requireNamespace('mediation', quietly = TRUE)
+}
