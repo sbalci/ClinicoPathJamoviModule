@@ -45,8 +45,10 @@ options:
 
 
 
+    # library-audit 2026-12-29 meddecide [LOW] DONE: both levels stay proportions, so saved analyses
+    #   keep working; the labels now state the unit and the range.
     - name: baConfidenceLevel
-      title: 'Coverage for limits of agreement'
+      title: 'Coverage for limits of agreement (proportion, 0.50 to 0.99)'
       type: Number
       default: 0.95
       min: 0.50
@@ -60,7 +62,7 @@ options:
             around fixed limits.
 
     - name: confLevel
-      title: 'Confidence level for CIs'
+      title: 'Confidence level (proportion, 0.80 to 0.99)'
       type: Number
       default: 0.95
       min: 0.80
@@ -112,6 +114,9 @@ options:
             magnitude-dependent bias. Confirm an apparent trend with replicated
             measurements or an errors-in-variables model before calling it proportional bias.
 
+    # library-audit 2026-12-29 meddecide [LOW] REJECTED: one method panel would replace the 36
+    #   show...Guide checkboxes; the author keeps them (decision 2026-12-29). All are off by default
+    #   and each explains the method beside its own table.
     - name: showBlandAltmanGuide
       title: "When to use Bland-Altman analysis"
       type: Bool
@@ -148,7 +153,7 @@ options:
       title: "Heatmap color scheme"
       type: List
       options:
-        - title: 'Blue-White-Red'
+        - title: 'Blue-white-red'
           name: bluered
         - title: 'Red-yellow-green (traffic light)'
           name: traffic
@@ -161,7 +166,7 @@ options:
           R: >
             Color palette for the heatmap. Every scheme shows the share of all cases in a cell on a
             fixed 0 to 100 percent scale, so color means frequency, on or off the diagonal, not
-            agreement. Blue-White-Red: blue for empty or rare cells, white at half of all cases, red
+            agreement. Blue-white-red: blue for empty or rare cells, white at half of all cases, red
             above half. Traffic light: red for few cases through green for many, so a crowded
             off-diagonal cell is green too. Viridis is perceptually uniform and colorblind-safe (dark
             purple few, yellow many). Grayscale for black-and-white printing (light few, dark many).
@@ -1220,10 +1225,9 @@ options:
             disagreements equally, specific agreement focuses on agreement within each category,
             revealing which categories have reliable agreement and which need attention.
 
-    # library-audit 2026-10-23 meddecide [MEDIUM] DEFERRED: a String, not a Level - a
-    #   LevelSelector lists one variable's levels and this category is chosen across all raters;
-    #   revisit when jamovi offers a level selector over a set of variables (feature request drafted
-    #   2026-10-24). Matched ignoring spaces and case.
+    # library-audit 2026-12-29 meddecide [LOW] PARTIAL: the feature request "LevelSelector over several
+    #   variables" is written; DEFERRED the control itself, which jamovi does not have (hint below the
+    #   box, spaces and case ignored until then); revisit when jamovi answers the request.
     # level-as-string: one category shared by every rater column, which a LevelSelector cannot
     #   list; the backend rejects a label that matches no category and names those available
     - name: specificPositiveCategory
@@ -1394,7 +1398,7 @@ options:
       description:
           R: >
             For Detailed mode only: How to define 5 LoA categories.
-            Custom = user-defined cutpoints. Quartiles/Tertiles = data-driven splits.
+            Custom = user-defined cutoffs. Quartiles/Tertiles = data-driven splits.
 
     - name: loaHighThreshold
       title: "High threshold (percent) - detailed mode"
@@ -1882,9 +1886,9 @@ options:
       title: Agreement metric
       type: List
       options:
-        - title: "Cohen's Kappa (2 raters)"
+        - title: "Cohen's kappa (2 raters)"
           name: kappa
-        - title: "Fleiss' Kappa (3+ raters)"
+        - title: "Fleiss' kappa (3+ raters)"
           name: fleiss
         - title: ICC
           name: icc

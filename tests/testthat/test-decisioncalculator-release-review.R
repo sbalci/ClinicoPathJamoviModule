@@ -236,7 +236,7 @@ test_that("fractional frequencies retain point estimates but omit binomial inter
         multiplecuts = TRUE,
         tp1 = 100.5, fp1 = 39.5, tn1 = 70.5, fn1 = 9.5,
         tp2 = 80.5, fp2 = 14.5, tn2 = 95.5, fn2 = 29.5)
-    expect_match(notices_of(cut), "Cut-off intervals omitted for fractional counts")
+    expect_match(notices_of(cut), "Cutoff intervals omitted for fractional counts")
     expect_false(grepl("intervals do not overlap|overlaps the current",
                        cut$multipleCutoffTable$asDF$recommendation[3]))
 })
@@ -329,17 +329,17 @@ test_that("cut-offs describing different cohorts are flagged", {
     r <- decisioncalculator(TP = TP0, TN = TN0, FP = FP0, FN = FN0, multiplecuts = TRUE,
                             tp1 = 95,  fp1 = 28, tn1 = 82,  fn1 = 15,
                             tp2 = 150, fp2 = 20, tn2 = 200, fn2 = 30)
-    expect_match(notices_of(r), "Cut-offs describe different cohorts")
+    expect_match(notices_of(r), "Cutoffs describe different cohorts")
 
     # matched totals produce no such notice
     ok <- decisioncalculator(TP = 90, TN = 80, FP = 30, FN = 20, multiplecuts = TRUE,
                              tp1 = 95, fp1 = 25, tn1 = 85, fn1 = 15,
                              tp2 = 85, fp2 = 35, tn2 = 75, fn2 = 25)
-    expect_false(grepl("Cut-offs describe different cohorts", notices_of(ok)))
+    expect_false(grepl("Cutoffs describe different cohorts", notices_of(ok)))
     # same totals, different reference-positive count: 120/100 vs 110/110
     same_total <- decisioncalculator(TP = 90, TN = 80, FP = 30, FN = 20, multiplecuts = TRUE,
                                      tp1 = 110, fn1 = 10, fp1 = 30, tn1 = 70)
-    expect_match(notices_of(same_total), "Cut-offs describe different cohorts")
+    expect_match(notices_of(same_total), "Cutoffs describe different cohorts")
 })
 
 
@@ -362,7 +362,7 @@ test_that("non-finite illustrative cut-off counts are rejected through notices",
         args <- list(multiplecuts = TRUE)
         args[[count_name]] <- Inf
         result <- do.call(decisioncalculator, args)
-        expect_match(notices_of(result), "Invalid cut-off inputs", info = count_name)
+        expect_match(notices_of(result), "Invalid cutoff inputs", info = count_name)
         expect_match(notices_of(result), "finite numbers", info = count_name)
     }
 })
@@ -491,7 +491,7 @@ test_that("the cut-off verdict reports whether the Youden's J intervals overlap"
         tp1 = 100, fp1 = 25, tn1 = 85, fn1 = 10,
         tp2 = 95,  fp2 = 28, tn2 = 82, fn2 = 15)
     rec1 <- as.character(overlapping$multipleCutoffTable$asDF$recommendation[3])
-    expect_match(rec1, "overlaps the current cut-off")
+    expect_match(rec1, "overlaps the current cutoff")
     expect_match(rec1, "do not show a difference")
 
     separated <- decisioncalculator(

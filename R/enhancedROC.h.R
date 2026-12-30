@@ -1029,7 +1029,6 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 "predictors",
                                 "positiveClass",
                                 "direction"),
-                            rows=1,
                             columns=list(
                                 list(
                                     `name`="predictor", 
@@ -2109,7 +2108,6 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 "positiveClass",
                                 "multiClassStrategy",
                                 "multiClassAveraging"),
-                            rows=1,
                             columns=list(
                                 list(
                                     `name`="averaging_method", 
@@ -2626,7 +2624,7 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Clinical ROC Analysis
 #'
 #' Clinical ROC analysis toolkit for comprehensive diagnostic performance 
-#' evaluation. Includes ROC curve analysis, Youden Index optimization, 
+#' evaluation. Includes ROC curve analysis, Youden's index optimization, 
 #' sensitivity/specificity analysis, optimal cutoff determination, and 
 #' comparative ROC analysis. Essential for biomarker validation, diagnostic 
 #' test evaluation, and clinical decision support in medical research.
@@ -2676,7 +2674,7 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   0.825 where the un-inverted reading is 0.175. Use "Auto" only for
 #'   exploratory screening of markers whose direction is genuinely unknown, and
 #'   say so.
-#' @param youdenOptimization Find the optimal cutoff by maximizing the Youden
+#' @param youdenOptimization Find the optimal cutoff by maximizing Youden's
 #'   index (sensitivity + specificity - 1), subject to the minimum
 #'   sensitivity/specificity below. When off, the cutoff closest to the top-left
 #'   corner of the ROC curve is reported instead. The minimum sensitivity and
@@ -2689,13 +2687,13 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   constraint. Raising it restricts the search, which is what you want for a
 #'   screening test, but the reported cutoff is then the best one meeting your
 #'   minimum rather than the Youden maximum - a notice says so when the two
-#'   differ. Used only when Youden index optimization is on.
+#'   differ. Used only when Youden's index optimization is on.
 #' @param specificityThreshold Minimum specificity a cutoff must achieve to be
 #'   considered. 0 (the default) searches for the overall Youden optimum with no
 #'   constraint. Raising it restricts the search, which is what you want for a
 #'   confirmatory test, but the reported cutoff is then the best one meeting
 #'   your minimum rather than the Youden maximum - a notice says so when the two
-#'   differ. Used only when Youden index optimization is on.
+#'   differ. Used only when Youden's index optimization is on.
 #' @param confidenceLevel Confidence level for AUC confidence intervals
 #' @param bootstrapSamples Number of resamples for every resampling step
 #'   except the frozen-model report: bootstrap confidence intervals (AUC,
@@ -2752,11 +2750,12 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param crocAlpha Concentration parameter for CROC exponential magnifier
 #'   function
 #' @param convexHull Calculate the ROC convex hull (operating points reachable
-#'   by randomly mixing two cut-offs; in-sample, so optimistic)
+#'   by randomly mixing two cutoffs; in-sample, so optimistic)
 #' @param detectImbalance Automatically detect class imbalance and recommend
 #'   PRC when appropriate
 #' @param imbalanceThreshold Ratio threshold for imbalance detection (e.g.,
-#'   3.0 means 3:1 or 1:3 ratio)
+#'   3.0 means 3:1 or 1:3 ratio). Used when Class imbalance detection is on;
+#'   when it is off, the imbalance warning uses 3:1.
 #' @param showImbalanceWarning Add the explanatory detail to the
 #'   class-imbalance warning. The warning itself is always shown when imbalance
 #'   is detected; this only controls how much it explains.
@@ -2773,11 +2772,12 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   used in. The prevalence actually used is printed in the results.
 #' @param clinicalContext Clinical application context for interpretation
 #' @param clinicalPresets Sets how the optimal cutoff is searched for: each
-#'   preset turns Youden index optimization on and sets the minimums (Screening:
-#'   sensitivity 0.90; Diagnostic validation: 0.80 and 0.80; Confirmatory:
-#'   specificity 0.95; Research: keeps the minimums you enter, so it differs
-#'   from Custom only by switching Youden optimization on). No other option
-#'   changes. The controls a preset overrides are greyed while it is selected.
+#'   preset turns Youden's index optimization on and sets the minimums
+#'   (Screening: sensitivity 0.90; Diagnostic validation: 0.80 and 0.80;
+#'   Confirmatory: specificity 0.95; Research: keeps the minimums you enter, so
+#'   it differs from Custom only by switching Youden's index optimization on).
+#'   No other option changes. The controls a preset overrides are greyed while
+#'   it is selected.
 #' @param comprehensive_output Include comprehensive statistical details
 #' @param clinical_interpretation Provide clinical context for ROC analysis
 #'   results
@@ -2843,7 +2843,7 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   selection changes the AUC values.
 #' @param clinicalImpact Calculate observed or projected workload at
 #'   independently supplied score cutoffs
-#' @param nntCalculation Show inverse net benefit and inverse Youden index;
+#' @param nntCalculation Show inverse net benefit and inverse Youden's index;
 #'   neither is a count of tests or reviews
 #' @param clinicalUtilityCurve Display clinical utility curve showing test
 #'   consequences
@@ -2944,13 +2944,13 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$results$rocComparisons} \tab \tab \tab \tab \tab Pairwise comparisons between ROC curves \cr
 #'   \code{results$results$detailedComparison} \tab \tab \tab \tab \tab Comprehensive comparison of diagnostic metrics between models \cr
 #'   \code{results$results$statisticalSummary} \tab \tab \tab \tab \tab Summary of statistical tests for model comparison \cr
-#'   \code{results$results$optimalCutoffSummary} \tab \tab \tab \tab \tab Youden Index optimization results for each predictor \cr
+#'   \code{results$results$optimalCutoffSummary} \tab \tab \tab \tab \tab Youden's index optimization results for each predictor \cr
 #'   \code{results$results$cutoffAnalysis} \tab \tab \tab \tab \tab Comprehensive analysis across multiple cutoff values \cr
 #'   \code{results$results$diagnosticPerformance} \tab \tab \tab \tab \tab Comprehensive diagnostic performance measures at optimal cutoff \cr
 #'   \code{results$results$clinicalApplicationMetrics} \tab \tab \tab \tab \tab Clinical metrics including predictive values and likelihood ratios \cr
 #'   \code{results$results$partialAucAnalysis} \tab \tab \tab \tab \tab Partial AUC analysis for specific sensitivity/specificity ranges \cr
 #'   \code{results$results$crocAnalysisTable} \tab \tab \tab \tab \tab Concentrated ROC analysis with early retrieval focus \cr
-#'   \code{results$results$convexHullTable} \tab \tab \tab \tab \tab ROC convex hull - operating points reachable by randomly mixing two cut-offs (in-sample) \cr
+#'   \code{results$results$convexHullTable} \tab \tab \tab \tab \tab ROC convex hull - operating points reachable by randomly mixing two cutoffs (in-sample) \cr
 #'   \code{results$results$comprehensiveAnalysisSummary} \tab \tab \tab \tab \tab Enhanced statistical summary for comprehensive output \cr
 #'   \code{results$results$clinicalInterpretationGuide} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$results$methodsExplanation} \tab \tab \tab \tab \tab a html \cr
@@ -2958,7 +2958,7 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$results$prcPlot} \tab \tab \tab \tab \tab Precision-Recall curve for imbalanced data \cr
 #'   \code{results$results$comparativeROCPlot} \tab \tab \tab \tab \tab Multiple ROC curves for comparison \cr
 #'   \code{results$results$cutoffAnalysisPlot} \tab \tab \tab \tab \tab Sensitivity and specificity across cutoff values \cr
-#'   \code{results$results$youdenIndexPlot} \tab \tab \tab \tab \tab Youden Index values across cutoff range \cr
+#'   \code{results$results$youdenIndexPlot} \tab \tab \tab \tab \tab Youden's index values across cutoff range \cr
 #'   \code{results$results$clinicalDecisionPlot} \tab \tab \tab \tab \tab Clinical decision curves and threshold analysis \cr
 #'   \code{results$results$crocCurvePlot} \tab \tab \tab \tab \tab Concentrated ROC curve with exponential magnifier transformation \cr
 #'   \code{results$results$convexHullPlot} \tab \tab \tab \tab \tab ROC curve with convex hull overlay \cr

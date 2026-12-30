@@ -146,15 +146,15 @@ test_that("an unset positive class waits for a choice; no level is guessed", {
     expect_equal(levels(d$disease_status), c("Healthy", "Disease"))
 
     unset <- expect_no_error(run_ps(data = d, dependentVars = "biomarker", positiveClass = "", negativeClass = "Healthy"))
-    expect_equal(unset$aucSummaryTable$rowCount, 0)
+    expect_true(all(is.na(unset$aucSummaryTable$asDF$auc)))
     oc <- unset$outcomeCoding$asDF
     expect_equal(oc$level, c("Healthy", "Disease"))
     expect_equal(as.integer(oc$n), as.integer(table(d$disease_status)))
     expect_equal(oc$role, rep("Not assigned yet", 2))
-    expect_match(tnote(unset$outcomeCoding, "unset"), "levels are never chosen from their order", fixed = TRUE)
+    # said once, as a banner (library audit 2026-12-29)
+    expect_match(.native_notice_text(unset), "levels are never chosen from their order", fixed = TRUE)
     expect_equal(tnote(unset$outcomeCoding, "positive"), "(none)")
-    expect_match(unset$runSummary$content, "Choose the positive and negative classes", fixed = TRUE)
-    expect_match(unset$runSummary$content, "<p>", fixed = TRUE)   # inherits the result theme
+    expect_false(grepl("Positive Class", unset$runSummary$content, fixed = TRUE))
 
     # naming a level runs it; naming the other level legitimately inverts it (the user's choice)
     named <- run_ps(data = d, dependentVars = "biomarker", positiveClass = "Disease", negativeClass = "Healthy")
@@ -260,10 +260,10 @@ test_that("a multi-level class variable waits for a positive class: no guess, no
     d <- ps_data3()
     pending <- expect_no_error(run_ps(data = d, dependentVars = "biomarker", classVar = "ds3",
                                       positiveClass = "", negativeClass = "Healthy"))
-    expect_equal(pending$aucSummaryTable$rowCount, 0)
+    expect_true(all(is.na(pending$aucSummaryTable$asDF$auc)))
     expect_equal(pending$outcomeCoding$asDF$role, rep("Not assigned yet", 3))
     expect_equal(as.integer(pending$outcomeCoding$asDF$n), as.integer(table(d$ds3)))
-    expect_match(pending$runSummary$content, "Choose the positive and negative classes", fixed = TRUE)
+    expect_match(.native_notice_text(pending), "Choose distinct observed levels in Positive Class and Negative Class", fixed = TRUE)
 
     severe <- expect_no_error(run_ps(data = d, dependentVars = "biomarker", classVar = "ds3",
                                      positiveClass = "Severe", negativeClass = "Healthy"))
@@ -483,9 +483,9 @@ test_that("no positive class selected (NULL): the analysis waits instead of cras
     # (allowNone), and the documented contract is that it leaves the analysis waiting.
     pr <- ps_private(dependentVars = "biomarker", classVar = "disease_status", positiveClass = NULL, refVar = NULL)
     expect_no_error(pr$p$.run())   # was: argument is of length zero; then a guessed last level
-    expect_equal(pr$a$results$aucSummaryTable$rowCount, 0)
+    expect_true(all(is.na(pr$a$results$aucSummaryTable$asDF$auc)))
     expect_equal(pr$a$results$outcomeCoding$asDF$role, rep("Not assigned yet", 2))
-    expect_match(pr$a$results$runSummary$content, "Choose the positive and negative classes", fixed = TRUE)
+    expect_match(.native_notice_text(pr$a), "Choose distinct observed levels in Positive Class and Negative Class", fixed = TRUE)
     expect_equal(tnote(pr$a$results$aucSummaryTable, "assumed_positive_class"), "(none)")
 })
 
@@ -823,7 +823,7 @@ test_that("a cut-point between observed values is read with its own rule, and ti
     se <- mean(d$marker[case] >= cut)
     sp <- mean(d$marker[!case] < cut)
     expect_equal(c(row$sensitivity, row$specificity, row$youden), c(se, sp, se + sp - 1), tolerance = 1e-12)
-    expect_match(tnote(rt, "tied_optima"), "Several cut-points tie for the best youden (0.5): 8, 9, 11.", fixed = TRUE)
+    expect_match(tnote(rt, "tied_optima"), "Several cutoffs tie for the best youden (0.5): 8, 9, 11.", fixed = TRUE)
     cm <- res$sensSpecTable$get(key = "marker")$asDF    # the confusion matrix uses the same rule
     expect_equal(cm$pos[1], sum(d$marker[case] >= cut))   # TP
     expect_equal(cm$pos[2], sum(d$marker[case] < cut))    # FN
@@ -874,7 +874,7 @@ test_that("Analysis Status and Procedure Notes are emptied and hidden when the s
     suppressMessages(unset$run())
     # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the old notes are cleared ("<div></div>"), not hidden
     expect_identical(unset$results$procedureNotes$content, "<div></div>")
-    expect_match(unset$results$runSummary$content, "Choose the positive and negative classes", fixed = TRUE)
+    expect_false(grepl("Positive Class", unset$results$runSummary$content, fixed = TRUE))
 })
 
 test_that("the direction notes emphasise with <i>, not <b>", {
@@ -1009,7 +1009,7 @@ test_that("no usable cut-point although some separate: the note names the method
                  tol_metric = 0.55)$resultsTable$get(key = "marker")
     expect_equal(rt$rowCount, 0)
     n <- tnote(rt, "no_usable_cutpoint")
-    expect_match(n, "so every patient would be classified negative, although some cut-points do separate the groups better than chance", fixed = TRUE)
-    expect_match(n, "If a cut-point is needed, lower Metric Tolerance or choose another Cutpoint Method or Optimization Metric.", fixed = TRUE)
+    expect_match(n, "so every patient would be classified negative, although some cutoffs do separate the groups better than chance", fixed = TRUE)
+    expect_match(n, "If a cutoff is needed, lower Metric Tolerance or choose another Cutoff Method or Optimization Metric.", fixed = TRUE)
     expect_false(grepl("no threshold separates", n, fixed = TRUE))
 })

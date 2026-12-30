@@ -142,4 +142,14 @@ options:
             Probability of rejecting kappa0 when the true agreement is kappa1 (1 - type II
             error). Conventional values are 0.80 or 0.90; must exceed alpha.
 
+    - name: showSummary
+      title: kappaSize package summary
+      type: Bool
+      default: false
+      description:
+          ui: >
+            Adds the kappaSize package's own printed output, which is in English only.
+          R: >
+            If TRUE, shows the kappaSize package's own printed result and summary.
+
 ...

@@ -18,8 +18,9 @@ test_that("model aliases cannot disguise repeated prediction columns", {
   vars$value <- c("p", "p", "q")
   aliases$value <- "A,B,C"
   expect_error(r$analysis$run(), "Select each prediction variable only once")
-  expect_equal(nrow(r$comparisonTable$asDF), 0L)
-  expect_equal(nrow(r$modelComparisonEnhanced$asDF), 0L)
+  # A refused selection leaves the last valid results in place; nothing is computed from it.
+  expect_equal(r$comparisonTable$asDF, ordinary)
+  expect_equal(r$modelComparisonEnhanced$asDF, enhanced)
   vars$value <- c("p", "q")
   aliases$value <- "A,B"
   r$analysis$run()

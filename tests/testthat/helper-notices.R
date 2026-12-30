@@ -88,7 +88,7 @@
 # stay in the Html panel `methodology`. Both as one string, banners first, each banner led by
 # a word for its type, for tests that read everything the calculator tells the planner.
 .kappa_warnings <- function(res)
-  .native_notice_prefixed(res, words = c(STRONG_WARNING = "Important warning", WARNING = "Warning"))
+  .native_notice_prefixed(res, words = c(STRONG_WARNING = "Important warning", WARNING = "Warning", INFO = "Note"))
 .kappa_notes <- function(res) {
   grp <- if (inherits(res, "Analysis")) res$results else res
   paste(c(.kappa_warnings(res), grp$methodology$content), collapse = "\n")
@@ -98,7 +98,14 @@
 # (kappaSizeFixedN) or list(notices = <entries>, html = <panel>) (kappaSizeCI, kappaSizePower).
 .kappa_built <- function(x) {
   entries <- if (is.null(x$notices) && is.null(x$html)) x else x$notices
-  words <- c(STRONG_WARNING = "Important warning", WARNING = "Warning")
+  words <- c(STRONG_WARNING = "Important warning", WARNING = "Warning", INFO = "Note")
   paste(c(vapply(entries, function(e) paste0(words[[e$type]], ": ", e$content), character(1)), x$html),
         collapse = "\n")
+}
+
+# Every cell footnote of a jamovi Table, joined: a row that could not be filled gives its reason there.
+.footnotes <- function(table) {
+  notes <- unlist(lapply(seq_len(table$rowCount), function(i)
+    lapply(table$getRow(rowNo = i), function(cell) cell$footnotes)))
+  paste(unique(notes), collapse = "\n")
 }

@@ -43,7 +43,7 @@ test_that("R-01: a constrained cut-off is never the infinite 'test nobody / test
     expect_gte(row$sensitivity, 0.9)
 })
 
-test_that("R-02: a constant predictor gets no cut-point rows to contradict its ERROR", {
+test_that("R-02: a constant predictor gets no cut-point numbers to contradict its ERROR", {
     set.seed(3)
     y <- factor(rep(c("neg", "pos"), each = 30), levels = c("neg", "pos"))
     d <- data.frame(y = y, a = rnorm(60, ifelse(y == "pos", 1.5, 0)), k = 5)
@@ -53,8 +53,13 @@ test_that("R-02: a constant predictor gets no cut-point rows to contradict its E
     expect_length(rv_titled(a, "Constant Predictor"), 1L)
     for (name in c("optimalCutoffSummary", "diagnosticPerformance", "clinicalApplicationMetrics", "cutoffAnalysis")) {
         df <- r[[name]]$asDF
-        expect_false("k" %in% df$predictor, info = name)
-        expect_true("a" %in% df$predictor, info = name)
+        # the row the user asked for stays, with a reason and no number (audit 2026-12-29)
+        nums <- vapply(df, is.numeric, NA)
+        expect_true(any(nums), info = name)
+        k <- df[df$predictor == "k", , drop = FALSE]
+        expect_gt(nrow(k), 0L, label = name)
+        expect_true(all(is.na(k[setdiff(names(df)[nums], if (name == "cutoffAnalysis") "cutoff")])), info = name)
+        expect_true(any(is.finite(unlist(df[df$predictor == "a", nums]))), info = name)
     }
 })
 
@@ -177,7 +182,7 @@ test_that("R-10: Analysis Summary and Clinical Report are opt-in", {
     expect_match(iv$analysisSummary$content, "Internal Validation", fixed = TRUE)
 })
 
-test_that("R-11: the imbalance threshold and PR recommendation stay live (the check always runs)", {
+test_that("R-11: the imbalance settings are greyed with detection off, and then have no effect", {
     path <- file.path(testthat::test_path("..", ".."), "jamovi", "enhancedROC.u.yaml")
     skip_if_not(file.exists(path))
     ui <- yaml::read_yaml(path)
@@ -188,12 +193,14 @@ test_that("R-11: the imbalance threshold and PR recommendation stay live (the ch
         }
         NULL
     }
-    expect_null(find(ui, "imbalanceThreshold")$enable)
-    expect_null(find(ui, "recommendPRC")$enable)
-    # and the option still acts with detection switched off
-    a <- rv_obj(rv_asah(), outcome = "outcome", positiveClass = "Poor", predictors = "s100b",
-                detectImbalance = FALSE, imbalanceThreshold = 1.5)
-    expect_length(rv_titled(a, "Class Imbalance"), 1L)
+    for (nm in c("imbalanceThreshold", "showImbalanceWarning", "recommendPRC"))
+        expect_identical(find(ui, nm)$enable, "(detectImbalance)", info = nm)
+    # A greyed control keeps its value, so the value must not act (audit 2026-12-29): 1.76:1 data are
+    # imbalanced at 1.5 with detection on, and judged at the default 3:1 with it off.
+    warned <- function(on) length(rv_titled(rv_obj(rv_asah(), outcome = "outcome", positiveClass = "Poor",
+        predictors = "s100b", detectImbalance = on, imbalanceThreshold = 1.5), "Class Imbalance"))
+    expect_identical(warned(TRUE), 1L)
+    expect_identical(warned(FALSE), 0L)
 })
 
 test_that("R-12: the comparison, CROC and hull plots follow the plot theme (no forced minor grid)", {

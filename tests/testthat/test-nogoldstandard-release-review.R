@@ -424,10 +424,9 @@ test_that("removing configured tests restores instructions and hides stale summa
     # binding, which is still TRUE here -- emptying the content is what removes the stale
     # summary, so that is what is asserted.
     expect_identical(analysis$results$clinical_summary$content, "")
-    # .run() empties .noticeList and renders on exit, so the previous run's "Important
-    # Information" text cannot survive an early return. This guards the R results object;
-    # in the jamovi client the item's own clearWith would also clear it.
-    expect_identical(.native_notice_text(analysis$results), "")
+    # The fitted-result notices are replaced by the current method-specific instruction.
+    expect_identical(.native_notice_text(analysis$results),
+        "One test configured: This reference rule requires at least 2 tests. Select another test and its positive level.")
 })
 
 

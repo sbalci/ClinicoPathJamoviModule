@@ -32,7 +32,7 @@ description:
 
 
 options:
-    # The four counts (and the illustrative cut-off counts below) carry no `min:`.
+    # The four counts (and the illustrative cutoff counts below) carry no `min:`.
     # jmvcore validates options before .run(), so a `min: 0` hard-rejects a negative
     # value with a raw "TP must be between 0 and Inf (is -10)" and makes the backend's
     # "Negative counts detected" ERROR notice unreachable dead code. Without it the
@@ -202,29 +202,30 @@ options:
           R: >
             Boolean selection whether to show clinical glossary.
 
-    # Multiple cut-off evaluation (DiagROC inspired)
+    # library-audit 2026-12-29 meddecide [LOW] DONE: "cutoff", spelled as in the other analyses
+    # Multiple cutoff evaluation (DiagROC inspired)
     - name: multiplecuts
-      title: "Multiple cut-off evaluation"
+      title: "Multiple cutoff evaluation"
       type: Bool
       default: false
       description:
           ui: >
-            Descriptively compare illustrative cut-off scenarios. These examples are not clinical guides.
+            Descriptively compare illustrative cutoff scenarios. These examples are not clinical guides.
           R: >
-            Boolean selection whether to evaluate multiple cut-off scenarios.
+            Boolean selection whether to evaluate multiple cutoff scenarios.
       
     - name: cutoff1
-      title: 'Cut-off scenario 1 name'
+      title: 'Cutoff scenario 1 name'
       type: String
       default: 'Higher sensitivity example'
       description:
           ui: >
-            Descriptive name for the first illustrative cut-off scenario; not clinical guidance.
+            Descriptive name for the first illustrative cutoff scenario; not clinical guidance.
           R: >
-            Name identifier for cut-off scenario 1.
+            Name identifier for cutoff scenario 1.
       
     - name: tp1
-      title: 'TP (cut-off 1)'
+      title: 'TP (cutoff 1)'
       type: Number
       default: 100
       description:
@@ -232,7 +233,7 @@ options:
           R: True-positive frequency for illustrative scenario 1.
       
     - name: fp1
-      title: 'FP (cut-off 1)'
+      title: 'FP (cutoff 1)'
       type: Number
       default: 40
       description:
@@ -240,7 +241,7 @@ options:
           R: False-positive frequency for illustrative scenario 1.
       
     - name: tn1
-      title: 'TN (cut-off 1)'
+      title: 'TN (cutoff 1)'
       type: Number
       default: 70
       description:
@@ -248,7 +249,7 @@ options:
           R: True-negative frequency for illustrative scenario 1.
       
     - name: fn1
-      title: 'FN (cut-off 1)'
+      title: 'FN (cutoff 1)'
       type: Number
       default: 10
       description:
@@ -256,17 +257,17 @@ options:
           R: False-negative frequency for illustrative scenario 1.
       
     - name: cutoff2
-      title: 'Cut-off scenario 2 name'
+      title: 'Cutoff scenario 2 name'
       type: String
       default: 'Higher specificity example'
       description:
           ui: >
-            Descriptive name for the second illustrative cut-off scenario; not clinical guidance.
+            Descriptive name for the second illustrative cutoff scenario; not clinical guidance.
           R: >
-            Name identifier for cut-off scenario 2.
+            Name identifier for cutoff scenario 2.
       
     - name: tp2
-      title: 'TP (cut-off 2)'
+      title: 'TP (cutoff 2)'
       type: Number
       default: 80
       description:
@@ -274,7 +275,7 @@ options:
           R: True-positive frequency for illustrative scenario 2.
       
     - name: fp2
-      title: 'FP (cut-off 2)'
+      title: 'FP (cutoff 2)'
       type: Number
       default: 15
       description:
@@ -282,7 +283,7 @@ options:
           R: False-positive frequency for illustrative scenario 2.
       
     - name: tn2
-      title: 'TN (cut-off 2)'
+      title: 'TN (cutoff 2)'
       type: Number
       default: 95
       description:
@@ -290,7 +291,7 @@ options:
           R: True-negative frequency for illustrative scenario 2.
       
     - name: fn2
-      title: 'FN (cut-off 2)'
+      title: 'FN (cutoff 2)'
       type: Number
       default: 30
       description:

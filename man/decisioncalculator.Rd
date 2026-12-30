@@ -77,10 +77,10 @@ panels.}
 
 \item{showGlossary}{Boolean selection whether to show clinical glossary.}
 
-\item{multiplecuts}{Boolean selection whether to evaluate multiple cut-off
+\item{multiplecuts}{Boolean selection whether to evaluate multiple cutoff
 scenarios.}
 
-\item{cutoff1}{Name identifier for cut-off scenario 1.}
+\item{cutoff1}{Name identifier for cutoff scenario 1.}
 
 \item{tp1}{True-positive frequency for illustrative scenario 1.}
 
@@ -90,7 +90,7 @@ scenarios.}
 
 \item{fn1}{False-negative frequency for illustrative scenario 1.}
 
-\item{cutoff2}{Name identifier for cut-off scenario 2.}
+\item{cutoff2}{Name identifier for cutoff scenario 2.}
 
 \item{tp2}{True-positive frequency for illustrative scenario 2.}
 

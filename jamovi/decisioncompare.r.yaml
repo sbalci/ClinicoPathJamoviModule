@@ -45,7 +45,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (od) || referenceType:disease && (od))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, od]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, od]
       columns:
         - name: level
           title: Level
@@ -59,7 +59,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (od) || referenceType:disease && (od))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, od]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, od]
       columns:
         - name: test
           title: Test
@@ -75,7 +75,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (length(test1) > 0) || referenceType:disease && (length(test1) > 0))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate]
       columns:
         - name: newtest
           title: ''
@@ -95,7 +95,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test1) && test1 != "") || referenceType:disease && (ci && !is.null(test1) && test1 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate, ci, pp, pprob]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"
@@ -121,7 +121,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (length(test2) > 0) || referenceType:disease && (length(test2) > 0))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate]
       columns:
         - name: newtest
           title: ''
@@ -141,7 +141,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test2) && test2 != "") || referenceType:disease && (ci && !is.null(test2) && test2 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate, ci, pp, pprob]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"
@@ -167,7 +167,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (length(test3) > 0) || referenceType:disease && (length(test3) > 0))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate]
       columns:
         - name: newtest
           title: ''
@@ -187,7 +187,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test3) && test3 != "") || referenceType:disease && (ci && !is.null(test3) && test3 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate, ci, pp, pprob]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"
@@ -255,8 +255,6 @@ items:
           type: number
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - goldPositive
           - goldNegative
@@ -323,8 +321,6 @@ items:
           type: text
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - goldPositive
           - goldNegative
@@ -391,8 +387,6 @@ items:
           format: pc
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - goldPositive
           - goldNegative
@@ -446,8 +440,6 @@ items:
           type: text
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - goldPositive
           - goldNegative
@@ -499,8 +491,6 @@ items:
           format: zto,pvalue
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - goldPositive
           - goldNegative
@@ -527,8 +517,6 @@ items:
       visible: (referenceType:legacy && (plot) || referenceType:disease && (plot))
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - plot
           - gold
           - goldPositive
@@ -558,8 +546,6 @@ items:
       visible: (referenceType:legacy && (radarplot) || referenceType:disease && (radarplot))
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - radarplot
           - gold
           - goldPositive
@@ -589,8 +575,6 @@ items:
       visible: (referenceType:legacy && (heatmap) || referenceType:disease && (heatmap))
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - heatmap
           - gold
           - goldPositive
@@ -613,44 +597,44 @@ items:
       title: 'Summary'
       type: Html
       visible: (referenceType:legacy && (statComp && showSummary) || referenceType:disease && (statComp && showSummary))
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showSummary]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showSummary]
 
     # Report Sentence
     - name: reportSentence
       title: 'Manuscript-Ready Report'
       type: Html
       visible: (referenceType:legacy && (statComp && showReportSentence) || referenceType:disease && (statComp && showReportSentence))
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showReportSentence]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showReportSentence]
 
     # Explanations and Glossary
     - name: explanationsContent
       title: 'Statistical Explanations & Glossary'
       type: Html
       visible: (referenceType:legacy && (showExplanations) || referenceType:disease && (showExplanations))
-      clearWith: [referenceType, referenceDescription, targetDefinition, showExplanations]
+      clearWith: [referenceType, showExplanations]
 
     # Clinical Report
     - name: clinicalReport
       title: 'Descriptive Summary & Report Templates'
       type: Html
       visible: (referenceType:legacy && (showDescriptiveReport) || referenceType:disease && (showDescriptiveReport))
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showDescriptiveReport]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, pp, pprob, statComp, mcnemarMethod, showDescriptiveReport]
 
     # About This Analysis
     - name: aboutAnalysis
       title: 'About This Analysis'
       type: Html
       visible: (referenceType:legacy && (showExplanations) || referenceType:disease && (showExplanations))
-      clearWith: [referenceType, referenceDescription, targetDefinition, showExplanations]
+      clearWith: [referenceType, showExplanations]
 
 
 
     - name: referenceDefinition
-      title: Reference and Target
+      title: Reference Definition
       type: Table
       visible: true
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: setting
           title: "Setting"
@@ -664,7 +648,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: test
           title: "Test"
@@ -684,7 +668,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: test
           title: "Test"
@@ -710,7 +694,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: test
           title: "Test"
@@ -744,14 +728,14 @@ items:
       title: Comparator Interpretation
       type: Html
       visible: (referenceType:consensus || referenceType:method)
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
 
     - name: comparatorDifferences
       title: Paired Agreement Differences
       type: Table
       visible: (referenceType:consensus && (statComp) || referenceType:method && (statComp))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: comparison
           title: "First minus second"
@@ -791,7 +775,7 @@ items:
       type: Table
       visible: (referenceType:consensus && (length(stratify) > 0) || referenceType:method && (length(stratify) > 0))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
       columns:
         - name: stratum
           title: "Stratum"
@@ -822,7 +806,7 @@ items:
       renderFun: .plotComparatorBar
       refs:
           - ggplot2
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
 
     - name: comparatorRadar
       title: Comparator Agreement (Radar)
@@ -833,7 +817,7 @@ items:
       renderFun: .plotComparatorRadar
       refs:
           - ggplot2
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
 
     - name: comparatorHeatmap
       title: Comparator Agreement (Heatmap)
@@ -844,7 +828,7 @@ items:
       renderFun: .plotComparatorHeatmap
       refs:
           - ggplot2
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, test1, test1Positive, test1Negative, test2, test2Positive, test2Negative, test3, test3Positive, test3Negative, excludeIndeterminate, statComp, mcnemarMethod, stratify, plot, radarplot, heatmap]
 
     - name: validationContext
       title: Validation Context
@@ -855,10 +839,8 @@ items:
       - cohortRole
       - samplingDesign
       - thresholdSource
-      - modelVersion
       - analysisUnit
       - referenceType
-      - referenceDescription
       columns:
       - name: setting
         title: Setting

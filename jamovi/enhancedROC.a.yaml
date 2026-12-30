@@ -10,7 +10,7 @@ jas: '1.2'
 description:
     main: >
         Clinical ROC analysis toolkit for comprehensive diagnostic performance
-        evaluation. Includes ROC curve analysis, Youden Index optimization,
+        evaluation. Includes ROC curve analysis, Youden's index optimization,
         sensitivity/specificity analysis, optimal cutoff determination, and
         comparative ROC analysis. Essential for biomarker validation, diagnostic
         test evaluation, and clinical decision support in medical research.
@@ -127,7 +127,7 @@ options:
       type: Bool
       default: true
       description: >
-          Find the optimal cutoff by maximizing the Youden index (sensitivity + specificity - 1),
+          Find the optimal cutoff by maximizing Youden's index (sensitivity + specificity - 1),
           subject to the minimum sensitivity/specificity below. When off, the cutoff closest to
           the top-left corner of the ROC curve is reported instead. The minimum sensitivity and
           specificity are used only by the Youden search; with this off they are not applied and a
@@ -150,7 +150,7 @@ options:
           the overall Youden optimum with no constraint. Raising it restricts the search, which is
           what you want for a screening test, but the reported cutoff is then the best one meeting
           your minimum rather than the Youden maximum - a notice says so when the two differ. Used
-          only when Youden index optimization is on.
+          only when Youden's index optimization is on.
 
     - name: specificityThreshold
       title: 'Minimum specificity'
@@ -163,7 +163,7 @@ options:
           the overall Youden optimum with no constraint. Raising it restricts the search, which is
           what you want for a confirmatory test, but the reported cutoff is then the best one
           meeting your minimum rather than the Youden maximum - a notice says so when the two
-          differ. Used only when Youden index optimization is on.
+          differ. Used only when Youden's index optimization is on.
 
     # Statistical Options
     - name: confidenceLevel
@@ -252,6 +252,8 @@ options:
             particular resamples drawn.
 
     # Comparison Options
+    # library-audit 2026-12-29 meddecide [LOW] DONE: a control is greyed while nothing reads it; each
+    #   enable: names exactly the options that use the value (comparisons, imbalance, workload, frozen report)
     - name: pairwiseComparisons
       title: "Pairwise comparisons"
       type: Bool
@@ -380,7 +382,7 @@ options:
       title: "ROC convex hull"
       type: Bool
       default: false
-      description: 'Calculate the ROC convex hull (operating points reachable by randomly mixing two cut-offs; in-sample, so optimistic)'
+      description: 'Calculate the ROC convex hull (operating points reachable by randomly mixing two cutoffs; in-sample, so optimistic)'
 
     # RETIRED - replaced by an automatic tie note under the AUC table (ties always count one half; the note gives the bounds).
 #     - name: tiedScoreHandling
@@ -409,7 +411,9 @@ options:
       default: 3.0
       min: 1.5
       max: 10.0
-      description: 'Ratio threshold for imbalance detection (e.g., 3.0 means 3:1 or 1:3 ratio)'
+      description: >
+          Ratio threshold for imbalance detection (e.g., 3.0 means 3:1 or 1:3 ratio). Used when Class
+          imbalance detection is on; when it is off, the imbalance warning uses 3:1.
 
     - name: showImbalanceWarning
       title: "Imbalance warning details"
@@ -479,10 +483,10 @@ options:
             name: research_comprehensive
       default: custom
       description: >
-          Sets how the optimal cutoff is searched for: each preset turns Youden index optimization
+          Sets how the optimal cutoff is searched for: each preset turns Youden's index optimization
           on and sets the minimums (Screening: sensitivity 0.90; Diagnostic validation: 0.80 and
           0.80; Confirmatory: specificity 0.95; Research: keeps the minimums you enter, so it differs
-          from Custom only by switching Youden optimization on). No other option changes. The
+          from Custom only by switching Youden's index optimization on). No other option changes. The
           controls a preset overrides are greyed while it is selected.
 
     # Advanced Output Options
@@ -525,6 +529,8 @@ options:
           resampled result is always shown.
 
     # Plotting Options
+    # library-audit 2026-12-29 meddecide [LOW] REJECTED: author's decision, own themes are by design; the
+    #   default follows jamovi's and the other looks are explicit choices drawn on top of ggtheme (guide §23)
     - name: plotTheme
       title: 'Plot theme'
       type: List
@@ -757,7 +763,7 @@ options:
       title: "Inverse net benefit and inverse Youden's index columns"
       type: Bool
       default: false
-      description: 'Show inverse net benefit and inverse Youden index; neither is a count of tests or reviews'
+      description: 'Show inverse net benefit and inverse Youden''s index; neither is a count of tests or reviews'
 
     - name: clinicalUtilityCurve
       title: "Clinical utility curve"
@@ -830,7 +836,7 @@ options:
       options:
           - title: 'Bootstrap validation'
             name: bootstrap
-          - title: 'Cross-Validation'
+          - title: 'Cross-validation'
             name: cv
           - title: 'Both methods'
             name: both

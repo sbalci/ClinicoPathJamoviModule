@@ -293,7 +293,7 @@ test_that("a negative level identical to the positive level is rejected", {
     expect_error(
         prv$.processSingleTest(prepared$data, "t1", "Pos", "gold", "Pos", 1,
                                testNLevel = "Pos", goldNLevel = "Neg"),
-        "Validation failed")
+        "positive and negative levels")
 })
 
 
@@ -440,7 +440,7 @@ test_that("duplicate test selections are rejected", {
             test2 = "t1", test2Positive = "Pos", test2Negative = "Neg",
             test3 = NULL, test3Positive = NULL, test3Negative = NULL,
             stratify = NULL),
-        "Validation failed"
+        "Duplicate"
     )
 })
 
@@ -454,7 +454,7 @@ test_that("the reference variable cannot be reused as a test", {
             test2 = "t2", test2Positive = "Pos", test2Negative = "Neg",
             test3 = NULL, test3Positive = NULL, test3Negative = NULL,
             stratify = NULL),
-        "Validation failed"
+        "Reference"
     )
 })
 

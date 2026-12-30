@@ -50,7 +50,7 @@ test_that("LR-03 the 0.500 fallback threshold is not labelled Youden index", {
   expect_equal(th$value, "0.500")
   expect_equal(th$interpretation, "Default (no discrimination)")
   ok <- rf_run(rf_signal(), outcome = "dx", outcomeLevel = "ev", explanatory = paste0("x", 1:4))
-  expect_equal(rf_row(ok$performance, "threshold")$interpretation, "Youden index")
+  expect_equal(rf_row(ok$performance, "threshold")$interpretation, "Youden's index")
 })
 
 test_that("LR-04 the scoring-method reference row names the fitted penalty", {

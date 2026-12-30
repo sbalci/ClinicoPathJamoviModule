@@ -218,6 +218,7 @@ test_that("P-15: schema wiring - bootstrap controls stay live, stratifiedBootstr
     expect_match(controls$comparisonMethod$enable, "statisticalComparison", fixed = TRUE)
     expect_match(controls$bootstrapMethod$enable, "bootstrapPartialAUC", fixed = TRUE)
     expect_match(controls$prevalence$enable, "useObservedPrevalence", fixed = TRUE)
-    # the additional prevalence scenarios use it even with observed prevalence (Codex review)
-    expect_null(controls$workloadPopulationSize$enable)
+    # the additional prevalence scenarios use it even with observed prevalence (Codex review), so it
+    # follows the workload table and not useObservedPrevalence
+    expect_identical(controls$workloadPopulationSize$enable, "(clinicalImpact)")
 })

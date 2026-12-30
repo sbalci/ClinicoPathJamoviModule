@@ -122,14 +122,26 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Fixed-row tables: every row is laid down here; .run() only fills the values.
+                private$.layFixedRows()
+                # Row labels hold variable names: show "<LOD" as text here too, as .run() does.
+                .safeResultLabels(self$results)
+            },
+            # Lays every row the options determine, labels filled and the other cells blank. .run()
+            # lays them again (.resetResults), so a cell this run cannot compute is blank and never
+            # last run's number.
+            .layFixedRows = function() {
                 fixed <- private$.fixedRowTables()
                 for (nm in names(fixed)) {
                     spec <- fixed[[nm]]
                     if (!isTRUE(spec$show)) next
+                    tbl <- private$.resultItem(nm)
+                    .deleteTableRows(tbl)
+                    cols <- vapply(tbl$columns, function(cl) cl$name, character(1))
+                    blank <- stats::setNames(as.list(rep("", length(cols))), cols)
                     for (key in names(spec$rows)) {
-                        values <- list()
-                        values[[spec$column]] <- unname(spec$rows[[key]])
-                        private$.resultItem(nm)$addRow(rowKey = key, values = values)
+                        values <- blank
+                        values[spec$column] <- as.list(unname(spec$rows[[key]]))
+                        tbl$addRow(rowKey = key, values = values)
                     }
                 }
             },
@@ -138,8 +150,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # agreementSampleSizeTable have a fixed row set, so .init() scaffolds the rows and .run()
             # fills them with setRow()
             # Each entry: `show` = the options that make the table visible (the same options that
-            # guard its fill code in .run()), `column` = the label column, `rows` = rowKey -> label.
+            # guard its fill code in .run()), `column` = the label column(s), `rows` = rowKey -> label(s).
             # Rows a run cannot compute stay blank. Reads options only: .init() has no data.
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: one row per rater, rater pair or agreement
+            #   level is known from the options, so those tables are laid here too instead of being added by .run().
             .fixedRowTables = function() {
                 o <- self$options
                 ss_metric <- private$.ssMetricLabel()
@@ -155,7 +169,57 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # The ICC sample size does not depend on the number of categories
                 if (identical(o$ssMetric, "icc")) ss_rows <- ss_rows[names(ss_rows) != "n_cat"]
 
+                # One row per rater or per rater pair. unique(): a repeated selection is refused by
+                # .validateInputs(), but .init() runs before that and row keys must not repeat.
+                vars <- unique(as.character(o$vars))
+                pairs <- if (length(vars) >= 2) utils::combn(length(vars), 2, simplify = FALSE) else list()
+                names(pairs) <- vapply(pairs, paste, character(1), collapse = "_")
+                pair_rows <- vapply(pairs, function(p) paste(vars[p[1]], "vs", vars[p[2]]), character(1))
+                rater_rows <- stats::setNames(vars, vars)
+                rater_id_rows <- stats::setNames(vars, paste0("r", seq_along(vars), recycle0 = TRUE))
+                intra_raters <- names(private$.intraRaterReads(vars)$repeated)
+                cond_b <- as.character(o$conditionBVars)
+                paired_two <- length(vars) == 2L
+
                 list(
+                    linCCCTable = list(show = isTRUE(o$linCCC), column = "comparison", rows = pair_rows),
+                    tdiTable = list(show = isTRUE(o$tdi), column = "comparison", rows = pair_rows),
+                    allPairsKappaTable = list(
+                        show = isTRUE(o$allPairsKappa) && length(vars) >= 3,
+                        column = c("rater_a", "rater_b"),
+                        rows = lapply(pairs, function(p) vars[p])),
+                    # Ranked rows are ordered by kappa, so only .run() can lay them.
+                    pairwiseKappaTable = list(
+                        show = isTRUE(o$pairwiseKappa) && !isTRUE(o$rankRaters) && !is.null(o$referenceRater),
+                        column = "rater",
+                        rows = rater_rows[!(vars %in% o$referenceRater)]),
+                    levelInfoTable = list(
+                        show = isTRUE(o$showLevelInfo) && length(vars) >= 2, column = "variable",
+                        rows = stats::setNames(vars, seq_along(vars))),
+                    raterClusterTable = list(
+                        show = isTRUE(o$raterClustering) && length(vars) >= 3, column = "rater", rows = rater_rows),
+                    interIntraRaterIntraTable = list(
+                        show = isTRUE(o$interIntraRater), column = "rater",
+                        rows = stats::setNames(intra_raters, intra_raters)),
+                    loaTable = list(
+                        show = isTRUE(o$loaVariable) && isTRUE(o$showLoaTable) && length(vars) >= 2,
+                        column = "loa_category",
+                        rows = { lv <- private$.loaCategories(); stats::setNames(lv, lv) }),
+                    pairedAgreementTable = list(
+                        show = isTRUE(o$pairedAgreementTest) && length(vars) >= 2 &&
+                            length(cond_b) >= 2 && !anyDuplicated(cond_b),
+                        column = "metric",
+                        # Kappa compares panels of one size only; .run() names the weighting that ran.
+                        rows = c(pct_agree = .("Proportion of exact agreement"),
+                                 if (length(cond_b) == length(vars))
+                                     c(kappa = private$.kappaLabel(if (paired_two) 2L else 3L,
+                                         if (paired_two) o$wght else "unweighted", exact = isTRUE(o$exct))))),
+                    categoryDistributionTable = list(
+                        show = isTRUE(o$gradingDesign) && length(vars) >= 2, column = "pathologist",
+                        rows = c(rater_id_rows, all = .("All pathologists"))),
+                    pathologistTable = list(
+                        show = (isTRUE(o$perPathologist) || isTRUE(o$severityModel)) && length(vars) >= 2,
+                        column = "pathologist", rows = rater_id_rows),
                     varianceDecompositionTable = list(
                         show = isTRUE(o$hierarchicalKappa) && isTRUE(o$varianceDecomposition),
                         column = "component",
@@ -206,6 +270,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                  rho = if (!is.null(o$clusterVariable)) .("Latent ICC(2,1), across institutions")
                                        else .("Latent ICC(2,1)"),
                                  kappa_m = .("Model-based kappa (Nelson & Edwards)"))))
+            },
+            .loaCategories = function() {
+                if (identical(self$options$detailLevel, "simple")) c("All Agreed", "Majority Agreed", "No Agreement")
+                else c("Absolute", "High", "Moderate", "Low", "Poor")
+            },
+            # Rater and time point read from the column names ("Rater1_Time1"). `reads`: rater -> its
+            # columns; `repeated`: the raters with two or more. Names only, so .init() can use it.
+            .intraRaterReads = function(var_names) {
+                separator <- self$options$interIntraSeparator
+                if (is.null(separator) || !nzchar(separator)) return(list(reads = list(), repeated = list()))
+                raters <- vapply(strsplit(var_names, separator, fixed = TRUE),
+                                 function(parts) if (length(parts) >= 2 && nzchar(parts[1])) parts[1] else NA_character_,
+                                 character(1))
+                reads <- split(var_names, raters)
+                list(reads = reads, repeated = reads[lengths(reads) >= 2])
             },
             # ONE kappa vocabulary for the whole analysis. Five displayed cells named the
             # same coefficient three different ways - "Cohen's \u03BA" on the paired table,
@@ -504,7 +583,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     )
                 }, error = function(e) NULL)
             },
-
 
             # Stuart-Maxwell and Bhapkar on the SQUARE table over every category either
             # rater used, matched by name (Agresti 2013, sec. 11.3). Replaces the irr
@@ -966,7 +1044,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td><td style='padding: 2px 0;'>",
                     .("Almost perfect agreement"),
                     "</td></tr>\n                        </table>\n                        <p style='margin: 8px 0 0 0; font-size: 11px; color: inherit;'>",
-                    jmvcore::format(.("Note: These cutoffs are adapted from Landis {tag1} Koch (1977), who put a value exactly on a cut-point (0.20, 0.40, 0.60, 0.80) in the band below; this analysis puts it in the band above. Different coefficient families originate from distinct statistical traditions (e.g., Krippendorff 2004 for Alpha, Cicchetti 1994 / Koo {tag2} Li 2016 for ICC) with different benchmark thresholds."), tag1 = "&amp;", tag2 = "&amp;"),
+                    jmvcore::format(.("Note: These cutoffs are adapted from Landis {tag1} Koch (1977), who put a value exactly on a cutoff (0.20, 0.40, 0.60, 0.80) in the band below; this analysis puts it in the band above. Different coefficient families originate from distinct statistical traditions (e.g., Krippendorff 2004 for Alpha, Cicchetti 1994 / Koo {tag2} Li 2016 for ICC) with different benchmark thresholds."), tag1 = "&amp;", tag2 = "&amp;"),
                     "</p>\n                    </div>\n                </div>\n            </div>\n            "
                 )
                 )
@@ -1740,7 +1818,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td>\n                            <td style='padding: 5px;'>",
                     .("Outstanding agreement"),
                     "</td>\n                        </tr>\n                    </table>\n                    <p style='margin: 10px 0 0 0; font-size: 13px;'>",
-                    jmvcore::format(.("Finn (1970) proposed no interpretive bands for this coefficient himself. The 0.40, 0.60 and 0.75 cut-points follow the Cicchetti (1994) reliability convention, which was written for the ICC and for kappa rather than for Finn's coefficient; the split at 0.90 into Excellent and Outstanding is this module's own. They are not the Landis {tag1} Koch (1977) kappa bands or the Koo {tag2} Li (2016) ICC bands used elsewhere in this analysis, so the same number is described differently there."), tag1 = "&amp;", tag2 = "&amp;"),
+                    jmvcore::format(.("Finn (1970) proposed no interpretive bands for this coefficient himself. The 0.40, 0.60 and 0.75 cutoffs follow the Cicchetti (1994) reliability convention, which was written for the ICC and for kappa rather than for Finn's coefficient; the split at 0.90 into Excellent and Outstanding is this module's own. They are not the Landis {tag1} Koch (1977) kappa bands or the Koo {tag2} Li (2016) ICC bands used elsewhere in this analysis, so the same number is described differently there."), tag1 = "&amp;", tag2 = "&amp;"),
                     "</p>\n                    <p style='margin: 10px 0 0 0; font-size: 13px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Statistical test:{tag2} F-test evaluates if agreement is significantly better than chance.\n                        Significant p-value (< 0.05) indicates reliable agreement beyond random variation."), tag1 = "<strong>", tag2 = "</strong>"), "\n                    "),
                     "</p>\n                </div>\n\n                <div style='margin-top: 15px; padding: 10px; background-color: rgba(88, 88, 88, 0.06); border-radius: 4px; color: inherit;'>\n                    <p style='margin: 0; font-size: 12px; color: inherit;'>",
@@ -1996,7 +2074,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # ICC and kappa, not for Finn's r - say that too.
                         self$results$lightKappaTableGroup$finnTable$setNote(
                             "scale",
-                            .("The labels use the 0, 0.40, 0.60, 0.75 and 0.90 cut-points; below 0 the raters disagree more than uniform random rating on the s-point scale would. Finn (1970) proposed no interpretive bands for this coefficient himself. The first three follow the Cicchetti (1994) reliability convention, which was written for the ICC and for kappa rather than for Finn's coefficient; the split at 0.90 into Excellent and Outstanding is this module's own. These are not the Landis & Koch (1977) kappa bands or the Koo & Li (2016) ICC bands used elsewhere in this analysis, so the same number is described differently there; report the coefficient itself.")
+                            .("The labels use the 0, 0.40, 0.60, 0.75 and 0.90 cutoffs; below 0 the raters disagree more than uniform random rating on the s-point scale would. Finn (1970) proposed no interpretive bands for this coefficient himself. The first three follow the Cicchetti (1994) reliability convention, which was written for the ICC and for kappa rather than for Finn's coefficient; the split at 0.90 into Excellent and Outstanding is this module's own. These are not the Landis & Koch (1977) kappa bands or the Koo & Li (2016) ICC bands used elsewhere in this analysis, so the same number is described differently there; report the coefficient itself.")
                         )
                     },
                     error = function(e) {
@@ -2299,7 +2377,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         )
                         self$results$lightKappaTableGroup$kendallWTable$setNote(
                             "scale",
-                            sprintf(.("W is about 1/m, not 0, for raters who agree no better than chance, so the label is read from the average Spearman correlation between raters, %s here, which is 0 at chance. The labels use the 0.20, 0.40, 0.60 and 0.80 cut-points on that value, half-open, so a value landing exactly on a cut-point takes the higher band; at -0.30 or below the label flags a possibly reversed scale instead. Kendall (1939) publishes no interpretive bands, so these are a display convention of this module and not a standard; report the coefficient itself."),
+                            sprintf(.("W is about 1/m, not 0, for raters who agree no better than chance, so the label is read from the average Spearman correlation between raters, %s here, which is 0 at chance. The labels use the 0.20, 0.40, 0.60 and 0.80 cutoffs on that value, half-open, so a value landing exactly on a cutoff takes the higher band; at -0.30 or below the label flags a possibly reversed scale instead. Kendall (1939) publishes no interpretive bands, so these are a display convention of this module and not a standard; report the coefficient itself."),
                                     if (is.finite(r_bar)) sprintf("%.3f", r_bar) else .("undefined"))
                         )
                     },
@@ -2859,7 +2937,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (n_raters == 2) sprintf(
                                 .("Interpretation: %1$s (rho = %2$.3f, one rater pair). The correlation shows whether the raters rank cases similarly, not whether they give the same rating."),
                                 interp, mean_rho)
-                            else sprintf(.("Interpretation: %1$s (Mean \u03C1 = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive correlations indicate raters rank cases similarly. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_rho, min_rho, max_rho, if (max_rho - min_rho < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
+                            else sprintf(.("Interpretation: %1$s (Mean \u03C1 = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive correlations indicate raters rank cases similarly. The pairwise values are called consistent when they span less than 0.20; that cutoff is this module's display convention, not a published rule."), interp, mean_rho, min_rho, max_rho, if (max_rho - min_rho < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
                         )
 
                         # Disclose the per-pair n: each correlation uses only the cases
@@ -2873,7 +2951,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # this kind and stops short of claiming these bands ARE his.
                         self$results$lightKappaTableGroup$meanSpearmanTable$setNote(
                             "scale",
-                            .("The labels use the 0.30, 0.50, 0.70 and 0.90 cut-points. Spearman (1904) proposed no interpretive bands for the coefficient himself; cut-points of this kind come from a widely used rule of thumb for correlation strength, of the sort Mukaka (2012) sets out for medical research. Several such conventions are in circulation and they disagree with one another, so report the coefficient itself and say which convention you are reading it against.")
+                            .("The labels use the 0.30, 0.50, 0.70 and 0.90 cutoffs. Spearman (1904) proposed no interpretive bands for the coefficient himself; cutoffs of this kind come from a widely used rule of thumb for correlation strength, of the sort Mukaka (2012) sets out for medical research. Several such conventions are in circulation and they disagree with one another, so report the coefficient itself and say which convention you are reading it against.")
                         )
                         self$results$lightKappaTableGroup$meanSpearmanTable$setNote(
                             "pairwise",
@@ -3179,7 +3257,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (n_raters == 2) sprintf(
                                 .("Interpretation: %1$s (r = %2$.3f, one rater pair). Correlation measures linear association, not absolute agreement."),
                                 interp, mean_r)
-                            else sprintf(.("Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations indicate measurements vary together linearly. Note: Correlation measures association, not absolute agreement. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_r, min_r, max_r, if (max_r - min_r < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
+                            else sprintf(.("Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations indicate measurements vary together linearly. Note: Correlation measures association, not absolute agreement. The pairwise values are called consistent when they span less than 0.20; that cutoff is this module's display convention, not a published rule."), interp, mean_r, min_r, max_r, if (max_r - min_r < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
                         )
 
                         # Disclose the per-pair n: each correlation uses only the cases
@@ -3192,7 +3270,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # as the source of these particular bands.
                         self$results$iccGroup$meanPearsonTable$setNote(
                             "scale",
-                            .("The labels use the 0.30, 0.50, 0.70 and 0.90 cut-points. Pearson (1895) proposed no interpretive bands for the coefficient himself; cut-points of this kind come from a widely used rule of thumb for correlation strength, of the sort Mukaka (2012) sets out for medical research. Several such conventions are in circulation and they disagree with one another, so report the coefficient itself and say which convention you are reading it against.")
+                            .("The labels use the 0.30, 0.50, 0.70 and 0.90 cutoffs. Pearson (1895) proposed no interpretive bands for the coefficient himself; cutoffs of this kind come from a widely used rule of thumb for correlation strength, of the sort Mukaka (2012) sets out for medical research. Several such conventions are in circulation and they disagree with one another, so report the coefficient itself and say which convention you are reading it against.")
                         )
                         self$results$iccGroup$meanPearsonTable$setNote(
                             "pairwise",
@@ -3444,6 +3522,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 self$results$iccGroup$linCCCExplanation$setContent(html_content)
             },
+            .fewPairsNote = function() .("Fewer than 10 paired observations for this pair of raters, so no estimate is given."),
             .calculateLinCCC = function(ratings) {
                 # Calculate Lin's Concordance Correlation Coefficient for all pairwise comparisons
 
@@ -3499,8 +3578,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         for (i in 1:(n_raters - 1)) {
                             for (j in (i + 1):n_raters) {
                                 pair_ok <- !is.na(ratings_complete[[i]]) & !is.na(ratings_complete[[j]])
+                                row_key <- paste0(i, "_", j)
+                                blank_row <- list(ccc = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
+                                                  pearson_r = NA_real_, bias_factor = NA_real_)
                                 if (sum(pair_ok) < 10) {
                                     n_omitted <- n_omitted + 1L
+                                    .fillRow(cccTable, row_key, list(subjects = sum(pair_ok)))
+                                    .footnoteMissingCells(cccTable, row_key, blank_row, private$.fewPairsNote())
                                     next
                                 }
                                 x <- ratings_complete[[i]][pair_ok]
@@ -3517,19 +3601,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                                 # Guard against zero variance
                                 if (sd_x < .Machine$double.eps || sd_y < .Machine$double.eps) {
-                                    cccTable$addRow(rowKey = paste0(i, "_", j), list(
-                                        comparison = comparison_name,
-                                        subjects = n_pair,
-                                        ccc = NA_real_,
-                                        ci_lower = NA_real_,
-                                        ci_upper = NA_real_,
-                                        pearson_r = NA_real_,
-                                        bias_factor = NA_real_,
-                                        # The verdict a clinician actually reads was a bare English literal spliced
-                                        # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                        # sentence with an English conclusion in it. The msgid is the literal itself.
-                                        interpretation = .("Cannot compute: one rater has zero variance (all values identical)")
-                                    ))
+                                    no_variance <- .("Cannot compute: one rater has zero variance (all values identical)")
+                                    .fillRow(cccTable, row_key, list(
+                                        comparison = comparison_name, subjects = n_pair, interpretation = no_variance))
+                                    .footnoteMissingCells(cccTable, row_key, blank_row, no_variance)
                                     next
                                 }
 
@@ -3640,7 +3715,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     interp <- .("Almost perfect concordance")
                                 }
 
-                                cccTable$addRow(rowKey = paste0(i, "_", j), list(
+                                .fillRow(cccTable, row_key, list(
                                     comparison = comparison_name,
                                     subjects = n_pair,
                                     ccc = ccc,
@@ -3653,7 +3728,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             }
                         }
 
-                        if (cccTable$rowCount == 0L && n_omitted > 0L) {
+                        if (n_omitted == choose(n_raters, 2)) {
                             private$.subAnalysisFailed(
                                 cccTable,
                                 .("No rater pair has at least 10 complete observations for Lin's CCC.")
@@ -3685,7 +3760,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         cccTable$setNote("pairwise",
                             if (n_omitted > 0)
-                                sprintf(.("Each row uses the cases that both raters in that pair scored (pairwise-complete), so the Cases count can differ between rows. %d pair(s) with fewer than 10 paired observations are omitted."), n_omitted)
+                                sprintf(.("Each row uses the cases that both raters in that pair scored (pairwise-complete), so the Cases count can differ between rows. %d pair(s) with fewer than 10 paired observations are left blank."), n_omitted)
                             else
                                 .("Each row uses the cases that both raters in that pair scored (pairwise-complete), so the Cases count can differ between rows."))
                         cccTable$setNote(
@@ -4179,7 +4254,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             c(lower = if (l >= 1L) v[l] else NA_real_,
                               upper = if (!is.na(u) && u <= n) v[u] else NA_real_)
                         }
-                        tdiTable$setNote("pairwise", .("Each row uses the cases that <b>both</b> raters in that pair scored (pairwise-complete), so the Cases count can differ between rows. Rows with fewer than 10 paired observations are omitted."))
+                        tdiTable$setNote("pairwise", .("Each row uses the cases that <b>both</b> raters in that pair scored (pairwise-complete), so the Cases count can differ between rows. Rows with fewer than 10 paired observations are left blank."))
 
                         for (i in 1:(n_raters - 1)) {
                             for (j in (i + 1):n_raters) {
@@ -4189,14 +4264,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 x <- ratings[[i]][pair_ok]
                                 y <- ratings[[j]][pair_ok]
                                 n_pair <- length(x)
+                                row_key <- paste0(i, "_", j)
 
                                 comparison_name <- paste(rater_names[i], "vs", rater_names[j])
 
                                 if (n_pair < 10) {
-                                    # Too few pairs for a quantile-based TDI; skip this
-                                    # pair rather than publish an unstable estimate.
-                                    # `next` is safe here: this for-loop body is not
-                                    # inside a tryCatch of its own.
+                                    # Too few pairs for a quantile-based TDI: keep the row, blank,
+                                    # rather than publish an unstable estimate.
+                                    .fillRow(tdiTable, row_key, list(
+                                        subjects = n_pair, coverage_prob = coverage, acceptable_limit = acceptable_limit))
+                                    .footnoteMissingCells(tdiTable, row_key,
+                                        list(tdi_estimate = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_),
+                                        private$.fewPairsNote())
                                     next
                                 }
 
@@ -4282,7 +4361,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     }
                                 }
 
-                                tdiTable$addRow(rowKey = paste0(i, "_", j), list(
+                                .fillRow(tdiTable, row_key, list(
                                     comparison = comparison_name,
                                     # This pair's own complete-pair count, not the
                                     # listwise-complete count shared by every row.
@@ -4761,7 +4840,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             else NULL)
                         self$results$specificAgreementGroup$specificAgreementTable$setNote(
                             "scale",
-                            .("The 0.60, 0.75 and 0.90 cut-points are display conventions. Report the proportions and uncertainty. Clinical acceptability depends on the intended use.")
+                            .("The 0.60, 0.75 and 0.90 cutoffs are display conventions. Report the proportions and uncertainty. Clinical acceptability depends on the intended use.")
                         )
                         if (collapse_negative) {
                             self$results$specificAgreementGroup$specificAgreementTable$setNote(
@@ -6605,7 +6684,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         cluster_sizes <- table(cluster_assign)
 
                         for (i in 1:n_raters) {
-                            table$addRow(rowKey = rater_names[i], values = list(
+                            .fillRow(table, rater_names[i], list(
                                 rater = rater_names[i],
                                 cluster = cluster_assign[i],
                                 cluster_size = cluster_sizes[cluster_assign[i]],
@@ -7187,7 +7266,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td><td style='padding: 8px;'>",
                     .("Training, protocols, replicate reads"),
                     "</td></tr>\n                    </table>\n                    <p style='margin: 10px 0 0 0; font-size: 13px;'>",
-                    paste0("\n                        ", .("These cut-points are this module's display convention for describing the share in words - they have no published source and no diagnostic status, so read the share and the two variance components rather than the row you land in."), "\n                    "),
+                    paste0("\n                        ", .("These cutoffs are this module's display convention for describing the share in words - they have no published source and no diagnostic status, so read the share and the two variance components rather than the row you land in."), "\n                    "),
                     "</p>\n                    <p style='margin: 10px 0 0 0; font-size: 13px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Worked example:{tag2} four pathologists score Ki-67 (0 to 100%) on 60 cases manually and with software that reads about 6 points lower.\n                        Rater component 9.1, residual 3.2, between-case variance 140: random share 0.26, so most of the disagreement is the offset and a calibration factor is the first fix.\n                        The same data with no offset but noisy reads would show a rater component near 0 and a random share near 1."), tag1 = "<strong>", tag2 = "</strong>"), "\n                    "),
                     "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
@@ -7435,7 +7514,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # note says so and the verdicts describe rather than prescribe.
                             self$results$maxwellREGroup$maxwellRETable$setNote(
                                 "bands",
-                                .("The sentence in the Interpretation column splits the random share at 0.30, 0.50 and 0.70. These cut-points are this module's convention for putting the share into words; no published source defines them and they carry no diagnostic status. Read the share itself and the two variance components beside it, not the label. A low random share implies the disagreement is an offset that a calibration factor or a shared reference set can remove; a high one implies it is case-by-case noise, which instead points to protocol standardization, training, or averaging replicate reads.")
+                                .("The sentence in the Interpretation column splits the random share at 0.30, 0.50 and 0.70. These cutoffs are this module's convention for putting the share into words; no published source defines them and they carry no diagnostic status. Read the share itself and the two variance components beside it, not the label. A low random share implies the disagreement is an offset that a calibration factor or a shared reference set can remove; a high one implies it is case-by-case noise, which instead points to protocol standardization, training, or averaging replicate reads.")
                             )
                         }
 
@@ -7714,22 +7793,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             return()
                         }
 
-                        # Parse column names to extract rater ID and timepoint
-                        parsed <- lapply(var_names, function(vname) {
-                            parts <- strsplit(vname, separator, fixed = TRUE)[[1]]
-                            if (length(parts) >= 2) {
-                                list(
-                                    original = vname,
-                                    rater = parts[1],
-                                    timepoint = paste(parts[-1], collapse = separator)
-                                )
-                            } else {
-                                NULL
-                            }
-                        })
-
-                        # Remove NULL entries (columns without separator)
-                        parsed <- Filter(Negate(is.null), parsed)
+                        # Rater ID and time point from the column names; columns without the separator are left out
+                        read_cols <- private$.intraRaterReads(var_names)
+                        rater_data <- read_cols$reads
+                        parsed <- var_names[var_names %in% unlist(rater_data, use.names = FALSE)]
 
                         if (length(parsed) < 2) {
                             private$.subAnalysisFailed(self$results$maxwellREGroup$interIntraRaterIntraTable,
@@ -7740,12 +7807,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             return()
                         }
 
-                        # Organize by rater
-                        rater_data <- split(parsed, sapply(parsed, function(x) x$rater))
-
-                        # Check that each rater has multiple timepoints
-                        rater_timepoints <- sapply(rater_data, length)
-                        valid_raters <- names(rater_timepoints[rater_timepoints >= 2])
+                        # Each rater needs at least two time points
+                        rater_timepoints <- lengths(rater_data)
+                        valid_raters <- names(read_cols$repeated)
 
                         if (length(valid_raters) == 0) {
                             private$.subAnalysisFailed(self$results$maxwellREGroup$interIntraRaterIntraTable,
@@ -7781,8 +7845,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # rater's NULL erase the note an earlier rater had set.
                         intra_weight_dropped <- character(0)
 
+                        # A rater whose coefficient cannot be computed keeps the row, blank, with the reason.
+                        intra_blank_row <- function(rater, n_cases, n_timepoints, statistic_name, reason) {
+                            .fillRow(intraTable, rater, list(rater = rater, n_cases = n_cases,
+                                n_timepoints = n_timepoints, statistic_name = statistic_name, interpretation = reason))
+                            .footnoteMissingCells(intraTable, rater,
+                                list(value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_, p = NA_real_), reason)
+                        }
+
                         for (rater in valid_raters) {
-                            rater_cols <- sapply(rater_data[[rater]], function(x) x$original)
+                            rater_cols <- rater_data[[rater]]
 
                             # Get all pairwise combinations of timepoints for this rater
                             n_timepoints <- length(rater_cols)
@@ -7811,20 +7883,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             n_cases <- length(data1)
 
                             if (n_cases < 5) {
-                                intraTable$addRow(rowKey = rater, list(
-                                    rater = rater,
-                                    n_cases = n_cases,
-                                    n_timepoints = n_timepoints,
-                                    statistic_name = "N/A",
-                                    value = NA,
-                                    ci_lower = NA,
-                                    ci_upper = NA,
-                                    p = NA,
-                                    # The verdict a clinician actually reads was a bare English literal spliced
-                                    # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                    # sentence with an English conclusion in it. The msgid is the literal itself.
-                                    interpretation = .("Insufficient data")
-                                ))
+                                intra_blank_row(rater, n_cases, n_timepoints, "N/A", .("Insufficient data"))
                                 next
                             }
 
@@ -7855,7 +7914,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                                         interp <- private$.iccBandWithCI(icc_value, ci_lower, ci_upper)
 
-                                        intraTable$addRow(rowKey = rater, list(
+                                        .fillRow(intraTable, rater, list(
                                             rater = rater,
                                             n_cases = n_cases,
                                             n_timepoints = n_timepoints,
@@ -7867,36 +7926,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                             interpretation = interp
                                         ))
                                     } else {
-                                        intraTable$addRow(rowKey = rater, list(
-                                            rater = rater,
-                                            n_cases = n_cases,
-                                            n_timepoints = n_timepoints,
-                                            statistic_name = "ICC(2,1)",
-                                            value = NA,
-                                            ci_lower = NA,
-                                            ci_upper = NA,
-                                            p = NA,
-                                            # The verdict a clinician actually reads was a bare English literal spliced
-                                            # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                            # sentence with an English conclusion in it. The msgid is the literal itself.
-                                            interpretation = .("ICC calculation failed")
-                                        ))
+                                        intra_blank_row(rater, n_cases, n_timepoints, "ICC(2,1)", .("ICC calculation failed"))
                                     }
                                 } else {
-                                    intraTable$addRow(rowKey = rater, list(
-                                        rater = rater,
-                                        n_cases = n_cases,
-                                        n_timepoints = n_timepoints,
-                                        statistic_name = "N/A",
-                                        value = NA,
-                                        ci_lower = NA,
-                                        ci_upper = NA,
-                                        p = NA,
-                                        # The verdict a clinician actually reads was a bare English literal spliced
-                                        # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                        # sentence with an English conclusion in it. The msgid is the literal itself.
-                                        interpretation = .("irr package required")
-                                    ))
+                                    intra_blank_row(rater, n_cases, n_timepoints, "N/A", .("irr package required"))
                                 }
                             } else {
                                 # Categorical/ordinal data - use kappa
@@ -8024,7 +8057,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     # Interpretation
                                     interp <- private$.kappaBandLabel(kappa_value)
 
-                                    intraTable$addRow(rowKey = rater, list(
+                                    .fillRow(intraTable, rater, list(
                                         rater = rater,
                                         n_cases = n_cases,
                                         n_timepoints = n_timepoints,
@@ -8041,20 +8074,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                             list(ci_lower = ci_lower, ci_upper = ci_upper),
                                             .("No interval: no finite non-null standard error for this rater's table."))
                                 } else {
-                                    intraTable$addRow(rowKey = rater, list(
-                                        rater = rater,
-                                        n_cases = n_cases,
-                                        n_timepoints = n_timepoints,
-                                        statistic_name = "N/A",
-                                        value = NA,
-                                        ci_lower = NA,
-                                        ci_upper = NA,
-                                        p = NA,
-                                        # The verdict a clinician actually reads was a bare English literal spliced
-                                        # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                        # sentence with an English conclusion in it. The msgid is the literal itself.
-                                        interpretation = .("irr package required")
-                                    ))
+                                    intra_blank_row(rater, n_cases, n_timepoints, "N/A", .("irr package required"))
                                 }
                             }
                         }
@@ -8090,7 +8110,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # Calculate inter-rater reliability across all columns
                         # Use the same approach as overall agreement calculation
                         failing_phase <- "inter"
-                        all_cols <- sapply(parsed, function(x) x$original)
+                        all_cols <- parsed
                         inter_ratings <- ratings[, all_cols, drop = FALSE]
                         # Measurement or category codes, by the analysis-wide rule and on
                         # the WHOLE columns (as the intra rows above decide it). By class
@@ -8709,7 +8729,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}p = 0.12:{tag2} No marginal shift in category usage was detected between the two clones"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Conclusion:{tag2} A non-significant test is not an equivalence test, so this does not establish that the clones may be used in place of one another. That would need an equivalence design with a prespecified margin - concordance at the TPS cutpoints that change category - and adequate power"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Conclusion:{tag2} A non-significant test is not an equivalence test, so this does not establish that the clones may be used in place of one another. That would need an equivalence design with a prespecified margin - concordance at the TPS cutoffs that change category - and adequate power"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    </ul>\n\n                    <p style='margin: 0 0 10px 0; font-weight: bold;'>",
                     .("5. Rater Drift Detection (Longitudinal Quality Control):"),
                     "</p>\n                    <ul style='margin: 0; padding-left: 20px; line-height: 1.6;'>\n                        <li>",
@@ -9438,11 +9458,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # Insufficient data for this rater
                         kappa_results[[rater_name]] <- list(
                             rater = rater_name,
-                            subjects = 0,
-                            kappa = NA,
-                            z = NA,
-                            p = NA,
-                            error = "Insufficient complete cases"
+                            subjects = nrow(pairwise_clean),
+                            kappa = NA_real_,
+                            z = NA_real_,
+                            p = NA_real_,
+                            error = .("Fewer than 2 cases were rated by both this rater and the reference rater, so no kappa is given.")
                         )
                         next
                     }
@@ -9478,10 +9498,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             kappa_results[[rater_name]] <<- list(
                                 rater = rater_name,
                                 subjects = nrow(pairwise_clean),
-                                kappa = NA,
-                                z = NA,
-                                p = NA,
-                                error = e$message
+                                kappa = NA_real_,
+                                z = NA_real_,
+                                p = NA_real_,
+                                error = sprintf(.("Kappa could not be computed: %s"), jmvcore::htmlEscape(e$message))
                             )
                         }
                     )
@@ -9522,14 +9542,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         row_values$rank <- result$rank
                     }
 
-                    pairwise_table$addRow(rowKey = result$rater, values = row_values)
+                    .fillRow(pairwise_table, result$rater, row_values)
 
                     # Add interpretation or error note
                     if (!is.null(result$error)) {
-                        pairwise_table$addFootnote(
-                            rowKey = result$rater, col = "kappa",
-                            sprintf("Error: %s", jmvcore::htmlEscape(result$error))
-                        )
+                        .footnoteMissingCells(pairwise_table, result$rater, row_values[c("kappa", "z", "p")], result$error)
                     } else if (!is.na(result$kappa)) {
                         # Add interpretation. Sentence form, so "Worse than chance"
                         # and "Not estimable" both read correctly where the old prose
@@ -9541,8 +9558,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             rowKey = result$rater, col = "kappa",
                             sprintf(.("Agreement with the reference rater: %1$s"), interp))
                     } else {
-                        pairwise_table$addFootnote(
-                            rowKey = result$rater, col = "kappa",
+                        .footnoteMissingCells(pairwise_table, result$rater, row_values[c("kappa", "z", "p")],
                             .("Not estimable: this rater and the reference rater used only one and the same category, so chance agreement is complete and kappa is 0 divided by 0."))
                     }
                 }
@@ -10177,12 +10193,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ci_lower = r$ci_lower, ci_upper = r$ci_upper,
                         z = r$z, p = r$p, p_adj = r$p_adj
                     )
-                    tbl$addRow(rowKey = names(rows)[k], values = values)
+                    .fillRow(tbl, names(rows)[k], values)
                     if (!is.null(r$error)) {
-                        tbl$addFootnote(rowKey = names(rows)[k], col = "kappa", r$error)
-                        # The fallback row has no SE or interval: "" not a double NA ("NaN").
+                        # The fallback row keeps its kappa but has no SE or interval.
+                        if (!is.na(r$kappa)) tbl$addFootnote(rowKey = names(rows)[k], col = "kappa", r$error)
+                        # Blank cells: "" not a double NA ("NaN").
                         .footnoteMissingCells(tbl, names(rows)[k],
-                                              values[c("se", "ci_lower", "ci_upper")], r$error)
+                                              values[c("kappa", "se", "ci_lower", "ci_upper")], r$error)
                     }
                 }
 
@@ -10554,7 +10571,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # catalog carries one msgid and the wording cannot drift between tables.
             # Originally written for subgroupAgreementTable; reused verbatim.
             .bandScaleNote = function() {
-                .("Interpretation labels follow Landis & Koch (1977) for kappa and Koo & Li (2016) for ICC(2,1); the two scales are not interchangeable, so read the label together with the statistic named in the Statistic column. The bands are half-open, so a value landing exactly on a cut-point takes the higher band: kappa = 0.20 reads Fair and an ICC of 0.75 reads Good. The published tables quote two-decimal ranges (Fair is 0.21 to 0.40) and leave the gap between the bands undefined, so a value on the boundary has to be assigned by convention.")
+                .("Interpretation labels follow Landis & Koch (1977) for kappa and Koo & Li (2016) for ICC(2,1); the two scales are not interchangeable, so read the label together with the statistic named in the Statistic column. The bands are half-open, so a value landing exactly on a cutoff takes the higher band: kappa = 0.20 reads Fair and an ICC of 0.75 reads Good. The published tables quote two-decimal ranges (Fair is 0.21 to 0.40) and leave the gap between the bands undefined, so a value on the boundary has to be assigned by convention.")
             },
             .guardICCResult = function(icc, ratings = NULL) {
                 # irr::icc() builds its mean squares from raw sums of squares, so a
@@ -11007,9 +11024,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         self$results$maxwellREGroup$iotaTable$setNote(
                             "scale",
                             if (scale_data == "quantitative")
-                                .("For continuous ratings iota is a variance-ratio reliability coefficient rather than a chance-corrected kappa, and it stays close to ICC(2,1), so the Interpretation label uses the Koo & Li (2016) ICC bands - the same scale as the ICC table in this analysis, so the two panels describe one reliability with one word. Iota is not an ICC and no benchmark has been published for iota itself; the bands are borrowed. They are half-open, so a value landing exactly on a cut-point takes the higher band: 0.75 reads Good.")
+                                .("For continuous ratings iota is a variance-ratio reliability coefficient rather than a chance-corrected kappa, and it stays close to ICC(2,1), so the Interpretation label uses the Koo & Li (2016) ICC bands - the same scale as the ICC table in this analysis, so the two panels describe one reliability with one word. Iota is not an ICC and no benchmark has been published for iota itself; the bands are borrowed. They are half-open, so a value landing exactly on a cutoff takes the higher band: 0.75 reads Good.")
                             else
-                                .("For one nominal variable iota is numerically Conger's exact kappa, so the Interpretation label uses the Landis & Koch (1977) kappa bands, the same scale as the kappa tables in this analysis. The bands are half-open, so a value landing exactly on a cut-point takes the higher band: 0.20 reads Fair. The published table quotes two-decimal ranges (Fair is 0.21 to 0.40) and leaves the gap between the bands undefined, so a value on the boundary has to be assigned by convention.")
+                                .("For one nominal variable iota is numerically Conger's exact kappa, so the Interpretation label uses the Landis & Koch (1977) kappa bands, the same scale as the kappa tables in this analysis. The bands are half-open, so a value landing exactly on a cutoff takes the higher band: 0.20 reads Fair. The published table quotes two-decimal ranges (Fair is 0.21 to 0.40) and leaves the gap between the bands undefined, so a value on the boundary has to be assigned by convention.")
                         )
 
                         # The Standardize checkbox stays enabled in the UI, so say here
@@ -11132,7 +11149,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>\n                        <p style='margin: 0;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}{tag2} 0.50:{tag3} Poor |\n                            {tag4}0.50 to {tag5} 0.75:{tag6} Moderate |\n                            {tag7}0.75 to {tag8} 0.90:{tag9} Good |\n                            {tag10}0.90 to 1.00:{tag11} Excellent"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<strong>", tag5 = "&lt;", tag6 = "</strong>", tag7 = "<strong>", tag8 = "&lt;", tag9 = "</strong>", tag10 = "<strong>", tag11 = "</strong>"), "\n                        "),
                     "</p>\n                        <p style='margin: 10px 0 0 0; font-size: 11px; color: inherit;'>",
-                    paste0("\n                            ", jmvcore::format(.("Iota publishes no bands of its own, so each branch borrows the scale of the statistic it\n                            coincides with: for one nominal variable iota IS a kappa, and for continuous ratings it\n                            stays close to ICC(2,1). Grading the continuous case on the kappa scale is what used to put\n                            {tag1}Almost perfect{tag2} beside the ICC table's {tag3}Good{tag4} for the same reliability in one output. The\n                            bands are half-open, so a value landing exactly on a cut-point takes the higher band."), tag1 = "&quot;", tag2 = "&quot;", tag3 = "&quot;", tag4 = "&quot;"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("Iota publishes no bands of its own, so each branch borrows the scale of the statistic it\n                            coincides with: for one nominal variable iota IS a kappa, and for continuous ratings it\n                            stays close to ICC(2,1). Grading the continuous case on the kappa scale is what used to put\n                            {tag1}Almost perfect{tag2} beside the ICC table's {tag3}Good{tag4} for the same reliability in one output. The\n                            bands are half-open, so a value landing exactly on a cutoff takes the higher band."), tag1 = "&quot;", tag2 = "&quot;", tag3 = "&quot;", tag4 = "&quot;"), "\n                        "),
                     "</p>\n                    </div>\n                </div>\n            "
                 )
 
@@ -11575,7 +11592,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     # Add row to table
-                    table$addRow(rowKey = i, values = list(
+                    .fillRow(table, as.character(i), list(
                         variable = var_name,
                         levels = levels_str,
                         n_levels = n_levels,
@@ -12247,7 +12264,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     if (self$options$showLoaTable) {
                         loa_table <- self$results$loaTable
                         category_counts <- table(loa_categories, useNA = "no")
-                        category_order <- c("All Agreed", "Majority Agreed", "No Agreement")
+                        category_order <- private$.loaCategories()
 
                         for (category in category_order) {
                             # Every category of the chosen scheme gets a row, 0 included:
@@ -12266,7 +12283,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         else sprintf(.("Fewer than %.0f%% of raters chose any single rating for these cases"), self$options$simpleThreshold)
                                 )
 
-                                loa_table$addRow(rowKey = category, values = list(
+                                .fillRow(loa_table, category, list(
                                     loa_category = category,
                                     count = count,
                                     percentage = pct,
@@ -12366,15 +12383,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 sprintf(.("Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%% (the midpoint of the High and Low thresholds, which is not itself an option); Low >= %3$.0f%%; Poor below that."),
                                     100 * high_threshold, 100 * moderate_threshold, 100 * low_threshold)
                             } else if (method == "quartiles") {
-                                sprintf(.("Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%%; Low >= %3$.0f%%; Poor below that. The three cut-points are the quartiles of the agreement percentages of the cases that are not unanimous, so they move with the data."),
+                                sprintf(.("Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%%; Low >= %3$.0f%%; Poor below that. The three cutoffs are the quartiles of the agreement percentages of the cases that are not unanimous, so they move with the data."),
                                     100 * high_threshold, 100 * moderate_threshold, 100 * low_threshold)
                             } else {
-                                sprintf(.("Bands used: Absolute = 100%%; High >= %1$.0f%%; Low >= %2$.0f%%; Poor below that. Tertiles give only two cut-points, so the Moderate band is empty by construction and every case falls into Absolute, High, Low or Poor. The two cut-points are the tertiles of the agreement percentages of the cases that are not unanimous, so they move with the data."),
+                                sprintf(.("Bands used: Absolute = 100%%; High >= %1$.0f%%; Low >= %2$.0f%%; Poor below that. Tertiles give only two cutoffs, so the Moderate band is empty by construction and every case falls into Absolute, High, Low or Poor. The two cutoffs are the tertiles of the agreement percentages of the cases that are not unanimous, so they move with the data."),
                                     100 * high_threshold, 100 * low_threshold)
                             }
                         )
                         category_counts <- table(loa_categories, useNA = "no")
-                        category_order <- c("Absolute", "High", "Moderate", "Low", "Poor")
+                        category_order <- private$.loaCategories()
 
                         for (category in category_order) {
                             # Every category of the chosen scheme gets a row, 0 included:
@@ -12393,7 +12410,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     "Poor" = .("Poor agreement - substantial disagreement, difficult case")
                                 )
 
-                                loa_table$addRow(rowKey = category, values = list(
+                                .fillRow(loa_table, category, list(
                                     loa_category = category,
                                     count = count,
                                     percentage = pct,
@@ -13005,7 +13022,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     # The verdicts are thresholds on the variance share that this module
                     # chose; nothing on screen said they are not a published standard.
                     var_table$setNote("cutpoints",
-                        .("The interpretation column applies this module's own cut-points to each component's share of the total variance. They are a reading aid, not a published standard, so judge each share against the purpose of the study."))
+                        .("The interpretation column applies this module's own cutoffs to each component's share of the total variance. They are a reading aid, not a published standard, so judge each share against the purpose of the study."))
                 }
 
                 # --- Step 3: Hierarchical ICC decomposition ---
@@ -13606,7 +13623,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
                     # Thresholds this module chose, not a published standard.
                     var_table$setNote("cutpoints",
-                        .("The interpretation column applies this module's own cut-points to each component's share of the total variance. They are a reading aid, not a published standard, so judge each share against the purpose of the study."))
+                        .("The interpretation column applies this module's own cutoffs to each component's share of the total variance. They are a reading aid, not a published standard, so judge each share against the purpose of the study."))
                 } else {
                     # The scaffolded rows stay blank; say why.
                     private$.subAnalysisFailed(var_table,
@@ -14212,18 +14229,31 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # an ICC of 0.907 this row read 0.008. Categories only.
                         if (is_categorical_fixed) {
                             ci_pct <- tryCatch(bca_ci(obs$pct_agreement, boot_pct, "pct_agreement"), error = function(e) pct_ci(obs$pct_agreement, boot_pct))
-                            table$addRow(rowKey = "pct_agreement", values = list(
+                            .fillRow(table, "pct_agreement", list(
                                 metric = lbl_pct, estimate = obs$pct_agreement,
                                 boot_se = ci_pct$se, ci_lower = ci_pct$lower, ci_upper = ci_pct$upper,
                                 boot_bias = ci_pct$bias, ci_method = ci_pct$method
                             ))
                         }
 
+                        # Which rows apply depends on the ratings (categories or measurements), so they are
+                        # laid here; one that cannot be computed stays, blank, with the reason.
+                        boot_blank_row <- function(key, label, reason) {
+                            .fillRow(table, key, list(metric = label, ci_method = ""))
+                            .footnoteMissingCells(table, key, list(estimate = NA_real_, boot_se = NA_real_,
+                                ci_lower = NA_real_, ci_upper = NA_real_, boot_bias = NA_real_), reason)
+                        }
+                        see_note <- .("Not computed: see the note below the table.")
+
                         if (isTRUE(obs$coverage_issue)) {
                             table$setNote("coverage", private$.coverageNote())
+                            boot_blank_row("kappa", lbl_kappa, see_note)
+                        } else if (is_categorical_fixed && is.na(obs$kappa)) {
+                            boot_blank_row("kappa", lbl_kappa, if (fleiss_weights_unsupported) see_note else
+                                .("Kappa is undefined for these data, so there is nothing to bootstrap."))
                         } else if (!is.na(obs$kappa)) {
                             ci_kappa <- tryCatch(bca_ci(obs$kappa, boot_kappa, "kappa"), error = function(e) pct_ci(obs$kappa, boot_kappa))
-                            table$addRow(rowKey = "kappa", values = list(
+                            .fillRow(table, "kappa", list(
                                 metric = lbl_kappa, estimate = obs$kappa,
                                 boot_se = ci_kappa$se, ci_lower = ci_kappa$lower, ci_upper = ci_kappa$upper,
                                 boot_bias = ci_kappa$bias, ci_method = ci_kappa$method
@@ -14232,20 +14262,20 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         if (!is.na(obs$kripp_alpha)) {
                             ci_kripp <- tryCatch(bca_ci(obs$kripp_alpha, boot_kripp, "kripp_alpha"), error = function(e) pct_ci(obs$kripp_alpha, boot_kripp))
-                            table$addRow(rowKey = "kripp_alpha", values = list(
+                            .fillRow(table, "kripp_alpha", list(
                                 metric = lbl_kripp, estimate = obs$kripp_alpha,
                                 boot_se = ci_kripp$se, ci_lower = ci_kripp$lower, ci_upper = ci_kripp$upper,
                                 boot_bias = ci_kripp$bias, ci_method = ci_kripp$method
                             ))
-                        } else if (is_categorical_fixed && !kripp_scale_ambiguous) {
+                        } else if (is_categorical_fixed) {
                             # The row used to vanish without a word when alpha was undefined.
-                            table$setNote("kripp_undefined",
-                                .("Krippendorff's alpha has no row here because it is not defined for these data, most often because every rating is the same category."))
+                            boot_blank_row("kripp_alpha", lbl_kripp, if (kripp_scale_ambiguous) see_note else
+                                .("Krippendorff's alpha is not defined for these data, most often because every rating is the same category."))
                         }
 
                         if (!is.null(boot_icc)) {
                             ci_icc <- tryCatch(bca_ci(obs$icc, boot_icc, "icc"), error = function(e) pct_ci(obs$icc, boot_icc))
-                            table$addRow(rowKey = "icc", values = list(
+                            .fillRow(table, "icc", list(
                                 metric = lbl_icc, estimate = obs$icc,
                                 boot_se = ci_icc$se, ci_lower = ci_icc$lower, ci_upper = ci_icc$upper,
                                 boot_bias = ci_icc$bias, ci_method = ci_icc$method
@@ -14574,7 +14604,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         rater_names <- colnames(ratings)
                         table$setNote("method", sprintf(.("Prediction column: %1$s. Reference annotators: %2$s."), private$.noteSafe(rater_names[pred_col]), paste(private$.noteSafe(rater_names[ref_cols]), collapse = ", ")))
-                        table$setNote("scale", .("The word beside strict accuracy uses the 0.70, 0.80 and 0.90 cut-points. No published source defines interpretive bands for an accuracy, so these are a display convention of this module and not a standard; report the accuracy itself."))
+                        table$setNote("scale", .("The word beside strict accuracy uses the 0.70, 0.80 and 0.90 cutoffs. No published source defines interpretive bands for an accuracy, so these are a display convention of this module and not a standard; report the accuracy itself."))
                     },
                     error = function(e) {
                         private$.subAnalysisFailed(self$results$advancedGroup$concordanceF1Table, sprintf(.("Concordance F1 error: %s"), private$.noteSafe(e$message)))
@@ -14803,7 +14833,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         pct_ci <- quantile(boot_pct_diff, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE)
                         pct_p <- boot_p(boot_pct_diff)
 
-                        table$addRow(rowKey = "pct_agree", values = list(
+                        .fillRow(table, "pct_agree", list(
                             # A proportion (0-1), named as in the bootstrap CI table.
                             metric = .("Proportion of exact agreement"), condition_a = pct_A, condition_b = pct_B,
                             difference = pct_diff, ci_lower = pct_ci[1], ci_upper = pct_ci[2],
@@ -14818,18 +14848,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # The row used to vanish: tryCatch(error = NA) plus
                                 # `if (!is.na(kappa_A) && !is.na(kappa_B))` removed the
                                 # whole line with no message, so the output looked as
-                                # though kappa was never asked for. Omitted keys render
-                                # as empty cells.
-                                table$addRow(rowKey = "kappa", values = list(
-                                    metric = stat_name, interpretation = .("Not estimable")
-                                ))
+                                # though kappa was never asked for.
+                                .fillRow(table, "kappa", list(metric = stat_name, interpretation = .("Not estimable")))
                                 table$setNote("kappa_na", .("Kappa could not be computed for at least one condition, so its cells are left empty. This happens when a condition has only one category among the complete cases, or when a rater column does not vary. The proportion of exact agreement above is unaffected."))
                             } else {
                                 table$setNote("kappa_na", NULL)
                                 kappa_diff <- kappa_B - kappa_A
                                 kappa_ci <- quantile(boot_kappa_diff[is.finite(boot_kappa_diff)], c(alpha / 2, 1 - alpha / 2), na.rm = TRUE)
                                 kappa_p <- boot_p(boot_kappa_diff)
-                                table$addRow(rowKey = "kappa", values = list(
+                                .fillRow(table, "kappa", list(
                                     metric = stat_name, condition_a = kappa_A, condition_b = kappa_B,
                                     difference = kappa_diff, ci_lower = kappa_ci[1], ci_upper = kappa_ci[2],
                                     p_value = kappa_p, interpretation = interp_of(kappa_diff, kappa_p)
@@ -15643,7 +15670,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             vals[[paste0("cat", k, "_n")]] <- counts[k]
                             vals[[paste0("cat", k, "_pct")]] <- if (length(y)) 100 * counts[k] / length(y) else NA_real_
                         }
-                        dist_tbl$addRow(rowKey = key, values = vals)
+                        .fillRow(dist_tbl, key, vals)
                     }
                     for (j in seq_along(names(ratings))) {
                         r <- names(ratings)[j]
@@ -15655,11 +15682,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Per-pathologist rows (vars order) ----
                 show_path <- isTRUE(o$perPathologist) || isTRUE(o$severityModel)
-                if (show_path) {
-                    for (j in seq_along(names(ratings)))
-                        path_tbl$addRow(rowKey = paste0("r", j),
-                                        values = list(pathologist = names(ratings)[j]))
-                }
                 row_of <- function(r) paste0("r", match(r, names(ratings)))
 
                 # A selected rater column with no ratings: the headline counts it as a rater,
@@ -16073,33 +16095,37 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 invisible(NULL)
             },
 
-            .run = function() {
-                # Runs on every exit, including reject(): its own errors must never replace the
-                # analysis' error, so they are dropped (this wraps only the display pass).
-                on.exit(tryCatch(private$.blankNumericNACells(self$results),
-                                 error = function(e) NULL), add = TRUE)
-                # "<LOD" in a cell or title opens a tag and shows blank. Runs on every exit; its own
-                # errors must not replace the analysis' error.
-                on.exit(tryCatch(.safeResultLabels(self$results), error = function(e) NULL), add = TRUE)
-                # A failed optional sub-analysis is a WARNING notice naming it (.subAnalysisFailed);
-                # analysis-wide input checks reject(). Last run's notices go before anything is computed.
-                private$.resetSubAnalysisNotices()
-                # A confidence-level change may re-use this analysis object.
-                private$.setConfidenceTitles()
+            # library-audit 2026-12-29 meddecide [LOW] DONE: .run() was about 1,670 lines; it is now a sequence of
+            #   validate, reset, prepare, compute and populate methods, each under 300 lines.
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every analysis-wide reject() is here and runs
+            #   before anything is emptied, so a refused run leaves the last results alone (clearWith covers them).
+            .validateInputs = function() {
+                # Coverage controls the limits themselves; reject rather than clamp.
+                coverage <- self$options$baConfidenceLevel
+                if (isTRUE(self$options$blandAltmanPlot) &&
+                    (length(coverage) != 1L || !is.finite(coverage) ||
+                     coverage < 0.50 || coverage > 0.99)) {
+                    jmvcore::reject(.("Coverage for limits of agreement must be a finite proportion from 0.50 to 0.99 (enter 0.95 for 95%)."))
+                }
+                if (anyDuplicated(self$options$vars))
+                    jmvcore::reject(.("Select each rater variable only once. Repeating a column counts the same rating more than once."))
+                if (length(self$options$vars) >= 2 && nrow(self$data) == 0)
+                    jmvcore::reject(.("The data contain no rows. Check the dataset and any active filters."))
+                invisible(NULL)
+            },
 
+            # Empties what the previous run left on this analysis object. Called after .validateInputs().
+            .resetResults = function() {
                 # Every rows:0 table below is rebuilt with addRow(), and jmvcore never checks
                 # for duplicate row keys, so an option toggle absent from a table's clearWith
                 # (any of ~150 guide/plot switches) re-ran .run() and doubled its rows. One
-                # reset here covers all 23; the fixed-row tables use setRow() and are left alone.
-                for (nm in c("contingencyTable", "ratingCombinationsTable", "pairwiseKappaTable",
-                             "allPairsKappaTable", "itemModalAgreementTable", "clusterSpecificTable",
+                # reset here covers them all; .layFixedRows() below puts back the rows the options fix.
+                for (nm in c(names(private$.fixedRowTables()), "contingencyTable", "ratingCombinationsTable",
+                             "itemModalAgreementTable", "clusterSpecificTable",
                              "mixedEffectsTable", "confusionMatrixTable", "perClassMetricsTable",
                              "bootstrapCITable", "concordanceF1PerClassTable",
-                             "linCCCTable", "tdiTable", "interIntraRaterIntraTable", "specificAgreementTable",
-                             "levelInfoTable", "consensusTable", "loaTable", "loaDetailTable",
-                             "subgroupAgreementTable", "raterClusterTable", "caseClusterTable",
-                             "pairedAgreementTable", "categoryDistributionTable",
-                             "pathologistTable", "boundaryTable")) {
+                             "specificAgreementTable", "consensusTable", "loaDetailTable",
+                             "subgroupAgreementTable", "caseClusterTable", "boundaryTable")) {
                     tbl <- tryCatch(private$.resultItem(nm), error = function(e) NULL)
                     if (is.null(tbl)) next
                     # Not tbl$deleteRows(): it leaves the previous run's row names behind, so a
@@ -16107,33 +16133,20 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(tbl)
                 }
 
-                # The scaffolded tables keep their .init() rows, but jamovi restores the previous
-                # run's cell values into matching rows. Blank the values so a row this run cannot
-                # compute (early return, failed fit) shows empty rather than the old number.
-                fixed <- private$.fixedRowTables()
-                for (nm in names(fixed)) {
-                    tbl <- private$.resultItem(nm)
-                    cols <- setdiff(vapply(tbl$columns, function(cl) cl$name, character(1)),
-                                    fixed[[nm]]$column)
-                    blank <- as.list(rep(NA, length(cols)))
-                    names(blank) <- cols
-                    for (key in tbl$rowKeys) tbl$setRow(rowKey = key, values = blank)
-                }
-
                 # The rows: 1 tables (the headline, ICC, Krippendorff, Gwet, Kendall's W and
                 # fifteen more) are filled by setRow(rowNo = 1) on the success path only, so an
                 # early return left the previous run's numbers under this run's refusal note -
                 # a mean Spearman rho of 0.690 under "needs a rankable scale" (release review
                 # 2026-09-25). Blank every table that still has rows at this point: the rows:0
-                # tables were emptied above and the fixed-row tables blanked, so what is left
-                # is exactly the rows: 1 set. Read from the results, never listed, so a new
-                # table cannot miss it.
+                # tables were emptied above, so what is left is exactly the rows: 1 set.
+                # Read from the results, never listed, so a new table cannot miss it.
                 for (tbl in private$.allTables()) {
-                    if (!inherits(tbl, "Table") || tbl$name %in% names(fixed) || tbl$rowCount == 0) next
+                    if (!inherits(tbl, "Table") || tbl$rowCount == 0) next
                     blank <- as.list(rep(NA, length(tbl$columns)))
                     names(blank) <- vapply(tbl$columns, function(cl) cl$name, character(1))
                     for (key in tbl$rowKeys) tbl$setRow(rowKey = key, values = blank)
                 }
+                private$.layFixedRows()
 
                 # Notes persist across runs of ONE analysis object (jmvcore has no R-side
                 # clearWith and Table has no reset). The notes below are written at .run()
@@ -16164,14 +16177,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     for (k in names(tbl$notes)) tbl$setNote(k, NULL)
                 }
 
-                # Coverage controls the limits themselves; reject rather than clamp.
-                coverage <- self$options$baConfidenceLevel
-                if (isTRUE(self$options$blandAltmanPlot) &&
-                    (length(coverage) != 1L || !is.finite(coverage) ||
-                     coverage < 0.50 || coverage > 0.99)) {
-                    jmvcore::reject(.("Coverage for limits of agreement must be a finite proportion from 0.50 to 0.99 (enter 0.95 for 95%)."))
-                }
-
                 # The categorical hierarchical route hides three linear-model tables
                 # (.calculateHierarchicalCategorical). setVisible() replaces the .r.yaml
                 # `visible:` expression on this object, and resetVisible() would make
@@ -16184,795 +16189,851 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     isTRUE(o_vis$hierarchicalKappa) && isTRUE(o_vis$iccHierarchical))
                 self$results$hierarchicalGroup$homogeneityTestTable$setVisible(
                     isTRUE(o_vis$hierarchicalKappa) && isTRUE(o_vis$testClusterHomogeneity))
+                invisible(NULL)
+            },
 
-                # Validate input ----
-                if (anyDuplicated(self$options$vars)) {
-                    self$results$summary$setContent("")
-                    jmvcore::reject(.("Select each rater variable only once. Repeating a column counts the same rating more than once."))
-                }
-                if (is.null(self$options$vars) || length(self$options$vars) < 2) {
-                    self$results$computedVariablesInfo$setContent("")
-                    self$results$welcome$setVisible(TRUE)
-                    self$results$welcome$setContent(
-                        paste0(
-                    "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>\n                <div style='background-color: rgba(88, 88, 88, 0.06); border: 2px solid #333; padding: 20px; margin-bottom: 20px; color: inherit;'>\n                <h2 style='margin: 0 0 10px 0; font-size: 18px; color: inherit;'>",
-                    .("Interrater Reliability Analysis"),
-                    "</h2>\n                <p style='margin: 0; font-size: 14px; color: inherit;'>",
-                    .("Measure agreement between multiple raters scoring the same cases"),
-                    "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                <h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>",
-                    .("Setup Progress"),
-                    "</h3>\n                <div style='margin-bottom: 10px; font-size: 14px;'>",
-                    paste0("\n                ", jmvcore::format(.("{tag1} {tag2} Raters: {count}/2 minimum. Select at least two rater variables to begin."), tag1 = "[", tag2 = "]", count = length(self$options$vars)), "\n                "),
-                    "</div>\n                </div>\n\n                <div style='margin-bottom: 20px;'>\n                <h4 style='margin: 0 0 10px 0; font-size: 15px;'>",
-                    .("Quick Start"),
-                    "</h4>\n                <ol style='margin: 0; padding-left: 20px; font-size: 14px;'>\n                <li>",
-                    .("Select 2+ rater variables"),
-                    "</li>\n                <li>",
-                    .("For ordinal data, choose weighted kappa"),
-                    "</li>\n                <li>",
-                    .("Enable optional outputs as needed"),
-                    "</li>\n                </ol>\n                </div>\n                <div style='margin-bottom: 20px;'>\n                <h4 style='margin: 0 0 10px 0; font-size: 15px;'>",
-                    .("Available Methods"),
-                    "</h4>\n                <ul style='margin: 0; padding-left: 20px; font-size: 14px;'>\n                <li>",
-                    jmvcore::format(.("{tag1}Cohen's kappa:{tag2} 2 raters"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>\n                <li>",
-                    jmvcore::format(.("{tag1}Fleiss' kappa:{tag2} 3+ raters"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>\n                <li>",
-                    jmvcore::format(.("{tag1}Krippendorff's alpha:{tag2} Alternative measure"), tag1 = "<strong>", tag2 = "</strong>"),
-                    "</li>\n                </ul>\n                </div>\n                </div>"
+            # Fewer than two raters: the welcome panel, the guides and the design-only sample size.
+            .showWelcome = function() {
+                self$results$computedVariablesInfo$setContent("")
+                self$results$welcome$setVisible(TRUE)
+                self$results$welcome$setContent(
+                    paste0(
+                "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>\n                <div style='background-color: rgba(88, 88, 88, 0.06); border: 2px solid #333; padding: 20px; margin-bottom: 20px; color: inherit;'>\n                <h2 style='margin: 0 0 10px 0; font-size: 18px; color: inherit;'>",
+                .("Interrater Reliability Analysis"),
+                "</h2>\n                <p style='margin: 0; font-size: 14px; color: inherit;'>",
+                .("Measure agreement between multiple raters scoring the same cases"),
+                "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                <h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>",
+                .("Setup Progress"),
+                "</h3>\n                <div style='margin-bottom: 10px; font-size: 14px;'>",
+                paste0("\n                ", jmvcore::format(.("{tag1} {tag2} Raters: {count}/2 minimum. Select at least two rater variables to begin."), tag1 = "[", tag2 = "]", count = length(self$options$vars)), "\n                "),
+                "</div>\n                </div>\n\n                <div style='margin-bottom: 20px;'>\n                <h4 style='margin: 0 0 10px 0; font-size: 15px;'>",
+                .("Quick Start"),
+                "</h4>\n                <ol style='margin: 0; padding-left: 20px; font-size: 14px;'>\n                <li>",
+                .("Select 2+ rater variables"),
+                "</li>\n                <li>",
+                .("For ordinal data, choose weighted kappa"),
+                "</li>\n                <li>",
+                .("Enable optional outputs as needed"),
+                "</li>\n                </ol>\n                </div>\n                <div style='margin-bottom: 20px;'>\n                <h4 style='margin: 0 0 10px 0; font-size: 15px;'>",
+                .("Available Methods"),
+                "</h4>\n                <ul style='margin: 0; padding-left: 20px; font-size: 14px;'>\n                <li>",
+                jmvcore::format(.("{tag1}Cohen's kappa:{tag2} 2 raters"), tag1 = "<strong>", tag2 = "</strong>"),
+                "</li>\n                <li>",
+                jmvcore::format(.("{tag1}Fleiss' kappa:{tag2} 3+ raters"), tag1 = "<strong>", tag2 = "</strong>"),
+                "</li>\n                <li>",
+                jmvcore::format(.("{tag1}Krippendorff's alpha:{tag2} Alternative measure"), tag1 = "<strong>", tag2 = "</strong>"),
+                "</li>\n                </ul>\n                </div>\n                </div>"
+            )
                 )
-                    )
 
-                    # Populate guide explanations even before data is selected
-                    # so users can read about methods while setting up analysis
-                    private$.populateSetupGuides()
+                # Populate guide explanations even before data is selected
+                # so users can read about methods while setting up analysis
+                private$.populateSetupGuides()
 
-                    # The agreement sample size calculator is a pure DESIGN calculation:
-                    # it reads the ssXxx options only and never touches self$data or the
-                    # rater columns (verified against .calculateAgreementSampleSize and
-                    # its helper private$.ssMetricLabel). It nonetheless sat below this
-                    # early return, while .init() scaffolded its nine label rows from
-                    # private$.fixedRowTables() and the branch above already printed its
-                    # explanatory guide - so a user who ticked "Agreement study sample
-                    # size" before selecting any raters got the guide plus a fully
-                    # labelled, permanently empty table. Run it here, where it belongs.
-                    if (self$options$agreementSampleSize)
-                        private$.calculateAgreementSampleSize()
+                # The agreement sample size calculator is a pure DESIGN calculation:
+                # it reads the ssXxx options only and never touches self$data or the
+                # rater columns (verified against .calculateAgreementSampleSize and
+                # its helper private$.ssMetricLabel). It nonetheless sat below this
+                # early return, while .init() scaffolded its nine label rows from
+                # private$.fixedRowTables() and the branch above already printed its
+                # explanatory guide - so a user who ticked "Agreement study sample
+                # size" before selecting any raters got the guide plus a fully
+                # labelled, permanently empty table. Run it here, where it belongs.
+                if (self$options$agreementSampleSize)
+                    private$.calculateAgreementSampleSize()
+                invisible(NULL)
+            },
 
-                    return()
-                } else {
-                    self$results$welcome$setVisible(FALSE)
-                    if (nrow(self$data) == 0) {
-                        jmvcore::reject(.("The data contain no rows. Check the dataset and any active filters."))
-                    }
+            # Builds the ratings frame, writes the notes about its data and decides once whether the
+            # ratings are measurements. Returns list(mydata, ratings, is_continuous, continuous_names, coded_numeric).
+            .prepareRatings = function() {
+                mydata <- self$data
 
-                    # Data preparation ----
-                    exct <- self$options$exct
-                    wght <- self$options$wght
-                    mydata <- self$data
-
-                    # An actual NA factor level is not missing to complete.cases().
-                    # Restore missing codes before any counts or category ordering, while
-                    # retaining declared order, the literal label "NA", and level values.
-                    selected <- unique(c(self$options$vars, self$options$referenceRater,
-                        self$options$conditionBVars, self$options$clusterVariable,
-                        self$options$conditionVariable, self$options$caseIdVariable,
-                        self$options$subgroupVariable, self$options$specificCluster,
-                        self$options$predictionRater))
-                    for (nm in intersect(names(mydata), selected)) {
-                        x <- mydata[[nm]]
-                        if (is.factor(x) && anyNA(levels(x))) {
-                            old_levels <- levels(x)
-                            values <- attr(x, "values", exact = TRUE)
-                            levels(x) <- old_levels
-                            if (!is.null(values) && length(values) == length(old_levels)) {
-                                attr(x, "values") <- values[!is.na(old_levels)]
-                            }
-                            mydata[[nm]] <- x
+                # An actual NA factor level is not missing to complete.cases().
+                # Restore missing codes before any counts or category ordering, while
+                # retaining declared order, the literal label "NA", and level values.
+                selected <- unique(c(self$options$vars, self$options$referenceRater,
+                    self$options$conditionBVars, self$options$clusterVariable,
+                    self$options$conditionVariable, self$options$caseIdVariable,
+                    self$options$subgroupVariable, self$options$specificCluster,
+                    self$options$predictionRater))
+                for (nm in intersect(names(mydata), selected)) {
+                    x <- mydata[[nm]]
+                    if (is.factor(x) && anyNA(levels(x))) {
+                        old_levels <- levels(x)
+                        values <- attr(x, "values", exact = TRUE)
+                        levels(x) <- old_levels
+                        if (!is.null(values) && length(values) == length(old_levels)) {
+                            attr(x, "values") <- values[!is.na(old_levels)]
                         }
-                    }
-
-                    # Safe variable selection - ensure proper data frame structure
-                    # Note: Variable names with spaces (e.g., "Rater 1") are handled correctly
-                    # by R's bracket notation. No special escaping needed for data access.
-                    ratings <- mydata[, self$options$vars, drop = FALSE]
-
-                    # Ensure it's a proper data frame
-                    if (!is.data.frame(ratings)) {
-                        ratings <- as.data.frame(ratings)
-                    }
-
-                    # Preserve jamovi attributes if they exist
-                    if (!is.null(attr(mydata, "jmv-desc"))) {
-                        # Only copy attributes for selected columns
-                        desc_attr <- attr(mydata, "jmv-desc")
-                        if (length(desc_attr) > 0) {
-                            selected_desc <- desc_attr[names(desc_attr) %in% self$options$vars]
-                            if (length(selected_desc) > 0) {
-                                attr(ratings, "jmv-desc") <- selected_desc
-                            }
-                        }
-                    }
-
-                    # Check for missing values and notify user ----
-                    if (any(is.na(ratings))) {
-                        n_total <- nrow(ratings)
-                        n_complete <- sum(complete.cases(ratings))
-                        n_missing <- n_total - n_complete
-                        pct_missing <- round(100 * n_missing / n_total, 1)
-
-                        self$results$irrtable$setNote(
-                            "missing",
-                            sprintf(.("%1$d of %2$d cases excluded due to missing values (%3$.1f%%). Analysis based on %4$d complete cases."), n_missing, n_total, pct_missing, n_complete)
-                        )
-                    }
-
-                    # Level Ordering Information (if requested) ----
-                    if (self$options$showLevelInfo) {
-                        private$.populateLevelInfo(ratings)
-                    }
-
-                    # Is kappa meaningful for these variables? ----
-                    #
-                    # One definition, .continuousRatingNames(): numeric class AND a
-                    # continuous signal in the values. See that helper for why the
-                    # value test cannot be dropped - there is no measurement level on
-                    # the R path, and histopathology's 0/1 raters are plain numeric.
-                    #
-                    # The same test backs Light's kappa, Bhapkar, Stuart-Maxwell and
-                    # the bootstrap CI, so the interval always describes the statistic
-                    # that was shown.
-                    continuous_names <- private$.continuousRatingNames(ratings)
-                    is_continuous <- length(continuous_names) > 0
-
-                    # The routing decision is a guess whenever the column is numeric,
-                    # and the guess is wrong for a whole-number MEASUREMENT that never
-                    # exceeds 10 (mitoses per 10 HPF, tumour size in whole cm, Ki-67 in
-                    # an indolent cohort): those still get kappa. Until now the only
-                    # place that decision appeared was the Level Information table,
-                    # which is off by default, so a reader had no way to see that a
-                    # measurement had been chopped into categories. Name it here, next
-                    # to the kappa it produced.
-                    coded_numeric <- names(ratings)[vapply(ratings, function(x)
-                        is.numeric(x) && !is.factor(x), logical(1))]
-                    coded_numeric <- setdiff(coded_numeric, continuous_names)
-                    if (!is_continuous && length(coded_numeric) > 0) {
-                        self$results$irrtable$setNote(
-                            "numeric_as_codes",
-                            sprintf(.("Read as category codes, not measurements: %s. These columns are numeric and every value is a whole number no greater than 10, which is what a rating scale looks like, so kappa was computed on them. If they are measurements (a percentage, a count, a size), kappa is the wrong coefficient - use ICC, Lin's CCC or the Bland-Altman limits instead."),
-                                    paste(private$.noteSafe(coded_numeric), collapse = ", "))
-                        )
-                    } else {
-                        self$results$irrtable$setNote("numeric_as_codes", NULL)
-                    }
-
-                    if (is_continuous) {
-                        # Kappa is not computed for continuous measurements, but the table is
-                        # left visible: hiding it also hid the only place this table can say
-                        # why, so the result simply vanished. Say it in the table instead.
-                        self$results$irrtable$setRow(rowNo = 1, values = list(
-                            method = .("Kappa not computed (continuous data)"),
-                            subjects = sum(stats::complete.cases(ratings)),
-                            raters = ncol(ratings)
-                        ))
-                        # Name them: with any() routing, a frame can be mixed, and
-                        # "one of your variables" is not actionable without the name.
-                        self$results$irrtable$setNote(
-                            "continuous_vars",
-                            sprintf(.("Read as continuous measurements: %s."),
-                                    paste(private$.noteSafe(continuous_names), collapse = ", "))
-                        )
-                        self$results$irrtable$setNote(
-                            "continuous",
-                            .("Cohen's/Fleiss' kappa was not computed: at least one selected variable is a continuous measurement, so there is no category for the raters to agree on. Use ICC, Lin's CCC, Bland-Altman limits of agreement, TDI or Krippendorff's alpha instead. If these numbers are category codes rather than measurements, change the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and kappa will be computed.")
-                        )
-
-                        # library-audit 2026-10-23 meddecide [LOW] DONE: the note above is the one place that says
-                        #   kappa was skipped and what to use instead; the welcome panel no longer repeats it.
-                    } else {
-
-                        # 2 raters: Cohen's kappa ----
-                        if (length(self$options$vars) == 2) {
-                            # These two used to reject() the whole analysis, taking ICC,
-                            # Bland-Altman and the sample-size calculator down with the
-                            # kappa. An NA-filled headline row was worse, so neither: report
-                            # the kappa that does apply and say why, as the intra-rater and
-                            # 3+ rater paths already do. The notes are cleared with every
-                            # irrtable note at the top of .run().
-                            if (wght %in% c("equal", "squared") &&
-                                private$.weightsOnNominal(ratings)) {
-                                self$results$irrtable$setNote("weight_override",
-                                    private$.weightOverrideNote())
-                                wght <- "unweighted"
-                            }
-                            if (isTRUE(exct)) {
-                                # Conger's exact kappa with two raters IS Cohen's kappa.
-                                self$results$irrtable$setNote("exact_two_raters",
-                                    .("Exact kappa (Conger) applies to three or more raters. With two raters it equals Cohen's kappa, which is what this table reports."))
-                            }
-                            if (nrow(na.omit(ratings)) > 0) {
-                                # irr::kappa2 ----
-                                # Was: as.integer(factor(x)) COLUMN BY COLUMN, then
-                                # irr::kappa2(). Two defects in three lines.
-                                # (1) The codes were per-column, so the same label got
-                                #     a different number in each column whenever the
-                                #     two columns' level sets differed, and the weight
-                                #     matrix was laid over mismatched scales.
-                                # (2) irr sets sort.levels = TRUE for numeric input and
-                                #     then sorts the codes as CHARACTERS, so from 10
-                                #     categories on the scale ran 1,10,11,12,2,3,...
-                                # Both showed a kappa that is not the centre of the CI
-                                # printed beside it, because that CI comes from
-                                # .pairKappaWithCI(), which orders levels correctly.
-                                # .kappa2Ordered() recodes BOTH columns against one
-                                # declared-order scale; verified to reproduce
-                                # vcd::Kappa exactly, so the row is now one statistic.
-                                result2 <- private$.kappa2Ordered(ratings, wght)
-                                # Headline Method cell. irr's own untranslated
-                                # "Cohen's Kappa for 2 Raters (Weights: equal)" was a third
-                                # name for the coefficient the paired and bootstrap tables
-                                # call something else; the rater count it spelled out is
-                                # already in this table's Raters column. Name the weighting
-                                # that RAN - .kappa2Ordered() drops the weights when the
-                                # category order is ambiguous. Set ONLY on the computed
-                                # branches: the empty-data fallback has no `method` element
-                                # (R drops NULL list members) and that cell must stay unset.
-                                result2$method <- private$.kappaLabel(
-                                    2L, if (isTRUE(result2$scale_ambiguous)) "unweighted" else wght)
-                            } else {
-                                result2 <- list(value = NA, stat.name = "Kappa", statistic = NA, p.value = NA)
-                            }
-
-                        # >=3 raters: Fleiss kappa ----
-                        } else if (length(self$options$vars) >= 3) {
-                            if (!identical(wght, "unweighted")) {
-                                # Do not silently substitute unweighted Fleiss kappa.
-                                # Keep the analysis alive because weighted all-pairs
-                                # Cohen kappa is valid and may have been requested.
-                                result2 <- list(
-                                    method = .("Fleiss' kappa not computed (weights requested)"),
-                                    value = NA_real_, statistic = NA_real_, p.value = NA_real_)
-                            } else if (any(rowSums(!is.na(ratings)) >= 2)) {
-                                # Was irr::kappam.fleiss(), which drops every case with
-                                # ANY missing rating. In a pathology panel one absent
-                                # reader then threw away the other readers' ratings of
-                                # that slide. irrCAC implements Gwet's (2014)
-                                # generalisation that uses every observed rating and on
-                                # complete data equals irr's Fleiss (exact = FALSE) and
-                                # Conger (exact = TRUE) kappa - see .fleissAllRatings().
-                                result2 <- private$.fleissAllRatings(
-                                    ratings, exct, self$options$confLevel)
-                                # Keeps the "(exact value)" disclosure that irr's string
-                                # carried; "for m Raters" is already the Raters column.
-                                result2$method <- private$.kappaLabel(ncol(ratings), "unweighted", exct)
-                            } else {
-                                result2 <- list(value = NA, stat.name = "Kappa", statistic = NA, p.value = NA)
-                            }
-                        }
-
-
-                        # Percentage agreement ----
-                        # Count unanimous complete CASES directly. irr::agree() can simplify
-                        # row-wise character tables into a matrix and return 200% for valid
-                        # zero-agreement data. Equality retains tolerance = 0 semantics.
-                        # Normalize columns to character first so mixed factor + numeric
-                        # columns are not left-padded by as.matrix.data.frame().
-                        complete_ratings <- as.matrix(private$.normalizeCategoricalFrame(
-                            ratings[stats::complete.cases(ratings), , drop = FALSE]
-                        ))
-                        result1 <- list(subjects = nrow(complete_ratings), raters = ncol(ratings),
-                            value = if (nrow(complete_ratings) > 0)
-                                100 * mean(rowSums(complete_ratings == complete_ratings[, 1]) ==
-                                           ncol(complete_ratings)) else NA_real_)
-                        if (!is.finite(result1[["value"]])) {
-                            self$results$irrtable$setNote("peragree_empty",
-                                .("Agreement % is empty: it counts only cases rated by every rater, and no case was."))
-                        }
-
-                        # Populate main results table ----
-                        table2 <- self$results$irrtable
-
-                        # .kappa2Ordered() drops the weights when the rater columns
-                        # declare no single category order (see .mergeDeclaredLevels).
-                        # The Method cell already reads "Weights: unweighted" because
-                        # it comes from irr itself; this says WHY and what to change.
-                        private$.noteScaleAmbiguity(table2, isTRUE(result2$scale_ambiguous))
-
-                        n_complete_cases <- sum(stats::complete.cases(ratings))
-                        # Threshold raised from 30 to 50, and the vague word "unstable"
-                        # replaced by the measured number. The interval is a Wald
-                        # interval on the untransformed kappa and it does not hold its
-                        # nominal level at these sizes. Coverage of the nominal 95%
-                        # interval, 20,000 replicates per cell (MC SE 0.0015):
-                        #
-                        #                              n=20   n=30   n=50   n=100
-                        #   3 balanced cats, k=0.64     .897   .930   .929   .946
-                        #   2 cats, 10% positive, k=.61 .875   .849   .895   .932
-                        #   3 cats, k=0.94              .886   .957   .977   .922
-                        #
-                        # The 30-to-50 band carried the largest shortfall and used to
-                        # get no warning at all. (The k=0.94 row over-covers because the
-                        # clamp at 1 truncates the upper limit, not because the interval
-                        # is right there.) Reproduce with
-                        # development-scripts/validate_agreement_coverage.R.
-                        # 3+ raters, unweighted: the headline is .fleissAllRatings() on
-                        # every observed rating, so its n is the cases with a rating,
-                        # not the complete cases, and its interval is irrCAC's t
-                        # interval - the Cohen coverage figures below do not describe it.
-                        fleiss_all <- ncol(ratings) >= 3 && identical(wght, "unweighted") &&
-                            !is.null(result2[["subjects"]])
-                        if (fleiss_all) {
-                            # Subjects is the n the kappa (and its SE) used; Agreement %
-                            # stays on complete cases, which the missing note says.
-                            result1[["subjects"]] <- result2[["subjects"]]
-                            if (result2[["subjects"]] < 50) {
-                                table2$setNote(
-                                    "small_sample",
-                                    sprintf(.("Only %d cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths, and the interval is a large-sample approximation whose coverage has not been checked at this size. Treat the value and its interval as provisional."), result2[["subjects"]])
-                                )
-                            }
-                            if (any(is.na(ratings))) {
-                                table2$setNote(
-                                    "missing",
-                                    sprintf(.("%1$d of %2$d cases have at least one missing rating. Kappa uses every observed rating: %3$d ratings from %4$d cases, where a case rated only once counts toward the chance-agreement term but not toward observed agreement. Agreement %% uses only the %5$d complete cases."),
-                                            sum(!stats::complete.cases(ratings)), nrow(ratings),
-                                            result2[["ratings"]], result2[["subjects"]],
-                                            n_complete_cases)
-                                )
-                            }
-                        } else if (n_complete_cases < 50 &&
-                            !(ncol(ratings) >= 3 && !identical(wght, "unweighted"))) {
-                            # The coverage figures quoted must be those of the interval
-                            # method actually in use. Wald stays the default (it matches
-                            # psych::cohen.kappa and several tests pin it - a deliberate
-                            # decision, re-confirmed 2026-09-24), so the Wald sentence names
-                            # the Fisher z option as the remedy; the Fisher z sentence
-                            # quotes Fisher z's own, better but still imperfect, figures.
-                            table2$setNote(
-                                "small_sample",
-                                if (identical(self$options$kappaCIMethod, "fisherz"))
-                                    sprintf(.("Only %d complete cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths. In simulation below 50 cases the nominal 95%% Fisher z interval covered the true kappa about 88 to 95%% of the time - close to nominal when the categories are balanced, short of it when one rating category is rare. Treat the value and its interval as provisional."), n_complete_cases)
-                                else
-                                    sprintf(.("Only %d complete cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths, and in simulation below 50 cases the nominal 95%% Wald interval covered the true kappa only about 85 to 93%% of the time, worst when one rating category is rare. The Fisher z interval method (Kappa interval method option) came closer to nominal coverage in most simulated conditions. Treat the value and its interval as provisional."), n_complete_cases)
-                            )
-                        }
-
-                        # 2 raters: irr's null-SE z for H0: kappa = 0. 3+ raters: Wald
-                        # kappa / SE with the two-sided p from .fleissAllRatings() -
-                        # Fleiss and Conger (exact) both have one now.
-                        z_stat <- if (!is.null(result2[["statistic"]])) result2[["statistic"]] else NA
-                        p_val <- if (!is.null(result2[["p.value"]])) result2[["p.value"]] else NA
-
-                        # Confidence interval for the headline kappa.
-                        #
-                        # This table reported kappa, z and p but NO interval, while four
-                        # secondary tables (Krippendorff, all-pairs, item-modal,
-                        # hierarchical) all carry one - so the single number a
-                        # pathologist quotes was the one without uncertainty. The z
-                        # here is correctly the H0:kappa=0 statistic built from the
-                        # NULL SE, which is the wrong SE for an interval; the
-                        # non-null ASE from vcd::Kappa is the right one and is already
-                        # implemented in .pairKappaWithCI (it matches
-                        # psych::cohen.kappa exactly). Reuse it for the 2-rater case.
-                        #
-                        # For 3+ raters (unweighted) the interval is irrCAC's, from
-                        # Gwet's subject-sampling SE - see .fleissAllRatings().
-                        ci_lo <- NA_real_
-                        ci_hi <- NA_real_
-                        if (!is.null(ratings) && ncol(ratings) == 2) {
-                            irr_w <- if (identical(wght, "equal")) "equal"
-                                     else if (identical(wght, "squared")) "squared"
-                                     else "unweighted"
-                            kc <- tryCatch(
-                                private$.pairKappaWithCI(
-                                    ratings[stats::complete.cases(ratings), , drop = FALSE],
-                                    irr_w),
-                                error = function(e) NULL)
-                            if (!is.null(kc) && !is.na(kc$ci_lower)) {
-                                ci_lo <- kc$ci_lower
-                                ci_hi <- kc$ci_upper
-                                # Name the SE that ACTUALLY ran, not the one we prefer.
-                                # .pairKappaWithCI() falls back to irr::kappa2's null SE
-                                # (kappa / z) whenever vcd::Kappa returns no finite ASE,
-                                # and reports which happened in $method precisely so the
-                                # caller can disclose it. This note used to claim the
-                                # non-null vcd ASE unconditionally: on 20 perfectly
-                                # agreeing cases with one rare category vcd's ASE is
-                                # exactly 0, the printed interval [0.562, 1] came from
-                                # the null SE 0.2236, and every clause of the sentence
-                                # was false. Measured fallback rate (20,000 replicates,
-                                # development-scripts/validate_agreement_coverage.R):
-                                # 9.5% of studies at n = 20 with a 10% positive rate,
-                                # 3.6% at n = 30, 0.5% at n = 50. The All-Pairs table
-                                # has always disclosed this; say the same thing here.
-                                # .pairKappaWithCI() no longer builds an interval from the
-                                # null SE, so a fallback never reaches this branch; the
-                                # else below names it.
-                                table2$setNote("ci_method", if (identical(self$options$kappaCIMethod, "fisherz")) {
-                                    sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (inverse hyperbolic tangent) scale and transformed back. The limits are asymmetric about kappa and therefore do NOT match the symmetric limits printed by psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
-                                        100 * self$options$confLevel)
-                                } else {
-                                    sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
-                                        100 * self$options$confLevel)
-                                })
-
-                                # Disclose the scale the weights were laid over. The
-                                # ordinal weights use only the categories that occur
-                                # in the data, so an unused middle grade makes the two
-                                # grades either side of it adjacent. The observed and
-                                # chance distances can change in different proportions.
-                                if (!identical(wght, "unweighted") &&
-                                    !isTRUE(kc$scale_ambiguous) &&
-                                    length(kc$unused_levels) > 0) {
-                                    table2$setNote("weight_scale", sprintf(
-                                        .("Weighted kappa uses only observed categories. Unused categories (%s) are omitted, so grades on either side of a gap count as adjacent. This can give a higher or lower kappa than using the full declared scale."),
-                                        paste(private$.noteSafe(kc$unused_levels), collapse = ", ")))
-                                }
-                            } else {
-                                # Only the success branch set a note, so a failed
-                                # .pairKappaWithCI() dropped the headline kappa's
-                                # interval in silence - the one number a reader
-                                # quotes, shown without its uncertainty and without
-                                # any sign that uncertainty was attempted.
-                                table2$setNote("ci_method",
-                                    if (!is.null(kc) && identical(kc$method, "irr-fallback"))
-                                        private$.noNonNullSeNote()
-                                    else
-                                        .("No confidence interval could be computed for this kappa: the asymptotic standard error (vcd::Kappa) was unavailable for these data, most often because a rating category is unused by one rater and the agreement table is degenerate. The z and p-value shown test H0: kappa = 0 and cannot be turned into an interval."))
-                            }
-                        } else if (fleiss_all) {
-                            # Replaces the old "ci_multi" note, which said no interval
-                            # existed for 3+ raters (irr's kappam.fleiss has no SE).
-                            ci_lo <- result2[["ci_lower"]]
-                            ci_hi <- result2[["ci_upper"]]
-                            table2$setNote("ci_method", if (is.finite(ci_lo)) {
-                                sprintf(.("%1$.12g%% confidence interval from Gwet's subject-sampling standard error (irrCAC), which treats these raters as fixed: it reflects the sampling of cases, not of pathologists, and a new panel of raters would add uncertainty it does not show. The interval is kappa plus or minus the t quantile on %2$d degrees of freedom times that SE, with the upper limit capped at 1. The z column is kappa divided by the same SE and its p-value is two-sided against t on %2$d degrees of freedom."),
-                                    100 * self$options$confLevel, as.integer(result2[["subjects"]] - 1L))
-                            } else {
-                                .("No confidence interval could be computed for this kappa: Gwet's subject-sampling standard error is zero or unavailable, as it is when every rater gives every case the same category or fewer than two cases were rated.")
-                            })
-                        }
-
-                        if (ncol(ratings) >= 3 && !identical(wght, "unweighted")) {
-                            table2$setNote(
-                                "weights_unsupported",
-                                .("No headline kappa is reported: Fleiss' kappa for three or more raters is unweighted, so applying the selected weights would require a different coefficient and silently showing unweighted Fleiss' kappa would not answer the request. Choose Unweighted for Fleiss' kappa, use ordinal Krippendorff's alpha or weighted Gwet's AC2, or enable All-Pairs Kappa for weighted Cohen's kappa between each rater pair.")
-                            )
-                        }
-
-                        # irr::kappam.fleiss returns -Inf when 3+ raters all use a
-                        # single category (100% agreement). That was written straight
-                        # into the table and graded "poor agreement (worse than
-                        # chance)" - the opposite of what the data show. Kappa is
-                        # genuinely undefined here: with no variation there is no
-                        # chance-agreement baseline to correct against.
-                        #
-                        # The 2-rater path does NOT return -Inf for the same degenerate
-                        # data: irr::kappa2() computes (Po - Pe) / (1 - Pe) with Pe = 1
-                        # and returns NaN. is.na(NaN) is TRUE, so `!is.na(kappa_out)`
-                        # made this guard skip exactly that case and the user was shown
-                        # a blank-looking cell with no way to tell a failed analysis
-                        # from a statistic that does not exist for their data.
-                        # NaN is kept in the cell - it is the honest value and cannot be
-                        # mistaken for a computed number - and only the note is added;
-                        # +/-Inf is still blanked, because a negative infinity is graded
-                        # "worse than chance", the opposite of what the data show.
-                        kappa_out <- result2[["value"]]
-                        if (isTRUE(result2$coverage_issue)) {
-                            table2$setNote("ci_method", NULL)
-                            table2$setNote("small_sample", NULL)
-                            table2$setNote("coverage", private$.coverageNote())
-                        } else if (!is.null(kappa_out) && length(kappa_out) == 1 &&
-                            (is.nan(kappa_out) || (!is.na(kappa_out) && !is.finite(kappa_out)))) {
-                            # NA, not NaN. One undefined quantity must have ONE presentation:
-                            # the 3+ rater path already blanked it, so leaving NaN here showed
-                            # the same degenerate data as "NaN" with two rater columns and as an
-                            # empty cell with three. "NaN" is developer jargon in a pathology
-                            # report, and the note below says everything it said.
-                            kappa_out <- NA_real_
-                            z_stat <- NA_real_
-                            p_val <- NA_real_
-                            # Those notes describe columns that are now empty. ci_method
-                            # describes an interval and a z that are now blank, and
-                            # small_sample warns that "kappa and its interval are unstable" -
-                            # all three describe quantities this row no longer carries. Blanking
-                            # z and p without clearing them would leave a footnote pointing at
-                            # nothing; undefined_kappa below explains the whole row.
-                            table2$setNote("ci_method", NULL)
-                            table2$setNote("small_sample", NULL)
-                            # Distinguish the Pe = 1 cause (one category used by
-                            # everyone) from any other zero denominator, so the note
-                            # states the rule that actually applied.
-                            used_categories <- unique(unlist(
-                                lapply(ratings, function(x) as.character(x)[!is.na(x)]),
-                                use.names = FALSE))
-                            table2$setNote("undefined_kappa",
-                                if (length(used_categories) == 1) {
-                                    .("Kappa is undefined for these data, and this is not a failed analysis: every case was placed in the same single category by every rater, so agreement expected by chance is already 100% and the chance correction has nothing to work on (kappa divides by 1 minus expected agreement, which is zero here). The Agreement % in this table is still meaningful and is the summary to report. A chance-corrected coefficient needs at least two categories to actually be used.")
-                                } else {
-                                    .("Kappa is undefined for these data, and this is not a failed analysis: there is too little variation across the rating categories to define a chance-agreement baseline, so kappa divides by zero. The Agreement % in this table is still meaningful and is the summary to report.")
-                                })
-                        }
-
-                        table2$setRow(rowNo = 1, values = list(
-                            method = result2[["method"]],
-                            subjects = result1[["subjects"]],
-                            raters = result1[["raters"]],
-                            peragree = result1[["value"]],
-                            kappa = kappa_out,
-                            ci_lower = ci_lo,
-                            ci_upper = ci_hi,
-                            z = z_stat,
-                            p = p_val
-                        ))
-                        # A kappa without an interval: blank the two cells (a double NA
-                        # shows "NaN"); the ci_method note above says why.
-                        if (length(kappa_out) == 1L && is.numeric(kappa_out) && is.finite(kappa_out) &&
-                            !(length(ci_lo) == 1L && is.finite(ci_lo)))
-                            .footnoteMissingCells(table2, table2$rowKeys[[1]],
-                                list(ci_lower = NA_real_, ci_upper = NA_real_),
-                                .("No interval: see the note below the table."))
-
-                        # Agreement % uses exact equality (tolerance = 0), which
-                        # counts a case as agreement only when EVERY rater gave the
-                        # same category. With two raters that is the ordinary match
-                        # rate; from three raters up it is the unanimity rate, which
-                        # is a different and much stricter quantity - on Fleiss'
-                        # published six-rater data it reads 16.67% where the mean
-                        # pairwise agreement is 55.56%. The column header cannot say
-                        # which of the two it is, so the table does.
-                        if (ncol(ratings) >= 3) {
-                            table2$setNote(
-                                "peragree_unanimity",
-                                .("Agreement % counts a case as agreement only when ALL raters chose the same category (the unanimity rate), not the average agreement between pairs of raters. With several raters it is therefore much stricter than a pairwise figure and can fall below kappa. For pairwise agreement see the All Pairwise Kappa table.")
-                            )
-                        }
-
-                        # The "exact_note" (Conger's kappa has no test) was retired
-                        # with irr::kappam.fleiss: irrCAC gives Conger's kappa the
-                        # same SE, interval and test as Fleiss'.
-
-                        # Imbalanced-prevalence (kappa-paradox) advisory ----
-                        # A rare rating category can make kappa paradoxically low despite high
-                        # observed agreement. Flag it and point to the prevalence-robust
-                        # alternatives this analysis already offers (Gwet's AC1/AC2, PABAK).
-                        prev_note <- tryCatch(
-                            {
-                                all_vals <- unlist(lapply(ratings, as.character), use.names = FALSE)
-                                all_vals <- all_vals[!is.na(all_vals)]
-                                n_obs <- length(all_vals)
-                                if (n_obs > 0) {
-                                    cat_tab <- table(all_vals)
-                                    rare <- cat_tab[cat_tab < 5 | (cat_tab / n_obs) < 0.05]
-                                    if (length(rare) > 0) {
-                                        sprintf(
-                                            .("Low-prevalence categories detected: %s. Kappa can be paradoxically low when a category is rare, even with high observed agreement. Consider Gwet's AC1/AC2 or PABAK (both available in this analysis) as prevalence-robust sensitivity analyses."),
-                                            # A category label is user data. setNote()
-                                            # content goes through jamovi's small HTML
-                                            # allow-list, so a label containing "<" is
-                                            # read as the start of a tag and truncates
-                                            # the rest of this warning - exactly the
-                                            # note that explains a paradoxically low
-                                            # kappa, silently lost on the datasets that
-                                            # need it (e.g. a "<1%" category).
-                                            paste(sprintf("%s: n=%d",
-                                                private$.noteSafe(names(rare)),
-                                                as.integer(rare)),
-                                                collapse = "; "
-                                            )
-                                        )
-                                    } else {
-                                        NULL
-                                    }
-                                } else {
-                                    NULL
-                                }
-                            },
-                            error = function(e) NULL
-                        )
-                        if (!is.null(prev_note)) {
-                            self$results$irrtable$setNote("prevalence", prev_note)
-                        }
-                    } # end of categorical kappa block
-
-                    # Frequency tables (if requested) ----
-                    # Control visibility based on number of raters and sft option
-                    num_raters <- length(self$options$vars)
-
-                    if (self$options$sft) {
-                        if (self$options$showAbout) {
-                            private$.populateContingencyTableExplanation()
-                        }
-                        # Show contingency table only for 2 raters
-                        self$results$contingencyTableGroup$contingencyTable$setVisible(num_raters == 2)
-
-                        # Show rating combinations table only for 3+ raters
-                        self$results$contingencyTableGroup$ratingCombinationsTable$setVisible(num_raters >= 3)
-
-                        # A cross-tabulation of MEASUREMENTS has one row per distinct value
-                        # (120 rows for 120 cases) and is noise; say why it is empty instead.
-                        freq_tbl <- if (num_raters == 2) self$results$contingencyTableGroup$contingencyTable
-                                    else self$results$contingencyTableGroup$ratingCombinationsTable
-                        freq_tbl$setNote("continuous", if (is_continuous)
-                            .("Not shown: the ratings are continuous measurements, so almost every value is its own category and a frequency table has one row per case. Use the Bland-Altman plot or the ICC for measurements.")
-                            else NULL)
-
-                        # For 2 raters, create a 2x2 contingency table
-                        if (is_continuous) {
-                            # nothing to tabulate
-                        } else if (num_raters == 2) {
-                            # Create contingency table
-                            cont_table <- table(ratings[[1]], ratings[[2]])
-
-                            # Get row and column names
-                            row_names <- rownames(cont_table)
-                            col_names <- colnames(cont_table)
-
-                            # Create jamovi table with dynamic columns
-                            contTable <- self$results$contingencyTableGroup$contingencyTable
-
-                            # Column ids are POSITIONS, the labels are titles. They were
-                            # make.names(label), which maps "ER+" and "ER-" (and "2+"/"2-",
-                            # "HER2 1+"/"HER2 1-") to the same id: the second column was
-                            # never added and both categories' counts were written into
-                            # one cell, last one winning - an ER-/ER+ table printed one
-                            # column "ER-" holding the ER+ counts (release review
-                            # 2026-09-25). A category called "rater1" or "row_total" also
-                            # collided with the fixed columns. The titles are set on every
-                            # run because the column survives a rerun on the same analysis
-                            # object, and columns beyond this run's categories are hidden.
-                            private$.addColumnOnce(contTable, name = "rater1",
-                                title = names(ratings)[1], type = "text")
-                            contTable$getColumn("rater1")$setTitle(names(ratings)[1])
-                            for (j in seq_along(col_names)) {
-                                col_id <- paste0("c", j)
-                                private$.addColumnOnce(contTable, name = col_id,
-                                    title = as.character(col_names[j]), type = "integer")
-                                contTable$getColumn(col_id)$setTitle(as.character(col_names[j]))
-                                contTable$getColumn(col_id)$setVisible(TRUE)
-                            }
-                            for (cl in contTable$columns) {
-                                k <- suppressWarnings(as.integer(sub("^c([0-9]+)$", "\\1", cl$name)))
-                                if (!is.na(k) && k > length(col_names)) cl$setVisible(FALSE)
-                            }
-
-                            # Add row total column
-                            private$.addColumnOnce(contTable,
-                                name = "row_total",
-                                title = .("Total"),
-                                type = "integer"
-                            )
-
-                            # Populate data rows
-                            for (i in seq_along(row_names)) {
-                                row_data <- list(rater1 = as.character(row_names[i]))
-
-                                for (j in seq_along(col_names)) {
-                                    row_data[[paste0("c", j)]] <- as.integer(cont_table[i, j])
-                                }
-
-                                row_data$row_total <- sum(cont_table[i, ])
-                                contTable$addRow(rowKey = i, values = row_data)
-                            }
-
-                            # Add total row
-                            total_row <- list(rater1 = .("Total"))
-                            for (j in seq_along(col_names)) {
-                                total_row[[paste0("c", j)]] <- sum(cont_table[, j])
-                            }
-                            total_row$row_total <- sum(cont_table)
-                            contTable$addRow(rowKey = "total", values = total_row)
-
-                            # Add note about percentages
-                            contTable$setNote(
-                                "interpretation",
-                                sprintf(.("N = %d cases. Cell counts show frequency of agreement/disagreement patterns."), sum(cont_table))
-                            )
-                        } else {
-                            # For 3+ raters, show combination counts, MOST FREQUENT FIRST:
-                            # count() sorts by the rating values, so the 100-row cap kept
-                            # the alphabetically first combinations and could drop the
-                            # most common pattern altogether (126 patterns, the unanimous
-                            # one held by 60 cases was not shown; release review
-                            # 2026-09-25).
-                            freq_table <- ratings %>%
-                                dplyr::count(dplyr::across(dplyr::everything()), sort = TRUE) %>%
-                                as.data.frame()
-
-                            # Create jamovi table with dynamic columns
-                            combTable <- self$results$contingencyTableGroup$ratingCombinationsTable
-
-                            # Positional column ids with the variable names as titles:
-                            # make.names() mapped "Rater 1" and "Rater.1" to one id, and a
-                            # rater variable called "count" collided with the count column.
-                            # Titles are refreshed and surplus columns hidden on every run,
-                            # as in the two-rater table above.
-                            for (k in seq_along(self$options$vars)) {
-                                col_id <- paste0("r", k)
-                                private$.addColumnOnce(combTable, name = col_id,
-                                    title = self$options$vars[k], type = "text")
-                                combTable$getColumn(col_id)$setTitle(self$options$vars[k])
-                                combTable$getColumn(col_id)$setVisible(TRUE)
-                            }
-                            for (cl in combTable$columns) {
-                                k <- suppressWarnings(as.integer(sub("^r([0-9]+)$", "\\1", cl$name)))
-                                if (!is.na(k) && k > length(self$options$vars)) cl$setVisible(FALSE)
-                            }
-
-                            # Add count column
-                            private$.addColumnOnce(combTable,
-                                name = "count",
-                                title = .("Count"),
-                                type = "integer"
-                            )
-
-                            # Populate rows (limit to 100 most frequent combinations)
-                            max_display <- min(100, nrow(freq_table))
-
-                            for (i in 1:max_display) {
-                                row_data <- list()
-
-                                # Add rater values
-                                # Note: freq_table column names preserve spaces from original variables
-                                for (k in seq_along(self$options$vars)) {
-                                    value <- freq_table[i, self$options$vars[k], drop = TRUE]
-                                    row_data[[paste0("r", k)]] <- as.character(value)
-                                }
-
-                                # Add count
-                                row_data$count <- as.integer(freq_table$n[i])
-
-                                combTable$addRow(rowKey = i, values = row_data)
-                            }
-
-                            # One note key, so a truncated run and a complete run cannot
-                            # both leave a note. n counts CASES (one row per case), not
-                            # ratings; the old "Total: N ratings" was the case count.
-                            combTable$setNote("combinations", if (nrow(freq_table) > max_display)
-                                sprintf(.("Showing the %1$d most frequent of %2$d rating combinations, which cover %3$d of %4$d cases."),
-                                        max_display, nrow(freq_table),
-                                        as.integer(sum(freq_table$n[seq_len(max_display)])), as.integer(sum(freq_table$n)))
-                            else
-                                sprintf(.("%1$d rating combinations across %2$d cases, most frequent first."),
-                                        nrow(freq_table), as.integer(sum(freq_table$n))))
-                        }
-                    }
-
-                    # Weighted Kappa Guide (if using weights) ----
-                    if (wght != "unweighted" && !is_continuous) {
-                        weight_guide <- private$.createWeightedKappaGuide(wght)
-                        self$results$weightedKappaGuide$setContent(weight_guide)
-                    }
-
-                    # Natural-language summary (if requested) ----
-                    if (self$options$showSummary && exists("result1") && exists("result2")) {
-                        # ci_lo/ci_hi exist only if the categorical-kappa block
-                        # above ran; inherits = FALSE keeps the lookup in this frame.
-                        summary_text <- private$.createSummary(
-                            result1, result2, wght, exct,
-                            ci_lo = if (exists("ci_lo", inherits = FALSE)) ci_lo else NA_real_,
-                            ci_hi = if (exists("ci_hi", inherits = FALSE)) ci_hi else NA_real_)
-                        self$results$summary$setContent(summary_text)
-                    } else if (self$options$showSummary && is_continuous) {
-                        # The summary is built from the kappa, which is not computed
-                        # for measurements, so the panel was visible and blank.
-                        self$results$summary$setContent(paste0("<p>",
-                            .("The plain-language summary describes Cohen's or Fleiss' kappa, which is not computed for continuous measurements. For measurements, read the ICC, Lin's CCC and the Bland-Altman limits of agreement, if selected, which carry their own interpretation notes."),
-                            "</p>"))
-                    }
-
-                    # About panel (if requested) ----
-                    if (self$options$showAbout) {
-                        about_text <- private$.createAboutPanel()
-                        self$results$about$setContent(about_text)
-
-                        # Clinical use cases guide
-                        private$.populateClinicalUseCases()
+                        mydata[[nm]] <- x
                     }
                 }
 
+                # Safe variable selection - ensure proper data frame structure
+                # Note: Variable names with spaces (e.g., "Rater 1") are handled correctly
+                # by R's bracket notation. No special escaping needed for data access.
+                ratings <- mydata[, self$options$vars, drop = FALSE]
 
-                private$.checkpoint()
+                # Ensure it's a proper data frame
+                if (!is.data.frame(ratings)) {
+                    ratings <- as.data.frame(ratings)
+                }
+
+                # Preserve jamovi attributes if they exist
+                if (!is.null(attr(mydata, "jmv-desc"))) {
+                    # Only copy attributes for selected columns
+                    desc_attr <- attr(mydata, "jmv-desc")
+                    if (length(desc_attr) > 0) {
+                        selected_desc <- desc_attr[names(desc_attr) %in% self$options$vars]
+                        if (length(selected_desc) > 0) {
+                            attr(ratings, "jmv-desc") <- selected_desc
+                        }
+                    }
+                }
+
+                # Check for missing values and notify user ----
+                if (any(is.na(ratings))) {
+                    n_total <- nrow(ratings)
+                    n_complete <- sum(complete.cases(ratings))
+                    n_missing <- n_total - n_complete
+                    pct_missing <- round(100 * n_missing / n_total, 1)
+
+                    self$results$irrtable$setNote(
+                        "missing",
+                        sprintf(.("%1$d of %2$d cases excluded due to missing values (%3$.1f%%). Analysis based on %4$d complete cases."), n_missing, n_total, pct_missing, n_complete)
+                    )
+                }
+
+                # Level Ordering Information (if requested) ----
+                if (self$options$showLevelInfo) {
+                    private$.populateLevelInfo(ratings)
+                }
+
+                # Is kappa meaningful for these variables? ----
+                #
+                # One definition, .continuousRatingNames(): numeric class AND a
+                # continuous signal in the values. See that helper for why the
+                # value test cannot be dropped - there is no measurement level on
+                # the R path, and histopathology's 0/1 raters are plain numeric.
+                #
+                # The same test backs Light's kappa, Bhapkar, Stuart-Maxwell and
+                # the bootstrap CI, so the interval always describes the statistic
+                # that was shown.
+                continuous_names <- private$.continuousRatingNames(ratings)
+                is_continuous <- length(continuous_names) > 0
+
+                # The routing decision is a guess whenever the column is numeric,
+                # and the guess is wrong for a whole-number MEASUREMENT that never
+                # exceeds 10 (mitoses per 10 HPF, tumour size in whole cm, Ki-67 in
+                # an indolent cohort): those still get kappa. Until now the only
+                # place that decision appeared was the Level Information table,
+                # which is off by default, so a reader had no way to see that a
+                # measurement had been chopped into categories. Name it here, next
+                # to the kappa it produced.
+                coded_numeric <- names(ratings)[vapply(ratings, function(x)
+                    is.numeric(x) && !is.factor(x), logical(1))]
+                coded_numeric <- setdiff(coded_numeric, continuous_names)
+                if (!is_continuous && length(coded_numeric) > 0) {
+                    self$results$irrtable$setNote(
+                        "numeric_as_codes",
+                        sprintf(.("Read as category codes, not measurements: %s. These columns are numeric and every value is a whole number no greater than 10, which is what a rating scale looks like, so kappa was computed on them. If they are measurements (a percentage, a count, a size), kappa is the wrong coefficient - use ICC, Lin's CCC or the Bland-Altman limits instead."),
+                                paste(private$.noteSafe(coded_numeric), collapse = ", "))
+                    )
+                } else {
+                    self$results$irrtable$setNote("numeric_as_codes", NULL)
+                }
+                list(mydata = mydata, ratings = ratings, is_continuous = is_continuous,
+                     continuous_names = continuous_names, coded_numeric = coded_numeric)
+            },
+
+            # Main table (irrtable): kappa, agreement % and every note about them. Returns what the summary
+            # needs - list(result1, result2, wght, ci_lower, ci_upper), wght being the weighting that ran - or
+            # NULL for measurements.
+            .calculateHeadline = function(prep) {
+                ratings <- prep$ratings
+
+                if (prep$is_continuous) {
+                    private$.noteKappaNotComputed(prep)
+                    return(NULL)
+                }
+
+                fit <- private$.headlineKappa(ratings)
+                result2 <- fit$result2
+                wght <- fit$wght
+                result1 <- private$.headlineAgreementPct(ratings)
+
+                # Populate main results table ----
+                table2 <- self$results$irrtable
+
+                # .kappa2Ordered() drops the weights when the rater columns
+                # declare no single category order (see .mergeDeclaredLevels).
+                # The Method cell already reads "Weights: unweighted" because
+                # it comes from irr itself; this says WHY and what to change.
+                private$.noteScaleAmbiguity(table2, isTRUE(result2$scale_ambiguous))
+
+                # 3+ raters, unweighted: the headline is .fleissAllRatings() on
+                # every observed rating, so its n is the cases with a rating,
+                # not the complete cases, and its interval is irrCAC's t
+                # interval - the Cohen coverage figures below do not describe it.
+                fleiss_all <- ncol(ratings) >= 3 && identical(wght, "unweighted") &&
+                    !is.null(result2[["subjects"]])
+                # Subjects is the n the kappa (and its SE) used; Agreement %
+                # stays on complete cases, which the missing note says.
+                if (fleiss_all) result1[["subjects"]] <- result2[["subjects"]]
+                private$.noteHeadlineSampleSize(ratings, wght, result2, fleiss_all)
+                ci <- private$.headlineInterval(ratings, wght, result2, fleiss_all)
+                ci_lo <- ci$lower
+                ci_hi <- ci$upper
+
+                if (ncol(ratings) >= 3 && !identical(wght, "unweighted")) {
+                    table2$setNote(
+                        "weights_unsupported",
+                        .("No headline kappa is reported: Fleiss' kappa for three or more raters is unweighted, so applying the selected weights would require a different coefficient and silently showing unweighted Fleiss' kappa would not answer the request. Choose Unweighted for Fleiss' kappa, use ordinal Krippendorff's alpha or weighted Gwet's AC2, or enable All-Pairs Kappa for weighted Cohen's kappa between each rater pair.")
+                    )
+                }
+
+                est <- private$.headlineEstimates(ratings, result2)
+                kappa_out <- est$kappa
+
+                table2$setRow(rowNo = 1, values = list(
+                    method = result2[["method"]],
+                    subjects = result1[["subjects"]],
+                    raters = result1[["raters"]],
+                    peragree = result1[["value"]],
+                    kappa = kappa_out,
+                    ci_lower = ci_lo,
+                    ci_upper = ci_hi,
+                    z = est$z,
+                    p = est$p
+                ))
+                # A kappa without an interval: blank the two cells (a double NA
+                # shows "NaN"); the ci_method note above says why.
+                if (length(kappa_out) == 1L && is.numeric(kappa_out) && is.finite(kappa_out) &&
+                    !(length(ci_lo) == 1L && is.finite(ci_lo)))
+                    .footnoteMissingCells(table2, table2$rowKeys[[1]],
+                        list(ci_lower = NA_real_, ci_upper = NA_real_),
+                        .("No interval: see the note below the table."))
+
+                # Agreement % uses exact equality (tolerance = 0), which
+                # counts a case as agreement only when EVERY rater gave the
+                # same category. With two raters that is the ordinary match
+                # rate; from three raters up it is the unanimity rate, which
+                # is a different and much stricter quantity - on Fleiss'
+                # published six-rater data it reads 16.67% where the mean
+                # pairwise agreement is 55.56%. The column header cannot say
+                # which of the two it is, so the table does.
+                if (ncol(ratings) >= 3) {
+                    table2$setNote(
+                        "peragree_unanimity",
+                        .("Agreement % counts a case as agreement only when ALL raters chose the same category (the unanimity rate), not the average agreement between pairs of raters. With several raters it is therefore much stricter than a pairwise figure and can fall below kappa. For pairwise agreement see the All Pairwise Kappa table.")
+                    )
+                }
+
+                # The "exact_note" (Conger's kappa has no test) was retired
+                # with irr::kappam.fleiss: irrCAC gives Conger's kappa the
+                # same SE, interval and test as Fleiss'.
+
+                private$.notePrevalence(ratings)
+                list(result1 = result1, result2 = result2, wght = wght, ci_lower = ci_lo, ci_upper = ci_hi)
+            },
+
+            .noteKappaNotComputed = function(prep) {
+                ratings <- prep$ratings
+                continuous_names <- prep$continuous_names
+
+                # Kappa is not computed for continuous measurements, but the table is
+                # left visible: hiding it also hid the only place this table can say
+                # why, so the result simply vanished. Say it in the table instead.
+                self$results$irrtable$setRow(rowNo = 1, values = list(
+                    method = .("Kappa not computed (continuous data)"),
+                    subjects = sum(stats::complete.cases(ratings)),
+                    raters = ncol(ratings)
+                ))
+                # Name them: with any() routing, a frame can be mixed, and
+                # "one of your variables" is not actionable without the name.
+                self$results$irrtable$setNote(
+                    "continuous_vars",
+                    sprintf(.("Read as continuous measurements: %s."),
+                            paste(private$.noteSafe(continuous_names), collapse = ", "))
+                )
+                self$results$irrtable$setNote(
+                    "continuous",
+                    .("Cohen's/Fleiss' kappa was not computed: at least one selected variable is a continuous measurement, so there is no category for the raters to agree on. Use ICC, Lin's CCC, Bland-Altman limits of agreement, TDI or Krippendorff's alpha instead. If these numbers are category codes rather than measurements, change the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and kappa will be computed.")
+                )
+
+                # library-audit 2026-10-23 meddecide [LOW] DONE: the note above is the one place that says
+                #   kappa was skipped and what to use instead; the welcome panel no longer repeats it.
+            },
+
+            # Cohen (2 raters) or Fleiss/Conger (3+). Returns list(result2, wght); wght falls back to
+            # "unweighted" when the rater variables are nominal.
+            .headlineKappa = function(ratings) {
+                exct <- self$options$exct
+                wght <- self$options$wght
+
+                # 2 raters: Cohen's kappa ----
+                if (length(self$options$vars) == 2) {
+                    # These two used to reject() the whole analysis, taking ICC,
+                    # Bland-Altman and the sample-size calculator down with the
+                    # kappa. An NA-filled headline row was worse, so neither: report
+                    # the kappa that does apply and say why, as the intra-rater and
+                    # 3+ rater paths already do. The notes are cleared with every
+                    # irrtable note at the top of .run().
+                    if (wght %in% c("equal", "squared") &&
+                        private$.weightsOnNominal(ratings)) {
+                        self$results$irrtable$setNote("weight_override",
+                            private$.weightOverrideNote())
+                        wght <- "unweighted"
+                    }
+                    if (isTRUE(exct)) {
+                        # Conger's exact kappa with two raters IS Cohen's kappa.
+                        self$results$irrtable$setNote("exact_two_raters",
+                            .("Exact kappa (Conger) applies to three or more raters. With two raters it equals Cohen's kappa, which is what this table reports."))
+                    }
+                    if (nrow(na.omit(ratings)) > 0) {
+                        # irr::kappa2 ----
+                        # Was: as.integer(factor(x)) COLUMN BY COLUMN, then
+                        # irr::kappa2(). Two defects in three lines.
+                        # (1) The codes were per-column, so the same label got
+                        #     a different number in each column whenever the
+                        #     two columns' level sets differed, and the weight
+                        #     matrix was laid over mismatched scales.
+                        # (2) irr sets sort.levels = TRUE for numeric input and
+                        #     then sorts the codes as CHARACTERS, so from 10
+                        #     categories on the scale ran 1,10,11,12,2,3,...
+                        # Both showed a kappa that is not the centre of the CI
+                        # printed beside it, because that CI comes from
+                        # .pairKappaWithCI(), which orders levels correctly.
+                        # .kappa2Ordered() recodes BOTH columns against one
+                        # declared-order scale; verified to reproduce
+                        # vcd::Kappa exactly, so the row is now one statistic.
+                        result2 <- private$.kappa2Ordered(ratings, wght)
+                        # Headline Method cell. irr's own untranslated
+                        # "Cohen's Kappa for 2 Raters (Weights: equal)" was a third
+                        # name for the coefficient the paired and bootstrap tables
+                        # call something else; the rater count it spelled out is
+                        # already in this table's Raters column. Name the weighting
+                        # that RAN - .kappa2Ordered() drops the weights when the
+                        # category order is ambiguous. Set ONLY on the computed
+                        # branches: the empty-data fallback has no `method` element
+                        # (R drops NULL list members) and that cell must stay unset.
+                        result2$method <- private$.kappaLabel(
+                            2L, if (isTRUE(result2$scale_ambiguous)) "unweighted" else wght)
+                    } else {
+                        result2 <- list(value = NA, stat.name = "Kappa", statistic = NA, p.value = NA)
+                    }
+
+                # >=3 raters: Fleiss kappa ----
+                } else if (length(self$options$vars) >= 3) {
+                    if (!identical(wght, "unweighted")) {
+                        # Do not silently substitute unweighted Fleiss kappa.
+                        # Keep the analysis alive because weighted all-pairs
+                        # Cohen kappa is valid and may have been requested.
+                        result2 <- list(
+                            method = .("Fleiss' kappa not computed (weights requested)"),
+                            value = NA_real_, statistic = NA_real_, p.value = NA_real_)
+                    } else if (any(rowSums(!is.na(ratings)) >= 2)) {
+                        # Was irr::kappam.fleiss(), which drops every case with
+                        # ANY missing rating. In a pathology panel one absent
+                        # reader then threw away the other readers' ratings of
+                        # that slide. irrCAC implements Gwet's (2014)
+                        # generalisation that uses every observed rating and on
+                        # complete data equals irr's Fleiss (exact = FALSE) and
+                        # Conger (exact = TRUE) kappa - see .fleissAllRatings().
+                        result2 <- private$.fleissAllRatings(
+                            ratings, exct, self$options$confLevel)
+                        # Keeps the "(exact value)" disclosure that irr's string
+                        # carried; "for m Raters" is already the Raters column.
+                        result2$method <- private$.kappaLabel(ncol(ratings), "unweighted", exct)
+                    } else {
+                        result2 <- list(value = NA, stat.name = "Kappa", statistic = NA, p.value = NA)
+                    }
+                }
+                list(result2 = result2, wght = wght)
+            },
+
+            .headlineAgreementPct = function(ratings) {
+                # Percentage agreement ----
+                # Count unanimous complete CASES directly. irr::agree() can simplify
+                # row-wise character tables into a matrix and return 200% for valid
+                # zero-agreement data. Equality retains tolerance = 0 semantics.
+                # Normalize columns to character first so mixed factor + numeric
+                # columns are not left-padded by as.matrix.data.frame().
+                complete_ratings <- as.matrix(private$.normalizeCategoricalFrame(
+                    ratings[stats::complete.cases(ratings), , drop = FALSE]
+                ))
+                result1 <- list(subjects = nrow(complete_ratings), raters = ncol(ratings),
+                    value = if (nrow(complete_ratings) > 0)
+                        100 * mean(rowSums(complete_ratings == complete_ratings[, 1]) ==
+                                   ncol(complete_ratings)) else NA_real_)
+                if (!is.finite(result1[["value"]])) {
+                    self$results$irrtable$setNote("peragree_empty",
+                        .("Agreement % is empty: it counts only cases rated by every rater, and no case was."))
+                }
+                result1
+            },
+
+            .noteHeadlineSampleSize = function(ratings, wght, result2, fleiss_all) {
+                table2 <- self$results$irrtable
+
+                n_complete_cases <- sum(stats::complete.cases(ratings))
+                # Threshold raised from 30 to 50, and the vague word "unstable"
+                # replaced by the measured number. The interval is a Wald
+                # interval on the untransformed kappa and it does not hold its
+                # nominal level at these sizes. Coverage of the nominal 95%
+                # interval, 20,000 replicates per cell (MC SE 0.0015):
+                #
+                #                              n=20   n=30   n=50   n=100
+                #   3 balanced cats, k=0.64     .897   .930   .929   .946
+                #   2 cats, 10% positive, k=.61 .875   .849   .895   .932
+                #   3 cats, k=0.94              .886   .957   .977   .922
+                #
+                # The 30-to-50 band carried the largest shortfall and used to
+                # get no warning at all. (The k=0.94 row over-covers because the
+                # clamp at 1 truncates the upper limit, not because the interval
+                # is right there.) Reproduce with
+                # development-scripts/validate_agreement_coverage.R.
+
+                if (fleiss_all) {
+                    if (result2[["subjects"]] < 50) {
+                        table2$setNote(
+                            "small_sample",
+                            sprintf(.("Only %d cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths, and the interval is a large-sample approximation whose coverage has not been checked at this size. Treat the value and its interval as provisional."), result2[["subjects"]])
+                        )
+                    }
+                    if (any(is.na(ratings))) {
+                        table2$setNote(
+                            "missing",
+                            sprintf(.("%1$d of %2$d cases have at least one missing rating. Kappa uses every observed rating: %3$d ratings from %4$d cases, where a case rated only once counts toward the chance-agreement term but not toward observed agreement. Agreement %% uses only the %5$d complete cases."),
+                                    sum(!stats::complete.cases(ratings)), nrow(ratings),
+                                    result2[["ratings"]], result2[["subjects"]],
+                                    n_complete_cases)
+                        )
+                    }
+                } else if (n_complete_cases < 50 &&
+                    !(ncol(ratings) >= 3 && !identical(wght, "unweighted"))) {
+                    # The coverage figures quoted must be those of the interval
+                    # method actually in use. Wald stays the default (it matches
+                    # psych::cohen.kappa and several tests pin it - a deliberate
+                    # decision, re-confirmed 2026-09-24), so the Wald sentence names
+                    # the Fisher z option as the remedy; the Fisher z sentence
+                    # quotes Fisher z's own, better but still imperfect, figures.
+                    table2$setNote(
+                        "small_sample",
+                        if (identical(self$options$kappaCIMethod, "fisherz"))
+                            sprintf(.("Only %d complete cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths. In simulation below 50 cases the nominal 95%% Fisher z interval covered the true kappa about 88 to 95%% of the time - close to nominal when the categories are balanced, short of it when one rating category is rare. Treat the value and its interval as provisional."), n_complete_cases)
+                        else
+                            sprintf(.("Only %d complete cases. Kappa and its interval are unreliable in this range: a single discordant case can move kappa by several hundredths, and in simulation below 50 cases the nominal 95%% Wald interval covered the true kappa only about 85 to 93%% of the time, worst when one rating category is rare. The Fisher z interval method (Kappa interval method option) came closer to nominal coverage in most simulated conditions. Treat the value and its interval as provisional."), n_complete_cases)
+                    )
+                }
+            },
+
+            .headlineInterval = function(ratings, wght, result2, fleiss_all) {
+                table2 <- self$results$irrtable
+
+                # Confidence interval for the headline kappa.
+                #
+                # This table reported kappa, z and p but NO interval, while four
+                # secondary tables (Krippendorff, all-pairs, item-modal,
+                # hierarchical) all carry one - so the single number a
+                # pathologist quotes was the one without uncertainty. The z
+                # here is correctly the H0:kappa=0 statistic built from the
+                # NULL SE, which is the wrong SE for an interval; the
+                # non-null ASE from vcd::Kappa is the right one and is already
+                # implemented in .pairKappaWithCI (it matches
+                # psych::cohen.kappa exactly). Reuse it for the 2-rater case.
+                #
+                # For 3+ raters (unweighted) the interval is irrCAC's, from
+                # Gwet's subject-sampling SE - see .fleissAllRatings().
+                ci_lo <- NA_real_
+                ci_hi <- NA_real_
+                if (!is.null(ratings) && ncol(ratings) == 2) {
+                    irr_w <- if (identical(wght, "equal")) "equal"
+                             else if (identical(wght, "squared")) "squared"
+                             else "unweighted"
+                    kc <- tryCatch(
+                        private$.pairKappaWithCI(
+                            ratings[stats::complete.cases(ratings), , drop = FALSE],
+                            irr_w),
+                        error = function(e) NULL)
+                    if (!is.null(kc) && !is.na(kc$ci_lower)) {
+                        ci_lo <- kc$ci_lower
+                        ci_hi <- kc$ci_upper
+                        # Name the SE that ACTUALLY ran, not the one we prefer.
+                        # .pairKappaWithCI() falls back to irr::kappa2's null SE
+                        # (kappa / z) whenever vcd::Kappa returns no finite ASE,
+                        # and reports which happened in $method precisely so the
+                        # caller can disclose it. This note used to claim the
+                        # non-null vcd ASE unconditionally: on 20 perfectly
+                        # agreeing cases with one rare category vcd's ASE is
+                        # exactly 0, the printed interval [0.562, 1] came from
+                        # the null SE 0.2236, and every clause of the sentence
+                        # was false. Measured fallback rate (20,000 replicates,
+                        # development-scripts/validate_agreement_coverage.R):
+                        # 9.5% of studies at n = 20 with a 10% positive rate,
+                        # 3.6% at n = 30, 0.5% at n = 50. The All-Pairs table
+                        # has always disclosed this; say the same thing here.
+                        # .pairKappaWithCI() no longer builds an interval from the
+                        # null SE, so a fallback never reaches this branch; the
+                        # else below names it.
+                        table2$setNote("ci_method", if (identical(self$options$kappaCIMethod, "fisherz")) {
+                            sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (inverse hyperbolic tangent) scale and transformed back. The limits are asymmetric about kappa and therefore do NOT match the symmetric limits printed by psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
+                                100 * self$options$confLevel)
+                        } else {
+                            sprintf(.("%.12g%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), which agrees with psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
+                                100 * self$options$confLevel)
+                        })
+
+                        # Disclose the scale the weights were laid over. The
+                        # ordinal weights use only the categories that occur
+                        # in the data, so an unused middle grade makes the two
+                        # grades either side of it adjacent. The observed and
+                        # chance distances can change in different proportions.
+                        if (!identical(wght, "unweighted") &&
+                            !isTRUE(kc$scale_ambiguous) &&
+                            length(kc$unused_levels) > 0) {
+                            table2$setNote("weight_scale", sprintf(
+                                .("Weighted kappa uses only observed categories. Unused categories (%s) are omitted, so grades on either side of a gap count as adjacent. This can give a higher or lower kappa than using the full declared scale."),
+                                paste(private$.noteSafe(kc$unused_levels), collapse = ", ")))
+                        }
+                    } else {
+                        # Only the success branch set a note, so a failed
+                        # .pairKappaWithCI() dropped the headline kappa's
+                        # interval in silence - the one number a reader
+                        # quotes, shown without its uncertainty and without
+                        # any sign that uncertainty was attempted.
+                        table2$setNote("ci_method",
+                            if (!is.null(kc) && identical(kc$method, "irr-fallback"))
+                                private$.noNonNullSeNote()
+                            else
+                                .("No confidence interval could be computed for this kappa: the asymptotic standard error (vcd::Kappa) was unavailable for these data, most often because a rating category is unused by one rater and the agreement table is degenerate. The z and p-value shown test H0: kappa = 0 and cannot be turned into an interval."))
+                    }
+                } else if (fleiss_all) {
+                    # Replaces the old "ci_multi" note, which said no interval
+                    # existed for 3+ raters (irr's kappam.fleiss has no SE).
+                    ci_lo <- result2[["ci_lower"]]
+                    ci_hi <- result2[["ci_upper"]]
+                    table2$setNote("ci_method", if (is.finite(ci_lo)) {
+                        sprintf(.("%1$.12g%% confidence interval from Gwet's subject-sampling standard error (irrCAC), which treats these raters as fixed: it reflects the sampling of cases, not of pathologists, and a new panel of raters would add uncertainty it does not show. The interval is kappa plus or minus the t quantile on %2$d degrees of freedom times that SE, with the upper limit capped at 1. The z column is kappa divided by the same SE and its p-value is two-sided against t on %2$d degrees of freedom."),
+                            100 * self$options$confLevel, as.integer(result2[["subjects"]] - 1L))
+                    } else {
+                        .("No confidence interval could be computed for this kappa: Gwet's subject-sampling standard error is zero or unavailable, as it is when every rater gives every case the same category or fewer than two cases were rated.")
+                    })
+                }
+                list(lower = ci_lo, upper = ci_hi)
+            },
+
+            # The kappa, z and p cells; an undefined kappa blanks all three and says why.
+            .headlineEstimates = function(ratings, result2) {
+                table2 <- self$results$irrtable
+
+                # 2 raters: irr's null-SE z for H0: kappa = 0. 3+ raters: Wald
+                # kappa / SE with the two-sided p from .fleissAllRatings() -
+                # Fleiss and Conger (exact) both have one now.
+                z_stat <- if (!is.null(result2[["statistic"]])) result2[["statistic"]] else NA
+                p_val <- if (!is.null(result2[["p.value"]])) result2[["p.value"]] else NA
+
+                # irr::kappam.fleiss returns -Inf when 3+ raters all use a
+                # single category (100% agreement). That was written straight
+                # into the table and graded "poor agreement (worse than
+                # chance)" - the opposite of what the data show. Kappa is
+                # genuinely undefined here: with no variation there is no
+                # chance-agreement baseline to correct against.
+                #
+                # The 2-rater path does NOT return -Inf for the same degenerate
+                # data: irr::kappa2() computes (Po - Pe) / (1 - Pe) with Pe = 1
+                # and returns NaN. is.na(NaN) is TRUE, so `!is.na(kappa_out)`
+                # made this guard skip exactly that case and the user was shown
+                # a blank-looking cell with no way to tell a failed analysis
+                # from a statistic that does not exist for their data.
+                # NaN is kept in the cell - it is the honest value and cannot be
+                # mistaken for a computed number - and only the note is added;
+                # +/-Inf is still blanked, because a negative infinity is graded
+                # "worse than chance", the opposite of what the data show.
+                kappa_out <- result2[["value"]]
+                if (isTRUE(result2$coverage_issue)) {
+                    table2$setNote("ci_method", NULL)
+                    table2$setNote("small_sample", NULL)
+                    table2$setNote("coverage", private$.coverageNote())
+                } else if (!is.null(kappa_out) && length(kappa_out) == 1 &&
+                    (is.nan(kappa_out) || (!is.na(kappa_out) && !is.finite(kappa_out)))) {
+                    # NA, not NaN. One undefined quantity must have ONE presentation:
+                    # the 3+ rater path already blanked it, so leaving NaN here showed
+                    # the same degenerate data as "NaN" with two rater columns and as an
+                    # empty cell with three. "NaN" is developer jargon in a pathology
+                    # report, and the note below says everything it said.
+                    kappa_out <- NA_real_
+                    z_stat <- NA_real_
+                    p_val <- NA_real_
+                    # Those notes describe columns that are now empty. ci_method
+                    # describes an interval and a z that are now blank, and
+                    # small_sample warns that "kappa and its interval are unstable" -
+                    # all three describe quantities this row no longer carries. Blanking
+                    # z and p without clearing them would leave a footnote pointing at
+                    # nothing; undefined_kappa below explains the whole row.
+                    table2$setNote("ci_method", NULL)
+                    table2$setNote("small_sample", NULL)
+                    # Distinguish the Pe = 1 cause (one category used by
+                    # everyone) from any other zero denominator, so the note
+                    # states the rule that actually applied.
+                    used_categories <- unique(unlist(
+                        lapply(ratings, function(x) as.character(x)[!is.na(x)]),
+                        use.names = FALSE))
+                    table2$setNote("undefined_kappa",
+                        if (length(used_categories) == 1) {
+                            .("Kappa is undefined for these data, and this is not a failed analysis: every case was placed in the same single category by every rater, so agreement expected by chance is already 100% and the chance correction has nothing to work on (kappa divides by 1 minus expected agreement, which is zero here). The Agreement % in this table is still meaningful and is the summary to report. A chance-corrected coefficient needs at least two categories to actually be used.")
+                        } else {
+                            .("Kappa is undefined for these data, and this is not a failed analysis: there is too little variation across the rating categories to define a chance-agreement baseline, so kappa divides by zero. The Agreement % in this table is still meaningful and is the summary to report.")
+                        })
+                }
+                list(kappa = kappa_out, z = z_stat, p = p_val)
+            },
+
+            .notePrevalence = function(ratings) {
+                # Imbalanced-prevalence (kappa-paradox) advisory ----
+                # A rare rating category can make kappa paradoxically low despite high
+                # observed agreement. Flag it and point to the prevalence-robust
+                # alternatives this analysis already offers (Gwet's AC1/AC2, PABAK).
+                prev_note <- tryCatch(
+                    {
+                        all_vals <- unlist(lapply(ratings, as.character), use.names = FALSE)
+                        all_vals <- all_vals[!is.na(all_vals)]
+                        n_obs <- length(all_vals)
+                        if (n_obs > 0) {
+                            cat_tab <- table(all_vals)
+                            rare <- cat_tab[cat_tab < 5 | (cat_tab / n_obs) < 0.05]
+                            if (length(rare) > 0) {
+                                sprintf(
+                                    .("Low-prevalence categories detected: %s. Kappa can be paradoxically low when a category is rare, even with high observed agreement. Consider Gwet's AC1/AC2 or PABAK (both available in this analysis) as prevalence-robust sensitivity analyses."),
+                                    # A category label is user data. setNote()
+                                    # content goes through jamovi's small HTML
+                                    # allow-list, so a label containing "<" is
+                                    # read as the start of a tag and truncates
+                                    # the rest of this warning - exactly the
+                                    # note that explains a paradoxically low
+                                    # kappa, silently lost on the datasets that
+                                    # need it (e.g. a "<1%" category).
+                                    paste(sprintf("%s: n=%d",
+                                        private$.noteSafe(names(rare)),
+                                        as.integer(rare)),
+                                        collapse = "; "
+                                    )
+                                )
+                            } else {
+                                NULL
+                            }
+                        } else {
+                            NULL
+                        }
+                    },
+                    error = function(e) NULL
+                )
+                if (!is.null(prev_note)) {
+                    self$results$irrtable$setNote("prevalence", prev_note)
+                }
+            },
+
+            .populateFrequencyTables = function(prep) {
+                if (!self$options$sft) return(invisible(NULL))
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
+                num_raters <- length(self$options$vars)
+
+                if (self$options$showAbout) {
+                    private$.populateContingencyTableExplanation()
+                }
+                # Show contingency table only for 2 raters
+                self$results$contingencyTableGroup$contingencyTable$setVisible(num_raters == 2)
+
+                # Show rating combinations table only for 3+ raters
+                self$results$contingencyTableGroup$ratingCombinationsTable$setVisible(num_raters >= 3)
+
+                # A cross-tabulation of MEASUREMENTS has one row per distinct value
+                # (120 rows for 120 cases) and is noise; say why it is empty instead.
+                freq_tbl <- if (num_raters == 2) self$results$contingencyTableGroup$contingencyTable
+                            else self$results$contingencyTableGroup$ratingCombinationsTable
+                freq_tbl$setNote("continuous", if (is_continuous)
+                    .("Not shown: the ratings are continuous measurements, so almost every value is its own category and a frequency table has one row per case. Use the Bland-Altman plot or the ICC for measurements.")
+                    else NULL)
+
+                if (is_continuous) return(invisible(NULL)) # nothing to tabulate
+                if (num_raters == 2) private$.populateContingencyTable(ratings)
+                else private$.populateRatingCombinations(ratings)
+                invisible(NULL)
+            },
+
+            .populateContingencyTable = function(ratings) {
+                # Create contingency table
+                cont_table <- table(ratings[[1]], ratings[[2]])
+
+                # Get row and column names
+                row_names <- rownames(cont_table)
+                col_names <- colnames(cont_table)
+
+                # Create jamovi table with dynamic columns
+                contTable <- self$results$contingencyTableGroup$contingencyTable
+
+                # Column ids are POSITIONS, the labels are titles. They were
+                # make.names(label), which maps "ER+" and "ER-" (and "2+"/"2-",
+                # "HER2 1+"/"HER2 1-") to the same id: the second column was
+                # never added and both categories' counts were written into
+                # one cell, last one winning - an ER-/ER+ table printed one
+                # column "ER-" holding the ER+ counts (release review
+                # 2026-09-25). A category called "rater1" or "row_total" also
+                # collided with the fixed columns. The titles are set on every
+                # run because the column survives a rerun on the same analysis
+                # object, and columns beyond this run's categories are hidden.
+                private$.addColumnOnce(contTable, name = "rater1",
+                    title = names(ratings)[1], type = "text")
+                contTable$getColumn("rater1")$setTitle(names(ratings)[1])
+                for (j in seq_along(col_names)) {
+                    col_id <- paste0("c", j)
+                    private$.addColumnOnce(contTable, name = col_id,
+                        title = as.character(col_names[j]), type = "integer")
+                    contTable$getColumn(col_id)$setTitle(as.character(col_names[j]))
+                    contTable$getColumn(col_id)$setVisible(TRUE)
+                }
+                for (cl in contTable$columns) {
+                    k <- suppressWarnings(as.integer(sub("^c([0-9]+)$", "\\1", cl$name)))
+                    if (!is.na(k) && k > length(col_names)) cl$setVisible(FALSE)
+                }
+
+                # Add row total column
+                private$.addColumnOnce(contTable,
+                    name = "row_total",
+                    title = .("Total"),
+                    type = "integer"
+                )
+
+                # Populate data rows
+                for (i in seq_along(row_names)) {
+                    row_data <- list(rater1 = as.character(row_names[i]))
+
+                    for (j in seq_along(col_names)) {
+                        row_data[[paste0("c", j)]] <- as.integer(cont_table[i, j])
+                    }
+
+                    row_data$row_total <- sum(cont_table[i, ])
+                    contTable$addRow(rowKey = i, values = row_data)
+                }
+
+                # Add total row
+                total_row <- list(rater1 = .("Total"))
+                for (j in seq_along(col_names)) {
+                    total_row[[paste0("c", j)]] <- sum(cont_table[, j])
+                }
+                total_row$row_total <- sum(cont_table)
+                contTable$addRow(rowKey = "total", values = total_row)
+
+                # Add note about percentages
+                contTable$setNote(
+                    "interpretation",
+                    sprintf(.("N = %d cases. Cell counts show frequency of agreement/disagreement patterns."), sum(cont_table))
+                )
+            },
+
+            .populateRatingCombinations = function(ratings) {
+                # For 3+ raters, show combination counts, MOST FREQUENT FIRST:
+                # count() sorts by the rating values, so the 100-row cap kept
+                # the alphabetically first combinations and could drop the
+                # most common pattern altogether (126 patterns, the unanimous
+                # one held by 60 cases was not shown; release review
+                # 2026-09-25).
+                freq_table <- ratings %>%
+                    dplyr::count(dplyr::across(dplyr::everything()), sort = TRUE) %>%
+                    as.data.frame()
+
+                # Create jamovi table with dynamic columns
+                combTable <- self$results$contingencyTableGroup$ratingCombinationsTable
+
+                # Positional column ids with the variable names as titles:
+                # make.names() mapped "Rater 1" and "Rater.1" to one id, and a
+                # rater variable called "count" collided with the count column.
+                # Titles are refreshed and surplus columns hidden on every run,
+                # as in the two-rater table above.
+                for (k in seq_along(self$options$vars)) {
+                    col_id <- paste0("r", k)
+                    private$.addColumnOnce(combTable, name = col_id,
+                        title = self$options$vars[k], type = "text")
+                    combTable$getColumn(col_id)$setTitle(self$options$vars[k])
+                    combTable$getColumn(col_id)$setVisible(TRUE)
+                }
+                for (cl in combTable$columns) {
+                    k <- suppressWarnings(as.integer(sub("^r([0-9]+)$", "\\1", cl$name)))
+                    if (!is.na(k) && k > length(self$options$vars)) cl$setVisible(FALSE)
+                }
+
+                # Add count column
+                private$.addColumnOnce(combTable,
+                    name = "count",
+                    title = .("Count"),
+                    type = "integer"
+                )
+
+                # Populate rows (limit to 100 most frequent combinations)
+                max_display <- min(100, nrow(freq_table))
+
+                for (i in 1:max_display) {
+                    row_data <- list()
+
+                    # Add rater values
+                    # Note: freq_table column names preserve spaces from original variables
+                    for (k in seq_along(self$options$vars)) {
+                        value <- freq_table[i, self$options$vars[k], drop = TRUE]
+                        row_data[[paste0("r", k)]] <- as.character(value)
+                    }
+
+                    # Add count
+                    row_data$count <- as.integer(freq_table$n[i])
+
+                    combTable$addRow(rowKey = i, values = row_data)
+                }
+
+                # One note key, so a truncated run and a complete run cannot
+                # both leave a note. n counts CASES (one row per case), not
+                # ratings; the old "Total: N ratings" was the case count.
+                combTable$setNote("combinations", if (nrow(freq_table) > max_display)
+                    sprintf(.("Showing the %1$d most frequent of %2$d rating combinations, which cover %3$d of %4$d cases."),
+                            max_display, nrow(freq_table),
+                            as.integer(sum(freq_table$n[seq_len(max_display)])), as.integer(sum(freq_table$n)))
+                else
+                    sprintf(.("%1$d rating combinations across %2$d cases, most frequent first."),
+                            nrow(freq_table), as.integer(sum(freq_table$n))))
+            },
+
+            # Weighted-kappa guide, plain-language summary and About panel. headline is NULL for measurements.
+            .populateNarrative = function(prep, headline) {
+                # Weighted Kappa Guide (if using weights) ----
+                if (!is.null(headline) && headline$wght != "unweighted")
+                    self$results$weightedKappaGuide$setContent(private$.createWeightedKappaGuide(headline$wght))
+
+                # Natural-language summary (if requested) ----
+                if (self$options$showSummary && !is.null(headline)) {
+                    self$results$summary$setContent(private$.createSummary(
+                        headline$result1, headline$result2, headline$wght, self$options$exct,
+                        ci_lo = headline$ci_lower, ci_hi = headline$ci_upper))
+                } else if (self$options$showSummary) {
+                    # The summary is built from the kappa, which is not computed
+                    # for measurements, so the panel was visible and blank.
+                    self$results$summary$setContent(paste0("<p>",
+                        .("The plain-language summary describes Cohen's or Fleiss' kappa, which is not computed for continuous measurements. For measurements, read the ICC, Lin's CCC and the Bland-Altman limits of agreement, if selected, which carry their own interpretation notes."),
+                        "</p>"))
+                }
+
+                # About panel (if requested) ----
+                if (self$options$showAbout) {
+                    about_text <- private$.createAboutPanel()
+                    self$results$about$setContent(about_text)
+
+                    # Clinical use cases guide
+                    private$.populateClinicalUseCases()
+                }
+            },
+
+            .runGradingSection = function(prep) {
+                ratings <- prep$ratings
+                mydata <- prep$mydata
 
                 # Pathologist grading analysis (if requested) ----
                 if (self$options$showGradingGuide) private$.populateGradingGuide()
@@ -16983,229 +17044,239 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         grading_cluster <- jmvcore::select(mydata, self$options$clusterVariable)
                     private$.calculatePathologistGrading(ratings, grading_cluster)
                 }
+            },
 
-                private$.checkpoint()
-
+            .calculateKrippendorff = function(prep) {
                 # Krippendorff's Alpha (if requested) ----
                 if (self$options$showKrippGuide) {
                     private$.populateKrippExplanation()
                 }
-                if (self$options$kripp) {
-                    # scale_order is written only when the ratings are not numeric, so
-                    # a note from a factor-rated run would otherwise survive into a
-                    # later numeric-rated one.
-                    # "seed" too: it is written only when the bootstrap runs, so a refused
-                    # run kept the previous run's seed beside no interval (Codex review).
-                    for (nk in c("scale_order", "method_choice", "seed"))
-                        self$results$krippTableGroup$krippTable$setNote(nk, NULL)
-                    # Codes shared with both bootstraps - see private$.krippCodes().
-                    #
-                    # ONE shared category order, merged properly - see
-                    # private$.mergeDeclaredLevels(). This appended each column's
-                    # unseen levels with setdiff(), so the order was decided by COLUMN
-                    # ORDER whenever the declarations do not place every category
-                    # relative to every other one: declare Absent/Diffuse on one rater
-                    # and Absent/Focal on another and nothing says whether Focal comes
-                    # before or after Diffuse. For the ordinal, interval and ratio
-                    # methods those codes ARE the metric, so alpha moved when the rater
-                    # variables were dropped into the box in a different order. Refuse
-                    # there, exactly as the variance decomposition does; nominal alpha
-                    # only asks whether two codes are equal, so it is order-invariant
-                    # and still runs.
-                    kripp_codes <- private$.krippCodes(ratings, self$options$krippMethod)
-                    ratings_matrix <- kripp_codes$m
-                    kripp_ok <- TRUE
-                    kripp_scale_ambiguous <- kripp_codes$ambiguous
-                    self$results$krippTableGroup$krippTable$setNote("positions",
-                        if (kripp_codes$positions && !kripp_scale_ambiguous)
-                            .("The category labels are not numbers, so interval and ratio alpha scored the categories 1, 2, 3 and so on in their declared order and read the distances off those positions. If the categories are not equally spaced, choose the Ordinal data type, which uses only their order."))
-                    self$results$krippTableGroup$krippTable$setNote(
-                        "scale_order",
-                        if (kripp_scale_ambiguous)
-                            .("Krippendorff's alpha for an ordinal, interval or ratio scale scores each category by its position on one common category order, and the selected rater variables do not determine one. Either they contradict each other, or - more often - they simply never place some pair of categories relative to each other: if one variable declares Absent and Diffuse and another declares Absent and Focal, nothing in either declaration says whether Focal comes before or after Diffuse. Merging them would invent an order, and the alpha reported here would then depend on which rater variable was selected first. Declare the same full set of categories, in the same sequence, on every rater variable and run again, or choose the Nominal data type, which only asks whether two ratings are the same and needs no order.")
-                        else NULL)
+                if (!self$options$kripp) return(invisible(NULL))
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
 
-                    if (kripp_scale_ambiguous) {
-                        kripp_ok <- FALSE
-                        self$results$krippTableGroup$krippTable$setRow(rowNo = 1, values = list(
-                            method = private$.krippMethodLabel(),
-                            subjects = nrow(ratings_matrix),
-                            raters = ncol(ratings_matrix),
-                            alpha = NA, ci_lower = NA, ci_upper = NA,
-                            interpretation = .("Cannot compute: the rater variables do not determine one category order")
-                        ))
-                    }
+                # scale_order is written only when the ratings are not numeric, so
+                # a note from a factor-rated run would otherwise survive into a
+                # later numeric-rated one.
+                # "seed" too: it is written only when the bootstrap runs, so a refused
+                # run kept the previous run's seed beside no interval (Codex review).
+                for (nk in c("scale_order", "method_choice", "seed"))
+                    self$results$krippTableGroup$krippTable$setNote(nk, NULL)
+                # Codes shared with both bootstraps - see private$.krippCodes().
+                #
+                # ONE shared category order, merged properly - see
+                # private$.mergeDeclaredLevels(). This appended each column's
+                # unseen levels with setdiff(), so the order was decided by COLUMN
+                # ORDER whenever the declarations do not place every category
+                # relative to every other one: declare Absent/Diffuse on one rater
+                # and Absent/Focal on another and nothing says whether Focal comes
+                # before or after Diffuse. For the ordinal, interval and ratio
+                # methods those codes ARE the metric, so alpha moved when the rater
+                # variables were dropped into the box in a different order. Refuse
+                # there, exactly as the variance decomposition does; nominal alpha
+                # only asks whether two codes are equal, so it is order-invariant
+                # and still runs.
+                kripp_codes <- private$.krippCodes(ratings, self$options$krippMethod)
+                ratings_matrix <- kripp_codes$m
+                kripp_ok <- TRUE
+                kripp_scale_ambiguous <- kripp_codes$ambiguous
+                self$results$krippTableGroup$krippTable$setNote("positions",
+                    if (kripp_codes$positions && !kripp_scale_ambiguous)
+                        .("The category labels are not numbers, so interval and ratio alpha scored the categories 1, 2, 3 and so on in their declared order and read the distances off those positions. If the categories are not equally spaced, choose the Ordinal data type, which uses only their order."))
+                self$results$krippTableGroup$krippTable$setNote(
+                    "scale_order",
+                    if (kripp_scale_ambiguous)
+                        .("Krippendorff's alpha for an ordinal, interval or ratio scale scores each category by its position on one common category order, and the selected rater variables do not determine one. Either they contradict each other, or - more often - they simply never place some pair of categories relative to each other: if one variable declares Absent and Diffuse and another declares Absent and Focal, nothing in either declaration says whether Focal comes before or after Diffuse. Merging them would invent an order, and the alpha reported here would then depend on which rater variable was selected first. Declare the same full set of categories, in the same sequence, on every rater variable and run again, or choose the Nominal data type, which only asks whether two ratings are the same and needs no order.")
+                    else NULL)
 
-                    # Scoring ordered rater variables under the nominal method is a
-                    # legitimate choice, but a silent one - say which level of
-                    # measurement was actually used.
-                    self$results$krippTableGroup$krippTable$setNote(
-                        "method_choice",
-                        if (identical(self$options$krippMethod, "nominal") &&
-                            any(vapply(ratings, is.ordered, logical(1))))
-                            .("One or more rater variables is an ordered factor, but the data type for Krippendorff's alpha is set to Nominal, so alpha counts every disagreement equally here - a one-grade disagreement and a three-grade disagreement weigh the same. Set the data type to Ordinal if the distance between categories should count.")
-                        else NULL)
-
-                    # Nominal alpha on MEASUREMENTS makes every distinct value its own
-                    # category, so Ki-67 readings of 41 and 42 count as a full
-                    # disagreement: 15 cases read -0.005 "below chance" where interval
-                    # alpha is 0.983 and the ICC 0.984. Nominal is the default, so this
-                    # was the out-of-the-box result for continuous data. Refuse rather
-                    # than switch the metric the user chose.
-                    if (kripp_ok && is_continuous &&
-                        identical(self$options$krippMethod, "nominal")) {
-                        kripp_ok <- FALSE
-                        self$results$krippTableGroup$krippTable$setNote("method_choice",
-                            .("Krippendorff's alpha was not computed: the ratings are continuous measurements and the data type is set to Nominal, which would treat every distinct value as its own category, so two readings one unit apart would count as a complete disagreement. Set the data type to Interval (or Ratio) for measurements."))
-                        self$results$krippTableGroup$krippTable$setRow(rowNo = 1, values = list(
-                            method = private$.krippMethodLabel(),
-                            subjects = nrow(ratings_matrix),
-                            raters = ncol(ratings_matrix),
-                            alpha = NA, ci_lower = NA, ci_upper = NA,
-                            interpretation = .("Not computed: Nominal data type on continuous measurements")
-                        ))
-                    }
-
-                    # Add error handling
-                    if (kripp_ok) tryCatch(
-                        {
-                            # Calculate Krippendorff's alpha (NA for a single category;
-                            # see private$.krippAlpha())
-                            alpha_val <- private$.krippAlpha(ratings_matrix, self$options$krippMethod)
-                            obs_vals <- ratings_matrix[!is.na(ratings_matrix)]
-                            single_category <- length(unique(obs_vals)) < 2
-                            ratio_invalid <- identical(self$options$krippMethod, "ratio") &&
-                                !single_category &&
-                                (length(alpha_val) != 1L || !is.finite(alpha_val)) &&
-                                any(obs_vals <= 0)
-                            if (length(alpha_val) == 1L && !is.finite(alpha_val)) {
-                                alpha_val <- NA_real_
-                            }
-                            krippTable <- self$results$krippTableGroup$krippTable
-                            krippTable$setNote("single_category", if (single_category)
-                                .("Krippendorff's alpha is not defined here: every rating is the same category, so there is no variation for the raters to agree or disagree about. It is not perfect agreement - no second category was ever available to be chosen."))
-                            krippTable$setNote("ratio_domain", if (ratio_invalid)
-                                .("Krippendorff's ratio alpha is not defined for these data because the ratio metric divides by the sum of paired values, which can be zero when ratings contain negative values or zero-sum pairs. Use the Interval data type instead for scales that include zero or negative values.")
-                            else NULL)
-
-                            # Initialize values list for table
-                            values_list <- list(
-                                method = private$.krippMethodLabel(),
-                                subjects = nrow(ratings_matrix),
-                                raters = ncol(ratings_matrix),
-                                alpha = alpha_val
-                            )
-
-                            # Calculate bootstrap CI if requested
-                            if (self$options$bootstrap && !single_category && !ratio_invalid) {
-                                # consistent with other bootstraps in this module
-                                seed_val <- self$options$seed
-                                if (is.null(seed_val)) seed_val <- 42
-                                withr::local_seed(seed_val)
-                                n_boot <- self$options$nBoot
-                                alpha_boots <- rep(NA_real_, n_boot)
-
-                                for (i in 1:n_boot) {
-                                    # Up to 10,000 kripp.alpha refits with no way to
-                                    # cancel: the pane froze and looked like a hang.
-                                    # The enclosing handler re-raises the restart.
-                                    if (i %% 50L == 0L) private$.checkpoint()
-                                    boot_indices <- sample(seq_len(nrow(ratings_matrix)), replace = TRUE)
-                                    boot_data <- ratings_matrix[boot_indices, , drop = FALSE]
-
-                                    boot_alpha <- try(
-                                        private$.krippAlpha(boot_data, self$options$krippMethod),
-                                        silent = TRUE
-                                    )
-
-                                    if (!inherits(boot_alpha, "try-error")) {
-                                        alpha_boots[i] <- boot_alpha
-                                    }
-                                }
-
-                                # A resample holding one category has no alpha (it used to
-                                # score 1 and carry the upper limit to 1.000: 12.8% of
-                                # resamples when the rarer call sat in two cases). They are
-                                # left out, and the reader is told how many and why the
-                                # interval is then fragile.
-                                n_undefined <- sum(is.na(alpha_boots))
-                                krippTable$setNote("boot_undefined", if (n_undefined > 0)
-                                    .fmt(.("{n} of {total} bootstrap resamples had no alpha, most often because they held a single category, and were left out of the interval. When a category is rare enough for that to happen, the interval rests on a handful of cases and is unreliable."),
-                                         n = n_undefined, total = n_boot))
-
-                                # Calculate confidence intervals using confLevel
-                                kripp_alpha_level <- 1 - self$options$confLevel
-                                ci <- quantile(alpha_boots, c(kripp_alpha_level / 2, 1 - kripp_alpha_level / 2), na.rm = TRUE)
-
-                                # Add CI values to list
-                                const_boot <- !isTRUE(diff(range(ci)) > 1e-10)
-                                values_list$ci_lower <- if (const_boot) "" else ci[1]
-                                values_list$ci_upper <- if (const_boot) "" else ci[2]
-                                krippTable$setNote("const_boot", if (const_boot)
-                                    .("Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."))
-                            }
-
-                            # Interpretation (Krippendorff 2004 thresholds)
-                            if (single_category) {
-                                values_list$interpretation <- .("Not defined: a single category was used")
-                            } else if (ratio_invalid) {
-                                values_list$interpretation <- .("Not defined: ratio scale requires positive values")
-                            } else if (is.na(alpha_val) || !is.finite(alpha_val)) {
-                                # The verdict a clinician actually reads was a bare English literal spliced
-                                # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                # sentence with an English conclusion in it. The msgid is the literal itself.
-                                values_list$interpretation <- .("Cannot interpret")
-                            } else if (alpha_val < 0) {
-                                values_list$interpretation <- .("Below chance agreement")
-                            } else if (alpha_val < 0.667) {
-                                values_list$interpretation <- .("Insufficient agreement - discard variable")
-                            } else if (alpha_val < 0.80) {
-                                values_list$interpretation <- .("Tentative conclusions only")
-                            } else {
-                                values_list$interpretation <- .("Reliable agreement")
-                            }
-
-                            # Populate results table
-                            krippTable <- self$results$krippTableGroup$krippTable
-                            krippTable$setNote("seed", if (self$options$bootstrap && !single_category && !ratio_invalid) .fmt(.("Random seed: {seed}"), seed = seed_val))
-                            krippTable$setRow(rowNo = 1, values = values_list)
-                        },
-                        error = function(e) {
-                            # A .checkpoint() restart arrives here as an ERROR carrying
-                            # code = "restart". Swallowing it would turn jamovi's
-                            # "the user changed something, start over" signal into a
-                            # footnote saying the calculation failed. Re-raise first.
-                            if (identical(e$code, "restart")) stop(e)
-
-                            # Handle any errors that occur during calculation
-                            # Initialize values list for error case
-                            values_list <- list(
-                                method = private$.krippMethodLabel(),
-                                subjects = nrow(ratings_matrix),
-                                raters = ncol(ratings_matrix),
-                                alpha = NA,
-                                # The verdict a clinician actually reads was a bare English literal spliced
-                                # into an otherwise translated sentence, so a Turkish user got a Turkish
-                                # sentence with an English conclusion in it. The msgid is the literal itself.
-                                interpretation = .("Error in calculation")
-                            )
-
-                            if (self$options$bootstrap) {
-                                values_list$ci_lower <- NA
-                                values_list$ci_upper <- NA
-                            }
-
-                            # Populate table with NA values
-                            krippTable <- self$results$krippTableGroup$krippTable
-                            krippTable$setRow(rowNo = 1, values = values_list)
-
-                            # Add error message as footnote
-                            krippTable$addFootnote(rowNo = 1, col = "alpha", sprintf(.("Error calculating Krippendorff's alpha: %s"), jmvcore::htmlEscape(e$message)))
-                        }
-                    )
+                if (kripp_scale_ambiguous) {
+                    kripp_ok <- FALSE
+                    self$results$krippTableGroup$krippTable$setRow(rowNo = 1, values = list(
+                        method = private$.krippMethodLabel(),
+                        subjects = nrow(ratings_matrix),
+                        raters = ncol(ratings_matrix),
+                        alpha = NA, ci_lower = NA, ci_upper = NA,
+                        interpretation = .("Cannot compute: the rater variables do not determine one category order")
+                    ))
                 }
 
-                private$.checkpoint()
+                # Scoring ordered rater variables under the nominal method is a
+                # legitimate choice, but a silent one - say which level of
+                # measurement was actually used.
+                self$results$krippTableGroup$krippTable$setNote(
+                    "method_choice",
+                    if (identical(self$options$krippMethod, "nominal") &&
+                        any(vapply(ratings, is.ordered, logical(1))))
+                        .("One or more rater variables is an ordered factor, but the data type for Krippendorff's alpha is set to Nominal, so alpha counts every disagreement equally here - a one-grade disagreement and a three-grade disagreement weigh the same. Set the data type to Ordinal if the distance between categories should count.")
+                    else NULL)
+
+                # Nominal alpha on MEASUREMENTS makes every distinct value its own
+                # category, so Ki-67 readings of 41 and 42 count as a full
+                # disagreement: 15 cases read -0.005 "below chance" where interval
+                # alpha is 0.983 and the ICC 0.984. Nominal is the default, so this
+                # was the out-of-the-box result for continuous data. Refuse rather
+                # than switch the metric the user chose.
+                if (kripp_ok && is_continuous &&
+                    identical(self$options$krippMethod, "nominal")) {
+                    kripp_ok <- FALSE
+                    self$results$krippTableGroup$krippTable$setNote("method_choice",
+                        .("Krippendorff's alpha was not computed: the ratings are continuous measurements and the data type is set to Nominal, which would treat every distinct value as its own category, so two readings one unit apart would count as a complete disagreement. Set the data type to Interval (or Ratio) for measurements."))
+                    self$results$krippTableGroup$krippTable$setRow(rowNo = 1, values = list(
+                        method = private$.krippMethodLabel(),
+                        subjects = nrow(ratings_matrix),
+                        raters = ncol(ratings_matrix),
+                        alpha = NA, ci_lower = NA, ci_upper = NA,
+                        interpretation = .("Not computed: Nominal data type on continuous measurements")
+                    ))
+                }
+
+                if (kripp_ok) private$.fitKrippendorff(ratings_matrix)
+                invisible(NULL)
+            },
+
+            .fitKrippendorff = function(ratings_matrix) {
+                # Add error handling
+                tryCatch(
+                    {
+                        # Calculate Krippendorff's alpha (NA for a single category;
+                        # see private$.krippAlpha())
+                        alpha_val <- private$.krippAlpha(ratings_matrix, self$options$krippMethod)
+                        obs_vals <- ratings_matrix[!is.na(ratings_matrix)]
+                        single_category <- length(unique(obs_vals)) < 2
+                        ratio_invalid <- identical(self$options$krippMethod, "ratio") &&
+                            !single_category &&
+                            (length(alpha_val) != 1L || !is.finite(alpha_val)) &&
+                            any(obs_vals <= 0)
+                        if (length(alpha_val) == 1L && !is.finite(alpha_val)) {
+                            alpha_val <- NA_real_
+                        }
+                        krippTable <- self$results$krippTableGroup$krippTable
+                        krippTable$setNote("single_category", if (single_category)
+                            .("Krippendorff's alpha is not defined here: every rating is the same category, so there is no variation for the raters to agree or disagree about. It is not perfect agreement - no second category was ever available to be chosen."))
+                        krippTable$setNote("ratio_domain", if (ratio_invalid)
+                            .("Krippendorff's ratio alpha is not defined for these data because the ratio metric divides by the sum of paired values, which can be zero when ratings contain negative values or zero-sum pairs. Use the Interval data type instead for scales that include zero or negative values.")
+                        else NULL)
+
+                        # Initialize values list for table
+                        values_list <- list(
+                            method = private$.krippMethodLabel(),
+                            subjects = nrow(ratings_matrix),
+                            raters = ncol(ratings_matrix),
+                            alpha = alpha_val
+                        )
+
+                        # Calculate bootstrap CI if requested
+                        if (self$options$bootstrap && !single_category && !ratio_invalid) {
+                            # consistent with other bootstraps in this module
+                            seed_val <- self$options$seed
+                            if (is.null(seed_val)) seed_val <- 42
+                            withr::local_seed(seed_val)
+                            n_boot <- self$options$nBoot
+                            alpha_boots <- rep(NA_real_, n_boot)
+
+                            for (i in 1:n_boot) {
+                                # Up to 10,000 kripp.alpha refits with no way to
+                                # cancel: the pane froze and looked like a hang.
+                                # The enclosing handler re-raises the restart.
+                                if (i %% 50L == 0L) private$.checkpoint()
+                                boot_indices <- sample(seq_len(nrow(ratings_matrix)), replace = TRUE)
+                                boot_data <- ratings_matrix[boot_indices, , drop = FALSE]
+
+                                boot_alpha <- try(
+                                    private$.krippAlpha(boot_data, self$options$krippMethod),
+                                    silent = TRUE
+                                )
+
+                                if (!inherits(boot_alpha, "try-error")) {
+                                    alpha_boots[i] <- boot_alpha
+                                }
+                            }
+
+                            # A resample holding one category has no alpha (it used to
+                            # score 1 and carry the upper limit to 1.000: 12.8% of
+                            # resamples when the rarer call sat in two cases). They are
+                            # left out, and the reader is told how many and why the
+                            # interval is then fragile.
+                            n_undefined <- sum(is.na(alpha_boots))
+                            krippTable$setNote("boot_undefined", if (n_undefined > 0)
+                                .fmt(.("{n} of {total} bootstrap resamples had no alpha, most often because they held a single category, and were left out of the interval. When a category is rare enough for that to happen, the interval rests on a handful of cases and is unreliable."),
+                                     n = n_undefined, total = n_boot))
+
+                            # Calculate confidence intervals using confLevel
+                            kripp_alpha_level <- 1 - self$options$confLevel
+                            ci <- quantile(alpha_boots, c(kripp_alpha_level / 2, 1 - kripp_alpha_level / 2), na.rm = TRUE)
+
+                            # Add CI values to list
+                            const_boot <- !isTRUE(diff(range(ci)) > 1e-10)
+                            values_list$ci_lower <- if (const_boot) "" else ci[1]
+                            values_list$ci_upper <- if (const_boot) "" else ci[2]
+                            krippTable$setNote("const_boot", if (const_boot)
+                                .("Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."))
+                        }
+
+                        # Interpretation (Krippendorff 2004 thresholds)
+                        if (single_category) {
+                            values_list$interpretation <- .("Not defined: a single category was used")
+                        } else if (ratio_invalid) {
+                            values_list$interpretation <- .("Not defined: ratio scale requires positive values")
+                        } else if (is.na(alpha_val) || !is.finite(alpha_val)) {
+                            # The verdict a clinician actually reads was a bare English literal spliced
+                            # into an otherwise translated sentence, so a Turkish user got a Turkish
+                            # sentence with an English conclusion in it. The msgid is the literal itself.
+                            values_list$interpretation <- .("Cannot interpret")
+                        } else if (alpha_val < 0) {
+                            values_list$interpretation <- .("Below chance agreement")
+                        } else if (alpha_val < 0.667) {
+                            values_list$interpretation <- .("Insufficient agreement - discard variable")
+                        } else if (alpha_val < 0.80) {
+                            values_list$interpretation <- .("Tentative conclusions only")
+                        } else {
+                            values_list$interpretation <- .("Reliable agreement")
+                        }
+
+                        # Populate results table
+                        krippTable <- self$results$krippTableGroup$krippTable
+                        krippTable$setNote("seed", if (self$options$bootstrap && !single_category && !ratio_invalid) .fmt(.("Random seed: {seed}"), seed = seed_val))
+                        krippTable$setRow(rowNo = 1, values = values_list)
+                    },
+                    error = function(e) {
+                        # A .checkpoint() restart arrives here as an ERROR carrying
+                        # code = "restart". Swallowing it would turn jamovi's
+                        # "the user changed something, start over" signal into a
+                        # footnote saying the calculation failed. Re-raise first.
+                        if (identical(e$code, "restart")) stop(e)
+
+                        # Handle any errors that occur during calculation
+                        # Initialize values list for error case
+                        values_list <- list(
+                            method = private$.krippMethodLabel(),
+                            subjects = nrow(ratings_matrix),
+                            raters = ncol(ratings_matrix),
+                            alpha = NA,
+                            # The verdict a clinician actually reads was a bare English literal spliced
+                            # into an otherwise translated sentence, so a Turkish user got a Turkish
+                            # sentence with an English conclusion in it. The msgid is the literal itself.
+                            interpretation = .("Error in calculation")
+                        )
+
+                        if (self$options$bootstrap) {
+                            values_list$ci_lower <- NA
+                            values_list$ci_upper <- NA
+                        }
+
+                        # Populate table with NA values
+                        krippTable <- self$results$krippTableGroup$krippTable
+                        krippTable$setRow(rowNo = 1, values = values_list)
+
+                        # Add error message as footnote
+                        krippTable$addFootnote(rowNo = 1, col = "alpha", sprintf(.("Error calculating Krippendorff's alpha: %s"), jmvcore::htmlEscape(e$message)))
+                    }
+                )
+            },
+
+            .runReliabilityCoefficients = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
 
                 # Light's Kappa (if requested) ----
                 if (self$options$showLightKappaGuide) {
@@ -17275,8 +17346,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$meanSpearman) {
                     private$.calculateMeanSpearman(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            .runMarginalTests = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
 
                 # Directional discordance and marginal homogeneity tests ----
                 if (self$options$raterBias || self$options$showRaterBiasGuide || self$options$bhapkar || self$options$showBhapkarGuide || self$options$stuartMaxwell || self$options$showStuartMaxwellGuide) {
@@ -17299,7 +17373,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 .("Stuart-Maxwell test requires categorical data. At least one selected variable is a continuous measurement, so there are no category margins to compare. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and the Stuart-Maxwell test will be computed.")
                             )
                         }
-                    } else {
                     }
                 }
                 # Guides explain; they compute nothing, so this one and the Bhapkar,
@@ -17331,8 +17404,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$stuartMaxwell && !is_continuous) {
                     private$.calculateStuartMaxwell(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            .runPairwiseTables = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
+                mydata <- prep$mydata
 
                 # Pairwise Kappa Analysis (if requested) ----
                 if (self$options$showPairwiseKappaGuide) {
@@ -17396,8 +17473,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         private$.calculateItemModalAgreement(ratings)
                     }
                 }
+            },
 
-                private$.checkpoint()
+            .runGwetAndPabak = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
 
                 # Gwet's AC1/AC2 (if requested) ----
                 if (self$options$gwet || self$options$showGwetGuide || self$options$pabak || self$options$showPABAKGuide) {
@@ -17419,7 +17499,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 .("PABAK requires categorical data. At least one selected variable is a continuous measurement, so there are no categories whose prevalence could be unbalanced. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and PABAK will be computed.")
                             )
                         }
-                    } else {
                     }
                 }
                 if (self$options$showGwetGuide) {
@@ -17438,8 +17517,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$pabak && !is_continuous) {
                     private$.calculatePABAK(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            .runMeasurementCoefficients = function(prep) {
+                ratings <- prep$ratings
+                coded_numeric <- prep$coded_numeric
 
                 # ICC (if requested) ----
                 if (self$options$showICCGuide) {
@@ -17481,8 +17563,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.calculateTDI(ratings)
                     private$.noteCodedNumeric(self$results$iccGroup$tdiTable, coded_numeric)
                 }
+            },
 
-                private$.checkpoint()
+            # Specific agreement, heatmap, rater profiles, subgroups and clustering.
+            .runPatternAnalyses = function(prep) {
+                ratings <- prep$ratings
+                mydata <- prep$mydata
 
                 # Specific Agreement Indices (if requested) ----
                 if (self$options$showSpecificAgreementGuide) {
@@ -17541,8 +17627,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$caseClustering) {
                     private$.performCaseClustering(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            # Maxwell's random error, inter/intra-rater reliability and iota.
+            .runErrorAndIota = function(prep) {
+                ratings <- prep$ratings
 
                 # Maxwell's Random Error Index (if requested) ----
                 if (self$options$showMaxwellREGuide) {
@@ -17571,8 +17660,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$iota) {
                     private$.calculateIota(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            .runConsensusAndLevels = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
 
                 # Consensus Variable Calculation (if requested) ----
                 # No setVisible() here: the declarative `visible:` expression in
@@ -17600,8 +17692,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     self$results$loaDetailTable$setNote("continuous", if (is_continuous) cont_msg else NULL)
                     if (!is_continuous) private$.calculateLevelOfAgreement(ratings)
                 }
+            },
 
-                private$.checkpoint()
+            .runHierarchicalAndBlandAltman = function(prep) {
+                ratings <- prep$ratings
+                mydata <- prep$mydata
 
                 # Hierarchical/Multilevel Kappa (if requested) ----
                 if (self$options$showHierarchicalGuide) {
@@ -17626,9 +17721,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$blandAltmanPlot) {
                     private$.populateBlandAltman(ratings)
                 }
+            },
 
-                private$.checkpoint()
-
+            .noteInfluentialCase = function(ratings) {
                 # Influential-case advisory for the continuous measures ----
                 # One extreme case - an out-of-range value, or a legacy missing-data
                 # sentinel such as 99999 - drives ICC, Lin's CCC, Robinson's A, TDI and
@@ -17657,8 +17752,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (self$options$blandAltmanPlot) self$results$blandAltmanGroup$blandAltmanStats$setNote("influential_case", dominant_note)
                     }
                 }
+            },
 
-                private$.checkpoint()
+            # Mixed-effects comparison, confusion matrix, bootstrap intervals, concordance F1 and paired panels.
+            .runModelsAndBootstrap = function(prep) {
+                ratings <- prep$ratings
+                is_continuous <- prep$is_continuous
+                mydata <- prep$mydata
 
                 # Mixed-Effects Condition Comparison (if requested) ----
                 if (self$options$showMixedEffectsGuide) {
@@ -17725,9 +17825,64 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$pairedAgreementTest) {
                     private$.calculatePairedAgreementComparison(ratings, mydata)
                 }
+            },
 
+            .run = function() {
+                # Runs on every exit, including reject(): its own errors must never replace the
+                # analysis' error, so they are dropped (this wraps only the display pass).
+                on.exit(tryCatch(private$.blankNumericNACells(self$results),
+                                 error = function(e) NULL), add = TRUE)
+                # "<LOD" in a cell or title opens a tag and shows blank. Runs on every exit; its own
+                # errors must not replace the analysis' error.
+                on.exit(tryCatch(.safeResultLabels(self$results), error = function(e) NULL), add = TRUE)
+                private$.validateInputs()
+                # A failed optional sub-analysis is a WARNING notice naming it (.subAnalysisFailed);
+                # analysis-wide input checks reject(). Last run's notices go before anything is computed.
+                private$.resetSubAnalysisNotices()
+                # A confidence-level change may re-use this analysis object.
+                private$.setConfidenceTitles()
+
+                private$.resetResults()
+                if (length(self$options$vars) < 2) {
+                    private$.showWelcome()
+                    return()
+                }
+                self$results$welcome$setVisible(FALSE)
+
+                # Headline ----
+                prep <- private$.prepareRatings()
+                headline <- private$.calculateHeadline(prep)
+                private$.populateFrequencyTables(prep)
+                private$.populateNarrative(prep, headline)
                 private$.checkpoint()
 
+                # Optional analyses, in the order of the results ----
+                private$.runGradingSection(prep)
+                private$.checkpoint()
+                private$.calculateKrippendorff(prep)
+                private$.checkpoint()
+                private$.runReliabilityCoefficients(prep)
+                private$.checkpoint()
+                private$.runMarginalTests(prep)
+                private$.checkpoint()
+                private$.runPairwiseTables(prep)
+                private$.checkpoint()
+                private$.runGwetAndPabak(prep)
+                private$.checkpoint()
+                private$.runMeasurementCoefficients(prep)
+                private$.checkpoint()
+                private$.runPatternAnalyses(prep)
+                private$.checkpoint()
+                private$.runErrorAndIota(prep)
+                private$.checkpoint()
+                private$.runConsensusAndLevels(prep)
+                private$.checkpoint()
+                private$.runHierarchicalAndBlandAltman(prep)
+                private$.checkpoint()
+                private$.noteInfluentialCase(prep$ratings)
+                private$.checkpoint()
+                private$.runModelsAndBootstrap(prep)
+                private$.checkpoint()
                 # Sample Size for Agreement Studies (if requested) ----
                 if (self$options$showSampleSizeGuide) {
                     private$.populateAgreementSampleSizeExplanation()

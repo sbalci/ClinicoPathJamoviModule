@@ -114,3 +114,10 @@ children:
                   name: power
                   label: 'Power'
                   format: number
+
+  - type: CollapseBox
+    label: Additional Output
+    collapsed: true
+    children:
+      - type: CheckBox
+        name: showSummary

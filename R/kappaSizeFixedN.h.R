@@ -104,6 +104,7 @@ kappaSizeFixedNResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     "kappaSizeFixedNResults",
     inherit = jmvcore::Group,
     active = list(
+        resultTable = function() private$.items[["resultTable"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
         text2 = function() private$.items[["text2"]],
@@ -124,6 +125,50 @@ kappaSizeFixedNResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "altayeDonnerEliasziwKappaGOF",
                     "LandisKoch1977",
                     "Byrt1993"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="resultTable",
+                title="Lowest Expected Kappa",
+                rows=1,
+                clearWith=list(
+                    "outcome",
+                    "kappa0",
+                    "props",
+                    "raters",
+                    "alpha",
+                    "n"),
+                columns=list(
+                    list(
+                        `name`="outcome", 
+                        `title`="Outcome levels", 
+                        `type`="integer"),
+                    list(
+                        `name`="raters", 
+                        `title`="Raters", 
+                        `type`="integer"),
+                    list(
+                        `name`="props", 
+                        `title`="Category proportions", 
+                        `type`="text"),
+                    list(
+                        `name`="kappa0", 
+                        `title`="\u03BA\u2080", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="alpha", 
+                        `title`="Alpha", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="lower", 
+                        `title`="Expected lower limit", 
+                        `type`="number", 
+                        `format`="zto"))))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="text1",
@@ -165,6 +210,7 @@ kappaSizeFixedNResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 options=options,
                 name="methodology",
                 title="Methodology",
+                visible="(showExplanations)",
                 clearWith=list(
                     "outcome",
                     "kappa0",
@@ -241,11 +287,18 @@ kappaSizeFixedNBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #'   output.
 #' @return A results object containing:
 #' \tabular{llllll}{
+#'   \code{results$resultTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$resultTable$asDF}
+#'
+#' \code{as.data.frame(results$resultTable)}
 #'
 #' @export
 kappaSizeFixedN <- function(

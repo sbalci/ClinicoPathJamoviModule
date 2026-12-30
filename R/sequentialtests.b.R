@@ -56,9 +56,31 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
             },
 
             .run = function() {
-
+                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
                 private$.noticeList <- list()
 
+                vals <- private$.readInputs()
+                private$.checkPlausibility(vals)
+                vals <- c(vals, private$.computeCombined(vals))
+                vals <- c(vals, private$.populateSummary(vals))
+                private$.populateIndividualTests(vals)
+                vals <- c(vals, private$.populateFlow(vals))
+                if (self$options$show_cost_analysis)
+                    private$.populateCosts(vals)
+                private$.setAssumptionNotes(vals)
+                private$.renderExplanation(vals)
+                if (self$options$show_formulas)
+                    private$.renderFormulas(vals)
+                if (self$options$show_plots)
+                    private$.storePlotState(vals)
+                private$.addClosingNotices(vals)
+
+                # Render all collected notices (plain text, last step)
+                private$.renderNotices()
+            },
+
+            # Unit costs are checked first; then the inputs, or the teaching example that replaces them.
+            .readInputs = function() {
                 if (isTRUE(self$options$show_cost_analysis)) {
                     test1_cost <- self$options$test1_cost
                     test2_cost <- self$options$test2_cost
@@ -166,18 +188,33 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 if (is.null(test2_name) || !nzchar(trimws(test2_name)))
                     test2_name <- .("Test 2")
 
+                list(test1_name = test1_name, test1_sens = test1_sens, test1_spec = test1_spec,
+                     test2_name = test2_name, test2_sens = test2_sens, test2_spec = test2_spec,
+                     strategy = strategy, prevalence = prevalence, both_named = both_named,
+                     format_percent = format_percent)
+            },
+
+            # Notices about inputs that are legal but unlikely to be what was meant.
+            .checkPlausibility = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                both_named <- vals$both_named; test1_sens <- vals$test1_sens
+                test1_spec <- vals$test1_spec; test2_sens <- vals$test2_sens
+                test2_spec <- vals$test2_spec; strategy <- vals$strategy
+                prevalence <- vals$prevalence
+
                 # Clinical plausibility warnings based on Youden's J (Se + Sp - 1) rather than
                 # raw marginal cutoffs, so high-specificity confirmatory tests (e.g. Se=0.45,
                 # Sp=0.99) are not falsely flagged while chance/inverted tests are caught.
                 if (test1_sens + test1_spec <= 1) {
-                    private$.addNotice('STRONG_WARNING', .('Test 1 Uninformative or Inverted'), sprintf(.('Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test1_sens*100, test1_spec*100))
+                    private$.addNotice('STRONG_WARNING', .('Test 1 Uninformative or Inverted'), sprintf(.('Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test1_sens*100, test1_spec*100))
                 } else if (test1_sens + test1_spec < 1.1) {
-                    private$.addNotice('WARNING', .('Test 1 Low Discrimination'), sprintf(.('Test 1 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test1_sens*100, test1_spec*100, test1_sens + test1_spec - 1))
+                    # library-audit 2026-12-29 meddecide [LOW] DONE: Youden's J named as elsewhere; numbered placeholders
+                    private$.addNotice('WARNING', .('Test 1 Low Discrimination'), sprintf(.("Test 1 has low overall discrimination (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%, Youden's J=%3$.2f). Verify whether these assumptions are suitable for the intended illustrative comparison."), test1_sens*100, test1_spec*100, test1_sens + test1_spec - 1))
                 }
                 if (test2_sens + test2_spec <= 1) {
-                    private$.addNotice('STRONG_WARNING', .('Test 2 Uninformative or Inverted'), sprintf(.('Test 2 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test2_sens*100, test2_spec*100))
+                    private$.addNotice('STRONG_WARNING', .('Test 2 Uninformative or Inverted'), sprintf(.('Test 2 has sensitivity + specificity <= 100%% (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test2_sens*100, test2_spec*100))
                 } else if (test2_sens + test2_spec < 1.1) {
-                    private$.addNotice('WARNING', .('Test 2 Low Discrimination'), sprintf(.('Test 2 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test2_sens*100, test2_spec*100, test2_sens + test2_spec - 1))
+                    private$.addNotice('WARNING', .('Test 2 Low Discrimination'), sprintf(.("Test 2 has low overall discrimination (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%, Youden's J=%3$.2f). Verify whether these assumptions are suitable for the intended illustrative comparison."), test2_sens*100, test2_spec*100, test2_sens + test2_spec - 1))
                 }
 
                 if (prevalence >= 0.90) {
@@ -218,7 +255,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 # dependence ("CT Scan"/"MR Scan" match; "Rapid Antigen Test"/"RT-PCR" do not).
                 # Fallback labels ("Test 1"/"Test 2") are one edit apart; they say nothing.
                 if (both_named && test_similarity && !is_default_pair) {
-                    private$.addNotice('WARNING', .('Test Correlation Risk'), sprintf(.('Test names are similar ("%s" vs "%s"). If tests measure similar biomarkers or use similar technology, they may be conditionally dependent. This can bias combined sensitivity and specificity in opposite directions.'), test1_name, test2_name))
+                    private$.addNotice('WARNING', .('Test Correlation Risk'), sprintf(.('Test names are similar ("%1$s" vs "%2$s"). If tests measure similar biomarkers or use similar technology, they may be conditionally dependent. This can bias combined sensitivity and specificity in opposite directions.'), test1_name, test2_name))
                 }
 
                 # Minor plausibility warnings
@@ -260,6 +297,13 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                         private$.addNotice('WARNING', .('Parallel Test Assumption Check'), .('The tests have similar marginal sensitivity and specificity. Similar marginal performance does not establish redundancy or independence; assess conditional dependence using external evidence.'))
                     }
                 }
+            },
+
+            # Predictive values and likelihood ratios of each test and of the combination.
+            .computeCombined = function(vals) {
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                strategy <- vals$strategy; prevalence <- vals$prevalence
 
                 # Predictive values and likelihood ratios. Every denominator is positive: the .a.yaml
                 # bounds keep sensitivity, specificity and prevalence strictly inside (0, 1), and the
@@ -314,6 +358,23 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 # value within 1e-14 x NNS above an integer needs inputs carrying more than 14
                 # decimal digits between them, so typed values are never rounded down.
                 nnt <- ceiling((1 / (prevalence * combined_sens)) * (1 - 1e-14))
+
+                list(test1_ppv = test1_ppv, test1_npv = test1_npv, test1_plr = test1_plr, test1_nlr
+                     = test1_nlr, test2_ppv = test2_ppv, test2_npv = test2_npv, test2_plr =
+                     test2_plr, test2_nlr = test2_nlr, combined_sens = combined_sens, combined_spec
+                     = combined_spec, combined_ppv = combined_ppv, combined_npv = combined_npv,
+                     combined_plr = combined_plr, combined_nlr = combined_nlr, strategy_name =
+                     strategy_name, nnt = nnt)
+            },
+
+            # Summary table and the plain-language summary.
+            .populateSummary = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                strategy <- vals$strategy; strategy_name <- vals$strategy_name
+                prevalence <- vals$prevalence; combined_sens <- vals$combined_sens
+                combined_spec <- vals$combined_spec; combined_ppv <- vals$combined_ppv
+                combined_npv <- vals$combined_npv; nnt <- vals$nnt
+                format_percent <- vals$format_percent
 
                 # Update summary table
                 summaryTable <- self$results$summary_table
@@ -388,6 +449,21 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     self$results$plain_summary$setContent(summary)
                 }
 
+                list(dependence_caveat = dependence_caveat)
+            },
+
+            # Each test alone beside the combination.
+            .populateIndividualTests = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                test1_ppv <- vals$test1_ppv; test1_npv <- vals$test1_npv; test1_plr <- vals$test1_plr
+                test1_nlr <- vals$test1_nlr; test2_ppv <- vals$test2_ppv; test2_npv <- vals$test2_npv
+                test2_plr <- vals$test2_plr; test2_nlr <- vals$test2_nlr
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
+                combined_ppv <- vals$combined_ppv; combined_npv <- vals$combined_npv
+                combined_plr <- vals$combined_plr; combined_nlr <- vals$combined_nlr
+
                 # Update individual tests table
                 individualTable <- self$results$individual_tests_table
 
@@ -437,6 +513,15 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     key = "standalone",
                     note = .("PPV and NPV in each test's row are for that test used on its own at the entered prevalence. In a serial strategy the second test is given only to first-test positives or negatives, whose disease probability can differ from the entered prevalence; the Combined Strategy row is the result of the whole strategy.")
                 )
+            },
+
+            # Expected counts at each step of the testing sequence.
+            .populateFlow = function(vals) {
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                strategy <- vals$strategy; prevalence <- vals$prevalence
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
+                format_percent <- vals$format_percent
 
                 # Calculate population flow numbers using the user-specified population size
                 # An R caller passes a double, and format(100000, big.mark = ",") prints "1e+05" in
@@ -572,68 +657,85 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     note = .("Counts are expected values for the illustrative population, derived from the entered probabilities, so they can be fractional.")
                 )
 
-                # --- Cost Analysis ---
-                if (self$options$show_cost_analysis) {
-                    # Calculate number of tests
-                    n_test1 <- pop_size
-                    n_test2 <- 0
-                    
-                    if (strategy == "serial_positive") {
-                        n_test2 <- test1_pos
-                    } else if (strategy == "serial_negative") {
-                        n_test2 <- test1_neg
-                    } else if (strategy == "parallel") {
-                        n_test2 <- pop_size
-                    }
-                    
-                    total_cost1 <- n_test1 * test1_cost
-                    total_cost2 <- n_test2 * test2_cost
-                    total_combined <- total_cost1 + total_cost2
-                    if (any(!is.finite(c(total_cost1, total_cost2, total_combined)))) {
-                        private$.addNotice("ERROR", .("Total cost out of range"),
-                            .("The expected cost is too large to calculate. Check the unit costs or express both in larger currency units."))
-                        .diagRejectInputErrors(private$.noticeList)
-                    }
-                    
-                    costTable <- self$results$cost_analysis_table
-                    costTable$setTitle(private$.formatTranslated(
-                        .('Cost Analysis (Per {n} People)'),
-                        list(n = base::format(pop_size, big.mark = ','))
-                    ))
+                list(pop_size = pop_size, diseased = diseased, healthy = healthy, test1_pos =
+                     test1_pos, test1_neg = test1_neg, final_tp = final_tp, final_fp = final_fp,
+                     final_fn = final_fn, final_tn = final_tn, final_pos = final_pos, final_neg =
+                     final_neg, tp_rate_text = tp_rate_text, tn_rate_text = tn_rate_text)
+            },
 
-                    # Rows are created in .init(); only the computed cells are set here.
-                    costTable$setRow(rowKey = "test1", values = list(
-                        item = private$.formatTranslated(.("Test 1: {name}"), list(name = .diagCellText(test1_name))),
-                        unit_cost = test1_cost,
-                        number_tests = n_test1,
-                        total_cost = total_cost1
-                    ))
-                    
-                    costTable$setRow(rowKey = "test2", values = list(
-                        item = private$.formatTranslated(.("Test 2: {name}"), list(name = .diagCellText(test2_name))),
-                        unit_cost = test2_cost,
-                        number_tests = n_test2,
-                        total_cost = total_cost2
-                    ))
-                    
-                    costTable$setRow(rowKey = "total", values = list(
-                        item = .("Total Protocol Cost"),
-                        unit_cost = "",
-                        number_tests = n_test1 + n_test2,
-                        total_cost = total_combined
-                    ))
-                    costTable$setNote(
-                        key = "expected_counts",
-                        note = .("Numbers of tests and total costs are expected values derived from the entered probabilities. Fractional expected counts are retained so the displayed count and cost agree.")
-                    )
-                    # Both unit costs default to 0, so ticking the box alone showed a table of
-                    # zero costs with nothing saying why.
-                    costTable$setNote(
-                        key = "zero_costs",
-                        note = if (test1_cost == 0 && test2_cost == 0)
-                            .("Both unit costs are 0, so every cost is 0. Enter the unit costs under Cost Analysis; the expected numbers of tests do not depend on them.")
-                    )
+            # Cost table.
+            .populateCosts = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                strategy <- vals$strategy; pop_size <- vals$pop_size; test1_pos <- vals$test1_pos
+                test1_neg <- vals$test1_neg
+
+                test1_cost <- self$options$test1_cost
+                test2_cost <- self$options$test2_cost
+
+                # Calculate number of tests
+                n_test1 <- pop_size
+                n_test2 <- 0
+                
+                if (strategy == "serial_positive") {
+                    n_test2 <- test1_pos
+                } else if (strategy == "serial_negative") {
+                    n_test2 <- test1_neg
+                } else if (strategy == "parallel") {
+                    n_test2 <- pop_size
                 }
+                
+                total_cost1 <- n_test1 * test1_cost
+                total_cost2 <- n_test2 * test2_cost
+                total_combined <- total_cost1 + total_cost2
+                if (any(!is.finite(c(total_cost1, total_cost2, total_combined)))) {
+                    private$.addNotice("ERROR", .("Total cost out of range"),
+                        .("The expected cost is too large to calculate. Check the unit costs or express both in larger currency units."))
+                    .diagRejectInputErrors(private$.noticeList)
+                }
+                
+                costTable <- self$results$cost_analysis_table
+                costTable$setTitle(private$.formatTranslated(
+                    .('Cost Analysis (Per {n} People)'),
+                    list(n = base::format(pop_size, big.mark = ','))
+                ))
+
+                # Rows are created in .init(); only the computed cells are set here.
+                costTable$setRow(rowKey = "test1", values = list(
+                    item = private$.formatTranslated(.("Test 1: {name}"), list(name = .diagCellText(test1_name))),
+                    unit_cost = test1_cost,
+                    number_tests = n_test1,
+                    total_cost = total_cost1
+                ))
+                
+                costTable$setRow(rowKey = "test2", values = list(
+                    item = private$.formatTranslated(.("Test 2: {name}"), list(name = .diagCellText(test2_name))),
+                    unit_cost = test2_cost,
+                    number_tests = n_test2,
+                    total_cost = total_cost2
+                ))
+                
+                costTable$setRow(rowKey = "total", values = list(
+                    item = .("Total Protocol Cost"),
+                    unit_cost = "",
+                    number_tests = n_test1 + n_test2,
+                    total_cost = total_combined
+                ))
+                costTable$setNote(
+                    key = "expected_counts",
+                    note = .("Numbers of tests and total costs are expected values derived from the entered probabilities. Fractional expected counts are retained so the displayed count and cost agree.")
+                )
+                # Both unit costs default to 0, so ticking the box alone showed a table of
+                # zero costs with nothing saying why.
+                costTable$setNote(
+                    key = "zero_costs",
+                    note = if (test1_cost == 0 && test2_cost == 0)
+                        .("Both unit costs are 0, so every cost is 0. Enter the unit costs under Cost Analysis; the expected numbers of tests do not depend on them.")
+                )
+            },
+
+            # The assumptions behind the summary figures, shown whatever is ticked.
+            .setAssumptionNotes = function(vals) {
+                strategy <- vals$strategy; dependence_caveat <- vals$dependence_caveat
 
                 # Update summary table
                 summaryTable <- self$results$summary_table
@@ -691,7 +793,22 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     # earlier run with a different strategy.
                     summaryTable$setNote(key = "equivalence_note", note = NULL)
                 }
-                
+            },
+
+            # Explanation and guidance panels.
+            .renderExplanation = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                strategy <- vals$strategy; prevalence <- vals$prevalence
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
+                combined_ppv <- vals$combined_ppv; combined_npv <- vals$combined_npv
+                pop_size <- vals$pop_size; diseased <- vals$diseased; healthy <- vals$healthy
+                final_tp <- vals$final_tp; final_tn <- vals$final_tn; final_pos <- vals$final_pos
+                final_neg <- vals$final_neg; tp_rate_text <- vals$tp_rate_text
+                tn_rate_text <- vals$tn_rate_text; dependence_caveat <- vals$dependence_caveat
+                format_percent <- vals$format_percent
+
                 # Generate explanation HTML
                 if (self$options$show_explanation) {
                     strategy_explanation <- if (strategy == "serial_positive") {
@@ -785,347 +902,416 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     guidance_html <- paste0(guidance_html, "</ul></div>")
                     self$results$clinical_guidance$setContent(guidance_html)
                 }
+            },
 
-                # Generate formulas HTML if requested
-                if (self$options$show_formulas) {
-                    formulas <- ""
+            # The formulas with the numbers of this analysis filled in.
+            .renderFormulas = function(vals) {
+                strategy <- vals$strategy
 
-                    formulas <- paste0(formulas, .("<h3>Mathematical Framework for Sequential Testing</h3>"))
+                formulas <- ""
 
-                    # Basic probability definitions
-                    formulas <- paste0(formulas, .("<h4>Key Definitions</h4>"))
-                    formulas <- paste0(formulas, "<ul>")
-                    formulas <- paste0(formulas, .("<li><strong>Prevalence (P)</strong>: The pre-test probability of disease</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Sensitivity (Se)</strong>: Probability of a positive test in diseased subjects</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Specificity (Sp)</strong>: Probability of a negative test in non-diseased subjects</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Positive Likelihood Ratio (LR+)</strong>: Se/(1-Sp)</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Negative Likelihood Ratio (LR-)</strong>: (1-Se)/Sp</li>"))
-                    formulas <- paste0(formulas, "</ul>")
+                formulas <- paste0(formulas, .("<h3>Mathematical Framework for Sequential Testing</h3>"))
 
-                    # Pre-test to post-test probability conversion
-                    formulas <- paste0(formulas, .("<h4>Probability Conversions</h4>"))
-                    formulas <- paste0(formulas, .("<p>To calculate how a test changes probability:</p>"))
+                # Basic probability definitions
+                formulas <- paste0(formulas, .("<h4>Key Definitions</h4>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, .("<li><strong>Prevalence (P)</strong>: The pre-test probability of disease</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Sensitivity (Se)</strong>: Probability of a positive test in diseased subjects</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Specificity (Sp)</strong>: Probability of a negative test in non-diseased subjects</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Positive Likelihood Ratio (LR+)</strong>: Se/(1-Sp)</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Negative Likelihood Ratio (LR-)</strong>: (1-Se)/Sp</li>"))
+                formulas <- paste0(formulas, "</ul>")
 
-                    formulas <- paste0(formulas, "<ol>")
-                    formulas <- paste0(formulas, .("<li><strong>Convert pre-test probability to odds</strong>: Odds = P/(1-P)</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Multiply odds by likelihood ratio</strong>: Post-test odds = Pre-test odds \u00D7 LR</li>"))
-                    formulas <- paste0(formulas, .("<li><strong>Convert post-test odds back to probability</strong>: Post-test P = Odds/(1+Odds)</li>"))
-                    formulas <- paste0(formulas, "</ol>")
+                # Pre-test to post-test probability conversion
+                formulas <- paste0(formulas, .("<h4>Probability Conversions</h4>"))
+                formulas <- paste0(formulas, .("<p>To calculate how a test changes probability:</p>"))
 
-                    # Strategy-specific formulas. Every product below is a probability within one
-                    # disease-status group and holds only under conditional independence; say so
-                    # once here, and again on each line that conditions on the other test.
-                    formulas <- paste0(formulas, .("<p><strong>Assumption:</strong> combined sensitivity is computed among people with the disease and combined specificity among people without it. All products below assume the two tests are conditionally independent given disease status. If the tests are correlated within a disease-status group (for example, the same specimen or related biology), the true combined values differ.</p>"))
-                    if (strategy == "serial_positive") {
-                        formulas <- paste0(formulas, .("<h4>Serial Testing Strategy (Testing Positives)</h4>"))
+                formulas <- paste0(formulas, "<ol>")
+                formulas <- paste0(formulas, .("<li><strong>Convert pre-test probability to odds</strong>: Odds = P/(1-P)</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Multiply odds by likelihood ratio</strong>: Post-test odds = Pre-test odds \u00D7 LR</li>"))
+                formulas <- paste0(formulas, .("<li><strong>Convert post-test odds back to probability</strong>: Post-test P = Odds/(1+Odds)</li>"))
+                formulas <- paste0(formulas, "</ol>")
 
-                        # Explain the approach
-                        formulas <- paste0(formulas, .("<p>In this strategy, the second test is only performed if the first test is positive. A subject is considered positive only if both tests are positive.</p>"))
+                # Strategy-specific formulas. Every product below is a probability within one
+                # disease-status group and holds only under conditional independence; say so
+                # once here, and again on each line that conditions on the other test.
+                formulas <- paste0(formulas, .("<p><strong>Assumption:</strong> combined sensitivity is computed among people with the disease and combined specificity among people without it. All products below assume the two tests are conditionally independent given disease status. If the tests are correlated within a disease-status group (for example, the same specimen or related biology), the true combined values differ.</p>"))
 
-                        # Sensitivity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must test positive on both tests:</p>"))
-                        formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> \u00D7 Se<sub>2</sub></p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing positive on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Among people with the disease, given a positive Test 1, the probability that Test 2 is positive is assumed equal to Se<sub>2</sub> (conditional independence): {value}</li>"),
-                            list(value = private$.formatProb(test2_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {sens1} \u00D7 {sens2} = {combined}</li>"),
-                            list(
-                                sens1 = private$.formatProb(test1_sens),
-                                sens2 = private$.formatProb(test2_sens),
-                                combined = private$.formatProb(combined_sens))))
-                        formulas <- paste0(formulas, "</ul>")
+                formulas <- paste0(formulas, switch(strategy,
+                    serial_positive = private$.formulasSerialPositive(vals),
+                    serial_negative = private$.formulasSerialNegative(vals),
+                    parallel = private$.formulasParallel(vals),
+                    ""))
+                formulas <- paste0(formulas, private$.formulasPredictive(vals))
 
-                        # Specificity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must either:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, .("<li>Test negative on Test 1, OR</li>"))
-                        formulas <- paste0(formulas, .("<li>Test positive on Test 1 but negative on Test 2</li>"))
-                        formulas <- paste0(formulas, "</ul>")
-                        formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> + (1-Sp<sub>1</sub>) \u00D7 Sp<sub>2</sub></p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing negative on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of positive Test 1 followed by negative Test 2: (1 - {spec1}) \u00D7 {spec2} = {value}</li>"),
-                            list(
-                                spec1 = private$.formatProb(test1_spec),
-                                spec2 = private$.formatProb(test2_spec),
-                                value = private$.formatProb((1 - test1_spec) * test2_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {first} + {second} = {combined}</li>"),
-                            list(
-                                first = private$.formatProb(test1_spec),
-                                second = private$.formatProb((1 - test1_spec) * test2_spec),
-                                combined = private$.formatProb(combined_spec))))
-                        formulas <- paste0(formulas, "</ul>")
+                self$results$formulas_text$setContent(formulas)
+            },
 
-                    } else if (strategy == "serial_negative") {
-                        formulas <- paste0(formulas, .("<h4>Serial Testing Strategy (Testing Negatives)</h4>"))
+            # Steps when only the positives of the first test are retested.
+            .formulasSerialPositive = function(vals) {
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
 
-                        # Explain the approach
-                        formulas <- paste0(formulas, .("<p>In this strategy, the second test is only performed if the first test is negative. A subject is considered positive if either test is positive.</p>"))
+                formulas <- ""
 
-                        # Sensitivity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must either:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, .("<li>Test positive on Test 1, OR</li>"))
-                        formulas <- paste0(formulas, .("<li>Test negative on Test 1 but positive on Test 2</li>"))
-                        formulas <- paste0(formulas, "</ul>")
-                        formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> + (1-Se<sub>1</sub>) \u00D7 Se<sub>2</sub></p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing positive on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of negative Test 1 followed by positive Test 2: (1 - {sens1}) \u00D7 {sens2} = {value}</li>"),
-                            list(
-                                sens1 = private$.formatProb(test1_sens),
-                                sens2 = private$.formatProb(test2_sens),
-                                value = private$.formatProb((1 - test1_sens) * test2_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {first} + {second} = {combined}</li>"),
-                            list(
-                                first = private$.formatProb(test1_sens),
-                                second = private$.formatProb((1 - test1_sens) * test2_sens),
-                                combined = private$.formatProb(combined_sens))))
-                        formulas <- paste0(formulas, "</ul>")
+                formulas <- paste0(formulas, .("<h4>Serial Testing Strategy (Testing Positives)</h4>"))
 
-                        # Specificity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must test negative on both tests:</p>"))
-                        formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> \u00D7 Sp<sub>2</sub></p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing negative on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Among people without the disease, given a negative Test 1, the probability that Test 2 is negative is assumed equal to Sp<sub>2</sub> (conditional independence): {value}</li>"),
-                            list(value = private$.formatProb(test2_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {spec1} \u00D7 {spec2} = {combined}</li>"),
-                            list(
-                                spec1 = private$.formatProb(test1_spec),
-                                spec2 = private$.formatProb(test2_spec),
-                                combined = private$.formatProb(combined_spec))))
-                        formulas <- paste0(formulas, "</ul>")
+                # Explain the approach
+                formulas <- paste0(formulas, .("<p>In this strategy, the second test is only performed if the first test is positive. A subject is considered positive only if both tests are positive.</p>"))
 
-                    } else if (strategy == "parallel") {
-                        formulas <- paste0(formulas, .("<h4>Parallel Testing Strategy</h4>"))
+                # Sensitivity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must test positive on both tests:</p>"))
+                formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> \u00D7 Se<sub>2</sub></p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing positive on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Among people with the disease, given a positive Test 1, the probability that Test 2 is positive is assumed equal to Se<sub>2</sub> (conditional independence): {value}</li>"),
+                    list(value = private$.formatProb(test2_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {sens1} \u00D7 {sens2} = {combined}</li>"),
+                    list(
+                        sens1 = private$.formatProb(test1_sens),
+                        sens2 = private$.formatProb(test2_sens),
+                        combined = private$.formatProb(combined_sens))))
+                formulas <- paste0(formulas, "</ul>")
 
-                        # Explain the approach
-                        formulas <- paste0(formulas, .("<p>In this strategy, both tests are performed on all subjects. A subject is considered positive if either test is positive.</p>"))
+                # Specificity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must either:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, .("<li>Test negative on Test 1, OR</li>"))
+                formulas <- paste0(formulas, .("<li>Test positive on Test 1 but negative on Test 2</li>"))
+                formulas <- paste0(formulas, "</ul>")
+                formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> + (1-Sp<sub>1</sub>) \u00D7 Sp<sub>2</sub></p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing negative on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of positive Test 1 followed by negative Test 2: (1 - {spec1}) \u00D7 {spec2} = {value}</li>"),
+                    list(
+                        spec1 = private$.formatProb(test1_spec),
+                        spec2 = private$.formatProb(test2_spec),
+                        value = private$.formatProb((1 - test1_spec) * test2_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {first} + {second} = {combined}</li>"),
+                    list(
+                        first = private$.formatProb(test1_spec),
+                        second = private$.formatProb((1 - test1_spec) * test2_spec),
+                        combined = private$.formatProb(combined_spec))))
+                formulas <- paste0(formulas, "</ul>")
 
-                        # Sensitivity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must test positive on at least one test. This is calculated using the complement of the probability of testing negative on both tests:</p>"))
-                        formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = 1 - (1-Se<sub>1</sub>) \u00D7 (1-Se<sub>2</sub>)</p>"))
-                        formulas <- paste0(formulas, .("<p>This can be rewritten as:</p>"))
-                        formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> + Se<sub>2</sub> - (Se<sub>1</sub> \u00D7 Se<sub>2</sub>)</p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing positive on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing positive on Test 2: {value}</li>"),
-                            list(value = private$.formatProb(test2_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Among people with the disease, probability of testing positive on both, assuming conditional independence: {sens1} \u00D7 {sens2} = {both}</li>"),
-                            list(
-                                sens1 = private$.formatProb(test1_sens),
-                                sens2 = private$.formatProb(test2_sens),
-                                both = private$.formatProb(test1_sens * test2_sens))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {sens1} + {sens2} - {both} = {combined}</li>"),
-                            list(
-                                sens1 = private$.formatProb(test1_sens),
-                                sens2 = private$.formatProb(test2_sens),
-                                both = private$.formatProb(test1_sens * test2_sens),
-                                combined = private$.formatProb(combined_sens))))
-                        formulas <- paste0(formulas, "</ul>")
 
-                        # Specificity calculation
-                        formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
-                        formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must test negative on both tests:</p>"))
-                        formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> \u00D7 Sp<sub>2</sub></p>"))
-                        formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
-                        formulas <- paste0(formulas, "<ul>")
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing negative on Test 1: {value}</li>"),
-                            list(value = private$.formatProb(test1_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Probability of testing negative on Test 2: {value}</li>"),
-                            list(value = private$.formatProb(test2_spec))))
-                        formulas <- paste0(formulas, private$.formatTranslated(
-                            .("<li>Combined probability = {spec1} \u00D7 {spec2} = {combined}</li>"),
-                            list(
-                                spec1 = private$.formatProb(test1_spec),
-                                spec2 = private$.formatProb(test2_spec),
-                                combined = private$.formatProb(combined_spec))))
-                        formulas <- paste0(formulas, "</ul>")
-                    }
+                formulas
+            },
 
-                    # Predictive values calculation
-                    formulas <- paste0(formulas, .("<h4>Predictive Values Calculations</h4>"))
+            # Steps when only the negatives of the first test are retested.
+            .formulasSerialNegative = function(vals) {
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
 
-                    # Positive Predictive Value
-                    formulas <- paste0(formulas, .("<h5>Positive Predictive Value (PPV)</h5>"))
-                    formulas <- paste0(formulas, .("<p>The probability that a positive test result is a true positive:</p>"))
-                    formulas <- paste0(formulas, .("<p>PPV = (P \u00D7 Se) / (P \u00D7 Se + (1-P) \u00D7 (1-Sp))</p>"))
+                formulas <- ""
 
-                    # Calculate intermediate values for clarity
-                    ppv_numerator <- prevalence * combined_sens
-                    ppv_denominator <- prevalence * combined_sens + (1-prevalence) * (1-combined_spec)
+                formulas <- paste0(formulas, .("<h4>Serial Testing Strategy (Testing Negatives)</h4>"))
 
-                    formulas <- paste0(formulas, .("<p>Calculation steps:</p>"))
-                    formulas <- paste0(formulas, "<ul>")
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Prevalence (P) = {value}</li>"),
-                        list(value = private$.formatProb(prevalence))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Combined sensitivity (Se) = {value}</li>"),
-                        list(value = private$.formatProb(combined_sens))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Combined specificity (Sp) = {value}</li>"),
-                        list(value = private$.formatProb(combined_spec))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Numerator = P \u00D7 Se = {p} \u00D7 {se} = {numerator}</li>"),
-                        list(
-                            p = private$.formatProb(prevalence),
-                            se = private$.formatProb(combined_sens),
-                            numerator = private$.formatProb(ppv_numerator))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Denominator = P \u00D7 Se + (1-P) \u00D7 (1-Sp) = {numerator} + {oneMinusP} \u00D7 {oneMinusSp} = {denominator}</li>"),
-                        list(
-                            numerator = private$.formatProb(ppv_numerator),
-                            oneMinusP = private$.formatProb(1 - prevalence),
-                            oneMinusSp = private$.formatProb(1 - combined_spec),
-                            denominator = private$.formatProb(ppv_denominator))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>PPV = numerator/denominator = {numerator}/{denominator} = {ppv}</li>"),
-                        list(
-                            numerator = private$.formatProb(ppv_numerator),
-                            denominator = private$.formatProb(ppv_denominator),
-                            ppv = private$.formatProb(combined_ppv))))
-                    formulas <- paste0(formulas, "</ul>")
+                # Explain the approach
+                formulas <- paste0(formulas, .("<p>In this strategy, the second test is only performed if the first test is negative. A subject is considered positive if either test is positive.</p>"))
 
-                    # Negative Predictive Value
-                    formulas <- paste0(formulas, .("<h5>Negative Predictive Value (NPV)</h5>"))
-                    formulas <- paste0(formulas, .("<p>The probability that a negative test result is a true negative:</p>"))
-                    formulas <- paste0(formulas, .("<p>NPV = ((1-P) \u00D7 Sp) / ((1-P) \u00D7 Sp + P \u00D7 (1-Se))</p>"))
+                # Sensitivity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must either:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, .("<li>Test positive on Test 1, OR</li>"))
+                formulas <- paste0(formulas, .("<li>Test negative on Test 1 but positive on Test 2</li>"))
+                formulas <- paste0(formulas, "</ul>")
+                formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> + (1-Se<sub>1</sub>) \u00D7 Se<sub>2</sub></p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing positive on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of negative Test 1 followed by positive Test 2: (1 - {sens1}) \u00D7 {sens2} = {value}</li>"),
+                    list(
+                        sens1 = private$.formatProb(test1_sens),
+                        sens2 = private$.formatProb(test2_sens),
+                        value = private$.formatProb((1 - test1_sens) * test2_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {first} + {second} = {combined}</li>"),
+                    list(
+                        first = private$.formatProb(test1_sens),
+                        second = private$.formatProb((1 - test1_sens) * test2_sens),
+                        combined = private$.formatProb(combined_sens))))
+                formulas <- paste0(formulas, "</ul>")
 
-                    # Calculate intermediate values for clarity
-                    npv_numerator <- (1-prevalence) * combined_spec
-                    npv_denominator <- (1-prevalence) * combined_spec + prevalence * (1-combined_sens)
+                # Specificity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must test negative on both tests:</p>"))
+                formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> \u00D7 Sp<sub>2</sub></p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing negative on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Among people without the disease, given a negative Test 1, the probability that Test 2 is negative is assumed equal to Sp<sub>2</sub> (conditional independence): {value}</li>"),
+                    list(value = private$.formatProb(test2_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {spec1} \u00D7 {spec2} = {combined}</li>"),
+                    list(
+                        spec1 = private$.formatProb(test1_spec),
+                        spec2 = private$.formatProb(test2_spec),
+                        combined = private$.formatProb(combined_spec))))
+                formulas <- paste0(formulas, "</ul>")
 
-                    formulas <- paste0(formulas, .("<p>Calculation steps:</p>"))
-                    formulas <- paste0(formulas, "<ul>")
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Prevalence (P) = {value}</li>"),
-                        list(value = private$.formatProb(prevalence))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Combined sensitivity (Se) = {value}</li>"),
-                        list(value = private$.formatProb(combined_sens))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Combined specificity (Sp) = {value}</li>"),
-                        list(value = private$.formatProb(combined_spec))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Numerator = (1-P) \u00D7 Sp = {oneMinusP} \u00D7 {sp} = {numerator}</li>"),
-                        list(
-                            oneMinusP = private$.formatProb(1 - prevalence),
-                            sp = private$.formatProb(combined_spec),
-                            numerator = private$.formatProb(npv_numerator))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>Denominator = (1-P) \u00D7 Sp + P \u00D7 (1-Se) = {numerator} + {p} \u00D7 {oneMinusSe} = {denominator}</li>"),
-                        list(
-                            numerator = private$.formatProb(npv_numerator),
-                            p = private$.formatProb(prevalence),
-                            oneMinusSe = private$.formatProb(1 - combined_sens),
-                            denominator = private$.formatProb(npv_denominator))))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<li>NPV = numerator/denominator = {numerator}/{denominator} = {npv}</li>"),
-                        list(
-                            numerator = private$.formatProb(npv_numerator),
-                            denominator = private$.formatProb(npv_denominator),
-                            npv = private$.formatProb(combined_npv))))
-                    formulas <- paste0(formulas, "</ul>")
 
-                    # Likelihood ratios
-                    formulas <- paste0(formulas, .("<h4>Likelihood Ratios</h4>"))
+                formulas
+            },
 
-                    # Positive likelihood ratio
-                    formulas <- paste0(formulas, .("<h5>Positive Likelihood Ratio (LR+)</h5>"))
-                    formulas <- paste0(formulas, .("<p>How much more likely a positive test result is to occur in patients with disease compared to those without:</p>"))
-                    formulas <- paste0(formulas, .("<p>LR+ = Sensitivity / (1 - Specificity)</p>"))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<p>LR+ = {se} / (1 - {sp}) = {lr}</p>"),
-                        list(
-                            se = private$.formatProb(combined_sens),
-                            sp = private$.formatProb(combined_spec),
-                            lr = private$.formatProb(combined_sens / (1 - combined_spec)))))
+            # Steps when everybody has both tests.
+            .formulasParallel = function(vals) {
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
 
-                    # Negative likelihood ratio
-                    formulas <- paste0(formulas, .("<h5>Negative Likelihood Ratio (LR-)</h5>"))
-                    formulas <- paste0(formulas, .("<p>How much more likely a negative test result is to occur in patients with disease compared to those without:</p>"))
-                    formulas <- paste0(formulas, .("<p>LR- = (1 - Sensitivity) / Specificity</p>"))
-                    formulas <- paste0(formulas, private$.formatTranslated(
-                        .("<p>LR- = (1 - {se}) / {sp} = {lr}</p>"),
-                        list(
-                            se = private$.formatProb(combined_sens),
-                            sp = private$.formatProb(combined_spec),
-                            lr = private$.formatProb((1 - combined_sens) / combined_spec))))
+                formulas <- ""
 
-                    self$results$formulas_text$setContent(formulas)
-                }
+                formulas <- paste0(formulas, .("<h4>Parallel Testing Strategy</h4>"))
 
-                # Store data for plots
-                if (self$options$show_plots) {
-                    plotData <- list(
-                        "Prevalence" = prevalence,
-                        "Test1_Name" = test1_name,
-                        "Test1_Sens" = test1_sens,
-                        "Test1_Spec" = test1_spec,
-                        "Test2_Name" = test2_name,
-                        "Test2_Sens" = test2_sens,
-                        "Test2_Spec" = test2_spec,
-                        "Strategy" = strategy,
-                        # translated label for plot subtitles; "Strategy" stays the key the renderers branch on
-                        "StrategyLabel" = strategy_name,
-                        "Combined_Sens" = combined_sens,
-                        "Combined_Spec" = combined_spec,
-                        "Combined_PPV" = combined_ppv,
-                        "Combined_NPV" = combined_npv,
-                        "Final_TP" = final_tp,
-                        "Final_FP" = final_fp,
-                        "Final_FN" = final_fn,
-                        "Final_TN" = final_tn,
-                        "Pop_Size" = pop_size,
-                        "Diseased" = diseased,
-                        "Healthy" = healthy
-                    )
+                # Explain the approach
+                formulas <- paste0(formulas, .("<p>In this strategy, both tests are performed on all subjects. A subject is considered positive if either test is positive.</p>"))
 
-                    # Set state for all plots
-                    self$results$plot_flow_diagram$setState(plotData)
-                    self$results$plot_performance$setState(plotData)
-                    self$results$plot_probability$setState(plotData)
-                    self$results$plot_population_flow$setState(plotData)
-                    self$results$plot_sensitivity_analysis$setState(plotData)
-                }
+                # Sensitivity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Sensitivity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test positive in this strategy, they must test positive on at least one test. This is calculated using the complement of the probability of testing negative on both tests:</p>"))
+                formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = 1 - (1-Se<sub>1</sub>) \u00D7 (1-Se<sub>2</sub>)</p>"))
+                formulas <- paste0(formulas, .("<p>This can be rewritten as:</p>"))
+                formulas <- paste0(formulas, .("<p>Se<sub>combined</sub> = Se<sub>1</sub> + Se<sub>2</sub> - (Se<sub>1</sub> \u00D7 Se<sub>2</sub>)</p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing positive on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing positive on Test 2: {value}</li>"),
+                    list(value = private$.formatProb(test2_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Among people with the disease, probability of testing positive on both, assuming conditional independence: {sens1} \u00D7 {sens2} = {both}</li>"),
+                    list(
+                        sens1 = private$.formatProb(test1_sens),
+                        sens2 = private$.formatProb(test2_sens),
+                        both = private$.formatProb(test1_sens * test2_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {sens1} + {sens2} - {both} = {combined}</li>"),
+                    list(
+                        sens1 = private$.formatProb(test1_sens),
+                        sens2 = private$.formatProb(test2_sens),
+                        both = private$.formatProb(test1_sens * test2_sens),
+                        combined = private$.formatProb(combined_sens))))
+                formulas <- paste0(formulas, "</ul>")
 
-                # Success notices at bottom
+                # Specificity calculation
+                formulas <- paste0(formulas, .("<h5>Combined Specificity</h5>"))
+                formulas <- paste0(formulas, .("<p>For a subject to test negative in this strategy, they must test negative on both tests:</p>"))
+                formulas <- paste0(formulas, .("<p>Sp<sub>combined</sub> = Sp<sub>1</sub> \u00D7 Sp<sub>2</sub></p>"))
+                formulas <- paste0(formulas, .("<p>Probability calculation:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing negative on Test 1: {value}</li>"),
+                    list(value = private$.formatProb(test1_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Probability of testing negative on Test 2: {value}</li>"),
+                    list(value = private$.formatProb(test2_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined probability = {spec1} \u00D7 {spec2} = {combined}</li>"),
+                    list(
+                        spec1 = private$.formatProb(test1_spec),
+                        spec2 = private$.formatProb(test2_spec),
+                        combined = private$.formatProb(combined_spec))))
+                formulas <- paste0(formulas, "</ul>")
+
+                formulas
+            },
+
+            # Predictive values and likelihood ratios of the combination.
+            .formulasPredictive = function(vals) {
+                prevalence <- vals$prevalence; combined_sens <- vals$combined_sens
+                combined_spec <- vals$combined_spec; combined_ppv <- vals$combined_ppv
+                combined_npv <- vals$combined_npv
+
+                formulas <- ""
+
+                # Predictive values calculation
+                formulas <- paste0(formulas, .("<h4>Predictive Values Calculations</h4>"))
+
+                # Positive Predictive Value
+                formulas <- paste0(formulas, .("<h5>Positive Predictive Value (PPV)</h5>"))
+                formulas <- paste0(formulas, .("<p>The probability that a positive test result is a true positive:</p>"))
+                formulas <- paste0(formulas, .("<p>PPV = (P \u00D7 Se) / (P \u00D7 Se + (1-P) \u00D7 (1-Sp))</p>"))
+
+                # Calculate intermediate values for clarity
+                ppv_numerator <- prevalence * combined_sens
+                ppv_denominator <- prevalence * combined_sens + (1-prevalence) * (1-combined_spec)
+
+                formulas <- paste0(formulas, .("<p>Calculation steps:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Prevalence (P) = {value}</li>"),
+                    list(value = private$.formatProb(prevalence))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined sensitivity (Se) = {value}</li>"),
+                    list(value = private$.formatProb(combined_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined specificity (Sp) = {value}</li>"),
+                    list(value = private$.formatProb(combined_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Numerator = P \u00D7 Se = {p} \u00D7 {se} = {numerator}</li>"),
+                    list(
+                        p = private$.formatProb(prevalence),
+                        se = private$.formatProb(combined_sens),
+                        numerator = private$.formatProb(ppv_numerator))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Denominator = P \u00D7 Se + (1-P) \u00D7 (1-Sp) = {numerator} + {oneMinusP} \u00D7 {oneMinusSp} = {denominator}</li>"),
+                    list(
+                        numerator = private$.formatProb(ppv_numerator),
+                        oneMinusP = private$.formatProb(1 - prevalence),
+                        oneMinusSp = private$.formatProb(1 - combined_spec),
+                        denominator = private$.formatProb(ppv_denominator))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>PPV = numerator/denominator = {numerator}/{denominator} = {ppv}</li>"),
+                    list(
+                        numerator = private$.formatProb(ppv_numerator),
+                        denominator = private$.formatProb(ppv_denominator),
+                        ppv = private$.formatProb(combined_ppv))))
+                formulas <- paste0(formulas, "</ul>")
+
+                # Negative Predictive Value
+                formulas <- paste0(formulas, .("<h5>Negative Predictive Value (NPV)</h5>"))
+                formulas <- paste0(formulas, .("<p>The probability that a negative test result is a true negative:</p>"))
+                formulas <- paste0(formulas, .("<p>NPV = ((1-P) \u00D7 Sp) / ((1-P) \u00D7 Sp + P \u00D7 (1-Se))</p>"))
+
+                # Calculate intermediate values for clarity
+                npv_numerator <- (1-prevalence) * combined_spec
+                npv_denominator <- (1-prevalence) * combined_spec + prevalence * (1-combined_sens)
+
+                formulas <- paste0(formulas, .("<p>Calculation steps:</p>"))
+                formulas <- paste0(formulas, "<ul>")
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Prevalence (P) = {value}</li>"),
+                    list(value = private$.formatProb(prevalence))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined sensitivity (Se) = {value}</li>"),
+                    list(value = private$.formatProb(combined_sens))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Combined specificity (Sp) = {value}</li>"),
+                    list(value = private$.formatProb(combined_spec))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Numerator = (1-P) \u00D7 Sp = {oneMinusP} \u00D7 {sp} = {numerator}</li>"),
+                    list(
+                        oneMinusP = private$.formatProb(1 - prevalence),
+                        sp = private$.formatProb(combined_spec),
+                        numerator = private$.formatProb(npv_numerator))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>Denominator = (1-P) \u00D7 Sp + P \u00D7 (1-Se) = {numerator} + {p} \u00D7 {oneMinusSe} = {denominator}</li>"),
+                    list(
+                        numerator = private$.formatProb(npv_numerator),
+                        p = private$.formatProb(prevalence),
+                        oneMinusSe = private$.formatProb(1 - combined_sens),
+                        denominator = private$.formatProb(npv_denominator))))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<li>NPV = numerator/denominator = {numerator}/{denominator} = {npv}</li>"),
+                    list(
+                        numerator = private$.formatProb(npv_numerator),
+                        denominator = private$.formatProb(npv_denominator),
+                        npv = private$.formatProb(combined_npv))))
+                formulas <- paste0(formulas, "</ul>")
+
+                # Likelihood ratios
+                formulas <- paste0(formulas, .("<h4>Likelihood Ratios</h4>"))
+
+                # Positive likelihood ratio
+                formulas <- paste0(formulas, .("<h5>Positive Likelihood Ratio (LR+)</h5>"))
+                formulas <- paste0(formulas, .("<p>How much more likely a positive test result is to occur in patients with disease compared to those without:</p>"))
+                formulas <- paste0(formulas, .("<p>LR+ = Sensitivity / (1 - Specificity)</p>"))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<p>LR+ = {se} / (1 - {sp}) = {lr}</p>"),
+                    list(
+                        se = private$.formatProb(combined_sens),
+                        sp = private$.formatProb(combined_spec),
+                        lr = private$.formatProb(combined_sens / (1 - combined_spec)))))
+
+                # Negative likelihood ratio
+                formulas <- paste0(formulas, .("<h5>Negative Likelihood Ratio (LR-)</h5>"))
+                formulas <- paste0(formulas, .("<p>How much more likely a negative test result is to occur in patients with disease compared to those without:</p>"))
+                formulas <- paste0(formulas, .("<p>LR- = (1 - Sensitivity) / Specificity</p>"))
+                formulas <- paste0(formulas, private$.formatTranslated(
+                    .("<p>LR- = (1 - {se}) / {sp} = {lr}</p>"),
+                    list(
+                        se = private$.formatProb(combined_sens),
+                        sp = private$.formatProb(combined_spec),
+                        lr = private$.formatProb((1 - combined_sens) / combined_spec))))
+
+
+                formulas
+            },
+
+            # One small state shared by the five plots.
+            .storePlotState = function(vals) {
+                test1_name <- vals$test1_name; test2_name <- vals$test2_name
+                test1_sens <- vals$test1_sens; test1_spec <- vals$test1_spec
+                test2_sens <- vals$test2_sens; test2_spec <- vals$test2_spec
+                strategy <- vals$strategy; strategy_name <- vals$strategy_name
+                prevalence <- vals$prevalence; combined_sens <- vals$combined_sens
+                combined_spec <- vals$combined_spec; combined_ppv <- vals$combined_ppv
+                combined_npv <- vals$combined_npv; final_tp <- vals$final_tp
+                final_fp <- vals$final_fp; final_fn <- vals$final_fn; final_tn <- vals$final_tn
+                pop_size <- vals$pop_size; diseased <- vals$diseased; healthy <- vals$healthy
+
+                plotData <- list(
+                    "Prevalence" = prevalence,
+                    "Test1_Name" = test1_name,
+                    "Test1_Sens" = test1_sens,
+                    "Test1_Spec" = test1_spec,
+                    "Test2_Name" = test2_name,
+                    "Test2_Sens" = test2_sens,
+                    "Test2_Spec" = test2_spec,
+                    "Strategy" = strategy,
+                    # translated label for plot subtitles; "Strategy" stays the key the renderers branch on
+                    "StrategyLabel" = strategy_name,
+                    "Combined_Sens" = combined_sens,
+                    "Combined_Spec" = combined_spec,
+                    "Combined_PPV" = combined_ppv,
+                    "Combined_NPV" = combined_npv,
+                    "Final_TP" = final_tp,
+                    "Final_FP" = final_fp,
+                    "Final_FN" = final_fn,
+                    "Final_TN" = final_tn,
+                    "Pop_Size" = pop_size,
+                    "Diseased" = diseased,
+                    "Healthy" = healthy
+                )
+
+                # Set state for all plots
+                self$results$plot_flow_diagram$setState(plotData)
+                self$results$plot_performance$setState(plotData)
+                self$results$plot_probability$setState(plotData)
+                self$results$plot_population_flow$setState(plotData)
+                self$results$plot_sensitivity_analysis$setState(plotData)
+            },
+
+            # What was computed, and the assumption it rests on.
+            .addClosingNotices = function(vals) {
+                strategy_name <- vals$strategy_name; prevalence <- vals$prevalence
+                combined_sens <- vals$combined_sens; combined_spec <- vals$combined_spec
+                dependence_caveat <- vals$dependence_caveat; format_percent <- vals$format_percent
+
                 private$.addNotice(
                     type = "INFO",
                     title = .("Analysis Complete"),
@@ -1145,11 +1331,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                         list(direction = dependence_caveat)
                     )
                 )
-
-                # Render all collected notices (plain text, last step)
-                private$.renderNotices()
-
-                },
+            },
 
 
             .plot_flow_diagram = function(image, ggtheme, ...) {

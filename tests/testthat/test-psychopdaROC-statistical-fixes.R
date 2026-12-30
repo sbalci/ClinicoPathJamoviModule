@@ -112,7 +112,6 @@ test_that("Holm p-values use the full displayed family including unavailable com
   order <- order(tab$p); expected <- numeric(3)
   expected[order] <- pmin(1, cummax(tab$p[order] * c(3, 2, 1)))
   expect_equal(tab$p_holm, expected)
-  expect_match(r$delongTest$content, "P.Holm", fixed = TRUE)
   d$third <- d$x
   tab <- .statROC_run(d, dependentVars = c("x", "z", "third"),
     delongTest = TRUE)$delongComparisonTable$asDF

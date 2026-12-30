@@ -845,8 +845,9 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         fixedSensSpecTable = function() private$.items[["fixedSensSpecTable"]],
         fixedSensSpecExplanation = function() private$.items[["fixedSensSpecExplanation"]],
         aucSummaryTable = function() private$.items[["aucSummaryTable"]],
+        delongAUCTable = function() private$.items[["delongAUCTable"]],
         delongComparisonTable = function() private$.items[["delongComparisonTable"]],
-        delongTest = function() private$.items[["delongTest"]],
+        delongOverallTable = function() private$.items[["delongOverallTable"]],
         plotROC = function() private$.items[["plotROC"]],
         interactivePlot = function() private$.items[["interactivePlot"]],
         fixedSensSpecROC = function() private$.items[["fixedSensSpecROC"]],
@@ -959,7 +960,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Array$new(
                 options=options,
                 name="resultsTable",
-                title="Optimal Cutpoints and Performance",
+                title="Optimal Cutoffs and Performance",
                 visible=TRUE,
                 refs=list(
                     "cutpointr"),
@@ -990,7 +991,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     columns=list(
                         list(
                             `name`="cutpoint", 
-                            `title`="Cutpoint", 
+                            `title`="Cutoff", 
                             `type`="number"),
                         list(
                             `name`="sensitivity", 
@@ -1058,7 +1059,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     columns=list(
                         list(
                             `name`="cutpoint", 
-                            `title`="Cutpoint", 
+                            `title`="Cutoff", 
                             `type`="number", 
                             `combineBelow`=TRUE),
                         list(
@@ -1109,7 +1110,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `type`="text"),
                     list(
                         `name`="threshold", 
-                        `title`="Cut-off", 
+                        `title`="Cutoff", 
                         `type`="number"),
                     list(
                         `name`="sensitivity", 
@@ -1187,7 +1188,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `format`="pc"),
                     list(
                         `name`="cutpoint", 
-                        `title`="Determined Cutpoint", 
+                        `title`="Determined Cutoff", 
                         `type`="number"),
                     list(
                         `name`="achieved_sensitivity", 
@@ -1274,6 +1275,53 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "ObuchowskiLieber1998")))
             self$add(jmvcore::Table$new(
                 options=options,
+                name="delongAUCTable",
+                title="DeLong Test Paired AUCs",
+                rows=0,
+                visible="(delongTest)",
+                clearWith=list(
+                    "dependentVars",
+                    "patientID",
+                    "analysisUnit",
+                    "classVar",
+                    "positiveClass",
+                    "negativeClass",
+                    "direction",
+                    "subGroup",
+                    "delongTest"),
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Subgroup", 
+                        `type`="text", 
+                        `visible`="(subGroup)", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="positive", 
+                        `title`="Positive", 
+                        `type`="integer"),
+                    list(
+                        `name`="negative", 
+                        `title`="Negative", 
+                        `type`="integer"),
+                    list(
+                        `name`="auc", 
+                        `title`="AUC", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="se", 
+                        `title`="SE", 
+                        `type`="number", 
+                        `format`="zto")),
+                refs=list(
+                    "DeLong1988")))
+            self$add(jmvcore::Table$new(
+                options=options,
                 name="delongComparisonTable",
                 title="DeLong Test Pairwise Comparisons",
                 rows=0,
@@ -1321,11 +1369,17 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="p_holm", 
                         `title`="p (Holm)", 
                         `type`="number", 
-                        `format`="zto,pvalue"))))
-            self$add(jmvcore::Preformatted$new(
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="correlation", 
+                        `title`="Correlation of AUCs", 
+                        `type`="number", 
+                        `format`="zto"))))
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="delongTest",
-                title="DeLong Test Details",
+                name="delongOverallTable",
+                title="DeLong Test Overall Comparison",
+                rows=0,
                 visible="(delongTest)",
                 clearWith=list(
                     "dependentVars",
@@ -1337,8 +1391,25 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "direction",
                     "subGroup",
                     "delongTest"),
-                refs=list(
-                    "DeLong1988")))
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Subgroup", 
+                        `type`="text", 
+                        `visible`="(subGroup)"),
+                    list(
+                        `name`="chisq", 
+                        `title`="Chi-square", 
+                        `type`="number"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="integer"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Array$new(
                 options=options,
                 name="plotROC",
@@ -2112,7 +2183,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `format`="zto"),
                     list(
                         `name`="f1_score", 
-                        `title`="F1 Score", 
+                        `title`="F1 score", 
                         `type`="number", 
                         `format`="zto"),
                     list(
@@ -2278,14 +2349,13 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Advanced ROC Analysis
 #'
 #' Exploratory Receiver Operating Characteristic (ROC) curve analysis with 
-#' optimal cutpoint determination and optional pooling of AUC across 
-#' independent cohorts supplied via the group variable. Analyze independent 
-#' rows or a prespecified mean or median per patient. Patient summaries 
-#' require an ID and a consistent outcome within each patient; all 
-#' calculations and resampling then use one summary per patient. Nominal 
-#' coverage is not guaranteed in small or imbalanced samples. Cutpoints 
-#' selected on these data report apparent performance and require validation 
-#' in the intended setting.
+#' optimal cutoff determination and optional pooling of AUC across independent 
+#' cohorts supplied via the group variable. Analyze independent rows or a 
+#' prespecified mean or median per patient. Patient summaries require an ID 
+#' and a consistent outcome within each patient; all calculations and 
+#' resampling then use one summary per patient. Nominal coverage is not 
+#' guaranteed in small or imbalanced samples. Cutoffs selected on these data 
+#' report apparent performance and require validation in the intended setting.
 #' 
 #' @param manualRun When TRUE, results are only computed after clicking the
 #'   Run button. Intensive options and datasets with more than 10000 selected
@@ -2295,10 +2365,10 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param showExplanations Show optional educational interpretation and
 #'   procedure details. Input and scope notices remain visible.
 #' @param clinicalMode Selects which guidance notes are shown in the Procedure
-#'   Notes panel. Basic explains the AUC bands and warns that a cutpoint
-#'   searched on these data is optimistic; Advanced and Comprehensive give a
-#'   shorter research framing. This option does not switch any analysis on or
-#'   off - every optional analysis has its own checkbox.
+#'   Notes panel. Basic explains the AUC bands and warns that a cutoff searched
+#'   on these data is optimistic; Advanced and Comprehensive give a shorter
+#'   research framing. This option does not switch any analysis on or off -
+#'   every optional analysis has its own checkbox.
 #' @param data The data as a data frame, with one independent observation per
 #'   row.
 #' @param patientID Identifier for independent patients. Required for patient
@@ -2330,36 +2400,36 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   choice. Other levels are excluded.
 #' @param subGroup Optional grouping variable for stratified analysis. ROC
 #'   curves will be calculated separately for each group.
-#' @param method Method for determining the optimal cutpoint. Different
-#'   methods optimize different aspects of classifier performance.
-#' @param metric Metric to optimize when determining the cutpoint.  Only
-#'   applies to maximize/minimize methods. The legacy p_chisquared option
-#'   identifier denotes the Pearson chi-squared statistic (without continuity
-#'   correction), not its p-value. It is signed: negative when the cut-point's
-#'   association runs against the Classification Direction, so a reversed
-#'   cut-point is never selected as optimal.
-#' @param direction Direction of classification relative to the cutpoint. Use
+#' @param method Method for determining the optimal cutoff. Different methods
+#'   optimize different aspects of classifier performance.
+#' @param metric Metric to optimize when determining the cutoff.  Only applies
+#'   to maximize/minimize methods. The legacy p_chisquared option identifier
+#'   denotes the Pearson chi-squared statistic (without continuity correction),
+#'   not its p-value. It is signed: negative when the cutoff's association runs
+#'   against the Classification Direction, so a reversed cutoff is never
+#'   selected as optimal.
+#' @param direction Direction of classification relative to the cutoff. Use
 #'   '>=' when higher test values indicate the positive class.
-#' @param specifyCutScore Specific cutpoint value to use when method is set to
-#'   'Manual cutpoint'.
-#' @param tol_metric Cutpoints whose metric is within this tolerance of the
-#'   best value are treated as equivalent and averaged together. BEHAVIOR CHANGE
+#' @param specifyCutScore Specific cutoff value to use when method is set to
+#'   'Manual cutoff'.
+#' @param tol_metric Cutoffs whose metric is within this tolerance of the best
+#'   value are treated as equivalent and averaged together. BEHAVIOR CHANGE
 #'   (1.0.4) - the default was 0.05, which is 50000 times wider than the 1e-06
 #'   used by the underlying cutpointr package and meant the reported "optimal"
-#'   cutpoint was usually not the one maximizing the metric. On the bundled
+#'   cutoff was usually not the one maximizing the metric. On the bundled
 #'   example data 39 of 200 candidate thresholds, spanning 52.1 to 67.7, fell
-#'   within 0.05 Youden of the optimum and were averaged, giving a cutpoint with
+#'   within 0.05 Youden of the optimum and were averaged, giving a cutoff with
 #'   84.5 percent sensitivity in place of the 94.4 percent available at the true
 #'   optimum. Raise it deliberately if you want that averaging as a guard
 #'   against over-fitting one threshold.
-#' @param break_ties Method for handling ties when multiple cutpoints achieve
+#' @param break_ties Method for handling ties when multiple cutoffs achieve
 #'   the same metric value.
 #' @param allObserved Display performance metrics for all observed test values
-#'   as potential cutpoints, not just the optimal cutpoint.
+#'   as potential cutoffs, not just the optimal cutoff.
 #' @param boot_runs Number of bootstrap resamples over which the bootstrapped
-#'   cutpoint methods (Maximize/Minimize metric, bootstrapped) average the
-#'   optimal cutpoint. 0 uses the cutpointr default of 50. Other cutpoint
-#'   methods do not use this option.
+#'   cutoff methods (Maximize/Minimize metric, bootstrapped) average the optimal
+#'   cutoff. 0 uses the cutpointr default of 50. Other cutoff methods do not use
+#'   this option.
 #' @param seed Random seed for reproducibility of bootstrap and permutation
 #'   tests.
 #' @param usePriorPrev Use a specified prior prevalence instead of the sample
@@ -2369,7 +2439,7 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param costratioFP Relative cost of false positives compared to false
 #'   negatives. Values > 1 penalize false positives more heavily.
 #' @param sensSpecTable Display detailed confusion matrices at optimal
-#'   cutpoints.
+#'   cutoffs.
 #' @param showThresholdTable Display detailed table with performance metrics
 #'   at multiple thresholds.
 #' @param maxThresholds Maximum number of threshold values to show in the
@@ -2384,8 +2454,8 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   ROC curves in a single plot.
 #' @param cleanPlot Create clean ROC curves without annotations, suitable for
 #'   publications.
-#' @param showOptimalPoint Display the selected cutpoint on the ROC curve.
-#'   When all tied cutpoints are listed, mark the first selected cutpoint.
+#' @param showOptimalPoint Display the selected cutoff on the ROC curve. When
+#'   all tied cutoffs are listed, mark the first selected cutoff.
 #' @param displaySE Display the pointwise 95\% confidence band for the fitted
 #'   LOESS smooth. This describes uncertainty in the visual smooth, not the
 #'   Wilson intervals for ROC sensitivity and specificity or a simultaneous ROC
@@ -2417,7 +2487,7 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   package).
 #' @param bootstrapCI Calculate bootstrap confidence intervals for full AUC
 #'   and a separate Youden reference cutoff, sensitivity and specificity. This
-#'   does not follow the main Cutpoint Method. Tied Youden optima use seeded
+#'   does not follow the main Cutoff Method. Tied Youden optima use seeded
 #'   random selection in both the original sample and stratified bootstrap
 #'   replicates.
 #' @param bootstrapReps Number of bootstrap replications for confidence
@@ -2531,8 +2601,9 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$fixedSensSpecTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$fixedSensSpecExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aucSummaryTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$delongAUCTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$delongComparisonTable} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$delongTest} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$delongOverallTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plotROC} \tab \tab \tab \tab \tab an array of images \cr
 #'   \code{results$interactivePlot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$fixedSensSpecROC} \tab \tab \tab \tab \tab an array of images \cr

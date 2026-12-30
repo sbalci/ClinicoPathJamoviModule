@@ -20,8 +20,18 @@ decisionClass <- if (requireNamespace("jmvcore"))
     R6::R6Class(
         "decisionClass",
         inherit = decisionBase,
+        public = list(
+            initialize = function(...) {
+                super$initialize(...)
+                private$.typed_context <- .dvRestoreContextMenus(self$options,
+                    from_engine = nzchar(paste0(private$.analysisId, "")))
+            }
+        ),
         private = list(
+            .typed_context = character(),
             .sourcifyOption = function(option) {
+                # An old file still holds the options retired on 2026-12-30; decision() has no such arguments.
+                if (option$name %in% c("modelVersion", "referenceDescription", "targetDefinition")) return("")
                 source <- .sourcifyDiagnosticOption(option)
                 if (!is.null(source)) return(source)
                 super$.sourcifyOption(option)
@@ -65,15 +75,39 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     .deleteTableRows(table)
                     for (key in names(table$notes)) table$setNote(key, NULL)
                 }
-                # The saved TP/FP/FN/TN column must not keep labels from a previous level choice.
-                if (isTRUE(self$options$saveClassifications) && !is.null(self$data)) {
-                    self$results$saveClassifications$setRowNums(rownames(self$data))
-                    self$results$saveClassifications$setValues(rep(NA_character_, nrow(self$data)))
-                }
+                private$.blankClassifications()
                 private$.n_complete_cases <- NA_integer_
                 private$.n_level_excluded <- 0L
                 private$.youdenDirection <- NULL
                 private$.youdenRunCI <- NULL
+            },
+
+            # The saved TP/FP/FN/TN column must not keep labels from a previous level choice.
+            .blankClassifications = function() {
+                if (isTRUE(self$options$saveClassifications) && !is.null(self$data)) {
+                    self$results$saveClassifications$setRowNums(rownames(self$data))
+                    self$results$saveClassifications$setValues(rep(NA_character_, nrow(self$data)))
+                }
+            },
+
+            .clearComparatorOutputs = function() {
+                for (nm in c("comparatorCounts", "comparatorMetrics", "comparatorPopulation", "comparatorCases"))
+                    .deleteTableRows(self$results[[nm]])
+                self$results$comparatorReport$setContent("")
+            },
+
+            # A choice is still missing: a previous run's numbers must not sit beside the notice.
+            .clearForPendingChoice = function() {
+                private$.clearDiseaseOutputs()
+                private$.clearComparatorOutputs()
+                private$.fillReferenceDefinition()
+                .dvProvenance(self$results$validationContext, self$options, private$.dvText())
+            },
+
+            # Raise the collected ERROR notices as the analysis error.
+            .refuse = function() {
+                private$.blankClassifications()
+                .diagRejectInputErrors(private$.noticeList)
             },
 
             # A Level option left empty. allowNone gives NULL; "" and NA are treated the same.
@@ -81,8 +115,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 is.null(x) || length(x) != 1 || is.na(x) || !nzchar(as.character(x))
             },
 
-            # Reference definition table. Called before the data are read (an unset negative
-            # level is blank) and again with the levels .prepareAnalysisData() resolved, so an
+            # Reference definition table. While a level is still to be chosen an unset negative is
+            # blank; otherwise the levels .prepareAnalysisData() resolved are passed in, so an
             # inferred negative is named and marked as inferred (review 2026-10-21, D7).
             .fillReferenceDefinition = function(gold_negative = NULL, test_negative = NULL) {
                 negative_text <- function(chosen, resolved) {
@@ -131,8 +165,6 @@ decisionClass <- if (requireNamespace("jmvcore"))
             .diagText = function() {
                 utils::modifyList(.diagText, list(
                     ref_interpretation = .("Reference interpretation"),
-                    ref_description = .("Comparator description"),
-                    ref_target = .("Target definition"),
                     ref_rules = .("Positive and negative rules"),
                     ref_population = .("Analysis population"),
                     ref_unit = .("Sampling unit"),
@@ -182,20 +214,38 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 ))
             },
 
+            # Text typed into the context boxes of an older file, which the menus cannot hold.
+            .noticeTypedContext = function() {
+                if (!length(private$.typed_context) || !isTRUE(self$options$showValidationContext))
+                    return(invisible(NULL))
+                labels <- private$.dvText()[names(private$.typed_context)]
+                private$.addNotice(type = "INFO",
+                    title = .("Validation context needs a choice"),
+                    content = .fmt(.("This file was saved when these settings were text boxes. They are menus now and read Not specified until you choose an entry. The saved text was: {entries}."),
+                        entries = paste0(labels, " = ", private$.typed_context, collapse = "; ")))
+            },
+
             .dvText = function() {
                 list(
                     cohortRole = .("Cohort role"),
                     samplingDesign = .("Sampling design"),
                     thresholdSource = .("Threshold source"),
-                    modelVersion = .("Model version"),
                     analysisUnit = .("Unit of observation"),
                     referenceType = .("Reference interpretation"),
-                    referenceDescription = .("Comparator description"),
                     not_specified = .("Not specified"),
                     legacy = .("Not specified"),
                     disease = .("Disease reference"),
                     consensus = .("Expert consensus"),
                     method = .("Comparative method"),
+                    cohortRole.development = .("Development / exploratory"),
+                    cohortRole.frozen = .("Frozen external / temporal evaluation"),
+                    samplingDesign.consecutive = .("Consecutive"),
+                    samplingDesign.enriched = .("Enriched"),
+                    samplingDesign.positive_only = .("Positive only"),
+                    samplingDesign.other = .("Other / unknown"),
+                    thresholdSource.prespecified = .("Prespecified independently"),
+                    thresholdSource.development = .("Selected in development"),
+                    thresholdSource.exploratory = .("Selected in evaluation data"),
                     note = .("User-declared context does not verify independence or external validation. Mapping and exclusion ledgers define the analyzed pairs; unknown levels must not silently become negative.")
                 )
             },
@@ -714,6 +764,42 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 return(TRUE)
             },
 
+            # Name the levels that take no part, so nobody reads them as negative results.
+            .noticeExcludedLevels = function(gold_excluded, test_excluded, gold_negative_level,
+                                             test_negative_level, is_comparator) {
+                if (length(gold_excluded) > 0) {
+                    excluded_str <- if (length(gold_excluded) <= 5) {
+                        paste(gold_excluded, collapse = ", ")
+                    } else {
+                        paste(c(gold_excluded[1:5], "..."), collapse = ", ")
+                    }
+                    private$.addNotice(
+                        type = "WARNING",
+                        refs = c("STARD2015"),
+                        title = if (is_comparator)
+                                    .fmt(.('Reference levels excluded from analysis: {lvls}'), lvls = excluded_str)
+                                else .fmt(.('Gold standard levels excluded from analysis: {lvls}'), lvls = excluded_str),
+                        content = if (is_comparator)
+                                      .fmt(.('Only "{pos}" (reference-positive) and "{neg}" (reference-negative) take part. Cases at any other level are removed, not counted as reference-negative. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
+                                  else .fmt(.('Only "{pos}" (disease-present) and "{neg}" (disease-absent) take part. Cases at any other level are removed, not counted as disease-absent. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
+                    )
+                }
+
+                if (length(test_excluded) > 0) {
+                    excluded_str <- if (length(test_excluded) <= 5) {
+                        paste(test_excluded, collapse = ", ")
+                    } else {
+                        paste(c(test_excluded[1:5], "..."), collapse = ", ")
+                    }
+                    private$.addNotice(
+                        type = "WARNING",
+                        refs = c("Schuetz2012"),
+                        title = .fmt(.('Test variable levels excluded from analysis: {lvls}'), lvls = excluded_str),
+                        content = .fmt(.('Only "{pos}" (test-positive) and "{neg}" (test-negative) take part. Cases at any other level are removed, not counted as negative. If these are inconclusive results, removing them can make the test look more accurate than it is (Schuetz et al. 2012). Report how many were removed; the Data Quality Summary under Raw data tables shows the count.'), pos = self$options$testPositive, neg = test_negative_level)
+                    )
+                }
+            },
+
             # Prepare analysis data with efficient processing
             .prepareAnalysisData = function() {
                 vars_needed <- unique(c(self$options$newtest, self$options$gold))
@@ -909,37 +995,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 gold_excluded <- setdiff(gold_actual_levels, gold_used_levels)
                 test_excluded <- setdiff(test_actual_levels, test_used_levels)
 
-                if (length(gold_excluded) > 0) {
-                    excluded_str <- if (length(gold_excluded) <= 5) {
-                        paste(gold_excluded, collapse = ", ")
-                    } else {
-                        paste(c(gold_excluded[1:5], "..."), collapse = ", ")
-                    }
-                    private$.addNotice(
-                        type = "WARNING",
-                        refs = c("STARD2015"),
-                        title = if (is_comparator)
-                                    .fmt(.('Reference levels excluded from analysis: {lvls}'), lvls = excluded_str)
-                                else .fmt(.('Gold standard levels excluded from analysis: {lvls}'), lvls = excluded_str),
-                        content = if (is_comparator)
-                                      .fmt(.('Only "{pos}" (reference-positive) and "{neg}" (reference-negative) take part. Cases at any other level are removed, not counted as reference-negative. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
-                                  else .fmt(.('Only "{pos}" (disease-present) and "{neg}" (disease-absent) take part. Cases at any other level are removed, not counted as disease-absent. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
-                    )
-                }
-
-                if (length(test_excluded) > 0) {
-                    excluded_str <- if (length(test_excluded) <= 5) {
-                        paste(test_excluded, collapse = ", ")
-                    } else {
-                        paste(c(test_excluded[1:5], "..."), collapse = ", ")
-                    }
-                    private$.addNotice(
-                        type = "WARNING",
-                        refs = c("Schuetz2012"),
-                        title = .fmt(.('Test variable levels excluded from analysis: {lvls}'), lvls = excluded_str),
-                        content = .fmt(.('Only "{pos}" (test-positive) and "{neg}" (test-negative) take part. Cases at any other level are removed, not counted as negative. If these are inconclusive results, removing them can make the test look more accurate than it is (Schuetz et al. 2012). Report how many were removed; the Data Quality Summary under Raw data tables shows the count.'), pos = self$options$testPositive, neg = test_negative_level)
-                    )
-                }
+                private$.noticeExcludedLevels(gold_excluded, test_excluded, gold_negative_level,
+                                              test_negative_level, is_comparator)
 
                 # Efficient recoding with explicit negative level handling
                 mydata <- mydata %>%
@@ -1348,7 +1405,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         type = "WARNING",
                         title = .fmt(.("Highly unbalanced test results ({pct} positive)"),
                                                 pct = sprintf("%.1f%%", 100 * pos_ratio)),
-                        content = .("Check that the level selected under Test positive level is the one you meant: this analysis has no numeric cut-point, it simply treats that level as a positive result.")
+                        content = .("Check that the level selected under Test positive level is the one you meant: this analysis has no numeric cutoff, it simply treats that level as a positive result.")
                     )
                 }
 
@@ -1856,7 +1913,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
             ,
             .run = function() {
-                .dvProvenance(self$results$validationContext, self$options, private$.dvText())
+                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
                 # Reset accumulated notices at the start of every run cycle.
                 # The R6 instance is reused across runs, so the `.noticeList = list()`
                 # field default (evaluated once at instantiation) is not enough: without
@@ -1864,16 +1921,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # N runs (same pattern fixed in survival.b.R).
                 private$.noticeList <- list()
 
-                if (.diagReferenceMode(self$options$referenceType)$comparator)
-                    private$.clearDiseaseOutputs()
-
-                private$.fillReferenceDefinition()
-                for (nm in c("comparatorCounts", "comparatorMetrics", "comparatorPopulation", "comparatorCases"))
-                    .deleteTableRows(self$results[[nm]])
-                self$results$comparatorReport$setContent("")
-
-                # Render whatever was collected however this method exits. Five
-                # early return()s sit between here and the end of .run(), and each
+                # Render whatever was collected however this method exits. Several
+                # early exits sit between here and the end of .run(), and each
                 # one used to discard every notice the validators had raised -- a
                 # failed run showed empty tables and no explanation at all. on.exit
                 # also fires while an error unwinds, so the ERROR notices added
@@ -1902,28 +1951,34 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         .("Nothing is computed until it is chosen.")))
                 }
                 if (pending) {
-                    # A previous run's numbers must not sit beside the notice.
-                    private$.clearDiseaseOutputs()
+                    private$.clearForPendingChoice()
                     return()
                 }
 
-                # Consolidated input validation
-                if (!private$.validateCategoricalInputs()) {
-                    private$.clearDiseaseOutputs()
-                    .diagRejectInputErrors(private$.noticeList)
-                    return()
-                }
+                # A refusal leaves the previous results alone: jamovi greys them under the message.
+                # Only the saved column is blanked first, because the data sheet is never greyed.
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+                if (!private$.validateCategoricalInputs())
+                    private$.refuse()
 
                 # Efficient data preparation with missing data analysis
                 original_data <- self$data
                 prepared_data <- private$.prepareAnalysisData()
 
-                # Check if data preparation failed
+                # NULL is a refusal, or an INFO asking for a negative level that cannot be inferred.
                 if (is.null(prepared_data)) {
-                    private$.clearDiseaseOutputs()
-                    .diagRejectInputErrors(private$.noticeList)
+                    if (any(vapply(private$.noticeList, function(n) identical(n$type, "ERROR"), logical(1))))
+                        private$.refuse()
+                    private$.clearForPendingChoice()
                     return()
                 }
+
+                # The inputs are accepted, so the other path's results can go.
+                if (.diagReferenceMode(self$options$referenceType)$comparator)
+                    private$.clearDiseaseOutputs()
+                private$.clearComparatorOutputs()
+                .dvProvenance(self$results$validationContext, self$options, private$.dvText())
+                private$.noticeTypedContext()
 
                 mydata <- prepared_data$data
                 test_col <- prepared_data$testVar
@@ -1931,7 +1986,6 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # Public names belong in titles and notes only, never in the working frame.
                 testVariable <- self$options$newtest
                 goldVariable <- self$options$gold
-                # Again, now that an inferred negative level is known (it was blank above).
                 private$.fillReferenceDefinition(prepared_data$goldNegative, prepared_data$testNegative)
 
                 if (.diagReferenceMode(self$options$referenceType)$comparator) {
@@ -1943,6 +1997,35 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 
                 # Check data size for performance warnings
                 private$.checkDataSize(mydata)
+
+                vals <- list(mydata = mydata, test_col = test_col, gold_col = gold_col, original_data = original_data,
+                             testVariable = testVariable, goldVariable = goldVariable)
+                vals <- c(vals, private$.populateRawTables(vals))
+                vals <- c(vals, private$.populateTwoByTwo(vals))
+                vals <- c(vals, private$.computeMeasures(vals))
+                vals <- c(vals, private$.populateMeasures(vals))
+                private$.renderNarrative(vals)
+
+                private$.populateCaseReview(vals)
+
+                # Add footnotes using centralized method
+                private$.addFootnotes()
+
+                if (self$options$ci)
+                    private$.populateIntervals(vals)
+                if (self$options$fagan)
+                    private$.renderFagan(vals)
+
+                # Notices are rendered by the on.exit() handler registered at the
+                # top of .run(), so every exit path gets them -- not just this one.
+            },
+
+            # Cross table and combination counts of the analyzed rows. Returns the labels of the negative
+            # groups.
+            .populateRawTables = function(vals) {
+                mydata <- vals$mydata; test_col <- vals$test_col; gold_col <- vals$gold_col
+                original_data <- vals$original_data; testVariable <- vals$testVariable
+                goldVariable <- vals$goldVariable
 
                 # Level labels. A negative level inferred from a dichotomous variable is
                 # known only here, and the 2x2 table note below needs it whether or not
@@ -2148,6 +2231,15 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     }
                 }
 
+                list(gold_negative_label = gold_negative_label, test_negative_label =
+                     test_negative_label)
+            },
+
+            # The recoded 2x2 table, its zero-cell rule and its sample-size notices.
+            .populateTwoByTwo = function(vals) {
+                mydata <- vals$mydata; goldVariable <- vals$goldVariable
+                testVariable <- vals$testVariable; gold_negative_label <- vals$gold_negative_label
+                test_negative_label <- vals$test_negative_label
 
                 # conf_table ----
                 # Data is already efficiently recoded in .prepareAnalysisData()
@@ -2244,9 +2336,16 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     )
                 )
 
+                list(conf_table = conf_table, ratio_rules = ratio_rules, continuity_used =
+                     continuity_used, conf_table_cc = conf_table_cc, TP = TP, FP = FP, FN = FN, TN =
+                     TN, TPc = TPc, FPc = FPc, FNc = FNc, TNc = TNc)
+            },
 
-
-
+            # Accuracy measures, with each likelihood ratio taken from the observed or the corrected counts.
+            .computeMeasures = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; FN <- vals$FN; TN <- vals$TN; TPc <- vals$TPc
+                FPc <- vals$FPc; FNc <- vals$FNc; TNc <- vals$TNc; ratio_rules <- vals$ratio_rules
+                continuity_used <- vals$continuity_used
 
                 # Self Calculations ----
 
@@ -2363,10 +2462,26 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     )
                 }
 
+                list(TotalPop = TotalPop, DiseaseP = DiseaseP, DiseaseN = DiseaseN, TestP = TestP,
+                     TestN = TestN, TestT = TestT, TestW = TestW, Sens = Sens, Spec = Spec, AccurT =
+                     AccurT, PrevalenceD = PrevalenceD, PPV = PPV, NPV = NPV, pp = pp, PriorProb =
+                     PriorProb, PostTestProbDisease = PostTestProbDisease, PostTestProbHealthy =
+                     PostTestProbHealthy, lrp_cc_used = lrp_cc_used, lrn_cc_used = lrn_cc_used,
+                     dor_cc_used = dor_cc_used, zero_ratios = zero_ratios, undefined_ratios =
+                     undefined_ratios, mixed_lr_correction = mixed_lr_correction, LRP = LRP, LRN =
+                     LRN)
+            },
 
-
-
-
+            # Counts and performance tables with their notes. Returns the predictive values as reported.
+            .populateMeasures = function(vals) {
+                TotalPop <- vals$TotalPop; DiseaseP <- vals$DiseaseP; DiseaseN <- vals$DiseaseN
+                TestP <- vals$TestP; TestN <- vals$TestN; TestT <- vals$TestT; TestW <- vals$TestW
+                Sens <- vals$Sens; Spec <- vals$Spec; AccurT <- vals$AccurT
+                PrevalenceD <- vals$PrevalenceD; PPV <- vals$PPV; NPV <- vals$NPV; pp <- vals$pp
+                PriorProb <- vals$PriorProb; PostTestProbDisease <- vals$PostTestProbDisease
+                PostTestProbHealthy <- vals$PostTestProbHealthy; lrp_cc_used <- vals$lrp_cc_used
+                lrn_cc_used <- vals$lrn_cc_used; zero_ratios <- vals$zero_ratios
+                undefined_ratios <- vals$undefined_ratios; LRP <- vals$LRP; LRN <- vals$LRN
 
                 # nTable Populate Table ----
 
@@ -2470,6 +2585,20 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     )
                 )
 
+                list(PPV_report = PPV_report, NPV_report = NPV_report)
+            },
+
+            # Summary, interpretation, report and about panels, and the warnings about how the test performs.
+            .renderNarrative = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; FN <- vals$FN; TN <- vals$TN; TPc <- vals$TPc
+                FPc <- vals$FPc; FNc <- vals$FNc; TNc <- vals$TNc; conf_table <- vals$conf_table
+                PrevalenceD <- vals$PrevalenceD; TotalPop <- vals$TotalPop; DiseaseP <- vals$DiseaseP
+                DiseaseN <- vals$DiseaseN; pp <- vals$pp; ratio_rules <- vals$ratio_rules
+                Sens <- vals$Sens; Spec <- vals$Spec; PPV_report <- vals$PPV_report
+                NPV_report <- vals$NPV_report; LRP <- vals$LRP; LRN <- vals$LRN
+                PriorProb <- vals$PriorProb; lrp_cc_used <- vals$lrp_cc_used
+                lrn_cc_used <- vals$lrn_cc_used
+
                 # Consolidated content generation with enhanced error handling.
                 # Pass RAW variable names here: the content generators
                 # (.generateNaturalLanguageSummary / .generateReportTemplate) escape them
@@ -2559,6 +2688,11 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # splice into an opt-in HTML panel any more.
                 private$.detectMisuse(conf_table, PrevalenceD, TotalPop)
                 private$.validateDiscrimination(Sens, Spec, private$.youdenCI(TP, TP + FN, FP, FP + TN))
+            },
+
+            # Discordant case tables and the saved classification column.
+            .populateCaseReview = function(vals) {
+                mydata <- vals$mydata; gold_col <- vals$gold_col; test_col <- vals$test_col
 
                 # Misclassified Cases Analysis and Output
                 tryCatch({
@@ -2587,406 +2721,424 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         content = sprintf(.("Technical details: %s Please report this issue if it persists."), e$message)
                     )
                 })
+            },
 
-                # Add footnotes using centralized method
-                private$.addFootnotes()
+            # The two confidence interval tables.
+            .populateIntervals = function(vals) {
+                PrevalenceD <- vals$PrevalenceD; PriorProb <- vals$PriorProb
 
+                # addRow() appends and accepts a duplicate rowKey, and clearWith
+                # cannot see a variable change that leaves pp/pprob untouched, so
+                # without this the CI tables list every statistic twice on re-run.
+                # Cleared before the tryCatch so a failed epiR call leaves the
+                # tables empty rather than showing the previous run's numbers.
+                # The rows are the fixed statistic set scaffolded in .init(); clearing them here
+                # would delete the scaffold and make the table appear only once epiR returns.
+                # Blank the values instead, so a failed epiR leaves empty cells, not a missing table.
+                #
+                # statsnames is re-set with the same label it already holds, purely for
+                # its side effect: Cell$setValue() resets that cell's footnotes. .init()
+                # runs before the previous run's results are restored from protobuf, and
+                # Cell$fromProtoBuf() brings the old footnotes back, so the statsnames
+                # footnotes added below would otherwise pile up one copy per run and would
+                # never disappear when the user unticks Explanatory footnotes (fnote is
+                # not in this table's clearWith). The est/lower/upper cells already
+                # self-clear this way; statsnames was the only column left out.
+                epir_labels <- private$.epirStatLabels()
+                for (key in private$.epirRatioStats())
+                    self$results$epirTable_ratio$setRow(rowKey = key,
+                        values = list(statsnames = unname(epir_labels[[key]]),
+                                      est = "", lower = "", upper = ""))
+                for (key in private$.epirNumberStats())
+                    self$results$epirTable_number$setRow(rowKey = key,
+                        values = list(statsnames = unname(epir_labels[[key]]),
+                                      est = "", lower = "", upper = ""))
+                # Conditional notes are re-derived below on every run; a note from a
+                # previous run must not outlive the numbers it explained.
+                for (key in c("nndx_undefined", "nndx_unbounded", "zero_ratio", "undefined_ratio"))
+                    self$results$epirTable_number$setNote(key, NULL)
 
+                # With a population prior supplied, the main table's PPV/NPV are Bayes
+                # values at that prior while these rows are exact binomial quantities
+                # at the SAMPLE prevalence. Both are labelled "Positive predictive
+                # value" and both render as percentages, so a reader will otherwise
+                # quote the headline estimate with this interval - an interval that
+                # does not contain it. setNote, not addFootnote: addFootnote only runs
+                # when the off-by-default Explanatory footnotes box is ticked.
+                if (isTRUE(self$options$pp))
+                    self$results$epirTable_ratio$setNote("pv_prevalence", .fmt(
+                        .("The predictive values in this table are computed at the prevalence observed in this sample ({observed}), not at the population prior of {prior} used for the predictive values in the main table above. The intervals here belong to these estimates, not to those. Sensitivity and specificity are the same in both tables."),
+                        observed = private$.fmtPct(PrevalenceD),
+                        prior = private$.fmtPct(PriorProb)))
 
+                epir <- private$.computeIntervals(vals)
 
-
-                # 95% CI ----
-
-                ci <- self$options$ci
-
-                if (ci) {
-                    # addRow() appends and accepts a duplicate rowKey, and clearWith
-                    # cannot see a variable change that leaves pp/pprob untouched, so
-                    # without this the CI tables list every statistic twice on re-run.
-                    # Cleared before the tryCatch so a failed epiR call leaves the
-                    # tables empty rather than showing the previous run's numbers.
-                    # The rows are the fixed statistic set scaffolded in .init(); clearing them here
-                    # would delete the scaffold and make the table appear only once epiR returns.
-                    # Blank the values instead, so a failed epiR leaves empty cells, not a missing table.
-                    #
-                    # statsnames is re-set with the same label it already holds, purely for
-                    # its side effect: Cell$setValue() resets that cell's footnotes. .init()
-                    # runs before the previous run's results are restored from protobuf, and
-                    # Cell$fromProtoBuf() brings the old footnotes back, so the statsnames
-                    # footnotes added below would otherwise pile up one copy per run and would
-                    # never disappear when the user unticks Explanatory footnotes (fnote is
-                    # not in this table's clearWith). The est/lower/upper cells already
-                    # self-clear this way; statsnames was the only column left out.
-                    epir_labels <- private$.epirStatLabels()
-                    for (key in private$.epirRatioStats())
-                        self$results$epirTable_ratio$setRow(rowKey = key,
-                            values = list(statsnames = unname(epir_labels[[key]]),
-                                          est = "", lower = "", upper = ""))
-                    for (key in private$.epirNumberStats())
-                        self$results$epirTable_number$setRow(rowKey = key,
-                            values = list(statsnames = unname(epir_labels[[key]]),
-                                          est = "", lower = "", upper = ""))
-                    # Conditional notes are re-derived below on every run; a note from a
-                    # previous run must not outlive the numbers it explained.
-                    for (key in c("nndx_undefined", "nndx_unbounded", "zero_ratio", "undefined_ratio"))
-                        self$results$epirTable_number$setNote(key, NULL)
-
-                    # With a population prior supplied, the main table's PPV/NPV are Bayes
-                    # values at that prior while these rows are exact binomial quantities
-                    # at the SAMPLE prevalence. Both are labelled "Positive predictive
-                    # value" and both render as percentages, so a reader will otherwise
-                    # quote the headline estimate with this interval - an interval that
-                    # does not contain it. setNote, not addFootnote: addFootnote only runs
-                    # when the off-by-default Explanatory footnotes box is ticked.
-                    if (isTRUE(self$options$pp))
-                        self$results$epirTable_ratio$setNote("pv_prevalence", .fmt(
-                            .("The predictive values in this table are computed at the prevalence observed in this sample ({observed}), not at the population prior of {prior} used for the predictive values in the main table above. The intervals here belong to these estimates, not to those. Sensitivity and specificity are the same in both tables."),
-                            observed = private$.fmtPct(PrevalenceD),
-                            prior = private$.fmtPct(PriorProb)))
-
-                    # epiR confidence intervals with error handling
-                    epir_success <- FALSE
-                    epir_error_msg <- ""
-                    epirresult_ratio <- NULL
-                    epirresult_number <- NULL
-                    epirresult_ratio_stats <- character(0)
-                    epirresult_number_stats <- character(0)
-
-                    tryCatch({
-                        # Cast integer table counts to double so epiR::epi.tests() does not
-                        # overflow 32-bit integers on TP * TN when counts exceed 46,340.
-                        conf_table_num <- conf_table
-                        storage.mode(conf_table_num) <- "double"
-                        epirresult <- epiR::epi.tests(dat = conf_table_num)
-                        # LR+/LR-/DOR in the main tables are computed from Haldane-Anscombe
-                        # corrected counts when their denominator cell is zero. epi.tests on the raw table
-                        # returns Inf with a NaN lower bound, so the CI pane disagreed with
-                        # the estimate it sat next to. Sens/spec/PPV/NPV stay on raw counts.
-                        epir_detail_cc <- if (continuity_used) {
-                            conf_table_cc_num <- conf_table_cc
-                            storage.mode(conf_table_cc_num) <- "double"
-                            tryCatch(as.data.frame(epiR::epi.tests(dat = conf_table_cc_num)$detail,
-                                                   stringsAsFactors = FALSE),
-                                     error = function(e) NULL)
-                        } else NULL
-
-                        # Check if epiR returned valid results
-                        if (!is.null(epirresult)) {
-                            epir_detail <- epirresult$detail
-
-                            if (!is.null(epir_detail) && nrow(epir_detail) > 0) {
-                                epir_detail <- as.data.frame(epir_detail, stringsAsFactors = FALSE)
-
-                                stat_map <- private$.epirStatLabels()
-
-                                selected_stats <- names(stat_map)
-                                epir_detail <- epir_detail[epir_detail$statistic %in% selected_stats, , drop = FALSE]
-
-                                if (nrow(epir_detail) > 0) {
-                                    order_index <- match(epir_detail$statistic, selected_stats)
-                                    epir_detail <- epir_detail[order(order_index), , drop = FALSE]
-                                    epir_detail$statsnames <- unname(stat_map[match(epir_detail$statistic, selected_stats)])
-
-                                    ratio_stats <- private$.epirRatioStats()
-                                    number_stats <- private$.epirNumberStats()
-
-                                    epir_ratio <- epir_detail[epir_detail$statistic %in% ratio_stats, , drop = FALSE]
-                                    epir_number <- epir_detail[epir_detail$statistic %in% number_stats, , drop = FALSE]
-
-                                    # Only the ratio-of-ratios statistics blow up on a zero
-                                    # cell (Inf estimate, NaN bound). Youden and NNDx stay
-                                    # finite on the raw table, and splicing corrected values
-                                    # into them made this pane contradict both the Se/Sp in
-                                    # the table above it and the Youden in the Clinical
-                                    # Interpretation panel (Se+Sp-1).
-                                    # Only the rows whose own DENOMINATOR is zero (the same
-                                    # rule as the main table, .diagRatioRules).
-                                    cc_stats <- c(if (lrp_cc_used) "lr.pos", if (lrn_cc_used) "lr.neg",
-                                                  if (dor_cc_used) "diag.or")
-                                    # A ratio at exactly 0 has no log-scale interval (log 0);
-                                    # epiR returns NaN/0/Inf bounds there. Point estimate 0,
-                                    # interval [0, U] with U from the 0.5-corrected table
-                                    # (.diagZeroRatioUpper), explained in a note below.
-                                    zero_keys <- c(lr.pos = "lrp", lr.neg = "lrn", diag.or = "dor")
-                                    for (zs in names(zero_ratios)[zero_ratios]) {
-                                        iz <- which(epir_number$statistic == zs)
-                                        if (length(iz) == 1)
-                                            epir_number[iz, c("est", "lower", "upper")] <- list(0, 0,
-                                                .diagZeroRatioUpper(zero_keys[[zs]], TP, FP, FN, TN))
-                                    }
-                                    if (!is.null(epir_detail_cc) && nrow(epir_number) > 0) {
-                                        m <- match(epir_number$statistic, epir_detail_cc$statistic)
-                                        keep <- !is.na(m) & epir_number$statistic %in% cc_stats
-                                        if (any(keep))
-                                            epir_number[keep, c("est", "lower", "upper")] <-
-                                                epir_detail_cc[m[keep], c("est", "lower", "upper")]
-                                    }
-
-                                    # Youden's index and NNDx: not epiR's. epiR's Youden interval
-                                    # adds the two Clopper-Pearson bounds (99.8% coverage in
-                                    # simulation, labelled 95%), and its NNDx interval takes
-                                    # min/max of 1/bounds, which excludes its own estimate
-                                    # whenever the Youden interval crosses 0 (6.67 shown as
-                                    # -3.08 to 1.73) and prints a negative "number" for an
-                                    # inverted test. Agresti-Caffo for Youden (a difference
-                                    # of two independent proportions, see .youdenCI), NNDx by
-                                    # inversion, NA where undefined or unbounded. Observed
-                                    # counts: the zero-cell correction is for ratios only.
-                                    youden_ci <- private$.youdenCI(TP, TP + FN, FP, FP + TN)
-                                    nndx_ci <- private$.nndxFromYouden(youden_ci)
-                                    iy <- which(epir_number$statistic == "youden")
-                                    if (length(iy) == 1)
-                                        epir_number[iy, c("est", "lower", "upper")] <- as.list(unname(youden_ci))
-                                    ix <- which(epir_number$statistic == "nndx")
-                                    if (length(ix) == 1)
-                                        epir_number[ix, c("est", "lower", "upper")] <- as.list(unname(nndx_ci))
-
-                                    # Values are written by rowKey, so each row's statistic has to
-                                    # travel with the data.
-                                    # as.character: epiR returns `statistic` as a factor, and a factor
-                                    # element does not match a string rowKey.
-                                    epirresult_ratio_stats <- as.character(epir_ratio$statistic)
-                                    epirresult_number_stats <- as.character(epir_number$statistic)
-
-                                    epir_ratio <- epir_ratio[, c("statsnames", "est", "lower", "upper"), drop = FALSE]
-                                    epir_number <- epir_number[, c("statsnames", "est", "lower", "upper"), drop = FALSE]
-
-                                    epirresult_ratio <- epir_ratio
-                                    epirresult_number <- epir_number
-
-                                    epir_success <- nrow(epir_ratio) > 0 || nrow(epir_number) > 0
-                                }
-                                # No `else` branches any more: every way of not producing
-                                # intervals now falls through to the single notice below.
-                            }
-                        }
-
-                    }, error = function(e) {
-                        if (identical(e$code, "restart")) stop(e)
-                        # `<<-`, not `<-`: an assignment inside an error handler writes to
-                        # the HANDLER's frame, so the old `epir_success <- FALSE` here was
-                        # dead code and the message was thrown away with it.
-                        epir_success <<- FALSE
-                        epir_error_msg <<- conditionMessage(e)
-                    })
-
-                    # The two CI tables are visible: (ci), so a failure left a pathologist
-                    # looking at nine statistic names with every numeric cell blank and
-                    # nothing on screen saying whether the intervals had failed or the data
-                    # was unsuitable. The three "silently skip" branches above said so in
-                    # comments; say it to the user instead.
-                    if (!epir_success) {
-                        private$.addNotice(
-                            type = "WARNING",
-                            title = .("95% confidence intervals could not be computed"),
-                            # paste0, not .fmt: an epiR message is arbitrary runtime text
-                            # and a stray brace in it would be re-scanned as a placeholder.
-                            content = if (nzchar(epir_error_msg))
-                                          paste0(.("The epiR package could not produce intervals for this table, so the two confidence-interval tables are empty."),
-                                                 " ", .("Reported reason"), ": ", epir_error_msg)
-                                      else
-                                          .("The epiR package returned no interval estimates for this table, so the two confidence-interval tables are empty.")
-                        )
-                    }
-
-                    # Only populate tables if we have valid data
-                    if (epir_success) {
-                        # epirTable_ratio -----
-                        epirTable_ratio <- self$results$epirTable_ratio
-
-                        if (!is.null(epirresult_ratio) && nrow(epirresult_ratio) > 0) {
-                            data_frame <- epirresult_ratio
-                            # rows were scaffolded in .init(): fill by key, never add
-                            for (i in seq_len(nrow(data_frame))) {
-                                key <- epirresult_ratio_stats[i]
-                                if (key %in% private$.epirRatioStats())
-                                    epirTable_ratio$setRow(rowKey = key,
-                                        values = list(est = data_frame$est[i],
-                                                      lower = data_frame$lower[i],
-                                                      upper = data_frame$upper[i]))
-                            }
-
-                            # epirTable_ratio footnotes ----
-                            if (self$options$fnote) {
-                                add_ratio_note <- function(key, col, text) {
-                                    epirTable_ratio$addFootnote(rowKey = key, col = col, note = text)
-                                }
-
-                                add_ratio_note("se", "statsnames", .("Proportion of diseased patients correctly identified (TP rate). When sensitivity is high, a negative result argues against disease, provided specificity is not low (Pewsner et al. 2004)."))
-                                add_ratio_note("sp", "statsnames", .("Proportion of patients without the disease correctly identified (TN rate). When specificity is high, a positive result argues for disease, provided sensitivity is not low (Pewsner et al. 2004)."))
-                                add_ratio_note("pv.pos", "statsnames", .("Probability of disease given a positive test. Depends on prevalence, sensitivity and specificity."))
-                                add_ratio_note("pv.neg", "statsnames", .("Probability of being free of the target condition given a negative test. Depends on prevalence, sensitivity and specificity."))
-                                add_ratio_note("se", "est", .("Confidence intervals for sensitivity, specificity, and predictive values are Clopper-Pearson exact intervals, computed as in epiR::epi.tests() with its default settings (method = \"exact\")."))
-                                # The pv.pos/pv.neg prior-vs-sample disclosure used to live
-                                # here. It is now an unconditional setNote below: two
-                                # different numbers for "Positive predictive value" on one
-                                # screen cannot have their only explanation behind a
-                                # checkbox that is off by default (same reasoning as the
-                                # sample_accuracy note on ratioTable).
-                            }
-                        }
-
-                        # epirTable_number -----
-                        epirTable_number <- self$results$epirTable_number
-
-                        if (!is.null(epirresult_number) && nrow(epirresult_number) > 0) {
-                            data_frame <- epirresult_number
-                            for (i in seq_len(nrow(data_frame))) {
-                                key <- epirresult_number_stats[i]
-                                if (key %in% private$.epirNumberStats())
-                                    # A ratio at exactly 0 keeps its [0, U] interval from
-                                    # above, explained by the zero_ratio note; an undefined
-                                    # one is blank ("" - NA renders "NaN"). So is any other NA
-                                    # cell: an undefined or unbounded NNDx (the nndx notes below
-                                    # say why it is not shown).
-                                    epirTable_number$setRow(rowKey = key,
-                                        values = if (isTRUE(undefined_ratios[key]))
-                                                     list(est = "", lower = "", upper = "")
-                                                 else lapply(list(est = data_frame$est[i],
-                                                                  lower = data_frame$lower[i],
-                                                                  upper = data_frame$upper[i]),
-                                                             function(v) if (is.na(v)) "" else v))
-                            }
-                            if (any(undefined_ratios))
-                                epirTable_number$setNote("undefined_ratio", .("A blank ratio is not estimable from these counts: its denominator count is zero, so it would be infinite, and the continuity correction (0.5 added to every cell) would not keep it above 1."))
-                            if (any(zero_ratios))
-                                epirTable_number$setNote("zero_ratio", .("A ratio shown as exactly 0 has a zero numerator count (LR+: no true positives; LR-: no false negatives; diagnostic odds ratio: no true positives or no true negatives). It is the observed value and is not corrected. Its confidence interval runs from 0 to the upper limit of the same log-scale interval computed with 0.5 added to every cell (Haldane-Anscombe correction)."))
-
-                            # Always-on (setNote, not the off-by-default footnotes): the
-                            # Youden and NNDx intervals are not epiR's, and a blank NNDx
-                            # cell needs its reason on screen.
-                            epirTable_number$setNote("youden_method", .("Youden's index interval: Agresti-Caffo interval for the difference between the true-positive and false-positive rates (one positive and one negative result added to each group). Number needed to diagnose = 1 / Youden's index; its interval is the inverse of the positive part of the Youden interval."))
-                            nndx_row <- epirresult_number[epirresult_number_stats == "nndx", , drop = FALSE]
-                            nndx_key <- if (nrow(nndx_row) != 1) "none"
-                                        else if (is.na(nndx_row$est) && is.na(nndx_row$lower)) "absent"
-                                        else if (is.na(nndx_row$est)) "no_estimate"
-                                        else if (is.na(nndx_row$upper)) "unbounded"
-                                        else "none"
-                            epirTable_number$setNote("nndx_undefined", switch(nndx_key,
-                                absent = .("The number needed to diagnose is not shown: Youden's index and its whole confidence interval are at or below 0."),
-                                no_estimate = .("Youden's index is 0 or below in this sample, so the number needed to diagnose has no point estimate. Its confidence interval starts at the lower limit shown and has no upper bound."),
-                                NULL))
-                            epirTable_number$setNote("nndx_unbounded", if (identical(nndx_key, "unbounded"))
-                                .("The upper limit of the number needed to diagnose is not shown: the Youden's index interval includes 0, so the interval for its inverse has no upper bound.") else NULL)
-                            # The LR / DOR rows of THIS table come from the corrected table on a
-                            # zero cell too; the note used to live only on the main ratio table.
-                            epirTable_number$setNote("continuity",
-                                if (isTRUE(mixed_lr_correction))
-                                    .("A cell of the 2x2 table is zero. A ratio whose denominator count is zero would be infinite, so it is computed from the Haldane-Anscombe corrected table (0.5 added to every cell). The other rows use the observed counts. Because the ratios do not all come from the same table, the diagnostic odds ratio shown need not equal LR+ / LR- as displayed.")
-                                else if (isTRUE(continuity_used))
-                                    .("A cell of the 2x2 table is zero. A ratio whose denominator count is zero would be infinite, so it is computed from the Haldane-Anscombe corrected table (0.5 added to every cell). The other rows use the observed counts.")
-                                else NULL)
-
-                            if (self$options$fnote) {
-                                # These rows are ordered LR+, LR-, DOR, Youden, NNDx. Attaching by
-                                # row number described LR+ as the diagnostic odds ratio.
-                                number_notes <- c(
-                                    `lr.pos` = .("How much more likely a positive result is in a patient with the disease than in one without it. >10 is strong evidence FOR disease, 5-10 moderate, 2-5 weak."),
-                                    `lr.neg` = .("The chance of a negative result in patients with the disease divided by the chance in patients without it. <0.1 is strong evidence AGAINST disease, 0.1-0.2 moderate, 0.2-0.5 weak."),
-                                    # The old text (epiR's help wording) described TP/FN - the odds
-                                    # of a correct result in the diseased only - not the DOR.
-                                    `diag.or` = if (isTRUE(mixed_lr_correction))
-                                        .("Diagnostic odds ratio: the odds of a positive test in patients with the disease divided by the odds of a positive test in patients without it. On one 2x2 table it equals LR+ / LR- (Glas et al. 2003); here the displayed ratios do not all come from the same table (a ratio with a zero denominator count is computed from the zero-cell corrected table), so they need not satisfy that identity.")
-                                    else
-                                        .("Diagnostic odds ratio: the odds of a positive test in patients with the disease divided by the odds of a positive test in patients without it, equal to LR+ / LR- (Glas et al. 2003)."),
-                                    # epiR's wording ("to give one correct positive test") is not
-                                    # the definition, and "patients WITH the disease examined per
-                                    # correct detection" (Linn & Grunau's abstract shorthand) is
-                                    # 1/sensitivity. NND = 1/J: n * sens - n * (1 - spec) = 1 at
-                                    # n = NND. Origin Bandolier (1996); Linn & Grunau (2006) note
-                                    # that it ignores prevalence.
-                                    `nndx` = .("Number needed to diagnose = 1 / Youden's index: testing this many patients with the disease and the same number without it yields, on average, one more true-positive than false-positive result (Linn and Grunau 2006). It does not depend on prevalence, so it says little about how the test performs in a particular clinical setting."),
-                                    `youden` = .("Youden's index is the difference between the true positive rate and the false positive rate. Youden's index ranges from -1 to +1 with values closer to 1 if both sensitivity and specificity are high (i.e. close to 1).")
-                                )
-
-                                for (key in names(number_notes))
-                                    if (key %in% private$.epirNumberStats())
-                                        epirTable_number$addFootnote(rowKey = key, col = "statsnames",
-                                                                     note = number_notes[[key]])
-                            }
-                        }
-                    }
-                }
-
-
-
-
-
-                # Prepare Fagan Nomogram Data ----
-                if (self$options$fagan) {
-                    # A zero cell makes Sens or Spec exactly 1, and nomogrammer rejects
-                    # the closed bounds outright ("must be between 0 and 1 (exclusive)"),
-                    # so the whole nomogram silently failed to render. The LRs handed to
-                    # it are already Haldane-Anscombe corrected; pass the proportions
-                    # from the same corrected table so the plot is self-consistent
-                    # rather than clamping to an arbitrary epsilon.
-                    sens_plot <- Sens
-                    spec_plot <- Spec
-                    ok_b <- is.finite(sens_plot) && is.finite(spec_plot) &&
-                        sens_plot > 0 && sens_plot < 1 && spec_plot > 0 && spec_plot < 1
-                    if (isTRUE(continuity_used)) {
-                        # nomogrammer re-derives both ratios from Sens/Spec and rejects 0 and
-                        # 1. Back-solve the proportions whose ratios ARE the table's LR+ and
-                        # LR- (spec = (LR+ - 1)/(LR+ - LR-), sens = LR+ (1 - spec)), so the
-                        # figure quotes the same likelihood ratios as the tables; fall back
-                        # to the corrected proportions when no such pair exists.
-                        sp_b <- (LRP - 1) / (LRP - LRN)
-                        se_b <- LRP * (1 - sp_b)
-                        ok_b <- all(is.finite(c(se_b, sp_b))) && se_b > 0 && se_b < 1 && sp_b > 0 && sp_b < 1
-                        sens_plot <- if (ok_b) se_b else TPc / (TPc + FNc)
-                        spec_plot <- if (ok_b) sp_b else TNc / (TNc + FPc)
-                    }
-
-                    drawable <- is.finite(LRP) && is.finite(LRN) &&
-                        (LRP > 1) && (LRN < 1) && (LRP > LRN) && ok_b
-                    # A likelihood ratio of exactly 0 (zero numerator count, not corrected) has no
-                    # place on the nomogram's log scale; drawing it from the corrected table
-                    # instead would plot a ratio the tables do not show.
-                    if (any(zero_ratios[c("lr.pos", "lr.neg")] | undefined_ratios[c("lr.pos", "lr.neg")])) {
-                        drawable <- FALSE
-                        private$.addNotice(
-                            type = "WARNING",
-                            title = .("Fagan nomogram not drawn"),
-                            content = .fmt(
-                                .("The positive likelihood ratio is {lrp} and the negative likelihood ratio is {lrn}. A likelihood ratio that is exactly 0 or not estimable cannot be placed on the nomogram's logarithmic scale, so the plot is omitted. Both come from a zero count in the 2x2 table; see the confidence intervals of sensitivity and specificity."),
-                                lrp = if (is.na(LRP)) .("not estimable") else private$.fmtLR(LRP),
-                                lrn = if (is.na(LRN)) .("not estimable") else private$.fmtLR(LRN)))
-                    } else if (!drawable) {
-                        private$.addNotice(
-                            type = "WARNING",
-                            title = .("Fagan nomogram not drawn"),
-                            content = .fmt(
-                                .("The positive likelihood ratio is {lrp} and the negative likelihood ratio is {lrn}. A Fagan nomogram requires an informative test with LR+ > 1 and LR- < 1 (sensitivity + specificity > 1); here the plot is omitted."),
-                                lrp = if (is.na(LRP)) .("undefined") else private$.fmtLR(LRP),
-                                lrn = if (is.na(LRN)) .("undefined") else private$.fmtLR(LRN)
-                            )
-                        )
-                    } else if (lrp_cc_used || lrn_cc_used) {
-                        # The nomogram reads post-test probabilities off the corrected ratio, so
-                        # TP 20, FN 5, FP 0, TN 15 drew Post(+) 98% beside a table PPV of 100%.
-                        private$.addNotice(
-                            type = "INFO",
-                            title = .("Fagan nomogram uses the corrected likelihood ratio"),
-                            content = .("The nomogram is drawn from the likelihood ratios in the table, and at least one of them is computed from the zero-cell corrected table (0.5 added to every cell). Its post-test probabilities therefore need not equal the predictive values in the table, which use the observed counts.")
-                        )
-                    }
-
-                    plotData1 <- list(
-                        "Prevalence" = PriorProb,
-                        "Sens" = sens_plot,
-                        "Spec" = spec_plot,
-                        "Plr" = LRP,
-                        "Nlr" = LRN,
-                        "drawable" = drawable
+                # The two CI tables are visible: (ci), so a failure left a pathologist
+                # looking at nine statistic names with every numeric cell blank and
+                # nothing on screen saying whether the intervals had failed or the data
+                # was unsuitable. The three "silently skip" branches above said so in
+                # comments; say it to the user instead.
+                if (!epir$success) {
+                    private$.addNotice(
+                        type = "WARNING",
+                        title = .("95% confidence intervals could not be computed"),
+                        # paste0, not .fmt: an epiR message is arbitrary runtime text
+                        # and a stray brace in it would be re-scanned as a placeholder.
+                        content = if (nzchar(epir$error))
+                                      paste0(.("The epiR package could not produce intervals for this table, so the two confidence-interval tables are empty."),
+                                             " ", .("Reported reason"), ": ", epir$error)
+                                  else
+                                      .("The epiR package returned no interval estimates for this table, so the two confidence-interval tables are empty.")
                     )
-
-                    image1 <- self$results$plot1
-                    image1$setState(plotData1)
                 }
 
-                # Notices are rendered by the on.exit() handler registered at the
-                # top of .run(), so every exit path gets them -- not just this one.
 
+                # Only populate tables if we have valid data
+                if (epir$success)
+                    private$.fillIntervalTables(vals, epir)
+            },
+
+            # epiR intervals, with the rows epiR does not get right replaced. An epiR error is returned, not
+            # raised.
+            .computeIntervals = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; FN <- vals$FN; TN <- vals$TN
+                conf_table <- vals$conf_table; continuity_used <- vals$continuity_used
+                conf_table_cc <- vals$conf_table_cc; lrp_cc_used <- vals$lrp_cc_used
+                lrn_cc_used <- vals$lrn_cc_used; dor_cc_used <- vals$dor_cc_used
+                zero_ratios <- vals$zero_ratios
+
+                # epiR confidence intervals with error handling
+                epir_success <- FALSE
+                epir_error_msg <- ""
+                epirresult_ratio <- NULL
+                epirresult_number <- NULL
+                epirresult_ratio_stats <- character(0)
+                epirresult_number_stats <- character(0)
+
+                tryCatch({
+                    # Cast integer table counts to double so epiR::epi.tests() does not
+                    # overflow 32-bit integers on TP * TN when counts exceed 46,340.
+                    conf_table_num <- conf_table
+                    storage.mode(conf_table_num) <- "double"
+                    epirresult <- epiR::epi.tests(dat = conf_table_num)
+                    # LR+/LR-/DOR in the main tables are computed from Haldane-Anscombe
+                    # corrected counts when their denominator cell is zero. epi.tests on the raw table
+                    # returns Inf with a NaN lower bound, so the CI pane disagreed with
+                    # the estimate it sat next to. Sens/spec/PPV/NPV stay on raw counts.
+                    epir_detail_cc <- if (continuity_used) {
+                        conf_table_cc_num <- conf_table_cc
+                        storage.mode(conf_table_cc_num) <- "double"
+                        tryCatch(as.data.frame(epiR::epi.tests(dat = conf_table_cc_num)$detail,
+                                               stringsAsFactors = FALSE),
+                                 error = function(e) NULL)
+                    } else NULL
+
+                    # Check if epiR returned valid results
+                    if (!is.null(epirresult)) {
+                        epir_detail <- epirresult$detail
+
+                        if (!is.null(epir_detail) && nrow(epir_detail) > 0) {
+                            epir_detail <- as.data.frame(epir_detail, stringsAsFactors = FALSE)
+
+                            stat_map <- private$.epirStatLabels()
+
+                            selected_stats <- names(stat_map)
+                            epir_detail <- epir_detail[epir_detail$statistic %in% selected_stats, , drop = FALSE]
+
+                            if (nrow(epir_detail) > 0) {
+                                order_index <- match(epir_detail$statistic, selected_stats)
+                                epir_detail <- epir_detail[order(order_index), , drop = FALSE]
+                                epir_detail$statsnames <- unname(stat_map[match(epir_detail$statistic, selected_stats)])
+
+                                ratio_stats <- private$.epirRatioStats()
+                                number_stats <- private$.epirNumberStats()
+
+                                epir_ratio <- epir_detail[epir_detail$statistic %in% ratio_stats, , drop = FALSE]
+                                epir_number <- epir_detail[epir_detail$statistic %in% number_stats, , drop = FALSE]
+
+                                # Only the ratio-of-ratios statistics blow up on a zero
+                                # cell (Inf estimate, NaN bound). Youden and NNDx stay
+                                # finite on the raw table, and splicing corrected values
+                                # into them made this pane contradict both the Se/Sp in
+                                # the table above it and the Youden in the Clinical
+                                # Interpretation panel (Se+Sp-1).
+                                # Only the rows whose own DENOMINATOR is zero (the same
+                                # rule as the main table, .diagRatioRules).
+                                cc_stats <- c(if (lrp_cc_used) "lr.pos", if (lrn_cc_used) "lr.neg",
+                                              if (dor_cc_used) "diag.or")
+                                # A ratio at exactly 0 has no log-scale interval (log 0);
+                                # epiR returns NaN/0/Inf bounds there. Point estimate 0,
+                                # interval [0, U] with U from the 0.5-corrected table
+                                # (.diagZeroRatioUpper), explained in a note below.
+                                zero_keys <- c(lr.pos = "lrp", lr.neg = "lrn", diag.or = "dor")
+                                for (zs in names(zero_ratios)[zero_ratios]) {
+                                    iz <- which(epir_number$statistic == zs)
+                                    if (length(iz) == 1)
+                                        epir_number[iz, c("est", "lower", "upper")] <- list(0, 0,
+                                            .diagZeroRatioUpper(zero_keys[[zs]], TP, FP, FN, TN))
+                                }
+                                if (!is.null(epir_detail_cc) && nrow(epir_number) > 0) {
+                                    m <- match(epir_number$statistic, epir_detail_cc$statistic)
+                                    keep <- !is.na(m) & epir_number$statistic %in% cc_stats
+                                    if (any(keep))
+                                        epir_number[keep, c("est", "lower", "upper")] <-
+                                            epir_detail_cc[m[keep], c("est", "lower", "upper")]
+                                }
+
+                                # Youden's index and NNDx: not epiR's. epiR's Youden interval
+                                # adds the two Clopper-Pearson bounds (99.8% coverage in
+                                # simulation, labelled 95%), and its NNDx interval takes
+                                # min/max of 1/bounds, which excludes its own estimate
+                                # whenever the Youden interval crosses 0 (6.67 shown as
+                                # -3.08 to 1.73) and prints a negative "number" for an
+                                # inverted test. Agresti-Caffo for Youden (a difference
+                                # of two independent proportions, see .youdenCI), NNDx by
+                                # inversion, NA where undefined or unbounded. Observed
+                                # counts: the zero-cell correction is for ratios only.
+                                youden_ci <- private$.youdenCI(TP, TP + FN, FP, FP + TN)
+                                nndx_ci <- private$.nndxFromYouden(youden_ci)
+                                iy <- which(epir_number$statistic == "youden")
+                                if (length(iy) == 1)
+                                    epir_number[iy, c("est", "lower", "upper")] <- as.list(unname(youden_ci))
+                                ix <- which(epir_number$statistic == "nndx")
+                                if (length(ix) == 1)
+                                    epir_number[ix, c("est", "lower", "upper")] <- as.list(unname(nndx_ci))
+
+                                # Values are written by rowKey, so each row's statistic has to
+                                # travel with the data.
+                                # as.character: epiR returns `statistic` as a factor, and a factor
+                                # element does not match a string rowKey.
+                                epirresult_ratio_stats <- as.character(epir_ratio$statistic)
+                                epirresult_number_stats <- as.character(epir_number$statistic)
+
+                                epir_ratio <- epir_ratio[, c("statsnames", "est", "lower", "upper"), drop = FALSE]
+                                epir_number <- epir_number[, c("statsnames", "est", "lower", "upper"), drop = FALSE]
+
+                                epirresult_ratio <- epir_ratio
+                                epirresult_number <- epir_number
+
+                                epir_success <- nrow(epir_ratio) > 0 || nrow(epir_number) > 0
+                            }
+                            # No `else` branches any more: every way of not producing
+                            # intervals now falls through to the single notice below.
+                        }
+                    }
+
+                }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
+                    # `<<-`, not `<-`: an assignment inside an error handler writes to
+                    # the HANDLER's frame, so the old `epir_success <- FALSE` here was
+                    # dead code and the message was thrown away with it.
+                    epir_success <<- FALSE
+                    epir_error_msg <<- conditionMessage(e)
+                })
+
+                list(success = epir_success, error = epir_error_msg,
+                     ratio = epirresult_ratio, ratio_stats = epirresult_ratio_stats,
+                     number = epirresult_number, number_stats = epirresult_number_stats)
+            },
+
+            # Write the intervals by row key, with the notes and footnotes that explain them.
+            .fillIntervalTables = function(vals, epir) {
+                continuity_used <- vals$continuity_used
+                mixed_lr_correction <- vals$mixed_lr_correction; zero_ratios <- vals$zero_ratios
+                undefined_ratios <- vals$undefined_ratios
+
+                epirresult_ratio <- epir$ratio; epirresult_ratio_stats <- epir$ratio_stats
+                epirresult_number <- epir$number; epirresult_number_stats <- epir$number_stats
+
+                # epirTable_ratio -----
+                epirTable_ratio <- self$results$epirTable_ratio
+
+                if (!is.null(epirresult_ratio) && nrow(epirresult_ratio) > 0) {
+                    data_frame <- epirresult_ratio
+                    # rows were scaffolded in .init(): fill by key, never add
+                    for (i in seq_len(nrow(data_frame))) {
+                        key <- epirresult_ratio_stats[i]
+                        if (key %in% private$.epirRatioStats())
+                            epirTable_ratio$setRow(rowKey = key,
+                                values = list(est = data_frame$est[i],
+                                              lower = data_frame$lower[i],
+                                              upper = data_frame$upper[i]))
+                    }
+
+                    # epirTable_ratio footnotes ----
+                    if (self$options$fnote) {
+                        add_ratio_note <- function(key, col, text) {
+                            epirTable_ratio$addFootnote(rowKey = key, col = col, note = text)
+                        }
+
+                        add_ratio_note("se", "statsnames", .("Proportion of diseased patients correctly identified (TP rate). When sensitivity is high, a negative result argues against disease, provided specificity is not low (Pewsner et al. 2004)."))
+                        add_ratio_note("sp", "statsnames", .("Proportion of patients without the disease correctly identified (TN rate). When specificity is high, a positive result argues for disease, provided sensitivity is not low (Pewsner et al. 2004)."))
+                        add_ratio_note("pv.pos", "statsnames", .("Probability of disease given a positive test. Depends on prevalence, sensitivity and specificity."))
+                        add_ratio_note("pv.neg", "statsnames", .("Probability of being free of the target condition given a negative test. Depends on prevalence, sensitivity and specificity."))
+                        add_ratio_note("se", "est", .("Confidence intervals for sensitivity, specificity, and predictive values are Clopper-Pearson exact intervals, computed as in epiR::epi.tests() with its default settings (method = \"exact\")."))
+                        # The pv.pos/pv.neg prior-vs-sample disclosure used to live
+                        # here. It is now an unconditional setNote below: two
+                        # different numbers for "Positive predictive value" on one
+                        # screen cannot have their only explanation behind a
+                        # checkbox that is off by default (same reasoning as the
+                        # sample_accuracy note on ratioTable).
+                    }
+                }
+
+                # epirTable_number -----
+                epirTable_number <- self$results$epirTable_number
+
+                if (!is.null(epirresult_number) && nrow(epirresult_number) > 0) {
+                    data_frame <- epirresult_number
+                    for (i in seq_len(nrow(data_frame))) {
+                        key <- epirresult_number_stats[i]
+                        if (key %in% private$.epirNumberStats())
+                            # A ratio at exactly 0 keeps its [0, U] interval from
+                            # above, explained by the zero_ratio note; an undefined
+                            # one is blank ("" - NA renders "NaN"). So is any other NA
+                            # cell: an undefined or unbounded NNDx (the nndx notes below
+                            # say why it is not shown).
+                            epirTable_number$setRow(rowKey = key,
+                                values = if (isTRUE(undefined_ratios[key]))
+                                             list(est = "", lower = "", upper = "")
+                                         else lapply(list(est = data_frame$est[i],
+                                                          lower = data_frame$lower[i],
+                                                          upper = data_frame$upper[i]),
+                                                     function(v) if (is.na(v)) "" else v))
+                    }
+                    if (any(undefined_ratios))
+                        epirTable_number$setNote("undefined_ratio", .("A blank ratio is not estimable from these counts: its denominator count is zero, so it would be infinite, and the continuity correction (0.5 added to every cell) would not keep it above 1."))
+                    if (any(zero_ratios))
+                        epirTable_number$setNote("zero_ratio", .("A ratio shown as exactly 0 has a zero numerator count (LR+: no true positives; LR-: no false negatives; diagnostic odds ratio: no true positives or no true negatives). It is the observed value and is not corrected. Its confidence interval runs from 0 to the upper limit of the same log-scale interval computed with 0.5 added to every cell (Haldane-Anscombe correction)."))
+
+                    # Always-on (setNote, not the off-by-default footnotes): the
+                    # Youden and NNDx intervals are not epiR's, and a blank NNDx
+                    # cell needs its reason on screen.
+                    epirTable_number$setNote("youden_method", .("Youden's index interval: Agresti-Caffo interval for the difference between the true-positive and false-positive rates (one positive and one negative result added to each group). Number needed to diagnose = 1 / Youden's index; its interval is the inverse of the positive part of the Youden interval."))
+                    nndx_row <- epirresult_number[epirresult_number_stats == "nndx", , drop = FALSE]
+                    nndx_key <- if (nrow(nndx_row) != 1) "none"
+                                else if (is.na(nndx_row$est) && is.na(nndx_row$lower)) "absent"
+                                else if (is.na(nndx_row$est)) "no_estimate"
+                                else if (is.na(nndx_row$upper)) "unbounded"
+                                else "none"
+                    epirTable_number$setNote("nndx_undefined", switch(nndx_key,
+                        absent = .("The number needed to diagnose is not shown: Youden's index and its whole confidence interval are at or below 0."),
+                        no_estimate = .("Youden's index is 0 or below in this sample, so the number needed to diagnose has no point estimate. Its confidence interval starts at the lower limit shown and has no upper bound."),
+                        NULL))
+                    epirTable_number$setNote("nndx_unbounded", if (identical(nndx_key, "unbounded"))
+                        .("The upper limit of the number needed to diagnose is not shown: the Youden's index interval includes 0, so the interval for its inverse has no upper bound.") else NULL)
+                    # The LR / DOR rows of THIS table come from the corrected table on a
+                    # zero cell too; the note used to live only on the main ratio table.
+                    epirTable_number$setNote("continuity",
+                        if (isTRUE(mixed_lr_correction))
+                            .("A cell of the 2x2 table is zero. A ratio whose denominator count is zero would be infinite, so it is computed from the Haldane-Anscombe corrected table (0.5 added to every cell). The other rows use the observed counts. Because the ratios do not all come from the same table, the diagnostic odds ratio shown need not equal LR+ / LR- as displayed.")
+                        else if (isTRUE(continuity_used))
+                            .("A cell of the 2x2 table is zero. A ratio whose denominator count is zero would be infinite, so it is computed from the Haldane-Anscombe corrected table (0.5 added to every cell). The other rows use the observed counts.")
+                        else NULL)
+
+                    if (self$options$fnote) {
+                        # These rows are ordered LR+, LR-, DOR, Youden, NNDx. Attaching by
+                        # row number described LR+ as the diagnostic odds ratio.
+                        number_notes <- c(
+                            `lr.pos` = .("How much more likely a positive result is in a patient with the disease than in one without it. >10 is strong evidence FOR disease, 5-10 moderate, 2-5 weak."),
+                            `lr.neg` = .("The chance of a negative result in patients with the disease divided by the chance in patients without it. <0.1 is strong evidence AGAINST disease, 0.1-0.2 moderate, 0.2-0.5 weak."),
+                            # The old text (epiR's help wording) described TP/FN - the odds
+                            # of a correct result in the diseased only - not the DOR.
+                            `diag.or` = if (isTRUE(mixed_lr_correction))
+                                .("Diagnostic odds ratio: the odds of a positive test in patients with the disease divided by the odds of a positive test in patients without it. On one 2x2 table it equals LR+ / LR- (Glas et al. 2003); here the displayed ratios do not all come from the same table (a ratio with a zero denominator count is computed from the zero-cell corrected table), so they need not satisfy that identity.")
+                            else
+                                .("Diagnostic odds ratio: the odds of a positive test in patients with the disease divided by the odds of a positive test in patients without it, equal to LR+ / LR- (Glas et al. 2003)."),
+                            # epiR's wording ("to give one correct positive test") is not
+                            # the definition, and "patients WITH the disease examined per
+                            # correct detection" (Linn & Grunau's abstract shorthand) is
+                            # 1/sensitivity. NND = 1/J: n * sens - n * (1 - spec) = 1 at
+                            # n = NND. Origin Bandolier (1996); Linn & Grunau (2006) note
+                            # that it ignores prevalence.
+                            `nndx` = .("Number needed to diagnose = 1 / Youden's index: testing this many patients with the disease and the same number without it yields, on average, one more true-positive than false-positive result (Linn and Grunau 2006). It does not depend on prevalence, so it says little about how the test performs in a particular clinical setting."),
+                            `youden` = .("Youden's index is the difference between the true positive rate and the false positive rate. Youden's index ranges from -1 to +1 with values closer to 1 if both sensitivity and specificity are high (i.e. close to 1).")
+                        )
+
+                        for (key in names(number_notes))
+                            if (key %in% private$.epirNumberStats())
+                                epirTable_number$addFootnote(rowKey = key, col = "statsnames",
+                                                             note = number_notes[[key]])
+                    }
+                }
+            },
+
+            # Fagan nomogram state and the notices that go with it.
+            .renderFagan = function(vals) {
+                TPc <- vals$TPc; FPc <- vals$FPc; FNc <- vals$FNc; TNc <- vals$TNc; Sens <- vals$Sens
+                Spec <- vals$Spec; continuity_used <- vals$continuity_used; LRP <- vals$LRP
+                LRN <- vals$LRN; zero_ratios <- vals$zero_ratios
+                undefined_ratios <- vals$undefined_ratios; lrp_cc_used <- vals$lrp_cc_used
+                lrn_cc_used <- vals$lrn_cc_used; PriorProb <- vals$PriorProb
+
+                # A zero cell makes Sens or Spec exactly 1, and nomogrammer rejects
+                # the closed bounds outright ("must be between 0 and 1 (exclusive)"),
+                # so the whole nomogram silently failed to render. The LRs handed to
+                # it are already Haldane-Anscombe corrected; pass the proportions
+                # from the same corrected table so the plot is self-consistent
+                # rather than clamping to an arbitrary epsilon.
+                sens_plot <- Sens
+                spec_plot <- Spec
+                ok_b <- is.finite(sens_plot) && is.finite(spec_plot) &&
+                    sens_plot > 0 && sens_plot < 1 && spec_plot > 0 && spec_plot < 1
+                if (isTRUE(continuity_used)) {
+                    # nomogrammer re-derives both ratios from Sens/Spec and rejects 0 and
+                    # 1. Back-solve the proportions whose ratios ARE the table's LR+ and
+                    # LR- (spec = (LR+ - 1)/(LR+ - LR-), sens = LR+ (1 - spec)), so the
+                    # figure quotes the same likelihood ratios as the tables; fall back
+                    # to the corrected proportions when no such pair exists.
+                    sp_b <- (LRP - 1) / (LRP - LRN)
+                    se_b <- LRP * (1 - sp_b)
+                    ok_b <- all(is.finite(c(se_b, sp_b))) && se_b > 0 && se_b < 1 && sp_b > 0 && sp_b < 1
+                    sens_plot <- if (ok_b) se_b else TPc / (TPc + FNc)
+                    spec_plot <- if (ok_b) sp_b else TNc / (TNc + FPc)
+                }
+
+                drawable <- is.finite(LRP) && is.finite(LRN) &&
+                    (LRP > 1) && (LRN < 1) && (LRP > LRN) && ok_b
+                # A likelihood ratio of exactly 0 (zero numerator count, not corrected) has no
+                # place on the nomogram's log scale; drawing it from the corrected table
+                # instead would plot a ratio the tables do not show.
+                if (any(zero_ratios[c("lr.pos", "lr.neg")] | undefined_ratios[c("lr.pos", "lr.neg")])) {
+                    drawable <- FALSE
+                    private$.addNotice(
+                        type = "WARNING",
+                        title = .("Fagan nomogram not drawn"),
+                        content = .fmt(
+                            .("The positive likelihood ratio is {lrp} and the negative likelihood ratio is {lrn}. A likelihood ratio that is exactly 0 or not estimable cannot be placed on the nomogram's logarithmic scale, so the plot is omitted. Both come from a zero count in the 2x2 table; see the confidence intervals of sensitivity and specificity."),
+                            lrp = if (is.na(LRP)) .("not estimable") else private$.fmtLR(LRP),
+                            lrn = if (is.na(LRN)) .("not estimable") else private$.fmtLR(LRN)))
+                } else if (!drawable) {
+                    private$.addNotice(
+                        type = "WARNING",
+                        title = .("Fagan nomogram not drawn"),
+                        content = .fmt(
+                            .("The positive likelihood ratio is {lrp} and the negative likelihood ratio is {lrn}. A Fagan nomogram requires an informative test with LR+ > 1 and LR- < 1 (sensitivity + specificity > 1); here the plot is omitted."),
+                            lrp = if (is.na(LRP)) .("undefined") else private$.fmtLR(LRP),
+                            lrn = if (is.na(LRN)) .("undefined") else private$.fmtLR(LRN)
+                        )
+                    )
+                } else if (lrp_cc_used || lrn_cc_used) {
+                    # The nomogram reads post-test probabilities off the corrected ratio, so
+                    # TP 20, FN 5, FP 0, TN 15 drew Post(+) 98% beside a table PPV of 100%.
+                    private$.addNotice(
+                        type = "INFO",
+                        title = .("Fagan nomogram uses the corrected likelihood ratio"),
+                        content = .("The nomogram is drawn from the likelihood ratios in the table, and at least one of them is computed from the zero-cell corrected table (0.5 added to every cell). Its post-test probabilities therefore need not equal the predictive values in the table, which use the observed counts.")
+                    )
+                }
+
+                plotData1 <- list(
+                    "Prevalence" = PriorProb,
+                    "Sens" = sens_plot,
+                    "Spec" = spec_plot,
+                    "Plr" = LRP,
+                    "Nlr" = LRN,
+                    "drawable" = drawable
+                )
+
+                image1 <- self$results$plot1
+                image1$setState(plotData1)
             },
 
             # Robust plot data validation
@@ -3287,7 +3439,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 if (n_fp > 0) {
                     html <- paste0(html,
                         "<li>", .("Review false positive cases to identify common characteristics"), "</li>",
-                        "<li>", .("Check that the level you chose under Test positive level is the one you meant: this analysis has no numeric cutpoint, it simply treats that level as a positive result, so swapping the test positive and test negative levels exchanges true positives with false negatives, and false positives with true negatives"), "</li>")
+                        "<li>", .("Check that the level you chose under Test positive level is the one you meant: this analysis has no numeric cutoff, it simply treats that level as a positive result, so swapping the test positive and test negative levels exchanges true positives with false negatives, and false positives with true negatives"), "</li>")
                 }
 
                 if (n_fn > 0) {

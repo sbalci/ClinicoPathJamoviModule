@@ -1470,14 +1470,13 @@ test_that("agreement reports a failed sub-analysis as a named warning notice", {
   audit_skip_absent(absent, root)
 })
 
-# library-audit 2026-10-23 meddecide [LOW] PARTIAL: the validation-context boxes stay (they are a
-#   structured reporting block in the results and the R output), and in decision they are now greyed
-#   with "Show validation context" off, as decisioncompare's already were.
+# library-audit 2026-12-29 meddecide [LOW] DONE: three of the validation-context boxes are menus and
+#   modelVersion is gone; all are greyed with "Show validation context" off.
 test_that("the validation-context boxes are greyed until their table is shown", {
   root <- audit_source_root()
   pair <- c("decision", "decisioncompare")
   absent <- audit_absent(root, pair, "jamovi/%s.u.yaml")
-  boxes <- c("cohortRole", "samplingDesign", "thresholdSource", "modelVersion", "analysisUnit")
+  boxes <- c("cohortRole", "samplingDesign", "thresholdSource", "analysisUnit")
   for (name in setdiff(pair, absent)) {
     nodes <- list()
     walk <- function(node) {
@@ -1929,4 +1928,741 @@ test_that("nogoldstandard keeps its citations as published and translates the la
   expect_identical(private$.methodCitations("all_positive"), character(0))
   expect_match(private$.getMethodSpecificContent()$references, "<li>Linzer DA, Lewis JB. poLCA", fixed = TRUE)
   expect_match(a$results$diagnostics$content, "LCA             : ~~[0-9]+ random start\\(s\\) used of [0-9]+ allowed")
+})
+
+# library-audit 2026-12-29 meddecide [HIGH] DONE: every DeLong number sits in a Table cell; no printed console text
+#   (number format, Copy, Copy Latex, screen readers). The AUCs are the paired ones, not aucSummaryTable's.
+test_that("psychopdaROC shows the paired AUCs, their SEs and the overall DeLong test as tables", {
+  audit_skip_unloaded("psychopdaROC")
+  skip_if_not_installed("pROC")
+  set.seed(1229)
+  y <- rep(0:1, each = 40)
+  d <- data.frame(status = factor(ifelse(y == 1, "case", "control")), site = factor(rep(c("s1", "s2"), 40)),
+                  a = rnorm(80, y), b = rnorm(80, y * 0.6), c = rnorm(80, y * 0.2))
+  d$b[c(1:6, 41:43)] <- NA
+  vars <- c("a", "b", "c")
+  make <- function(data = d, ...) psychopdaROCClass$new(
+    options = psychopdaROCOptions$new(dependentVars = vars, classVar = "status", positiveClass = "case",
+                                      negativeClass = "control", delongTest = TRUE, run = TRUE, ...), data = data)
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  shown <- function(a) { quiet(a$run()); a$results }
+
+  r <- shown(make())
+  kinds <- vapply(r$items, function(item) class(item)[1], "")
+  expect_false("Preformatted" %in% kinds)
+
+  # independent oracle: pROC on the complete rows only
+  complete <- d[stats::complete.cases(d[vars]), ]
+  rocs <- lapply(vars, function(v) pROC::roc(complete$status, complete[[v]], levels = c("control", "case"),
+                                             direction = "<", quiet = TRUE))
+  auc <- vapply(rocs, function(x) as.numeric(pROC::auc(x)), 0)
+  paired <- r$delongAUCTable$asDF
+  expect_equal(paired$auc, auc, tolerance = 1e-12)
+  expect_equal(paired$se, vapply(rocs, function(x) sqrt(pROC::var(x)), 0), tolerance = 1e-12)
+  expect_equal(unique(paired$positive), sum(complete$status == "case"))
+  expect_equal(unique(paired$negative), sum(complete$status == "control"))
+  # why these are not a column of aucSummaryTable: that table uses each marker's own complete rows
+  expect_false(isTRUE(all.equal(paired$auc, r$aucSummaryTable$asDF$auc)))
+
+  S <- outer(1:3, 1:3, Vectorize(function(i, j)
+    if (i == j) pROC::var(rocs[[i]]) else pROC::cov(rocs[[i]], rocs[[j]])))
+  L <- rbind(c(1, -1, 0), c(1, 0, -1))
+  chisq <- drop(t(L %*% auc) %*% solve(L %*% S %*% t(L)) %*% (L %*% auc))
+  overall <- r$delongOverallTable$asDF
+  expect_equal(overall$chisq, chisq, tolerance = 1e-8)
+  expect_equal(overall$df, 2)
+  expect_equal(overall$p, stats::pchisq(chisq, 2, lower.tail = FALSE), tolerance = 1e-8)
+  expect_equal(r$delongComparisonTable$asDF$correlation, stats::cov2cor(S)[cbind(c(1, 1, 2), c(2, 3, 3))],
+               tolerance = 1e-10)
+
+  # rows come from the options, before any data is read (.init() sees a zero-row frame in jamovi)
+  for (group in list(NULL, "site")) {
+    a <- make(d[0, ], subGroup = group)
+    a$init()
+    expect_equal(a$results$delongAUCTable$rowCount, if (is.null(group)) 3 else 6)
+    expect_equal(a$results$delongOverallTable$rowCount, if (is.null(group)) 1 else 2)
+  }
+
+  # a level whose markers share only one case keeps its rows: counts, blank statistics (never NaN), the reason
+  thin <- d
+  cases <- which(thin$status == "case" & thin$site == "s2")
+  thin$b[cases[1:9]] <- NA
+  thin$a[cases[11:20]] <- NA
+  g <- shown(make(thin, subGroup = "site"))
+  tab <- g$delongAUCTable
+  expect_equal(tab$rowCount, 6)
+  row <- tab$rowKeys[[which(tab$asDF$group == "s2")[1]]]
+  expect_equal(tab$getCell(rowKey = row, col = "positive")$value, 1)
+  expect_identical(tab$getCell(rowKey = row, col = "auc")$value, "")
+  expect_identical(g$delongOverallTable$getCell(rowKey = "s2", col = "p")$value, "")
+  expect_match(tab$notes[["subgroup_skipped"]]$note, "s2 (1 positive", fixed = TRUE)
+  # a numeric NA cell is drawn as "NaN"
+  for (item in list(tab, g$delongOverallTable)) for (key in item$rowKeys) for (col in names(item$columns)) {
+    value <- item$getCell(rowKey = key, col = col)$value
+    expect_false(is.numeric(value) && is.na(value), info = paste(key, col))
+  }
+
+  # identical markers: the overall test is blank and says so
+  same <- transform(d, b = a, c = a)
+  s <- shown(make(same))$delongOverallTable
+  expect_identical(s$getCell(rowKey = "all", col = "p")$value, "")
+  expect_match(s$notes[["unavailable"]]$note, "Overall test: unavailable", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: each kappa planner puts its answer in a Table cell, and the
+#   kappaSize package's own English printout waits for showSummary.
+test_that("the kappa planners answer in a table, with the package printout on request", {
+  wanted <- c("kappaSizePower", "kappaSizeCI", "kappaSizeFixedN")
+  loaded <- audit_loaded(wanted)
+  run <- function(analysis, ...) {
+    a <- get(paste0(analysis, "Class"))$new(options = get(paste0(analysis, "Options"))$new(...), data = data.frame())
+    a$init(); a$run(); a$results
+  }
+  cell <- function(r, col) r$resultTable$getCell(rowNo = 1, col)$value
+  if ("kappaSizePower" %in% loaded) {
+    # Hand calculation: cells .574/.252/.174 against .616/.168/.216, Sigma .0412111, lambda 7.8489 -> 190.46
+    r <- run("kappaSizePower", outcome = "2", kappa0 = 0.4, kappa1 = 0.6, props = "0.3", raters = "2")
+    expect_equal(cell(r, "n"), 191)
+    expect_identical(cell(r, "props"), "0.3, 0.7")
+    expect_false(r$resultTable$getColumn("n_sim")$visible)
+    expect_false(r$text1$visible || r$text_summary$visible)
+    expect_identical(c(r$text1$content, r$text_summary$content), c("", ""))
+    on <- run("kappaSizePower", outcome = "2", kappa0 = 0.4, kappa1 = 0.6, props = "0.3", raters = "2",
+              showSummary = TRUE)
+    expect_true(on$text1$visible && on$text_summary$visible)
+    expect_match(on$text1$content, "191 subjects", fixed = TRUE)
+    # Six raters and a 5 in 100 finding: the simulation asks for more than the formula, and says so in a cell.
+    s <- run("kappaSizePower", outcome = "2", kappa0 = 0.4, kappa1 = 0.6, props = "0.05", raters = "6")
+    expect_true(s$resultTable$getColumn("n_sim")$visible)
+    expect_gt(cell(s, "n_sim"), cell(s, "n"))
+  }
+  if ("kappaSizeCI" %in% loaded) {
+    r <- run("kappaSizeCI", outcome = "2", kappa0 = 0.6, kappaL = 0.4, kappaU = 0.8, props = "0.3, 0.7", raters = "2")
+    expect_match(r$text1$content, paste0("\\b", cell(r, "n"), "\\b"))
+    expect_true(r$resultTable$getColumn("kappaU")$visible)
+    one <- run("kappaSizeCI", outcome = "2", kappa0 = 0.6, kappaL = 0.4, props = "0.3, 0.7", raters = "2",
+               citype = "one_sided")
+    expect_false(one$resultTable$getColumn("kappaU")$visible)
+    expect_identical(cell(one, "kappaU"), "")
+  }
+  if ("kappaSizeFixedN" %in% loaded) {
+    r <- run("kappaSizeFixedN", outcome = "2", kappa0 = 0.6, props = "0.3, 0.7", raters = "2", n = 100)
+    # Same figure as the sentence, which rounds the limit down.
+    expect_match(r$text1$content, as.character(cell(r, "lower")), fixed = TRUE)
+    expect_lt(cell(r, "lower"), 0.6)
+  }
+  audit_skip_absent(setdiff(wanted, loaded), audit_source_root())
+})
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: the calculators' caveats are native notices, not boxed Html.
+test_that("no kappa planner draws a boxed note in its method panel", {
+  wanted <- c("kappaSizePower", "kappaSizeCI", "kappaSizeFixedN")
+  loaded <- audit_loaded(wanted)
+  for (name in loaded) {
+    opts <- get(paste0(name, "Options"))$new(props = "0.3, 0.7")
+    a <- get(paste0(name, "Class"))$new(options = opts, data = data.frame())
+    a$init(); a$run()
+    html <- a$results$methodology$content
+    expect_false(grepl("border-left|background|Note:", html), label = paste(name, "boxed note"))
+    if (name != "kappaSizePower")
+      expect_true(any(grepl("This is a planning expectation, not a guarantee.",
+                            vapply(Filter(function(i) inherits(i, "Notice") && i$visible, a$results$items),
+                                   function(i) i$content, ""), fixed = TRUE)), label = paste(name, "notice"))
+  }
+  audit_skip_absent(setdiff(wanted, loaded), audit_source_root())
+})
+
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: tables with one row per test (or pair, or test by subgroup
+#   level) have those rows after .init(); .run() fills them, and a row it cannot compute keeps its
+#   place with a footnote.
+test_that("psychopdaROC lays its per-test rows in .init() and explains the ones it cannot fill", {
+  if (!"psychopdaROC" %in% audit_loaded("psychopdaROC")) audit_skip_absent("psychopdaROC", audit_source_root())
+  set.seed(7)
+  d <- data.frame(y = factor(rep(c("pos", "neg"), each = 24)), g = factor(rep(c("A", "B"), 24), levels = c("A", "B", "unused")))
+  d$a <- (d$y == "pos") + rnorm(48); d$b <- .5 * (d$y == "pos") + rnorm(48)
+  # c overlaps a in one positive case only, so the pairs with c cannot be computed
+  d$c <- d$a + rnorm(48); d$c[1:23] <- NA; d$a[24] <- d$a[24]; d$a[c(24)] <- NA; d$c[1:2] <- c(.4, .6); d$a[1] <- NA
+  tables <- c("aucSummaryTable", "clinicalInterpretationTable", "fixedSensSpecTable", "partialAUCTable",
+    "bootstrapCITable", "rocComparisonTable", "delongComparisonTable", "effectSizeTable", "powerAnalysisTable",
+    "bayesianROCTable", "clinicalUtilityTable", "decisionCurveTable", "idiTable", "nriTable")
+  args <- list(dependentVars = c("a", "b", "c"), classVar = "y", positiveClass = "pos", negativeClass = "neg", run = TRUE,
+    showExplanations = TRUE, fixedSensSpecAnalysis = TRUE, partialAUC = TRUE, bootstrapCI = TRUE, bootstrapReps = 100,
+    compareClassifiers = TRUE, effectSizeAnalysis = TRUE, powerAnalysis = TRUE, bayesianAnalysis = TRUE,
+    clinicalUtilityAnalysis = TRUE, calculateIDI = TRUE, calculateNRI = TRUE, idiNriBootRuns = 100)
+  build <- function(...) psychopdaROCClass$new(data = d,
+    options = do.call(psychopdaROCOptions$new, utils::modifyList(args, list(...))))
+  keys <- function(a) lapply(stats::setNames(tables, tables), function(n) unlist(a$results[[n]]$rowKeys))
+
+  a <- build(); a$init(); before <- keys(a)
+  expect_length(before$aucSummaryTable, 3)
+  expect_length(before$bootstrapCITable, 12)
+  expect_length(before$effectSizeTable, 3)
+  expect_length(before$idiTable, 2)
+  suppressWarnings(a$run())
+  expect_identical(keys(a), before)
+  # a and c share one positive case: the pair keeps its row, blank, with the reason as a footnote
+  row <- a$results$effectSizeTable$getCell(rowKey = "pair_1_3", "cohens_d")$value
+  expect_identical(row, "")
+  expect_match(paste(a$results$effectSizeTable$getCell(rowKey = "pair_1_3", "comparison")$footnotes, collapse = " "),
+    "fewer than two cases")
+  expect_true(is.numeric(a$results$effectSizeTable$getCell(rowKey = "pair_1_2", "cohens_d")$value))
+
+  # Test by subgroup level, from the factor's levels; a level nobody has keeps a footnoted row.
+  s <- build(dependentVars = c("a", "b"), subGroup = "g", delongTest = TRUE); s$init(); before <- keys(s)
+  expect_identical(before$aucSummaryTable,
+    c("a ::: A", "b ::: A", "a ::: B", "b ::: B", "a ::: unused", "b ::: unused"))
+  expect_length(before$delongComparisonTable, 3)
+  suppressWarnings(s$run())
+  expect_identical(keys(s), before)
+  auc <- s$results$aucSummaryTable
+  expect_true(is.numeric(auc$getCell(rowKey = "a ::: B", "auc")$value))
+  expect_identical(auc$getCell(rowKey = "a ::: unused", "auc")$value, "")
+  expect_match(paste(auc$getCell(rowKey = "a ::: unused", "variable")$footnotes, collapse = " "), "no analyzed observations")
+  # no numeric NA, which jamovi prints as NaN
+  for (n in tables) for (col in s$results[[n]]$columns) for (cell in col$cells)
+    expect_false(is.double(cell$value) && is.na(cell$value), label = paste(n, col$name))
+})
+
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: validation comes before any clearing, so a refused run
+#   leaves the previous results in place for jamovi to grey.
+test_that("a refused psychopdaROC run leaves the previous results untouched", {
+  if (!"psychopdaROC" %in% audit_loaded("psychopdaROC")) audit_skip_absent("psychopdaROC", audit_source_root())
+  set.seed(8)
+  d <- data.frame(y = factor(rep(c("pos", "neg"), each = 20)), thin = factor(c("L", rep("K", 39))), id = rep(1:20, 2))
+  d$a <- (d$y == "pos") + rnorm(40); d$b <- rnorm(40)
+  a <- psychopdaROCClass$new(data = d, options = psychopdaROCOptions$new(dependentVars = c("a", "b"), classVar = "y",
+    positiveClass = "pos", negativeClass = "neg", run = TRUE, delongTest = TRUE, plotROC = TRUE))
+  a$init(); suppressWarnings(a$run())
+  snapshot <- function() list(auc = a$results$aucSummaryTable$asDF, delong = a$results$delongComparisonTable$asDF,
+    keys = a$results$plotROC$itemKeys, plot = a$results$plotROC$get(key = "a")$state,
+    results = a$results$resultsTable$get(key = "a")$asDF, summary = a$results$runSummary$content)
+  before <- snapshot()
+  expect_gt(length(unlist(before$plot)), 2)
+  refuse <- function(...) {
+    o <- a$options; vals <- list(...); env <- o$.__enclos_env__$private$.env; old <- mget(names(vals), envir = env)
+    for (n in names(vals)) { opt <- o$option(n); opt$value <- vals[[n]]; assign(n, vals[[n]], envir = env) }
+    on.exit(for (n in names(old)) { opt <- o$option(n); opt$value <- old[[n]]; assign(n, old[[n]], envir = env) })
+    p <- a$.__enclos_env__$private; p$.data <- d   # the first run kept only its own columns
+    p$.run()
+  }
+  expect_error(refuse(positiveClass = "neg"), "different observed levels")
+  expect_identical(snapshot(), before)
+  expect_error(refuse(partialAUC = TRUE, partialAUCfrom = .9, partialAUCto = .5), "smaller than the To value")
+  expect_identical(snapshot(), before)
+  expect_error(refuse(patientID = "id"), "conflicting outcome levels")
+  expect_identical(snapshot(), before)
+  expect_error(refuse(subGroup = "thin"), "Subgroup L")
+  expect_identical(snapshot(), before)
+})
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: each psychopdaROC status message is said once, natively.
+test_that("psychopdaROC says 'choose classes' and 'previous run' once, as notices", {
+  if (!"psychopdaROC" %in% audit_loaded("psychopdaROC")) audit_skip_absent("psychopdaROC", audit_source_root())
+  d <- data.frame(y = factor(rep(c("p", "n"), each = 12)), a = c(1:12, 5:16))
+  shown <- function(a) Filter(function(i) inherits(i, "Notice") && i$visible, a$results$items)
+  text <- function(a) c(a$results$runSummary$content, unlist(a$results$outcomeCoding$notes))
+  a <- psychopdaROCClass$new(data = d, options = psychopdaROCOptions$new(dependentVars = "a", classVar = "y",
+    positiveClass = NULL, negativeClass = NULL))
+  a$init(); a$run()
+  expect_equal(sum(grepl("Positive Class and Negative Class", vapply(shown(a), function(n) n$content, ""))), 1)
+  expect_false(any(grepl("[Cc]hoose", unlist(text(a)))))
+  g <- psychopdaROCClass$new(data = d, options = psychopdaROCOptions$new(dependentVars = "a", classVar = "y",
+    positiveClass = "p", negativeClass = "n", manualRun = TRUE, run = FALSE))
+  g$init(); g$run()
+  stale <- Filter(function(n) grepl("previous run", n$content), shown(g))
+  expect_length(stale, 1)
+  expect_identical(stale[[1]]$.__enclos_env__$private$.type, jmvcore::NoticeType$WARNING)
+  expect_false(any(grepl("previous run", unlist(text(g)))))
+})
+
+# library-audit 2026-12-29 meddecide: enhancedROC (F3, F4, F6, F8, F12, F13).
+audit_roc_1229 <- function(..., run = TRUE, data = NULL) {
+  if (is.null(data)) {
+    set.seed(1)
+    y <- factor(rep(c("neg", "pos"), c(60, 40)))
+    data <- data.frame(y = y, m1 = round(rnorm(100) + 1.2 * (y == "pos"), 2), m2 = round(rnorm(100) + 0.6 * (y == "pos"), 2),
+                       k = 5, g = factor(rep(c("A", "B", "C", "A"), 25)))
+  }
+  package <- if (file.exists(testthat::test_path("..", "..", "DESCRIPTION")))
+    read.dcf(testthat::test_path("..", "..", "DESCRIPTION"), fields = "Package")[[1L]] else testthat::testing_package()
+  ns <- asNamespace(package)
+  args <- utils::modifyList(list(outcome = "y", positiveClass = "pos", validationNegative = NULL, showTableNotes = TRUE), list(...), keep.null = TRUE)
+  a <- get("enhancedROCClass", ns, inherits = FALSE)$new(
+    options = do.call(get("enhancedROCOptions", ns, inherits = FALSE)$new, args), data = data)
+  if (run) suppressWarnings(suppressMessages(utils::capture.output(a$run()))) else a$init()
+  a
+}
+# Every option-driven table on; a shown table's rows depend on the options alone.
+audit_roc_tables_1229 <- list(cutoffTable = FALSE, clinicalMetrics = TRUE, partialAuc = TRUE, crocAnalysis = TRUE, convexHull = TRUE,
+  detectImbalance = TRUE, calibrationAnalysis = TRUE, calibrationMetrics = TRUE, brierScore = TRUE, hosmerLemeshow = TRUE,
+  comprehensive_output = TRUE, clinicalImpact = TRUE, decisionImpactTable = TRUE, impactCutoffs = "0.3,0.5", prevalenceScenarios = "0.05",
+  analysisType = "comparative", pairwiseComparisons = TRUE, showMetricsDiff = TRUE, statisticalComparison = TRUE)
+audit_roc_shown_1229 <- function(a) Filter(function(i) inherits(i, "Table") && isTRUE(i$visible), a$results$results$items)
+
+test_that("enhancedROC lays every option-driven row in .init(), and .run() fills those rows in place", {
+  audit_skip_unloaded("enhancedROC")
+  args <- c(list(predictors = c("m1", "m2")), audit_roc_tables_1229)
+  before <- audit_roc_shown_1229(do.call(audit_roc_1229, c(args, run = FALSE)))
+  after <- audit_roc_shown_1229(do.call(audit_roc_1229, args))
+  tables <- c("precisionRecallTable", "aucSummary", "optimalCutoffSummary", "diagnosticPerformance", "clinicalApplicationMetrics",
+              "convexHullTable", "calibrationSummary", "hosmerLemeshowTable", "crocAnalysisTable", "partialAucAnalysis",
+              "comprehensiveAnalysisSummary", "rocComparisons", "detailedComparison", "statisticalSummary",
+              "clinicalImpactTable", "decisionImpactSummary", "screeningWorkload")
+  names(before) <- vapply(before, `[[`, "", "name")
+  names(after) <- vapply(after, `[[`, "", "name")
+  expect_identical(setdiff(tables, names(after)), character(0))
+  for (nm in tables) {
+    expect_gt(before[[nm]]$rowCount, 0L, label = paste(nm, "rows after .init()"))
+    expect_identical(unlist(before[[nm]]$rowKeys), unlist(after[[nm]]$rowKeys), info = nm)
+    # the first column names the row before anything is computed, with the text it keeps
+    col <- names(before[[nm]]$columns)[1]
+    label <- function(t) lapply(seq_len(t$rowCount), function(i) t$getCell(rowNo = i, col = col)$value)
+    expect_false(any(vapply(label(before[[nm]]), is.null, NA)), info = nm)
+    expect_identical(label(before[[nm]]), label(after[[nm]]), info = nm)
+  }
+})
+
+test_that("an enhancedROC predictor that cannot be computed keeps a blank row that says why", {
+  audit_skip_unloaded("enhancedROC")
+  check <- function(a, bad, why) {
+    for (t in audit_roc_shown_1229(a)) for (i in seq_len(t$rowCount)) for (col in names(t$columns)) {
+      if (!isTRUE(t$columns[[col]]$visible)) next
+      v <- t$getCell(rowNo = i, col = col)$value       # an unset cell prints "." and a numeric NA "NaN"
+      expect_false(is.null(v) || (is.numeric(v) && is.na(v)), info = paste(bad, t$name, t$rowKeys[[i]], col))
+    }
+    cuts <- a$results$results$optimalCutoffSummary
+    expect_identical(unlist(cuts$rowKeys), c("m1", "k", "m2"))
+    cell <- cuts$getCell(rowKey = bad, col = "optimal_cutoff")
+    expect_identical(cell$value, "")
+    expect_match(paste(unlist(cell$footnotes), collapse = " "), why, fixed = TRUE)
+    expect_true(is.numeric(cuts$getCell(rowKey = "m1", col = "optimal_cutoff")$value))
+  }
+  args <- c(list(predictors = c("m1", "k", "m2")), audit_roc_tables_1229)
+  check(do.call(audit_roc_1229, args), "k", "same value in every analyzed row")
+
+  # a predictor whose ROC analysis fails
+  a <- do.call(audit_roc_1229, c(args, run = FALSE))
+  p <- a$.__enclos_env__$private
+  cutoffs <- p$.evaluateCustomCutoffs
+  unlockBinding(".evaluateCustomCutoffs", p)
+  p$.evaluateCustomCutoffs <- function(roc_obj, data, predictor)
+    if (predictor == "m2") stop("simulated failure") else cutoffs(roc_obj, data, predictor)
+  suppressWarnings(suppressMessages(utils::capture.output(a$run())))
+  check(a, "m2", "simulated failure")
+})
+
+test_that("an enhancedROC run that stops at validation leaves the earlier results in place", {
+  audit_skip_unloaded("enhancedROC")
+  a <- do.call(audit_roc_1229, c(list(predictors = c("m1", "m2"), showClinicalReport = TRUE), audit_roc_tables_1229))
+  r <- a$results$results
+  seen <- function() list(report = r$clinicalReport$content, methods = r$methodsExplanation$content,
+                          plot = r$rocCurvePlot$state, auc = r$aucSummary$asDF, impact = r$clinicalImpactTable$asDF)
+  before <- seen()
+  expect_match(before$report, "sensitivity", fixed = TRUE)
+  expect_false(is.null(before$plot))
+  p <- a$.__enclos_env__$private
+  p$.predictors <- "y"                                # the outcome as its own predictor: validation stops the run
+  expect_error(suppressWarnings(p$.run()))
+  expect_identical(seen(), before)
+})
+
+test_that("enhancedROC controls are greyed exactly while no shown output reads them", {
+  root <- audit_source_root()
+  audit_skip_absent(audit_absent(root, "enhancedROC", "jamovi/%s.u.yaml"), root)
+  enable <- list()
+  walk <- function(node) {
+    if (!is.list(node)) return(invisible())
+    if (!is.null(node$name) && !is.null(node$enable)) enable[[node$name]] <<- node$enable
+    for (child in node) walk(child)
+  }
+  walk(yaml::read_yaml(file.path(root, "jamovi", "enhancedROC.u.yaml")))
+  want <- list(
+    "(analysisType:comparative)" = c("pairwiseComparisons", "showMetricsDiff", "statisticalComparison"),
+    "(analysisType:comparative && (pairwiseComparisons || showMetricsDiff || statisticalComparison))" = "comparisonMethod",
+    "(detectImbalance)" = c("imbalanceThreshold", "showImbalanceWarning", "recommendPRC"),
+    "(clinicalImpact || validationPanel)" = c("impactCutoffs", "analysisUnit"),
+    "(clinicalImpact)" = c("utilityThreshold", "workloadPopulationSize", "prevalenceScenarios"),
+    "(validationPanel)" = c("siteID", "referenceDescription", "modelVersion", "cohortRole", "samplingDesign", "thresholdSource", "validationBootstrap"),
+    "(validationPanel && patientID)" = "partitionID",
+    "(validationPanel && validationBootstrap)" = "validationDraws")
+  for (rule in names(want)) for (nm in want[[rule]]) expect_identical(enable[[nm]], rule, info = nm)
+})
+
+test_that("enhancedROC says why it withheld the report once, as a notice in one whole sentence", {
+  audit_skip_unloaded("enhancedROC")
+  a <- audit_roc_1229(predictors = "m1", direction = "lower", showClinicalReport = TRUE)
+  expect_identical(trimws(gsub("<[^>]*>", "", a$results$results$clinicalReport$content)), "")
+  text <- .native_notice_text(a$results)
+  expect_match(text, "were not generated because the best AUC is 0\\.[0-9]+, below 0\\.5: Positive class may name the wrong level", perl = TRUE)
+  expect_identical(lengths(regmatches(text, gregexpr("report sentences were not generated", text, fixed = TRUE))), 1L)
+  expect_no_match(text, "{auc}", fixed = TRUE)
+})
+
+test_that("enhancedROC writes Youden's index and cutoff one way", {
+  root <- audit_source_root()
+  audit_skip_absent(audit_absent(root, "enhancedROC"), root)
+  strings <- unlist(lapply(getParseData(parse(file.path(root, "R", "enhancedROC.b.R"), keep.source = TRUE))$text,
+                           function(t) if (grepl("^[\"']", t)) t))
+  strings <- grep("Fluss R, Faraggi", strings, value = TRUE, invert = TRUE)   # a cited title keeps its own spelling
+  expect_identical(grep("Youden [Ii]ndex|the Youden's|[Cc]ut-off", strings, value = TRUE), character(0))
+  yaml_text <- unlist(lapply(c("a", "r", "u"), function(e) {
+    x <- yaml::read_yaml(file.path(root, "jamovi", paste0("enhancedROC.", e, ".yaml")))
+    unlist(x)[grepl("(^|\\.)(title|label|description)(\\.|$)", names(unlist(x)))]
+  }))
+  expect_gt(length(yaml_text), 100L)
+  expect_identical(unname(grep("Youden [Ii]ndex|[Cc]ut-off|Cross-Validation", yaml_text, value = TRUE)), character(0))
+})
+
+# ---- agreement: rows in .init(), blank uncomputable rows, reject before clearing (2026-12-29) ----
+
+audit_agreement_item <- function(results, name) {
+  if (!is.null(results$items[[name]])) return(results$items[[name]])
+  for (group in results$items)
+    if (inherits(group, "Group") && !is.null(group$items[[name]])) return(group$items[[name]])
+  NULL
+}
+audit_agreement_new <- function(data, ...) agreementClass$new(options = agreementOptions$new(...), data = data)
+audit_agreement_run <- function(analysis) suppressWarnings(suppressMessages(analysis$run()))
+audit_agreement_text <- function(cell) {
+  v <- cell$value
+  if (is.null(v)) "<unset>" else as.character(v)
+}
+
+test_that("2026-12-29 [MEDIUM] agreement lays every row the options fix in .init(), before any data", {
+  audit_skip_unloaded("agreement")
+  set.seed(1)
+  grade <- function() factor(sample(c("G1", "G2", "G3"), 24, TRUE), levels = c("G1", "G2", "G3"), ordered = TRUE)
+  raters <- data.frame(PA_1 = grade(), PA_2 = grade(), PB_1 = grade(), PB_2 = grade(), Ref = grade())
+  base <- rnorm(24, 50, 10)
+  meas <- as.data.frame(lapply(stats::setNames(1:4, names(raters)[1:4]), function(i) base + rnorm(24)))
+  vars <- names(raters)[1:4]
+  pairs <- c("1_2", "1_3", "1_4", "2_3", "2_4", "3_4")
+  expected <- list(
+    linCCCTable = list(meas, list(linCCC = TRUE), pairs, "comparison"),
+    tdiTable = list(meas, list(tdi = TRUE), pairs, "comparison"),
+    allPairsKappaTable = list(raters, list(allPairsKappa = TRUE), pairs, c("rater_a", "rater_b")),
+    pairwiseKappaTable = list(raters, list(pairwiseKappa = TRUE, referenceRater = "Ref"), vars, "rater"),
+    pathologistTable = list(raters, list(perPathologist = TRUE), paste0("r", 1:4), "pathologist"),
+    categoryDistributionTable = list(raters, list(gradingDesign = TRUE), c(paste0("r", 1:4), "all"), "pathologist"),
+    levelInfoTable = list(raters, list(showLevelInfo = TRUE), as.character(1:4), "variable"),
+    raterClusterTable = list(raters, list(raterClustering = TRUE), vars, "rater"),
+    interIntraRaterIntraTable = list(raters, list(interIntraRater = TRUE), c("PA", "PB"), "rater"),
+    loaTable = list(raters, list(loaVariable = TRUE), c("Absolute", "High", "Moderate", "Low", "Poor"), "loa_category"),
+    pairedAgreementTable = list(raters, list(pairedAgreementTest = TRUE, pairedBootN = 500,
+      conditionBVars = rev(vars)), c("pct_agree", "kappa"), "metric"))
+
+  for (name in names(expected)) {
+    spec <- expected[[name]]
+    # jamovi's .init() sees the columns without any rows
+    before <- do.call(audit_agreement_new, c(list(spec[[1]][0, ]), list(vars = vars), spec[[2]]))
+    before$init()
+    tbl <- audit_agreement_item(before$results, name)
+    expect_identical(as.character(unlist(tbl$rowKeys)), spec[[3]], info = paste(name, "rows in .init()"))
+    if (tbl$rowCount == 0) next
+    for (i in seq_len(tbl$rowCount)) for (col in spec[[4]])
+      expect_true(nzchar(audit_agreement_text(tbl$getCell(rowNo = i, col))), info = paste(name, col, i))
+    labels <- tbl$asDF[spec[[4]]]
+
+    after <- do.call(audit_agreement_new, c(list(spec[[1]]), list(vars = vars), spec[[2]]))
+    audit_agreement_run(after)
+    tbl <- audit_agreement_item(after$results, name)
+    expect_identical(as.character(unlist(tbl$rowKeys)), spec[[3]], info = paste(name, "rows after .run()"))
+    expect_equal(tbl$asDF[spec[[4]]], labels, info = paste(name, "labels do not move"))
+  }
+
+  # Ranked by kappa, the order is a result: .run() lays it
+  ranked <- audit_agreement_new(raters, vars = vars, pairwiseKappa = TRUE, referenceRater = "Ref", rankRaters = TRUE)
+  ranked$init()
+  expect_equal(ranked$results$pairwiseKappaTable$rowCount, 0L)
+  audit_agreement_run(ranked)
+  ranked <- ranked$results$pairwiseKappaTable$asDF
+  expect_equal(ranked$kappa, sort(ranked$kappa, decreasing = TRUE))
+  expect_equal(ranked$rank, 1:4)
+})
+
+test_that("2026-12-29 [MEDIUM] an agreement row that cannot be computed stays, blank, with the reason", {
+  audit_skip_unloaded("agreement")
+  blank_with_reason <- function(tbl, key, cols, reason) for (col in cols) {
+    cell <- tbl$getCell(rowKey = key, col)
+    expect_identical(cell$value, "", info = paste(tbl$name, key, col))
+    expect_match(paste(unlist(cell$footnotes), collapse = " "), reason, info = paste(tbl$name, key, col))
+  }
+  set.seed(2)
+  base <- rnorm(30, 50, 10)
+  few <- data.frame(m1 = base, m2 = base + rnorm(30), m3 = replace(base + rnorm(30), 8:30, NA))
+  cont <- audit_agreement_new(few, vars = names(few), linCCC = TRUE, tdi = TRUE)
+  audit_agreement_run(cont)
+  for (name in c("linCCCTable", "tdiTable")) {
+    tbl <- audit_agreement_item(cont$results, name)
+    expect_identical(as.character(unlist(tbl$rowKeys)), c("1_2", "1_3", "2_3"), info = name)
+    est <- if (name == "tdiTable") "tdi_estimate" else "ccc"
+    for (key in c("1_3", "2_3")) {
+      blank_with_reason(tbl, key, c(est, "ci_lower", "ci_upper"), "Fewer than 10 paired observations")
+      expect_equal(tbl$getCell(rowKey = key, "subjects")$value, 7)
+    }
+    expect_true(is.finite(tbl$getCell(rowKey = "1_2", est)$value), info = name)
+  }
+
+  # A rater without two cases in common with the reference keeps its place
+  g <- c("G1", "G2", "G3")
+  lab <- function(x) factor(x, levels = g, ordered = TRUE)
+  truth <- sample(g, 30, TRUE)
+  cats <- data.frame(a = lab(truth), b = lab(replace(truth, 2:30, NA)), c = lab(rev(truth)), ref = lab(truth))
+  pw <- audit_agreement_new(cats, vars = c("a", "b", "c"), pairwiseKappa = TRUE, referenceRater = "ref")
+  audit_agreement_run(pw)
+  tbl <- pw$results$pairwiseKappaTable
+  expect_identical(as.character(unlist(tbl$rowKeys)), c("a", "b", "c"))
+  blank_with_reason(tbl, "b", c("kappa", "z", "p"), "Fewer than 2 cases")
+  expect_equal(tbl$getCell(rowKey = "b", "subjects")$value, 1)
+
+  # Bootstrap table: kappa and alpha do not exist when every rating is one category
+  one <- as.data.frame(lapply(c(a = 1, b = 1, c = 1), function(i) factor(rep("x", 20))))
+  boot <- audit_agreement_new(one, vars = names(one), bootstrapCI = TRUE, nBoot = 100)
+  audit_agreement_run(boot)
+  tbl <- audit_agreement_item(boot$results, "bootstrapCITable")
+  expect_identical(as.character(unlist(tbl$rowKeys)), c("pct_agreement", "kappa", "kripp_alpha"))
+  blank_with_reason(tbl, "kappa", c("estimate", "ci_lower", "ci_upper"), "undefined|note below")
+  blank_with_reason(tbl, "kripp_alpha", c("estimate", "ci_lower", "ci_upper"), "not defined")
+  for (key in c("kappa", "kripp_alpha")) expect_identical(tbl$getCell(rowKey = key, "ci_method")$value, "")
+})
+
+test_that("2026-12-29 [MEDIUM] a rejected agreement run leaves the last results as they were", {
+  audit_skip_unloaded("agreement")
+  set.seed(3)
+  base <- rnorm(30, 50, 10)
+  d <- data.frame(a = base, b = base + rnorm(30), g = factor(rep(c("x", "y"), 15)), h = factor(rep(c("x", "y", "y"), 10)))
+  snapshot <- function(results) {
+    out <- list()
+    for (item in unlist(lapply(results$items, function(i) if (inherits(i, "Group")) i$items else list(i))))
+      out[[item$name]] <- if (inherits(item, "Table")) list(item$asDF, vapply(item$notes, function(n) n$note, ""))
+        else if (inherits(item, "Html")) item$content
+    out
+  }
+  rejected <- list(
+    list("vars", c("g", "g"), "only once"),
+    list("baConfidenceLevel", 2, "finite proportion"))
+  for (case in rejected) {
+    a <- audit_agreement_new(d, vars = if (case[[1]] == "vars") c("g", "h") else c("a", "b"),
+                             showSummary = TRUE, blandAltmanPlot = TRUE, icc = TRUE)
+    audit_agreement_run(a)
+    before <- snapshot(a$results)
+    expect_true(nzchar(before$summary))
+    # the option value is set past its own check, as a saved file or a script can
+    option <- a$options$option(case[[1]])$.__enclos_env__$private
+    option$.value <- case[[2]]
+    expect_error(suppressWarnings(a$.__enclos_env__$private$.run()), case[[3]])
+    expect_identical(snapshot(a$results), before, info = case[[1]])
+  }
+})
+
+test_that("2026-12-29 [LOW] agreement's run method is a sequence of steps, not one body", {
+  audit_skip_unloaded("agreement")
+  methods <- agreementClass$private_methods
+  size <- function(f) length(deparse(f))
+  expect_lt(size(methods$.run), 150)
+  steps <- grep("private\\$\\.[A-Za-z]+\\(", deparse(methods$.run), value = TRUE)
+  called <- setdiff(unique(sub(".*private\\$(\\.[A-Za-z]+)\\(.*", "\\1", steps)), ".checkpoint")
+  expect_gt(length(called), 15)
+  expect_true(all(called %in% names(methods)))
+  for (step in called) expect_lt(size(methods[[step]]), 300)
+})
+
+test_that("2026-12-29 [LOW] agreement states units, sentence case and one spelling of cutoff", {
+  root <- audit_source_root()
+  audit_skip_absent(audit_absent(root, "agreement", c("R/%s.b.R", "jamovi/%s.a.yaml")), root)
+  options <- yaml::read_yaml(file.path(root, "jamovi", "agreement.a.yaml"))$options
+  names(options) <- vapply(options, `[[`, "", "name")
+  for (name in c("baConfidenceLevel", "confLevel")) {
+    o <- options[[name]]
+    expect_match(o$title, sprintf("(proportion, %.2f to %.2f)", o$min, o$max), fixed = TRUE)
+  }
+  for (name in c("tdiCoverage", "simpleThreshold", "loaHighThreshold", "loaLowThreshold"))
+    expect_match(options[[name]]$title, "percent", info = name)
+  items <- unlist(lapply(options, function(o) if (identical(o$type, "List")) vapply(o$options, `[[`, "", "title")))
+  expect_identical(grep("^[^(]*[a-z]+[' -][A-Z][a-z]+ ?(\\(|$|-)", setdiff(items, c("Benjamini-Hochberg (FDR)", "Approximate Wilson (legacy)")),
+                        value = TRUE), character())
+  code <- parse(file.path(root, "R", "agreement.b.R"), keep.source = TRUE)
+  tokens <- utils::getParseData(code)
+  strings <- tokens$text[tokens$token == "STR_CONST"]
+  expect_identical(grep("cut[- ]?point|cut-off", strings[!strings %in% "\"cutpoints\""], ignore.case = TRUE, value = TRUE), character())
+})
+
+
+# --- 2026-12-29 report: decision, decisioncompare, decisioncalculator, decisioncurve,
+# --- sequentialtests, lassologistic
+
+# What a user sees in a results tree, without the notice banners: cell values, notes, Html, plot state.
+audit_results_snapshot <- function(results) {
+  out <- list()
+  for (item in results$items) {
+    name <- item$name
+    if (inherits(item, "Table"))
+      out[[name]] <- list(values = item$asDF, notes = lapply(item$notes, function(n) n$note))
+    else if (inherits(item, "Html") || inherits(item, "Preformatted")) out[[name]] <- item$content
+    else if (inherits(item, "Image")) out[[name]] <- !is.null(item$state)
+    else if (inherits(item, "Group") && !inherits(item, "Notice")) out[[name]] <- audit_results_snapshot(item)
+  }
+  out
+}
+
+audit_diagnostic_data <- function() data.frame(
+  gold = factor(rep(c("P", "N"), c(40, 60)), levels = c("N", "P")),
+  a = factor(c(rep("P", 34), rep("N", 6), rep("P", 9), rep("N", 51)), levels = c("N", "P")),
+  b = factor(c(rep("P", 30), rep("N", 10), rep("P", 4), rep("N", 56)), levels = c("N", "P")))
+
+audit_decision_args <- function(analysis, ...) utils::modifyList(
+  if (analysis == "decision")
+    list(gold = "gold", goldPositive = "P", goldNegative = "N", newtest = "a", testPositive = "P", testNegative = "N")
+  else
+    list(gold = "gold", goldPositive = "P", goldNegative = "N", test1 = "a", test1Positive = "P",
+         test1Negative = "N", test2 = "b", test2Positive = "P", test2Negative = "N",
+         test3 = NULL, test3Positive = NULL, test3Negative = NULL, stratify = NULL),
+  list(...), keep.null = TRUE)
+
+audit_new_analysis <- function(analysis, args, data, ...) get(paste0(analysis, "Class"))$new(
+  options = do.call(get(paste0(analysis, "Options"))$new, args), data = data, ...)
+
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: jamovi greys the previous results under an error
+#   message, so a refusal must leave them as they were instead of emptying them first.
+test_that("a refused input leaves the previous results in place", {
+  wanted <- c("decision", "decisioncompare", "decisioncurve", "lassologistic")
+  loaded <- audit_loaded(wanted)
+  set.seed(1229)
+  n <- 120
+  x <- data.frame(x1 = stats::rnorm(n), x2 = stats::rnorm(n), x3 = stats::rnorm(n))
+  x$y <- factor(ifelse(x$x1 + stats::rnorm(n) > 0, "Yes", "No"), levels = c("No", "Yes"))
+  x$p <- stats::plogis(x$x1)
+  refused <- list(  # a good run, then the option that makes the next one a refusal
+    decision = list(audit_decision_args("decision", showNaturalLanguage = TRUE), audit_diagnostic_data(),
+                    "testNegative", "P"),
+    decisioncompare = list(audit_decision_args("decisioncompare", statComp = TRUE, plot = TRUE),
+                           audit_diagnostic_data(), "test1Negative", "P"),
+    decisioncurve = list(list(outcome = "y", outcomePositive = "Yes", models = "p", decisionRuleVar = NULL,
+                              decisionRulePositive = NULL), x, "models", c("p", "p")),
+    lassologistic = list(list(outcome = "y", outcomeLevel = "Yes", explanatory = c("x1", "x2", "x3")), x,
+                         "explanatory", c("x1", "x1", "x2")))
+  if (!requireNamespace("glmnet", quietly = TRUE)) loaded <- setdiff(loaded, "lassologistic")
+  for (name in loaded) {
+    case <- refused[[name]]
+    a <- audit_new_analysis(name, case[[1]], case[[2]])
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    before <- audit_results_snapshot(a$results)
+    expect_true(any(nzchar(unlist(before))), label = paste(name, "filled something"))
+    option <- a$options$option(case[[3]])
+    option$value <- case[[4]]
+    expect_error(suppressWarnings(suppressMessages(a$run())), label = paste(name, "refuses"))
+    expect_identical(audit_results_snapshot(a$results), before, label = paste(name, "results after the refusal"))
+  }
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: the error itself says what to change, once.
+test_that("a refusal states its reason in the error and does not repeat it in a banner", {
+  wanted <- c("decisioncompare", "decisioncurve")
+  loaded <- audit_loaded(wanted)
+  d <- audit_diagnostic_data()
+  cases <- list()
+  compare <- function(..., data = d) list("decisioncompare", audit_decision_args("decisioncompare", ...), data)
+  if ("decisioncompare" %in% loaded) cases <- c(cases, list(
+    "Level Mapping Problem" = compare(test1Negative = "P"),
+    "Duplicate Test Variables" = compare(test2 = "a"),
+    "Reference Reused as a Test" = compare(test2 = "gold"),
+    "Stratifier Reused" = compare(stratify = "a"),
+    "The positive level \"absent\" is not available" = compare(test1Positive = "absent"),
+    "No Determinate Cases" = compare(excludeIndeterminate = TRUE,
+      data = transform(d, a = factor(rep("M", nrow(d)), levels = c("N", "P", "M"))))))
+  if ("decisioncurve" %in% loaded) {
+    p <- data.frame(y = d$gold, p = seq(.05, .95, length.out = nrow(d)))
+    curve <- function(...) list("decisioncurve", list(outcome = "y", outcomePositive = "P", models = "p",
+      decisionRuleVar = NULL, decisionRulePositive = NULL, thresholdRange = "custom", ...), p)
+    cases <- c(cases, list("must be less than maximum threshold" = curve(thresholdMin = .6, thresholdMax = .2)))
+  }
+  for (reason in names(cases)) {
+    a <- do.call(audit_new_analysis, cases[[reason]])
+    a$init()
+    message <- tryCatch({ suppressWarnings(a$run()); "" }, error = conditionMessage)
+    expect_match(message, reason, fixed = TRUE)
+    expect_false(grepl("Validation failed", message, fixed = TRUE), label = reason)
+    expect_false("ERROR" %in% .native_notice_types(a$results), label = paste(reason, "banner"))
+  }
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: the free-text validation context became menus.
+test_that("the validation context menus offer the enhancedROC choices and claim nothing by default", {
+  root <- audit_source_root()
+  pair <- c("decision", "decisioncompare")
+  absent <- audit_absent(root, c(pair, "enhancedROC"), "jamovi/%s.a.yaml")
+  options_of <- function(name) {
+    opts <- yaml::read_yaml(file.path(root, "jamovi", paste0(name, ".a.yaml")))$options
+    stats::setNames(opts, vapply(opts, function(o) o$name, ""))
+  }
+  choices <- function(option) vapply(option$options, function(o) paste(o$name, o$title), "")
+  menus <- c("cohortRole", "samplingDesign", "thresholdSource")
+  for (name in setdiff(pair, absent)) {
+    opts <- options_of(name)
+    expect_length(intersect(names(opts), c("modelVersion", "referenceDescription", "targetDefinition")), 0)
+    for (menu in menus) {
+      expect_identical(opts[[menu]]$type, "List", label = paste(name, menu))
+      expect_identical(opts[[menu]]$default, "unspecified")
+      if (!("enhancedROC" %in% absent))
+        expect_identical(choices(opts[[menu]]), c("unspecified Not specified", choices(options_of("enhancedROC")[[menu]])))
+    }
+  }
+  audit_skip_absent(absent, root)
+})
+
+# jamovi passes a saved file's option values to the engine unchecked: '' was the old default, the
+# boxes took any text, and the three removed options still arrive by name.
+test_that("a file saved with the old free-text context still runs and says what to choose", {
+  wanted <- c("decision", "decisioncompare")
+  for (name in audit_loaded(wanted)) for (typed in c("", "Prospective cohort")) {
+    options <- do.call(get(paste0(name, "Options"))$new, audit_decision_args(name, showValidationContext = TRUE))
+    for (menu in c("cohortRole", "samplingDesign", "thresholdSource")) {
+      option <- options$option(menu)
+      option$value <- typed
+      options$.addOption(option)
+    }
+    for (retired in c("modelVersion", "referenceDescription", "targetDefinition"))
+      options$.addOption(asNamespace("jmvcore")$Option$new(retired, "v 1.0"))
+    a <- get(paste0(name, "Class"))$new(options = options, data = audit_diagnostic_data(), analysisId = 1)
+    expect_no_error(suppressWarnings({ a$init(); a$run() }))
+    context <- a$results$validationContext$asDF
+    expect_identical(context$value[context$setting %in% c("Cohort role", "Sampling design", "Threshold source")],
+                     rep("Not specified", 3))
+    expect_identical(.native_notice_has(a$results, pattern = "Prospective cohort"), nzchar(typed),
+                     label = paste(name, "typed text is shown once more"))
+    call <- parse(text = a$asSource())[[1]]
+    expect_length(intersect(names(call), c("modelVersion", "referenceDescription", "targetDefinition")), 0)
+  }
+  # an R caller's unknown value is still an error
+  for (name in audit_loaded(wanted))
+    expect_error(audit_new_analysis(name, audit_decision_args(name, cohortRole = "external"), audit_diagnostic_data())$init(),
+                 "cohortRole")
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: every table has a title of its own, and one spelling
+#   each for "cutoff" and Youden's index.
+test_that("result tables are titled and the module spells cutoff and Youden's index one way", {
+  root <- audit_source_root()
+  absent <- audit_absent(root, audit_analyses, "jamovi/%s.r.yaml")
+  spelled <- c("decision", "decisioncompare", "decisioncalculator", "decisioncurve", "sequentialtests", "lassologistic")
+  for (name in setdiff(audit_analyses, absent)) {
+    titles <- character()
+    walk <- function(items) for (item in items) {
+      if (identical(item$type, "Table")) titles[[item$name]] <<- paste0(item$title, "")
+      if (identical(item$type, "Group")) walk(item$items)
+    }
+    walk(yaml::read_yaml(file.path(root, "jamovi", paste0(name, ".r.yaml")))$items)
+    expect_identical(names(titles)[!nzchar(titles)], character(0), label = paste(name, "untitled tables"))
+    yaml_text <- unlist(lapply(c("a", "r", "u"), function(x)
+      readLines(file.path(root, "jamovi", paste0(name, ".", x, ".yaml")), warn = FALSE)))
+    parsed <- utils::getParseData(parse(file.path(root, "R", paste0(name, ".b.R")), keep.source = TRUE), includeText = TRUE)
+    strings <- c(yaml_text[!grepl("^\\s*#", yaml_text)], parsed$text[parsed$token == "STR_CONST"])
+    expect_identical(grep("cut-off", strings, ignore.case = TRUE, value = TRUE), character(0), label = paste(name, "cut-off"))
+    if (name %in% spelled)
+      expect_identical(grep("Youden (index|J)\\b", strings, value = TRUE), character(0), label = paste(name, "Youden"))
+  }
+  audit_skip_absent(absent, root)
 })

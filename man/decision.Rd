@@ -7,8 +7,6 @@
 decision(
   data,
   referenceType = "legacy",
-  referenceDescription = "",
-  targetDefinition = "",
   gold = NULL,
   goldPositive,
   newtest = NULL,
@@ -29,10 +27,9 @@ decision(
   showMisclassified = FALSE,
   maxCasesShow = 50,
   showValidationContext = FALSE,
-  cohortRole = "",
-  samplingDesign = "",
-  thresholdSource = "",
-  modelVersion = "",
+  cohortRole = "unspecified",
+  samplingDesign = "unspecified",
+  thresholdSource = "unspecified",
   analysisUnit = "slide"
 )
 }
@@ -43,10 +40,6 @@ variables specified in the 'variables' option.}
 \item{referenceType}{Comparator interpretation; legacy preserves existing
 binary calculations. Consensus and method report agreement without
 disease-risk interpretation.}
-
-\item{referenceDescription}{.}
-
-\item{targetDefinition}{.}
 
 \item{gold}{The reference standard variable, used as each case's disease
 status.}
@@ -119,13 +112,17 @@ tables.}
 
 \item{showValidationContext}{.}
 
-\item{cohortRole}{.}
+\item{cohortRole}{Declared role of this cohort, shown in the Validation
+Context table; not verified. "unspecified" (default) prints "Not
+specified".}
 
-\item{samplingDesign}{.}
+\item{samplingDesign}{Declared sampling design, shown in the Validation
+Context table; not verified. Enriched or case-control sampling distorts
+predictive values. "unspecified" (default) prints "Not specified".}
 
-\item{thresholdSource}{.}
-
-\item{modelVersion}{.}
+\item{thresholdSource}{Declared origin of any cutoff used to make a test
+binary, shown in the Validation Context table; not verified. "unspecified"
+(default) prints "Not specified".}
 
 \item{analysisUnit}{.}
 }

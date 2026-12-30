@@ -251,11 +251,11 @@ test_that("the clinical report is withheld when the marker is below chance", {
     r <- er_run(data = d, outcome = "y", predictors = "bm", positiveClass = "P", direction = "lower")
     expect_lt(as.numeric(as.data.frame(r$results$aucSummary)$auc[1]), 0.5)
 
-    rep <- er_strip(r$results$clinicalReport$content)
-    expect_match(rep, "Not Generated")
-    expect_false(grepl("high sensitivity", rep, fixed = TRUE))
-    expect_false(grepl("cutoff of Inf", rep, fixed = TRUE))
-    expect_match(er_strip(.native_notice_text(r$results)), "Clinical Report Withheld")
+    # The notice says it, once; the panel holds no sentence and no second warning (audit 2026-12-29).
+    expect_identical(er_strip(r$results$clinicalReport$content), "")
+    note <- er_strip(.native_notice_text(r$results))
+    expect_match(note, "Clinical Report Withheld")
+    expect_match(note, "were not generated because the best AUC is 0\\.[0-9]+, below 0\\.5: Positive class")
 })
 
 test_that("a sound marker still gets its report", {

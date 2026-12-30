@@ -8,7 +8,15 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
     R6::R6Class(
         "decisioncompareClass",
         inherit = decisioncompareBase,
+        public = list(
+            initialize = function(...) {
+                super$initialize(...)
+                private$.typed_context <- .dvRestoreContextMenus(self$options,
+                    from_engine = nzchar(paste0(private$.analysisId, "")))
+            }
+        ),
         private = list(
+            .typed_context = character(),
             # Illustrative thresholds used only to scale the radar plot (the Jaeschke et al. 1994
             # bands). LR- is scored as 1/LR- against the same edges, so 0.5, 0.2 and 0.1 land
             # where 2, 5 and 10 do. These are examples, not clinical guides or patient-care
@@ -57,6 +65,13 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # .calculateDifferences, for the copy-ready Report (IR-decisioncompare-02).
             .diff_results = NULL,
 
+            # Stop with the sentence that says what is wrong. jamovi shows the error message over the
+            # greyed results, so a banner repeating it is not added.
+            # library-audit 2026-12-29 meddecide [LOW] DONE: "Validation failed" said nothing (14 sites)
+            .fatal = function(title, content) {
+                .diagRejectInputErrors(list(list(type = "ERROR", title = title, content = content)))
+            },
+
             # Escape variable names for safe display and table keys
             # Read an option that may not exist in the compiled .h.R yet. jmvcore
             # raises an error rather than returning NULL for an undeclared option,
@@ -99,13 +114,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                     # i18n: the msgid must be a literal, so the variable name is
                     # interpolated outside it via a jmvcore::format placeholder.
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Missing Positive Level"),
                         content = .fmt(jmvcore::.("No positive level supplied for {target}. Please select the level that represents a positive result in the variable selection panel."),
-                            target = missing_for)
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                            target = missing_for))
                 }
 
                 if (!level %in% levels(x)) {
@@ -114,14 +126,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                     # Placeholder names must not prefix one another (jmvcore::format
                     # partial-matches), hence `available` rather than `levels`.
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Invalid Positive Level"),
                         content = .fmt(jmvcore::.("The positive level \"{chosen}\" was not found in {target}. Check spelling and capitalisation. Available levels: {available}."),
                             chosen = level, target = label,
-                            available = paste(levels(x), collapse = ", "))
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                            available = paste(levels(x), collapse = ", ")))
                 }
             },
 
@@ -354,8 +363,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             .diagText = function() {
                 utils::modifyList(.diagText, list(
                     ref_interpretation = jmvcore::.("Reference interpretation"),
-                    ref_description = jmvcore::.("Comparator description"),
-                    ref_target = jmvcore::.("Target definition"),
                     ref_rules = jmvcore::.("Positive and negative rules"),
                     ref_population = jmvcore::.("Analysis population"),
                     ref_unit = jmvcore::.("Sampling unit"),
@@ -405,20 +412,38 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 ))
             },
 
+            # Text typed into the context boxes of an older file, which the menus cannot hold.
+            .noticeTypedContext = function() {
+                if (!length(private$.typed_context) || !isTRUE(self$options$showValidationContext))
+                    return(invisible(NULL))
+                labels <- private$.dvText()[names(private$.typed_context)]
+                private$.addNotice(type = "INFO",
+                    title = jmvcore::.("Validation context needs a choice"),
+                    content = .fmt(jmvcore::.("This file was saved when these settings were text boxes. They are menus now and read Not specified until you choose an entry. The saved text was: {entries}."),
+                        entries = paste0(labels, " = ", private$.typed_context, collapse = "; ")))
+            },
+
             .dvText = function() {
                 list(
                     cohortRole = jmvcore::.("Cohort role"),
                     samplingDesign = jmvcore::.("Sampling design"),
                     thresholdSource = jmvcore::.("Threshold source"),
-                    modelVersion = jmvcore::.("Model version"),
                     analysisUnit = jmvcore::.("Unit of observation"),
                     referenceType = jmvcore::.("Reference interpretation"),
-                    referenceDescription = jmvcore::.("Comparator description"),
                     not_specified = jmvcore::.("Not specified"),
                     legacy = jmvcore::.("Not specified"),
                     disease = jmvcore::.("Disease reference"),
                     consensus = jmvcore::.("Expert consensus"),
                     method = jmvcore::.("Comparative method"),
+                    cohortRole.development = jmvcore::.("Development / exploratory"),
+                    cohortRole.frozen = jmvcore::.("Frozen external / temporal evaluation"),
+                    samplingDesign.consecutive = jmvcore::.("Consecutive"),
+                    samplingDesign.enriched = jmvcore::.("Enriched"),
+                    samplingDesign.positive_only = jmvcore::.("Positive only"),
+                    samplingDesign.other = jmvcore::.("Other / unknown"),
+                    thresholdSource.prespecified = jmvcore::.("Prespecified independently"),
+                    thresholdSource.development = jmvcore::.("Selected in development"),
+                    thresholdSource.exploratory = jmvcore::.("Selected in evaluation data"),
                     note = jmvcore::.("User-declared context does not verify independence or external validation. Mapping and exclusion ledgers define the analyzed pairs; unknown levels must not silently become negative.")
                 )
             },
@@ -526,17 +551,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 comparisons <- stats::setNames(lapply(tests, function(nm) list(
                     call = private$.mapBinary(self$data[[nm]], positives[[nm]],
                         negatives[[nm]], nm), reference = reference)), tests)
-                # A test with no determinate pair stops, as on the disease path, before any
-                # comparator table is filled.
-                n_pairs <- vapply(comparisons, function(z)
-                    sum(!is.na(z$call) & !is.na(z$reference)), integer(1))
-                if (any(n_pairs == 0L)) {
-                    private$.addNotice(type = "ERROR",
-                        title = jmvcore::.("No Determinate Cases"),
-                        content = .fmt(jmvcore::.("No cases remain for {test} after applying the selected positive and negative levels."),
-                            test = paste(names(n_pairs)[n_pairs == 0L], collapse = ", ")))
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
-                }
                 text <- private$.diagText()
                 summaries <- .diagFillComparator(self$results, comparisons, self$options$ci, text)
                 gold_raw <- as.character(self$data[[self$options$gold]])
@@ -670,17 +684,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 # Reset per-run state so notices/flags do not accumulate or leak
                 # across successive runs when jamovi reuses the R6 instance.
                 private$.noticeList <- list()
-                .deleteTableRows(self$results$levelMapping)
-                .diagReferenceDefinition(self$results, self$options,
-                    jmvcore::.("Select reference and test levels; binary recoding is displayed after validation"),
-                    jmvcore::.("Per-test available binary pairs; differences use common cases"),
-                    private$.diagText())
-                for (nm in c("comparatorMetrics", "comparatorCounts", "comparatorPopulation",
-                             "comparatorDifferences", "comparatorStrata"))
-                    .deleteTableRows(self$results[[nm]])
-                self$results$comparatorReport$setContent("")
-                for (nm in c("comparatorPlot", "comparatorRadar", "comparatorHeatmap"))
-                    self$results[[nm]]$setState(NULL)
                 private$.any_significant_comparison <- NULL
                 private$.cochran_pvalue <- NULL
                 private$.cochran_method_note <- ""
@@ -694,45 +697,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 private$.pair_results <- NULL
                 private$.diff_results <- NULL
 
-                # Dynamic results must not survive an invalid rerun. clearWith handles
-                # ordinary option changes; this explicit reset also covers validation
-                # failures and analyses whose required variables have just been removed.
-                # The option-fixed tables are rebuilt as labelled, empty rows; the stratified
-                # table's rows come from the data.
-                private$.scaffoldComparisonRows()
-                .deleteTableRows(self$results$stratifiedTable)
-                # Deleting rows does not remove table notes from a previous method or dataset.
-                for (key in c("mcnemar_multiplicity", "mcnemar_uninformative_excluded",
-                              "mcnemar_midp_nostat", "cochran_q_failed", "cochran_method"))
-                    self$results$mcnemarTable$setNote(key, NULL)
-                self$results$diffTable$setNote("diff_multiplicity", NULL)
-                # Preserve the fixed row scaffold, but blank values before validation can fail.
-                for (i in 1:3) {
-                    ctable <- self$results[[paste0("cTable", i)]]
-                    ctable$setNote("levels", NULL)
-                    for (key in c("Test Positive", "Test Negative", "Total"))
-                        ctable$setRow(rowKey = key,
-                            values = list(GP = "", GN = "", Total = ""))  # "" is blank; NA_real_ shows NaN
-                    epitable <- self$results[[paste0("epirTable", i)]]
-                    for (key in private$.epirRatioStats())
-                        epitable$setRow(rowKey = key,
-                            values = list(est = "", lower = "", upper = ""))
-                }
-                .deleteTableRows(self$results$goldFrequency)
-                .deleteTableRows(self$results$originalCrossTab)
-                self$results$originalCrossTab$setNote("missing", NULL)
-                for (plot_name in c("plot1", "plotRadar", "plotHeatmap"))
-                    self$results[[plot_name]]$setState(NULL)
-                for (html_name in c("summaryReport", "reportSentence", "explanationsContent",
-                                    "clinicalReport", "aboutAnalysis")) {
-                    html <- tryCatch(self$results[[html_name]], error = function(e) NULL)
-                    # "<div></div>", not "": the client skips an empty Html update, so a run
-                    # that stops early (pending level box) would leave the old reports on screen.
-                    if (!is.null(html)) html$setContent("<div></div>")
-                }
-
                 # Step 1: Check if minimum required variables are selected
                 if (!private$.hasRequiredVars()) {
+                    private$.clearResults()
                     # A reference plus one test is a common setup that would otherwise stay
                     # silently empty; say what is missing.
                     gold <- private$.opt("gold")
@@ -749,10 +716,17 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     {
                         # Step 2: Comprehensive input validation. TRUE = a level box is
                         # still empty: an INFO names it and the run stops without an error.
-                        if (isTRUE(private$.validateInputs())) {
+                        # A refusal leaves the previous results alone: jamovi greys them under
+                        # the message. They are cleared only once the inputs are accepted.
+                        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+                        mapping <- private$.validateInputs()
+                        private$.clearResults()
+                        if (isTRUE(mapping)) {
                             private$.renderNotices()
                             return(invisible(NULL))
                         }
+                        private$.publishMappings(mapping)
+                        private$.noticeTypedContext()
 
                         if (.diagReferenceMode(self$options$referenceType)$comparator) {
                             private$.runComparator()
@@ -860,6 +834,56 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 private$.renderNotices()
             },
 
+            # Empty every result a previous run filled. clearWith handles ordinary option changes;
+            # this also covers a restored file and a run whose required variables were removed.
+            .clearResults = function() {
+                .deleteTableRows(self$results$levelMapping)
+                .diagReferenceDefinition(self$results, self$options,
+                    jmvcore::.("Select reference and test levels; binary recoding is displayed after validation"),
+                    jmvcore::.("Per-test available binary pairs; differences use common cases"),
+                    private$.diagText())
+                for (nm in c("comparatorMetrics", "comparatorCounts", "comparatorPopulation",
+                             "comparatorDifferences", "comparatorStrata"))
+                    .deleteTableRows(self$results[[nm]])
+                self$results$comparatorReport$setContent("")
+                for (nm in c("comparatorPlot", "comparatorRadar", "comparatorHeatmap"))
+                    self$results[[nm]]$setState(NULL)
+
+                # The option-fixed tables are rebuilt as labelled, empty rows; the stratified
+                # table's rows come from the data.
+                private$.scaffoldComparisonRows()
+                .deleteTableRows(self$results$stratifiedTable)
+                # Deleting rows does not remove table notes from a previous method or dataset.
+                for (key in c("mcnemar_multiplicity", "mcnemar_uninformative_excluded",
+                              "mcnemar_midp_nostat", "cochran_q_failed", "cochran_method"))
+                    self$results$mcnemarTable$setNote(key, NULL)
+                self$results$diffTable$setNote("diff_multiplicity", NULL)
+                # Keep the fixed row scaffold and blank its values.
+                for (i in 1:3) {
+                    ctable <- self$results[[paste0("cTable", i)]]
+                    ctable$setNote("levels", NULL)
+                    for (key in c("Test Positive", "Test Negative", "Total"))
+                        ctable$setRow(rowKey = key,
+                            values = list(GP = "", GN = "", Total = ""))  # "" is blank; NA_real_ shows NaN
+                    epitable <- self$results[[paste0("epirTable", i)]]
+                    for (key in private$.epirRatioStats())
+                        epitable$setRow(rowKey = key,
+                            values = list(est = "", lower = "", upper = ""))
+                }
+                .deleteTableRows(self$results$goldFrequency)
+                .deleteTableRows(self$results$originalCrossTab)
+                self$results$originalCrossTab$setNote("missing", NULL)
+                for (plot_name in c("plot1", "plotRadar", "plotHeatmap"))
+                    self$results[[plot_name]]$setState(NULL)
+                for (html_name in c("summaryReport", "reportSentence", "explanationsContent",
+                                    "clinicalReport", "aboutAnalysis")) {
+                    html <- tryCatch(self$results[[html_name]], error = function(e) NULL)
+                    # "<div></div>", not "": the client skips an empty Html update, so a run
+                    # that stops early (pending level box) would leave the old reports on screen.
+                    if (!is.null(html)) html$setContent("<div></div>")
+                }
+            },
+
             # Check if minimum required variables are selected
             .hasRequiredVars = function() {
                 # Gold standard is required
@@ -887,17 +911,15 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     .diagComparatorBinary(values, positive, negative,
                         self$options$excludeIndeterminate, private$.diagText()),
                     error = function(e) {
-                        message <- paste0(variable, ": ", conditionMessage(e))
                         # One title fits every mapping failure: a missing level, identical
                         # levels, an unavailable level, or extra observed levels.
-                        private$.addNotice(type = "ERROR",
-                            title = jmvcore::.("Level Mapping Problem"),
-                            content = message)
-                        stop(sprintf(jmvcore::.("Validation failed: %s"), message), call. = FALSE)
+                        private$.fatal(title = jmvcore::.("Level Mapping Problem"),
+                            content = paste0(variable, ": ", conditionMessage(e)))
                     }
                 )
             },
 
+            # Check every level mapping without writing a result. Returns what .publishMappings() shows.
             .validateMappings = function() {
                 tests <- private$.getTestVariables()
                 variables <- c(self$options$gold, tests)
@@ -907,27 +929,34 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     unname(private$.getTestNegatives()))
                 rows <- vector("list", length(variables))
                 rules <- character(length(variables))
-                # Check every variable first and report all mapping problems in one notice, so a
+                # Check every variable first and report all mapping problems at once, so a
                 # new analysis is not fixed one variable per run.
                 problems <- character(0)
+                calls <- vector("list", length(variables))
                 text <- private$.diagText()
                 for (i in seq_along(variables)) {
                     nm <- variables[i]
                     if (!nm %in% names(self$data))
                         stop(sprintf(jmvcore::.("Variable not found: %s"), nm), call. = FALSE)
                     problem <- tryCatch({
-                        .diagComparatorBinary(self$data[[nm]], positives[[i]], negatives[[i]],
+                        calls[[i]] <- .diagComparatorBinary(self$data[[nm]], positives[[i]], negatives[[i]],
                             self$options$excludeIndeterminate, text)
                         NULL
                     }, error = function(e) paste0(nm, ": ", conditionMessage(e)))
                     problems <- c(problems, problem)
                 }
                 if (length(problems)) {
-                    private$.addNotice(type = "ERROR",
-                        title = jmvcore::.("Level Mapping Problem"),
+                    private$.fatal(title = jmvcore::.("Level Mapping Problem"),
                         content = paste(problems, collapse = " | "))
-                    stop(sprintf(jmvcore::.("Validation failed: %s"), paste(problems, collapse = " | ")),
-                        call. = FALSE)
+                }
+                # A test with no determinate pair stops here, before any result is cleared or filled.
+                if (.diagReferenceMode(self$options$referenceType)$comparator || self$options$excludeIndeterminate) {
+                    n_pairs <- vapply(calls[-1], function(call)
+                        sum(!is.na(call) & !is.na(calls[[1]])), integer(1))
+                    if (any(n_pairs == 0L))
+                        private$.fatal(title = jmvcore::.("No Determinate Cases"),
+                            content = .fmt(jmvcore::.("No cases remain for {test} after applying the selected positive and negative levels."),
+                                test = paste(tests[n_pairs == 0L], collapse = ", ")))
                 }
                 for (i in seq_along(variables)) {
                     nm <- variables[i]
@@ -948,7 +977,12 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     rules[i] <- sprintf(jmvcore::.("%1$s: positive = %2$s; negative = %3$s"),
                         nm, positives[[i]], negatives[[i]])
                 }
-                # Validate every mapping before publishing any result.
+                list(rows = rows, rules = rules)
+            },
+
+            # Selected-levels table and reference definition for mappings that passed.
+            .publishMappings = function(mapping) {
+                rows <- mapping$rows
                 for (i in seq_along(rows))
                     self$results$levelMapping$addRow(rowKey = i, values = rows[[i]])
                 self$results$levelMapping$setNote("policy", jmvcore::.("Positive and negative mean exactly the selected levels, not ordinal cutoffs. Other observed levels are never negative. Column counts may overlap across variables. Missing results are excluded per test; paired comparisons use common eligible cases."))
@@ -964,7 +998,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
                 .diagReferenceDefinition(self$results, self$options,
-                    paste(rules, collapse = " | "), population, private$.diagText())
+                    paste(mapping$rules, collapse = " | "), population, private$.diagText())
                 invisible(NULL)
             },
 
@@ -972,44 +1006,32 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             .validateInputs = function() {
                 # Check for valid data
                 if (is.null(self$data) || nrow(self$data) == 0) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("No Data Provided"),
-                        content = jmvcore::.("No data provided for analysis. Please ensure your dataset contains data. Load a dataset with diagnostic test variables and a gold standard reference.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("No data provided for analysis. Please ensure your dataset contains data. Load a dataset with diagnostic test variables and a gold standard reference."))
                 }
 
                 selected_tests <- private$.getTestVariables()
                 if (anyDuplicated(selected_tests)) {
                     duplicates <- unique(selected_tests[duplicated(selected_tests)])
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Duplicate Test Variables"),
                         content = .fmt(jmvcore::.("Each test slot must contain a different variable. Remove the duplicate selection(s): {duplicates}."),
                             duplicates = paste(duplicates, collapse = ", ")
-                        )
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        ))
                 }
                 if (!is.null(self$options$gold) && self$options$gold %in% selected_tests) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Reference Reused as a Test"),
-                        content = jmvcore::.("The gold-standard variable cannot also occupy a test slot. Select a different variable for each test.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("The gold-standard variable cannot also occupy a test slot. Select a different variable for each test."))
                 }
                 # Stratifying by the reference or a compared test gives subgroup rows that follow
                 # from the definition (PPA 100% / NPA 0% within the test's own call), not the data.
                 stratum <- private$.opt("stratify")
                 if (!is.null(stratum) && stratum %in% c(self$options$gold, selected_tests)) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Stratifier Reused"),
-                        content = jmvcore::.("The stratification variable cannot also be the reference or one of the compared tests. Choose a different subgroup variable.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("The stratification variable cannot also be the reference or one of the compared tests. Choose a different subgroup variable."))
                 }
 
                 # Level options have no default (allowNone), so a variable whose positive or
@@ -1042,22 +1064,19 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     return(TRUE)
                 }
 
-                private$.validateMappings()
+                mapping <- private$.validateMappings()
 
                 # Prevalence belongs to the disease path. Consensus/method ignore pp, which keeps
                 # its last value while its checkbox is disabled.
                 if (.diagReferenceMode(self$options$referenceType)$comparator)
-                    return(invisible(NULL))
+                    return(mapping)
 
                 # Validate prevalence setting
                 if (self$options$pp && (self$options$pprob <= 0 || self$options$pprob >= 1)) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("Invalid Prevalence Value"),
                         content = .fmt(jmvcore::.("Prior probability must be between 0 and 1 (exclusive). Current value: {value}. Enter a decimal value like 0.15 for 15% prevalence."),
-                            value = self$options$pprob)
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                            value = self$options$pprob))
                 }
 
                 # Inform user about prevalence source. A supplied prior used to be refused
@@ -1074,7 +1093,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             jmvcore::.("PPV/NPV are calculated at the supplied population prevalence. Confidence intervals for them are not available, because the prevalence is supplied rather than estimated from the sample.")
                     )
                 }
-                invisible(FALSE)
+                mapping
             },
 
             # Data preparation and cleaning
@@ -1084,24 +1103,18 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 goldPLevel <- self$options$goldPositive
 
                 if (is.null(goldVariable) || goldVariable == "") {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("No Gold Standard"),
-                        content = jmvcore::.("Gold standard variable must be specified. Select a reference test variable that represents the true disease status.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("Gold standard variable must be specified. Select a reference test variable that represents the true disease status."))
                 }
 
                 # Get test variables
                 testVariables <- private$.getTestVariables()
 
                 if (length(testVariables) == 0) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("No Test Variables"),
-                        content = jmvcore::.("At least one test variable must be specified. Select diagnostic test variables to compare against the gold standard.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("At least one test variable must be specified. Select diagnostic test variables to compare against the gold standard."))
                 }
 
                 # Keep every selected row aligned. Standalone metrics use available
@@ -1114,12 +1127,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 mydata <- self$data[, all_vars, drop = FALSE]
 
                 if (nrow(mydata) == 0) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("No Data"),
-                        content = jmvcore::.("The dataset contains no rows to analyze.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                        content = jmvcore::.("The dataset contains no rows to analyze."))
                 }
 
                 # Convert to factor and validate positive level
@@ -1469,13 +1479,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 n_indeterminate <- sum(other_row)
 
                 if (exclude && n_analyzed == 0) {
-                    private$.addNotice(
-                        type = "ERROR",
+                    private$.fatal(
                         title = jmvcore::.("No Determinate Cases"),
                         content = .fmt(jmvcore::.("No cases remain for {test} after applying the selected positive and negative levels."),
-                            test = testVariable)
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
+                            test = testVariable))
                 }
 
                 if (n_indeterminate > 0) {

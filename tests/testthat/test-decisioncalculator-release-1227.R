@@ -7,11 +7,11 @@ test_that("Fractional frequencies preserve point estimates and suppress all inte
     expect_true(all(is.na(result$epirTable_ratio$asDF$upper)))
     expect_true(all(is.na(result$epirTable_number$asDF$lower)))
     expect_true(.native_notice_has(result, pattern = "Weighted or fractional counts"))
-    expect_true(.native_notice_has(result, pattern = "Cut-off intervals omitted"))
+    expect_true(.native_notice_has(result, pattern = "Cutoff intervals omitted"))
   }
   # The main table has integer counts. Only the first alternative has weights.
   cut <- decisioncalculator(multiplecuts = TRUE, tp1 = 100 - 1e-7, fn1 = 10 + 1e-7, ci = TRUE)
-  expect_true(.native_notice_has(cut, pattern = "Cut-off intervals omitted"))
+  expect_true(.native_notice_has(cut, pattern = "Cutoff intervals omitted"))
   expect_true(any(is.finite(cut$epirTable_ratio$asDF$upper)))
 })
 

@@ -51,7 +51,7 @@ test_that('DCMP27-01 ordinary options and required NULL levels retain their cont
     test1 = 'Assay (1)', test1Positive = '+', test1Negative = '-',
     test2 = 'Assay 2', test2Positive = '+', test2Negative = '-',
     statComp = TRUE, ciMethod = 'exact', pp = TRUE, pprob = .05,
-    niMargin = 80, analysisUnit = 'patient', referenceDescription = 'three "experts"')
+    niMargin = 80, analysisUnit = 'patient', cohortRole = 'frozen')
   for (name in names(values)) { option <- a$options$option(name); option$value <- values[[name]] }
   call <- cmp27_parse(a); expect_false(is.null(call))
   for (name in names(values)) expect_equal(call[[name]], values[[name]], info = name)

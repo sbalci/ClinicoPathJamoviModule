@@ -27,15 +27,15 @@ test_that("psychopdaROC rejects repeated tests before pooled and subgroup compar
   pairs <- r$delongComparisonTable$asDF
   expect_equal(nrow(pairs), 3L)
   expect_equal(pairs$p_holm, pairs$p)
+  summary <- r$aucSummaryTable$asDF
   expect_true(length(r$plotROC$items) > 0L)
   option <- r$analysis$options$option("dependentVars")
   option$value <- c("x", "z", "x")
   expect_error(suppressMessages(r$analysis$run()), "Select each test variable only once")
-  expect_equal(nrow(r$delongComparisonTable$asDF), 0L)
-  expect_identical(r$delongTest$content, "")
-  expect_equal(nrow(r$aucSummaryTable$asDF), 0L)
-  expect_length(r$resultsTable$items, 0L)
-  expect_length(r$plotROC$items, 0L)
+  # A refused selection leaves the last valid results in place; nothing is computed from it.
+  expect_equal(r$delongComparisonTable$asDF, pairs)
+  expect_equal(r$aucSummaryTable$asDF, summary)
+  expect_length(r$plotROC$items, 6L)
   option$value <- c("x", "z")
   suppressMessages(r$analysis$run())
   expect_equal(r$delongComparisonTable$asDF, pairs)
@@ -56,14 +56,15 @@ test_that("lassologistic refuses duplicate names and clears predictions on a fai
   scores <- predictions()
   expect_true(all(is.finite(scores)))
   expect_length(scores, 180L)
+  coefficients <- r$coefficients$asDF
+  curve <- r$cv_plot$state
   option <- r$analysis$options$option("explanatory")
   option$value <- c("x", "x", "z")
   expect_error(r$analysis$run(), msg)
   expect_true(all(is.na(predictions())))
-  expect_equal(nrow(r$coefficients$asDF), 0L)
-  expect_length(r$suitabilityReport$notes, 0L)
-  expect_length(r$performance$notes, 0L)
-  expect_null(r$cv_plot$state)
+  # The saved column is blanked because the data sheet is never greyed; the results pane is, so it stays.
+  expect_equal(r$coefficients$asDF, coefficients)
+  expect_identical(r$cv_plot$state, curve)
   option$value <- c("x", "z")
   r$analysis$run()
   expect_equal(predictions(), scores)

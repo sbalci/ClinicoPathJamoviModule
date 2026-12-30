@@ -46,11 +46,11 @@ test_that("A4 setup progress and very large agreement designs are reportable", {
 test_that("K1 a planning target does not give an assurance probability", {
     fn <- audit1227_get("kappaSizeCI")
     up <- fn(props = "0.5", kappaL = .1, kappaU = .61)
-    expect_match(up$methodology$content, "upper target")
-    expect_match(fn()$methodology$content, "lower target")
+    expect_match(.kappa_notes(up), "upper target")
+    expect_match(.kappa_notes(fn()), "lower target")
     for (r in list(up, fn(), fn(citype = "one_sided"))) {
-        expect_false(grepl("Roughly half", r$methodology$content))
-        expect_match(r$methodology$content, "probability")
+        expect_false(grepl("Roughly half", .kappa_notes(r)))
+        expect_match(.kappa_notes(r), "probability")
     }
 })
 

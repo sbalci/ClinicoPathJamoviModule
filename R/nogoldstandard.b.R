@@ -12,6 +12,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
         inherit = nogoldstandardBase,
         private = list(
             .preset_info = NULL,
+            .welcomeCleared = FALSE,
 
             # Notice collection helpers. A single Preformatted (plain-text) output item, because
             # a jmvcore::Notice holds one plain-text string with no title and these cautions
@@ -61,16 +62,18 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 as.integer((as.double(seed) + as.double(offset)) %% .Machine$integer.max)
             },
 
-            # Syntax pane: jmvcore writes a Variable value unquoted (`test1 = HPV DNA` does not
-            # parse) and a Level value without escaping `"` or `\`, so a crafted column name could
-            # put live code into a snippet users copy into R. A NULL Level stays with super: the
-            # wrapper needs `test3Positive = NULL` because Level arguments have no default.
+            # Restored options can bypass their declared types and include unknown names.
+            # Export declared scalar arguments only, escaping every character value.
             .sourcifyOption = function(option) {
-                quoted <- c(paste0("test", 1:5), paste0("test", 1:5, "Positive"))
+                # jmvcore supplies this placeholder; the parent emits data = data.
+                if (identical(option$name, "data")) return(super$.sourcifyOption(option))
+                if (!option$name %in% names(formals(nogoldstandard))) return("")
                 value <- option$value
-                if (option$name %in% quoted && is.character(value) &&
-                    length(value) == 1L && nzchar(value))
+                if (is.list(value) || (!is.null(value) && length(value) != 1L)) return("")
+                if (is.character(value) && !is.na(value) &&
+                    !identical(value, option$default))
                     return(paste0(option$name, " = ", encodeString(value, quote = '"')))
+                # Required Level arguments still need NULL when unset.
                 super$.sourcifyOption(option)
             },
 
@@ -172,6 +175,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                        seq_len(5))
             },
             .initTables = function(tests) {
+                private$.welcomeCleared <- FALSE
                 # Cells are HTML-filtered by the client: a raw "<LOD flag" renders blank and
                 # "a<b" as "a". Break the tag at the display sink only; rowKeys stay raw.
                 for (t in tests)
@@ -272,12 +276,29 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
             },
+            # A successful incomplete-selection return must not retain previous estimates.
+            .clearWelcomeResults = function() {
+                private$.welcomeCleared <- TRUE
+                for (name in c("agreement_stats", "test_metrics", "model_fit",
+                               "conditional_dependence", "crosstab")) {
+                    table <- self$results[[name]]
+                    .deleteTableRows(table)
+                    for (key in names(table$notes)) table$setNote(key, NULL)
+                }
+                self$results$prevalence$setRow(rowNo = 1, values = list(
+                    estimate = "", ci_lower = "", ci_upper = ""))
+                for (key in names(self$results$prevalence$notes))
+                    self$results$prevalence$setNote(key, NULL)
+                self$results$agreement_plot$setState(NULL)
+                self$results$diagnostics$setContent("")
+            },
             .showWelcomeMessage = function() {
                 # A test is configured only when both its variable and selected positive
                 # level are present. Counting variables alone led to a validation error and
                 # stale output when a positive-level selection was removed.
                 if (length(private$.configuredTests()) < 2 ||
                     length(private$.pendingSlots()) > 0) {
+                    private$.clearWelcomeResults()
                     self$results$instructions$setVisible(TRUE)
                     # clinical_summary carries `visible: (showSummary)` in the .r.yaml;
                     # calling setVisible() here re-implemented that binding imperatively and
@@ -442,6 +463,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 private$.noticeList <- list()
                 on.exit(private$.renderNotices(), add = TRUE)
                 private$.diagLines <- character(0)
+                self$results$diagnostics$setContent("")
                 private$.boot_cache <- NULL
                 private$.degenerateCI <- FALSE
                 private$.preset_info <- NULL
@@ -475,6 +497,10 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     }
                     return()
                 }
+
+                # Direct R reuse does not rerun .init(); restore cleared option-owned rows.
+                if (isTRUE(private$.welcomeCleared))
+                    private$.initTables(private$.configuredTests())
 
                 if (nrow(self$data) == 0) {
                     jmvcore::reject(.("Data contains no rows"))

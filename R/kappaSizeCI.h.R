@@ -125,6 +125,7 @@ kappaSizeCIResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     "kappaSizeCIResults",
     inherit = jmvcore::Group,
     active = list(
+        resultTable = function() private$.items[["resultTable"]],
         methodology = function() private$.items[["methodology"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
@@ -144,6 +145,62 @@ kappaSizeCIResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "altayeDonnerKlarKappaRaters",
                     "altayeDonnerEliasziwKappaGOF",
                     "Byrt1993"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="resultTable",
+                title="Required Sample Size",
+                rows=1,
+                clearWith=list(
+                    "outcome",
+                    "citype",
+                    "kappa0",
+                    "kappaL",
+                    "kappaU",
+                    "props",
+                    "raters",
+                    "alpha"),
+                columns=list(
+                    list(
+                        `name`="outcome", 
+                        `title`="Outcome levels", 
+                        `type`="integer"),
+                    list(
+                        `name`="raters", 
+                        `title`="Raters", 
+                        `type`="integer"),
+                    list(
+                        `name`="props", 
+                        `title`="Category proportions", 
+                        `type`="text"),
+                    list(
+                        `name`="kappa0", 
+                        `title`="\u03BA\u2080", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="kappaL", 
+                        `title`="Lower limit", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="kappaU", 
+                        `title`="Upper limit", 
+                        `type`="number", 
+                        `format`="zto", 
+                        `visible`="(citype:two_sided)"),
+                    list(
+                        `name`="interval", 
+                        `title`="Interval", 
+                        `type`="text"),
+                    list(
+                        `name`="alpha", 
+                        `title`="Alpha", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="n", 
+                        `title`="Required N", 
+                        `type`="integer"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="methodology",
@@ -278,11 +335,18 @@ kappaSizeCIBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   output.
 #' @return A results object containing:
 #' \tabular{llllll}{
+#'   \code{results$resultTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$resultTable$asDF}
+#'
+#' \code{as.data.frame(results$resultTable)}
 #'
 #' @export
 kappaSizeCI <- function(

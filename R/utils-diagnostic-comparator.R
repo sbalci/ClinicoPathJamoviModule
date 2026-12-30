@@ -16,8 +16,7 @@
 # i18n-exempt: English fallback list; decision and decisioncompare, the analyses that show this
 #   text, translate every key in their own private$.diagText()
 .diagText <- list(
-  ref_interpretation = "Reference interpretation", ref_description = "Comparator description",
-  ref_target = "Target definition", ref_rules = "Positive and negative rules",
+  ref_interpretation = "Reference interpretation", ref_rules = "Positive and negative rules",
   ref_population = "Analysis population", ref_unit = "Sampling unit",
   ref_unit_value = "Independent cases; repeated reads require a reader/cluster analysis",
   not_specified = "Not specified",
@@ -66,9 +65,6 @@
   rows <- list(
     list(key = "Reference interpretation", label = text$ref_interpretation,
          value = text[[paste0("mode_", mode$type)]]),
-    list(key = "Comparator description", label = text$ref_description,
-         value = options$referenceDescription),
-    list(key = "Target definition", label = text$ref_target, value = options$targetDefinition),
     list(key = "Positive and negative rules", label = text$ref_rules, value = rule),
     list(key = "Analysis population", label = text$ref_population, value = population),
     list(key = "Sampling unit", label = text$ref_unit, value = text$ref_unit_value))

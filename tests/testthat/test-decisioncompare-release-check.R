@@ -176,8 +176,9 @@ test_that("comparator mode warns about sparse classes and splits exclusions", {
 test_that("comparator mode stops when a test has no determinate pair", {
   d <- rc_data()
   d$b <- factor(rep("ND", nrow(d)), levels = c("N", "P", "ND"))
-  a <- rc_run(referenceType = "consensus", excludeIndeterminate = TRUE, data = d)
-  expect_match(.native_notice_text(a$results), "No Determinate Cases", fixed = TRUE)
+  a <- rc_analysis(referenceType = "consensus", excludeIndeterminate = TRUE, data = d)
+  a$init()
+  expect_error(a$run(), "No Determinate Cases", fixed = TRUE)
   expect_equal(a$results$comparatorMetrics$rowCount, 0)
 })
 
@@ -192,8 +193,9 @@ test_that("comparator strata follow the factor level order and count missing str
 
 test_that("the reference or a compared test cannot be the stratifier", {
   for (s in c("gold", "a")) {
-    a <- rc_run(referenceType = "consensus", stratify = s)
-    expect_match(.native_notice_text(a$results), "Stratifier Reused", fixed = TRUE)
+    a <- rc_analysis(referenceType = "consensus", stratify = s)
+    a$init()
+    expect_error(a$run(), "Stratifier Reused", fixed = TRUE)
     expect_equal(a$results$comparatorMetrics$rowCount, 0)
   }
 })
@@ -204,8 +206,9 @@ test_that("a reference with a single test explains that a second test is needed"
 })
 
 test_that("a level-mapping failure has a title that fits every cause", {
-  a <- rc_run(test2Negative = "P")
-  expect_match(.native_notice_text(a$results), "Level Mapping Problem", fixed = TRUE)
+  a <- rc_analysis(test2Negative = "P")
+  a$init()
+  expect_error(a$run(), "Level Mapping Problem", fixed = TRUE)
 })
 
 test_that("labels starting with < stay visible in the ledger tables", {
@@ -218,22 +221,26 @@ test_that("labels starting with < stay visible in the ledger tables", {
 
 test_that("option-only tables are filled in .init() with readable values", {
   a <- rc_analysis(showValidationContext = TRUE, referenceType = "method",
-    cohortRole = "<external cohort")
+    cohortRole = "frozen")
   a$init()
   v <- a$results$validationContext$asDF
-  expect_equal(nrow(v), 7)
+  expect_equal(nrow(v), 5)
   expect_equal(v$value[v$setting == "Reference interpretation"], "Comparative method")
   expect_equal(v$value[v$setting == "Unit of observation"], "Not specified")
-  expect_equal(v$value[v$setting == "Cohort role"], "< external cohort")
-  expect_equal(a$results$referenceDefinition$rowCount, 6)
+  expect_equal(v$value[v$setting == "Cohort role"], "Frozen external / temporal evaluation")
+  expect_equal(a$results$referenceDefinition$rowCount, 4)
 })
 
-test_that("free-text options export as parseable R syntax", {
-  a <- rc_run(referenceDescription = 'Consensus of 3 "expert" \\ pathologists',
-    modelVersion = "C:\\models\\v2")
+# library-audit 2026-12-29 meddecide [LOW] DONE: the free-text boxes are menus; a level is the text left to quote
+test_that("quoted level names export as parseable R syntax", {
+  odd <- 'C:\\stain "3+"'
+  d <- rc_data()
+  levels(d$a)[levels(d$a) == "P"] <- odd
+  a <- rc_run(test1Positive = odd, cohortRole = "development", data = d)
   src <- a$asSource()
-  expect_no_error(parse(text = src))
-  expect_match(src, "referenceDescription = ", fixed = TRUE)
+  call <- parse(text = src)[[1]]
+  expect_identical(call$test1Positive, odd)
+  expect_identical(call$cohortRole, "development")
 })
 
 test_that("the radar closes on its first spoke and gaps are captioned", {
@@ -281,12 +288,13 @@ test_that("the second-test notice names no slot and fires for any single test sl
   expect_match(notices, "another test slot", fixed = TRUE)
 })
 
-test_that("every mapping problem is reported in one notice, reference included", {
+test_that("every mapping problem is reported in one error, reference included", {
   # Two real mapping errors (an empty box is no longer one: IR2-decisioncompare-04).
-  a <- rc_run(test1Negative = "P", test2Negative = "absent")
-  notices <- .native_notice_text(a$results)
-  expect_match(notices, "a: Choose different", fixed = TRUE)
-  expect_match(notices, "b: The negative level", fixed = TRUE)
+  a <- rc_analysis(test1Negative = "P", test2Negative = "absent")
+  a$init()
+  message <- tryCatch(a$run(), error = conditionMessage)
+  expect_match(message, "a: Choose different", fixed = TRUE)
+  expect_match(message, "b: The negative level", fixed = TRUE)
   a <- rc_run(goldPositive = NULL, test2Negative = NULL)
   expect_match(.native_notice_text(a$results), "Levels Not Yet Selected", fixed = TRUE)
   expect_match(.native_notice_text(a$results), "Reference positive, Test 2 negative level", fixed = TRUE)
@@ -296,7 +304,7 @@ test_that("the recorded rule keeps level labels with braces exactly", {
   d <- rc_data()
   d$a <- factor(ifelse(as.character(d$a) == "P", "{1+}", "N"), levels = c("N", "{1+}"))
   a <- rc_run(test1Positive = "{1+}", data = d)
-  rules <- a$results$referenceDefinition$asDF$value[4]
+  rules <- a$results$referenceDefinition$asDF$value[2]
   expect_match(rules, "a: positive = {1+}; negative = N", fixed = TRUE)
 })
 

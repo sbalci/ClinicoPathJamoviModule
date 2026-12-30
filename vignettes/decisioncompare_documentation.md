@@ -8,8 +8,6 @@ are required arguments of the R wrapper, including optional-test levels passed a
 |---|---|---|---|
 | `data` | Dataset supplied by jamovi | self$data → .prepareData() | All data-dependent outputs |
 | `referenceType` | ComboBox | .diagReferenceMode() → disease path (`legacy`, `disease`) or `.runComparator()` (`consensus`, `method`) | referenceDefinition; disease-path or comparator* outputs |
-| `referenceDescription` | TextBox | .diagReferenceDefinition() → displayed only | referenceDefinition |
-| `targetDefinition` | TextBox | .diagReferenceDefinition() → displayed only | referenceDefinition |
 | `gold` | VariablesListBox | .validateMappings() → .mapBinary() explicit positive/negative coding | levelMapping, referenceDefinition, every disease-path and comparator output |
 | `goldPositive` | LevelSelector | .validateMappings() → .mapBinary() explicit positive/negative coding | levelMapping, referenceDefinition, every disease-path and comparator output |
 | `goldNegative` | LevelSelector | .validateMappings() → .mapBinary() explicit positive/negative coding | levelMapping, referenceDefinition, every disease-path and comparator output |
@@ -43,10 +41,9 @@ are required arguments of the R wrapper, including optional-test levels passed a
 | `showReportSentence` | CheckBox | .generateReportSentence() | reportSentence |
 | `showDescriptiveReport` | CheckBox | Methods/results templates and descriptive ranking | clinicalReport |
 | `showValidationContext` | CheckBox | .init() → .dvProvenance() → shows/fills the provenance table | validationContext |
-| `cohortRole` | TextBox | .dvProvenance() → displayed only, not validated | validationContext |
-| `samplingDesign` | TextBox | .dvProvenance() → displayed only, not validated | validationContext |
-| `thresholdSource` | TextBox | .dvProvenance() → displayed only, not validated | validationContext |
-| `modelVersion` | TextBox | .dvProvenance() → displayed only, not validated | validationContext |
+| `cohortRole` | ComboBox | .dvProvenance() → displayed only, not validated | validationContext |
+| `samplingDesign` | ComboBox | .dvProvenance() → displayed only, not validated | validationContext |
+| `thresholdSource` | ComboBox | .dvProvenance() → displayed only, not validated | validationContext |
 | `analysisUnit` | TextBox | .dvProvenance() → displayed only, not validated | validationContext |
 
 Every selected variable needs distinct, explicit positive and negative levels (analysis 1.1.0);
@@ -56,10 +53,9 @@ through `comparatorCounts`, `comparatorPopulation`, `comparatorMetrics`, `compar
 `comparatorDifferences`, `comparatorStrata` and the three comparator plots; disease-only options
 (`pp`, `od`, `fnote`, `opa`, narrative panels) are disabled there.
 
-The six validation-provenance options (`showValidationContext`, default FALSE; `cohortRole`,
-`samplingDesign`, `thresholdSource`, `modelVersion`, `analysisUnit`, String, default `''`) are
-user-declared context. `validationContext` echoes them, with `referenceType` and
-`referenceDescription`, only when `showValidationContext` is ticked; nothing in them is
+The five validation-provenance options (`showValidationContext`, default FALSE; `cohortRole`,
+`samplingDesign` and `thresholdSource`, List, default `unspecified`; `analysisUnit`, String, default `''`)
+are user-declared context. `validationContext` echoes them, with `referenceType`, only when `showValidationContext` is ticked; nothing in them is
 checked and no estimate depends on them.
 
 No unused options were found. Some options operate through validation, visibility or plotting

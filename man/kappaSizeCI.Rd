@@ -59,11 +59,18 @@ output.}
 \value{
 A results object containing:
 \tabular{llllll}{
+\code{results$resultTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$resultTable$asDF}
+
+\code{as.data.frame(results$resultTable)}
 }
 \description{
 Number of subjects an interobserver agreement study needs for the

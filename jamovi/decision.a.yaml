@@ -42,16 +42,6 @@ options:
       description:
           R: Comparator interpretation; legacy preserves existing binary calculations. Consensus and method report agreement without disease-risk interpretation.
 
-    - name: referenceDescription
-      title: Comparator description
-      type: String
-      default: ''
-
-    - name: targetDefinition
-      title: Target definition
-      type: String
-      default: ''
-
     - name: gold
       title: Reference / comparator
       type: Variable
@@ -86,7 +76,7 @@ options:
             listing the levels found. The argument has no default; pass the level.
 
     - name: newtest
-      title: Test Under Evaluation
+      title: Test under evaluation
       type: Variable
       default: NULL
       suggested: [ nominal ]
@@ -345,22 +335,56 @@ options:
       title: Validation context
       type: Bool
       default: false
+    # library-audit 2026-12-29 meddecide [LOW] DONE: menus with enhancedROC's choices replace the free
+    #   text; modelVersion, referenceDescription and targetDefinition are removed
     - name: cohortRole
       title: Cohort role
-      type: String
-      default: ''
+      type: List
+      options:
+        - name: unspecified
+          title: Not specified
+        - name: development
+          title: Development / exploratory
+        - name: frozen
+          title: Frozen external / temporal evaluation
+      default: unspecified
+      description:
+          R: >
+            Declared role of this cohort, shown in the Validation Context table; not verified. "unspecified" (default) prints "Not specified".
     - name: samplingDesign
       title: Sampling design
-      type: String
-      default: ''
+      type: List
+      options:
+        - name: unspecified
+          title: Not specified
+        - name: consecutive
+          title: Consecutive
+        - name: enriched
+          title: Enriched
+        - name: positive_only
+          title: Positive only
+        - name: other
+          title: Other / unknown
+      default: unspecified
+      description:
+          R: >
+            Declared sampling design, shown in the Validation Context table; not verified. Enriched or case-control sampling distorts predictive values. "unspecified" (default) prints "Not specified".
     - name: thresholdSource
       title: Threshold source
-      type: String
-      default: ''
-    - name: modelVersion
-      title: Model version
-      type: String
-      default: ''
+      type: List
+      options:
+        - name: unspecified
+          title: Not specified
+        - name: prespecified
+          title: Prespecified independently
+        - name: development
+          title: Selected in development
+        - name: exploratory
+          title: Selected in evaluation data
+      default: unspecified
+      description:
+          R: >
+            Declared origin of any cutoff used to make a test binary, shown in the Validation Context table; not verified. "unspecified" (default) prints "Not specified".
     - name: analysisUnit
       title: Unit of observation
       type: String

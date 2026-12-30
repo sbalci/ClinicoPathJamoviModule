@@ -231,7 +231,7 @@ multi-category classifications with complex disagreement patterns.}
 \item{heatmapColorScheme}{Color palette for the heatmap. Every scheme shows
 the share of all cases in a cell on a fixed 0 to 100 percent scale, so
 color means frequency, on or off the diagonal, not agreement.
-Blue-White-Red: blue for empty or rare cells, white at half of all cases,
+Blue-white-red: blue for empty or rare cells, white at half of all cases,
 red above half. Traffic light: red for few cases through green for many, so
 a crowded off-diagonal cell is green too. Viridis is perceptually uniform
 and colorblind-safe (dark purple few, yellow many). Grayscale for
@@ -797,8 +797,8 @@ Agreed" status. 50 percent = simple majority, 75 percent = supermajority,
 100 percent = unanimous.}
 
 \item{loaThresholds}{For Detailed mode only: How to define 5 LoA
-categories. Custom = user-defined cutpoints. Quartiles/Tertiles =
-data-driven splits.}
+categories. Custom = user-defined cutoffs. Quartiles/Tertiles = data-driven
+splits.}
 
 \item{loaHighThreshold}{For Detailed mode with Custom thresholds only:
 Minimum  percent for "High" classification (e.g., 75 percent = >=12/16

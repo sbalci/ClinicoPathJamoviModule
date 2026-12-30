@@ -7,8 +7,6 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     public = list(
         initialize = function(
             referenceType = "legacy",
-            referenceDescription = "",
-            targetDefinition = "",
             gold = NULL,
             goldPositive = NULL,
             goldNegative = NULL,
@@ -42,10 +40,9 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
             showReportSentence = FALSE,
             showDescriptiveReport = FALSE,
             showValidationContext = FALSE,
-            cohortRole = "",
-            samplingDesign = "",
-            thresholdSource = "",
-            modelVersion = "",
+            cohortRole = "unspecified",
+            samplingDesign = "unspecified",
+            thresholdSource = "unspecified",
             analysisUnit = "", ...) {
 
             super$initialize(
@@ -63,14 +60,6 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "consensus",
                     "method"),
                 default="legacy")
-            private$..referenceDescription <- jmvcore::OptionString$new(
-                "referenceDescription",
-                referenceDescription,
-                default="")
-            private$..targetDefinition <- jmvcore::OptionString$new(
-                "targetDefinition",
-                targetDefinition,
-                default="")
             private$..gold <- jmvcore::OptionVariable$new(
                 "gold",
                 gold,
@@ -242,30 +231,39 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 "showValidationContext",
                 showValidationContext,
                 default=FALSE)
-            private$..cohortRole <- jmvcore::OptionString$new(
+            private$..cohortRole <- jmvcore::OptionList$new(
                 "cohortRole",
                 cohortRole,
-                default="")
-            private$..samplingDesign <- jmvcore::OptionString$new(
+                options=list(
+                    "unspecified",
+                    "development",
+                    "frozen"),
+                default="unspecified")
+            private$..samplingDesign <- jmvcore::OptionList$new(
                 "samplingDesign",
                 samplingDesign,
-                default="")
-            private$..thresholdSource <- jmvcore::OptionString$new(
+                options=list(
+                    "unspecified",
+                    "consecutive",
+                    "enriched",
+                    "positive_only",
+                    "other"),
+                default="unspecified")
+            private$..thresholdSource <- jmvcore::OptionList$new(
                 "thresholdSource",
                 thresholdSource,
-                default="")
-            private$..modelVersion <- jmvcore::OptionString$new(
-                "modelVersion",
-                modelVersion,
-                default="")
+                options=list(
+                    "unspecified",
+                    "prespecified",
+                    "development",
+                    "exploratory"),
+                default="unspecified")
             private$..analysisUnit <- jmvcore::OptionString$new(
                 "analysisUnit",
                 analysisUnit,
                 default="")
 
             self$.addOption(private$..referenceType)
-            self$.addOption(private$..referenceDescription)
-            self$.addOption(private$..targetDefinition)
             self$.addOption(private$..gold)
             self$.addOption(private$..goldPositive)
             self$.addOption(private$..goldNegative)
@@ -302,13 +300,10 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
             self$.addOption(private$..cohortRole)
             self$.addOption(private$..samplingDesign)
             self$.addOption(private$..thresholdSource)
-            self$.addOption(private$..modelVersion)
             self$.addOption(private$..analysisUnit)
         }),
     active = list(
         referenceType = function() private$..referenceType$value,
-        referenceDescription = function() private$..referenceDescription$value,
-        targetDefinition = function() private$..targetDefinition$value,
         gold = function() private$..gold$value,
         goldPositive = function() private$..goldPositive$value,
         goldNegative = function() private$..goldNegative$value,
@@ -345,12 +340,9 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
         cohortRole = function() private$..cohortRole$value,
         samplingDesign = function() private$..samplingDesign$value,
         thresholdSource = function() private$..thresholdSource$value,
-        modelVersion = function() private$..modelVersion$value,
         analysisUnit = function() private$..analysisUnit$value),
     private = list(
         ..referenceType = NA,
-        ..referenceDescription = NA,
-        ..targetDefinition = NA,
         ..gold = NA,
         ..goldPositive = NA,
         ..goldNegative = NA,
@@ -387,7 +379,6 @@ decisioncompareOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
         ..cohortRole = NA,
         ..samplingDesign = NA,
         ..thresholdSource = NA,
-        ..modelVersion = NA,
         ..analysisUnit = NA)
 )
 
@@ -514,8 +505,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -547,8 +536,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -581,8 +568,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -615,8 +600,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -657,8 +640,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -691,8 +672,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -733,8 +712,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -767,8 +744,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -860,8 +835,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `type`="number")),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -931,8 +904,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `type`="text")),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1009,8 +980,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `format`="pc")),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1067,8 +1036,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `type`="text")),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1127,8 +1094,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `format`="zto,pvalue")),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1154,8 +1119,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (plot) || referenceType:disease && (plot))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "plot",
                     "gold",
                     "goldPositive",
@@ -1184,8 +1147,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (radarplot) || referenceType:disease && (radarplot))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "radarplot",
                     "gold",
                     "goldPositive",
@@ -1214,8 +1175,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (heatmap) || referenceType:disease && (heatmap))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "heatmap",
                     "gold",
                     "goldPositive",
@@ -1239,8 +1198,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (statComp && showSummary) || referenceType:disease && (statComp && showSummary))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1266,8 +1223,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (statComp && showReportSentence) || referenceType:disease && (statComp && showReportSentence))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1293,8 +1248,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (showExplanations) || referenceType:disease && (showExplanations))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "showExplanations")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -1303,8 +1256,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (showDescriptiveReport) || referenceType:disease && (showDescriptiveReport))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1330,19 +1281,15 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:legacy && (showExplanations) || referenceType:disease && (showExplanations))",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "showExplanations")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="referenceDefinition",
-                title="Reference and Target",
+                title="Reference Definition",
                 visible=TRUE,
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1382,8 +1329,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1431,8 +1376,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1488,8 +1431,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1555,8 +1496,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 visible="(referenceType:consensus || referenceType:method)",
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1587,8 +1526,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1661,8 +1598,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                 rows=0,
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1723,8 +1658,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "ggplot2"),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1759,8 +1692,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "ggplot2"),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1795,8 +1726,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "ggplot2"),
                 clearWith=list(
                     "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
                     "gold",
                     "goldPositive",
                     "goldNegative",
@@ -1829,10 +1758,8 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "cohortRole",
                     "samplingDesign",
                     "thresholdSource",
-                    "modelVersion",
                     "analysisUnit",
-                    "referenceType",
-                    "referenceDescription"),
+                    "referenceType"),
                 columns=list(
                     list(
                         `name`="setting", 
@@ -1903,13 +1830,6 @@ decisioncompareBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #' @param referenceType Comparator interpretation; legacy retains diagnostic
 #'   terminology. All modes require explicit positive and negative levels.
 #'   Consensus and method report agreement without disease-risk interpretation.
-#' @param referenceDescription Free text describing the reference or
-#'   comparator (e.g. consensus of three pathologists); displayed in the
-#'   Reference and target table and, when shown, the Validation context table;
-#'   not validated.
-#' @param targetDefinition Free text defining the target condition the
-#'   positive level represents; displayed in the Reference and target table
-#'   only, not validated.
 #' @param gold The reference variable; its interpretation is selected
 #'   separately.
 #' @param goldPositive The positive reference level; disease interpretation
@@ -1973,19 +1893,17 @@ decisioncompareBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #' @param showDescriptiveReport Boolean to show the longer descriptive report
 #'   templates.
 #' @param showValidationContext Display the user-declared validation context
-#'   (cohort role, sampling design, threshold source, model version, unit of
-#'   observation) with the reference interpretation and comparator description
-#'   in the Validation context table.
-#' @param cohortRole Declared role of this cohort (e.g. development, internal
-#'   or external validation); displayed only, not verified.
-#' @param samplingDesign Declared sampling design (e.g. consecutive,
-#'   case-control); displayed only, not verified. Case-control sampling distorts
-#'   predictive values.
-#' @param thresholdSource Declared origin of any cut-off used to make the
-#'   tests binary (e.g. prespecified, chosen in this sample); displayed only,
-#'   not verified.
-#' @param modelVersion Declared version of the test, assay or algorithm;
-#'   displayed only, not verified.
+#'   (cohort role, sampling design, threshold source, unit of observation) with
+#'   the reference interpretation in the Validation Context table.
+#' @param cohortRole Declared role of this cohort, shown in the Validation
+#'   Context table; not verified. "unspecified" (default) prints "Not
+#'   specified".
+#' @param samplingDesign Declared sampling design, shown in the Validation
+#'   Context table; not verified. Enriched or case-control sampling distorts
+#'   predictive values. "unspecified" (default) prints "Not specified".
+#' @param thresholdSource Declared origin of any cutoff used to make a test
+#'   binary, shown in the Validation Context table; not verified. "unspecified"
+#'   (default) prints "Not specified".
 #' @param analysisUnit Declared unit each row represents (e.g. case, patient,
 #'   lesion); displayed only, not verified. This analysis assumes independent
 #'   rows.
@@ -2036,8 +1954,6 @@ decisioncompareBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 decisioncompare <- function(
     data,
     referenceType = "legacy",
-    referenceDescription = "",
-    targetDefinition = "",
     gold = NULL,
     goldPositive,
     goldNegative,
@@ -2071,10 +1987,9 @@ decisioncompare <- function(
     showReportSentence = FALSE,
     showDescriptiveReport = FALSE,
     showValidationContext = FALSE,
-    cohortRole = "",
-    samplingDesign = "",
-    thresholdSource = "",
-    modelVersion = "",
+    cohortRole = "unspecified",
+    samplingDesign = "unspecified",
+    thresholdSource = "unspecified",
     analysisUnit = "") {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
@@ -2102,8 +2017,6 @@ decisioncompare <- function(
 
     options <- decisioncompareOptions$new(
         referenceType = referenceType,
-        referenceDescription = referenceDescription,
-        targetDefinition = targetDefinition,
         gold = gold,
         goldPositive = goldPositive,
         goldNegative = goldNegative,
@@ -2140,7 +2053,6 @@ decisioncompare <- function(
         cohortRole = cohortRole,
         samplingDesign = samplingDesign,
         thresholdSource = thresholdSource,
-        modelVersion = modelVersion,
         analysisUnit = analysisUnit)
 
     analysis <- decisioncompareClass$new(

@@ -543,7 +543,7 @@ items:
         - name: rationale
           title: 'Interpretation'
           type: text
-      description: 'Sample-dependent descriptive ranking of eligible exact-pattern rules, single tests and named testing strategies by observed Youden index; this is not a clinical guide or validated recommendation'
+      description: 'Sample-dependent descriptive ranking of eligible exact-pattern rules, single tests and named testing strategies by observed Youden''s index; this is not a clinical guide or validated recommendation'
 
     - name: addedPattern
       title: 'Test Pattern Column'

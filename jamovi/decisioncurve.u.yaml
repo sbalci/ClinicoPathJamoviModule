@@ -50,7 +50,7 @@ children:
         margin: large
         children:
           - type: Label
-            label: Threshold range
+            label: Threshold settings
             children:
               - type: ComboBox
                 name: thresholdRange

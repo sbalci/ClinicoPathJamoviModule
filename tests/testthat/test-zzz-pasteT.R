@@ -1,4 +1,4 @@
-# .pasteT() must behave exactly like the paste0() call it replaces (tools/i18n_wrap_templates.py).
+# .pasteT() must behave like the paste0() call it replaces (tools/i18n_wrap_templates.py), except for an empty result.
 test_that(".pasteT reproduces paste0 for scalars, vectors, NULL and numbers, and follows the template order", {
   ns <- intersect(c("ClinicoPath", "jsurvival", "meddecide", "OncoPath", "jjstatsplot", "ClinicoPathDescriptives"),
                   loadedNamespaces())
@@ -12,7 +12,8 @@ test_that(".pasteT reproduces paste0 for scalars, vectors, NULL and numbers, and
   expect_identical(pasteT("Shown{extra}.", extra = nothing), paste0("Shown", nothing, "."))
   expect_identical(pasteT("Shown{extra}.", extra = if (FALSE) " twice"), "Shown.")
   expect_identical(pasteT("{a}{b}", a = 0.1 + 0.2, b = 100000), paste0(0.1 + 0.2, 100000))
-  expect_identical(pasteT("{x}", x = character(0)), paste0(character(0)))
+  # The one difference from paste0(): nothing to paste gives "", not character(0) (R/utils.R, since 2026-12-19).
+  expect_identical(pasteT("{x}", x = character(0)), "")
   expect_identical(pasteT("no placeholders here"), "no placeholders here")
   expect_identical(pasteT("{b} sonra {a}", a = "ilk", b = "ikinci"), "ikinci sonra ilk")   # a translation may reorder
   expect_identical(pasteT("{a} and {a}", a = "x"), "x and x")

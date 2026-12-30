@@ -15,8 +15,6 @@ items:
       visible: (referenceType:legacy && (length(gold) == 0 || length(newtest) == 0 || length(goldPositive) == 0 || length(testPositive) == 0) || referenceType:disease && (length(gold) == 0 || length(newtest) == 0 || length(goldPositive) == 0 || length(testPositive) == 0))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -47,8 +45,6 @@ items:
           type: integer
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -73,8 +69,6 @@ items:
           type: integer
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -102,8 +96,6 @@ items:
           type: number
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - gold
           - newtest
           - goldPositive
@@ -111,8 +103,9 @@ items:
           - goldNegative
           - testNegative
 
+    # library-audit 2026-12-29 meddecide [LOW] DONE: tables that had an empty title are named
     - name:  nTable
-      title: 'n'
+      title: 'Counts'
       type: Table
       visible: (referenceType:legacy || referenceType:disease)
       swapRowsColumns: true
@@ -144,8 +137,6 @@ items:
           type: number
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - pp
           - pprob
           - gold
@@ -158,7 +149,7 @@ items:
           - Ying2020
 
     - name:  ratioTable
-      title: ''
+      title: 'Diagnostic Test Performance'
       type: Table
       visible: (referenceType:legacy || referenceType:disease)
       swapRowsColumns: true
@@ -199,8 +190,6 @@ items:
           type: number
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - pp
           - pprob
           - gold
@@ -226,8 +215,6 @@ items:
       visible: (referenceType:legacy && (od) || referenceType:disease && (od))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -260,8 +247,6 @@ items:
           format: pc
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - pp
           - pprob
           - gold
@@ -278,7 +263,7 @@ items:
           - Pewsner2004
 
     - name: epirTable_number
-      title: ''
+      title: 'Likelihood Ratios and Related Measures with 95% CI'
       type: Table
       visible: (referenceType:legacy && (ci) || referenceType:disease && (ci))
       rows: 0
@@ -299,8 +284,6 @@ items:
           type: number
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - pp
           - pprob
           - gold
@@ -330,8 +313,6 @@ items:
       visible: (referenceType:legacy && (fagan) || referenceType:disease && (fagan))
       clearWith:
           - referenceType
-          - referenceDescription
-          - targetDefinition
           - pp
           - pprob
           - fagan
@@ -352,8 +333,6 @@ items:
       visible: (referenceType:legacy && (showNaturalLanguage) || referenceType:disease && (showNaturalLanguage))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - pp
         - pprob
         - gold
@@ -375,8 +354,6 @@ items:
       visible: (referenceType:legacy && (showClinicalInterpretation) || referenceType:disease && (showClinicalInterpretation))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - pp
         - pprob
         - gold
@@ -400,8 +377,6 @@ items:
       visible: (referenceType:legacy && (showReportTemplate) || referenceType:disease && (showReportTemplate))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - pp
         - pprob
         - gold
@@ -425,8 +400,6 @@ items:
       visible: (referenceType:legacy && (showAboutAnalysis) || referenceType:disease && (showAboutAnalysis))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -454,8 +427,6 @@ items:
       visible: (referenceType:legacy && (showMisclassified) || referenceType:disease && (showMisclassified))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -481,8 +452,6 @@ items:
           format: pc
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -507,8 +476,6 @@ items:
           type: text
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -534,8 +501,6 @@ items:
           type: text
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -550,8 +515,6 @@ items:
       visible: (referenceType:legacy && (showMisclassified) || referenceType:disease && (showMisclassified))
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -567,8 +530,6 @@ items:
       measureType: nominal
       clearWith:
         - referenceType
-        - referenceDescription
-        - targetDefinition
         - gold
         - newtest
         - goldPositive
@@ -578,11 +539,11 @@ items:
 
 
     - name: referenceDefinition
-      title: Reference and Target
+      title: Reference Definition
       type: Table
       visible: true
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
       columns:
         - name: setting
           title: "Setting"
@@ -596,7 +557,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
       columns:
         - name: test
           title: "Test"
@@ -616,7 +577,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
       columns:
         - name: test
           title: "Test"
@@ -636,7 +597,7 @@ items:
       type: Table
       visible: (referenceType:consensus || referenceType:method)
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
       columns:
         - name: test
           title: "Test"
@@ -670,14 +631,14 @@ items:
       title: Comparator Interpretation
       type: Html
       visible: (referenceType:consensus || referenceType:method)
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
 
     - name: comparatorCases
       title: Discordant Comparator Calls
       type: Table
       visible: (referenceType:consensus && (showMisclassified) || referenceType:method && (showMisclassified))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications, maxCasesShow]
+      clearWith: [referenceType, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications, maxCasesShow]
       columns:
         - name: row
           title: "Row"
@@ -701,10 +662,8 @@ items:
       - cohortRole
       - samplingDesign
       - thresholdSource
-      - modelVersion
       - analysisUnit
       - referenceType
-      - referenceDescription
       columns:
       - name: setting
         title: Setting

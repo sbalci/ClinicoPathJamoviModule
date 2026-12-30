@@ -409,14 +409,6 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             warn
         },
 
-        # One Methodology panel block: a bold title, then the sentences. The translucent rgba fill and
-        # `color: inherit` sit in one literal so it reads on the dark theme (review guide, theme-safe
-        # HTML). Warnings are native banners now (.buildNotices), so only the note style is left.
-        .block = function(kind, title, ...) {
-            paste0("<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>",
-                   "<b>", .("Note"), ": ", title, "</b> ", paste(c(...), collapse = " "), "</div>")
-        },
-
         # IR-04: TRUE when some design within the option limits (n 1e6, alpha 0.20, the current number of
         # raters up to 6: jamovi/kappaSizeFixedN.a.yaml, pinned by a test) has an expected lower bound of at
         # least 0.40, so "enrol more subjects, add raters, or relax the significance level" can be followed.
@@ -449,6 +441,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
         # caveats are always shown and the method detail waits for showExplanations (F2); a sentence
         # about the Summary panel appears only while that panel is shown. The builder defaults show
         # everything; .run() passes the two options.
+        # library-audit 2026-12-29 meddecide [LOW] DONE: the caveats are native INFO notices, not a blue "Note:" box
+        #   beside the native warnings. Returns list(notices, html); html is "" while showExplanations is off.
         .buildMethodology = function(outcome, raters, alpha, rml = "na", sparse_cells = FALSE,
                                      engine_sparse = FALSE, show_details = TRUE, show_summary = TRUE,
                                      engine_ok = TRUE) {
@@ -458,20 +452,20 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 "100(1 - alpha)%"
             reest <- private$.reestimationApplies(outcome, raters)
 
-            caveats <- private$.block("info",
+            caveats <- lapply(list(c(
                 .("This is a planning expectation, not a guarantee."),
                 # The bound conditions on the proportions too: two raters, n 250, observed kappa exactly
                 # 0.6 give 0.510 at prevalence .5 and 0.489 at .2 (/fix-function 2026-10-17).
                 .("This bound assumes the anticipated kappa and category proportions. The observed lower limit can be higher or lower."),
+                .("Note that the anticipated kappa here is the agreement you expect to observe, not a null hypothesis value as it is in kappaSizePower."),
+                if (reest && identical(rml, "failed"))
+                    .("For this design the proportions could not be re-estimated, so the bound holds them at their anticipated values only.")), c(
                 # As kappaSizeCI: ClinicoPath's own agreement analysis gives Cohen's kappa a Wald or
                 # Fisher-z interval, not this one (R/agreement.b.R, 2026-10-16).
                 .("This bound is for the model-based goodness-of-fit interval; the Wald, Fisher-z or bootstrap intervals that agreement software usually reports for Cohen's or Fleiss' kappa can give a different lower limit for the same data. Report the goodness-of-fit interval, or plan for the interval that will be reported."),
                 # VAL-03, as kappaSizeCI sizes n (IR-kappaSizeCI-01): the bound holds whichever way the
                 # study is analysed, but only when the restricted fit ran.
-                if (reest && identical(rml, "failed"))
-                    .("For this design the proportions could not be re-estimated, so the bound holds them at their anticipated values only."),
-                .("For any pair of raters this kappa equals Cohen's kappa when the raters share the same category frequencies (no rater bias); when their frequencies differ, it does not."),
-                .("Note that the anticipated kappa here is the agreement you expect to observe, not a null hypothesis value as it is in kappaSizePower."),
+                .("For any pair of raters this kappa equals Cohen's kappa when the raters share the same category frequencies (no rater bias); when their frequencies differ, it does not.")), c(
                 # The engine prints its own "expected cell count is less than five" line into the
                 # Summary pane from a DIFFERENT and looser check - kappaSize inspects the category
                 # proportions typed (for a binary design only props[1]), not the goodness-of-fit
@@ -480,12 +474,13 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 if (isTRUE(show_summary) && isTRUE(engine_sparse))
                     .("The Summary panel's line 'At least one expected cell count is less than five' comes from a separate and looser check: kappaSize applies it to the category proportions you entered (for a binary outcome, to the first proportion only), not to the goodness-of-fit cells the chi-square divides by, and those empty out long before any category proportion does. Seeing one warning without the other is expected."),
                 if (isTRUE(show_summary) && isTRUE(sparse_cells))
-                    .("The Sparse categories warning above is the check that matters for the bound, because it is the one computed on the goodness-of-fit cells."))
+                    .("The Sparse categories warning above is the check that matters for the bound, because it is the one computed on the goodness-of-fit cells."))),
+                function(s) if (length(s)) list(type = "INFO", content = paste(s, collapse = " ")))
+            caveats <- Filter(Negate(is.null), caveats)
 
-            if (!isTRUE(show_details)) return(caveats)
+            if (!isTRUE(show_details)) return(list(notices = caveats, html = ""))
 
-            details <- private$.block("info",
-                .("Methodology."),
+            details <- c(
                 .fmt(
                     .("With the sample size already fixed, this reports the expected lower bound of the one-sided {level} goodness-of-fit confidence interval for the intraclass (Fleiss-type) kappa of the common-correlation model, on the models of Donner and Eliasziw (two raters, binary outcome), Altaye, Donner and Klar (binary outcome, more raters) and Altaye, Donner and Eliasziw (three to five categories), in the confidence-interval approach of Rotondi and Donner implemented in the kappaSize package; for two raters with equal marginal frequencies this kappa coincides with Cohen's kappa."),
                     level = conf_pct),
@@ -515,7 +510,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 if (reest)
                     .("When the study is analyzed, estimate the category prevalences by maximum likelihood at each candidate value of kappa. With three or more raters or categories, plugging in the overall proportions of ratings instead can give an interval that covers kappa less often than stated (about 0.86 to 0.94 instead of 0.95 in the designs simulated for this analysis), generally more so with more raters or categories. Balanced categories do not prevent it: with four equally common categories and four raters the plug-in interval covered kappa about 0.88 of the time."))
 
-            paste0(caveats, details)
+            list(notices = caveats,
+                 html = paste0("<p><b>", .("Methodology."), "</b> ", paste(details, collapse = " "), "</p>"))
         },
 
         # Human-readable list: "0.20 and 0.80" or "0.20, 0.30 and 0.50"
@@ -624,6 +620,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
         # `outcome = "2", kappa0 = {<code>; 0.6}, alpha` exported a call that ran <code>.
         .sourcifyOption = function(option) {
             if (!option$name %in% names(formals(kappaSizeFixedN))) return("")
+            # Every declared argument is scalar; restored vectors bypass scalar string escaping.
+            if (length(option$value) != 1L) return("")
             src <- kappaSizeSourcifyOption(option)
             if (is.null(src)) super$.sourcifyOption(option) else src
         },
@@ -676,6 +674,12 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # --- Populate outputs ---------------------------------------------
             # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
             #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
+            # The limit is rounded down as in the sentence below, so 0.3996 never reads as 0.400.
+            self$results$resultTable$setRow(rowNo = 1, values = list(
+                outcome = outcome, raters = raters,
+                props = paste(vapply(props_used, function(p) base::format(signif(p, 4), scientific = FALSE,
+                                                                         trim = TRUE), ""), collapse = ", "),
+                kappa0 = kappa0, alpha = alpha, n = n, lower = as.numeric(private$.fmtBound(bound))))
             self$results$text1$setContent("")
             self$results$text_summary$setContent("")
             self$results$text2$setContent("")
@@ -737,6 +741,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     if (outcome == 2) engine$props <- round(props_used[1], 10)
                     # The engine prints its marginal cell-count warning once per rare category (five
                     # times for five levels); keep the first, the Sparse categories banner carries the real check.
+                    # printed-output: .run the kappaSize summary, only when Show summary is on; the answer is in resultTable
                     lines <- utils::capture.output(summary(engine))
                     lines <- lines[!(duplicated(lines) & grepl("expected cell count", lines, fixed = TRUE))]
                     engine_sparse <- any(grepl("expected cell count", lines, fixed = TRUE))
@@ -823,11 +828,12 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 kappa0        = kappa0,
                 liftable      = liftable,
                 min_prop      = min(props_used))
-            # Also hides an earlier run's banners when this run raises none.
-            .renderNativeNotices(self, warn)
-            self$results$methodology$setContent(private$.buildMethodology(
+            meth <- private$.buildMethodology(
                 outcome, raters, alpha, rml = rml$status, sparse_cells = sparse,
                 engine_sparse = engine_sparse, show_details = show_details,
-                show_summary = show_summary, engine_ok = engine_ok))
+                show_summary = show_summary, engine_ok = engine_ok)
+            # Also hides an earlier run's banners.
+            .renderNativeNotices(self, c(warn, meth$notices))
+            self$results$methodology$setContent(meth$html)
         })
 )

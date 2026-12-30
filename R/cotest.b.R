@@ -486,7 +486,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
                             test_names[k]), "warning")
                     } else if (sum_ss[k] < 1.1) {
                         private$.addNotice(sprintf(
-                            .("%s has low discriminatory power (sensitivity plus specificity below 1.1, i.e. a Youden index below 0.1). Check its likelihood ratios in the Test Parameters table: an operating point close to the chance diagonal can still give an informative LR+ or LR- when sensitivity and specificity are very unequal."),
+                            .("%s has low discriminatory power (sensitivity plus specificity below 1.1, i.e. Youden's index below 0.1). Check its likelihood ratios in the Test Parameters table: an operating point close to the chance diagonal can still give an informative LR+ or LR- when sensitivity and specificity are very unequal."),
                             test_names[k]), "warning")
                     }
                 }

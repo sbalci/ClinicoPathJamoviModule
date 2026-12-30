@@ -15,6 +15,7 @@ Compare Medical Decision Tests
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-decisioncompareClass-initialize}{\code{decisioncompareClass$new()}}
     \item \href{#method-decisioncompareClass-clone}{\code{decisioncompareClass$clone()}}
   }
 }
@@ -48,9 +49,19 @@ Compare Medical Decision Tests
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>decisioncompareBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-decisioncompareClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-decisioncompareClass-initialize}{}}}
+\subsection{\code{decisioncompareClass$new()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{decisioncompareClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-decisioncompareClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-decisioncompareClass-clone}{}}}

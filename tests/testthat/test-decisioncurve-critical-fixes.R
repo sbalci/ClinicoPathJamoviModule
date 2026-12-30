@@ -401,7 +401,9 @@ test_that("renderers do not accumulate notices across resizes", {
 
 # --- /release-review-function pass (2026-08-24) ----------------------------------------------
 
-test_that("a failed run leaves NO plot state, so the previous cohort's curves cannot reappear", {
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: a refusal keeps the greyed previous results; only a
+# pending choice, which raises no error over them, has to wipe the plot state
+test_that("a pending choice leaves NO plot state and a refusal leaves the results as they were", {
     # Regression from the plot-state mechanism: .run() cleared the private fields on an early
     # return but not image$state, and .restoreFromState() then faithfully rehydrated the
     # PREVIOUS cohort. jamovi persists image state across run cycles (Image$fromProtoBuf only
@@ -421,8 +423,16 @@ test_that("a failed run leaves NO plot state, so the previous cohort's curves ca
     df2 <- df; df2$good_model[9:nrow(df2)] <- NA
     b <- ClinicoPath:::decisioncurveClass$new(options = opts, data = df2)
     b$results$dcaPlot$setState(st)                 # jamovi hands the old state back
-    invisible(tryCatch(b$.__enclos_env__$private$.run(), error = function(e) NULL))
+    expect_error(b$.__enclos_env__$private$.run())
+    expect_identical(b$results$dcaPlot$state, st)
 
+    # the predictors are removed: no error, so the old curves must go
+    pending <- ClinicoPath:::decisioncurveOptions$new(
+        outcome = "outcome", outcomePositive = "Event", models = NULL,
+        decisionRuleVar = NULL, decisionRulePositive = NULL, showPlot = TRUE)
+    b <- ClinicoPath:::decisioncurveClass$new(options = pending, data = df)
+    b$results$dcaPlot$setState(st)
+    expect_no_error(b$.__enclos_env__$private$.run())
     expect_null(b$results$dcaPlot$state)           # the run wiped it
     grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
     expect_false(b$.__enclos_env__$private$.plotDCA(

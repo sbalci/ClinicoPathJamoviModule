@@ -195,7 +195,8 @@ test_that("C1 paired agreement comparison refuses continuous measurements", {
     d <- ki67()
     t <- agreement_run(d, vars = c("A1", "A2"), pairedAgreementTest = TRUE,
                        conditionBVars = c("B1", "B2"))$results$pairedAgreementGroup$pairedAgreementTable
-    expect_equal(t$rowCount, 0)                                   # was 0.000 vs 0.017, "no difference"
+    expect_equal(as.character(unlist(t$rowKeys)), c("pct_agree", "kappa"))
+    for (key in t$rowKeys) expect_true(agreement_blank_row(t, key, "metric"))  # was 0.000 vs 0.017, "no difference"
     expect_match(agreement_subanalysis_notice(t), "continuous measurements", fixed = TRUE)
 })
 

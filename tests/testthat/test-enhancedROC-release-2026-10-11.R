@@ -218,7 +218,7 @@ test_that("F-10: minimum sensitivity/specificity with Youden off are announced, 
     expect_length(w, 1L)
     expect_identical(w[[1]]$type, "WARNING")
     expect_match(w[[1]]$content, "The minimum sensitivity (0.9) and minimum specificity (0)", fixed = TRUE)
-    expect_match(w[[1]]$content, "Turn Youden index optimization on", fixed = TRUE)
+    expect_match(w[[1]]$content, "Turn Youden's index optimization on", fixed = TRUE)
 
     # The documented criterion is unchanged: closest to (0, 1) over all thresholds (independent
     # brute force over the midpoints, smallest cutoff among ties).
@@ -248,8 +248,8 @@ test_that("F-12: the copy-ready Results sentence prints the cut-point to 4 signi
     j <- vapply(cand, function(c) mean(x1 >= c) + mean(x0 < c) - 1, 0)
     expect_true(any(abs(cand[abs(j - max(j)) < 1e-12] - cut) < 1e-24))
     report <- a$results$results$clinicalReport$content
-    expect_match(report, sprintf("At the cutoff that maximized the Youden index, %s, sensitivity", signif(cut, 4)), fixed = TRUE)
-    expect_false(grepl("Youden index, 0.000,", report, fixed = TRUE))
+    expect_match(report, sprintf("At the cutoff that maximized Youden's index, %s, sensitivity", signif(cut, 4)), fixed = TRUE)
+    expect_false(grepl("Youden's index, 0.000,", report, fixed = TRUE))
 })
 
 test_that("F-24: internal validation keeps the bootstrap result when CV cannot run as asked", {
@@ -600,9 +600,9 @@ test_that("F-17: imbalance texts no longer call PRC 'more reliable' or blame spe
     expect_false(grepl("may be misleading", ext, fixed = TRUE))
 })
 
-test_that("F-18: the Performance Summary restates the Youden index without unsourced band words", {
+test_that("F-18: the Performance Summary restates Youden's index without unsourced band words", {
     tb <- rel11_obj(rel11_k(), outcome = "y", positiveClass = "Malignant", predictors = "m")$results$results$optimalCutoffSummary
-    expect_identical(tb$asDF$clinical_recommendation, "Youden index 0.70 at this cutoff (sensitivity 0.90, specificity 0.80).")
+    expect_identical(tb$asDF$clinical_recommendation, "Youden's index 0.70 at this cutoff (sensitivity 0.90, specificity 0.80).")
 })
 
 test_that("F-19 / F-42 / F-43: the instructions drop survival status, the 'healthy' NPV and 'Full statistical analysis'", {
@@ -707,7 +707,7 @@ test_that("F-53: the Methods give the cited sources' own conclusions", {
     me <- function(...) rel11_obj(rel11_k(), outcome = "y", positiveClass = "Malignant", predictors = "m",
                                   comprehensive_output = TRUE, ...)$results$results$methodsExplanation$content
     expect_match(me(), "this empirical estimator, the most commonly used, had the worst overall bias and root mean square error", fixed = TRUE)
-    expect_match(me(youdenOptimization = FALSE), "only the Youden index is optimal with respect to the overall misclassification rate", fixed = TRUE)
+    expect_match(me(youdenOptimization = FALSE), "only Youden's index is optimal with respect to the overall misclassification rate", fixed = TRUE)
 })
 
 test_that("FIX-B nit: the single-case bootstrap line does not call DeLong's standard error 0", {

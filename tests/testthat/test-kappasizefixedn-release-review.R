@@ -221,7 +221,8 @@ test_that("the Notes panel states the method and the kappa0 hazard", {
     build <- function(...) .kappa_built(a$.__enclos_env__$private$.buildNotices(...))
 
     # the method statement is its own panel at the foot of the results (2026-10-17)
-    plain <- a$.__enclos_env__$private$.buildMethodology(outcome = 2, raters = 2, alpha = 0.05)
+    # (caveats as INFO banners, method text as Html, since 2026-12-29)
+    plain <- .kappa_built(a$.__enclos_env__$private$.buildMethodology(outcome = 2, raters = 2, alpha = 0.05))
     expect_match(plain, "Methodology")
     expect_match(plain, "intraclass \\(Fleiss-type\\) kappa")
     expect_match(plain, "steps of 0.001")
@@ -351,7 +352,7 @@ test_that("the Notes panel says the bound is a best case, not a guarantee", {
     # kappaL is what the study reaches only if the observed agreement lands exactly on
     # kappa0; about half of such studies do worse. Without this a planner reads the bound
     # as a floor the study is guaranteed to clear.
-    notes <- fn_run()$methodology$content
+    notes <- .kappa_warnings(fn_run())
     expect_match(notes, "assumes the anticipated kappa", fixed = TRUE)
     # and only if the proportions are the anticipated ones: observed kappa exactly 0.6, n 250, two raters gives
     # 0.510 at prevalence .5 and 0.489 at .2 (/fix-function 2026-10-17)
@@ -595,7 +596,7 @@ test_that("the Methodology panel sits at the foot and warnings are banners above
     items <- vapply(y$items, function(i) i$name, "")
     expect_identical(items[length(items)], "methodology")
     res <- fn_run()   # no warning at these settings
-    expect_length(.native_notices(res), 0L)
+    expect_setequal(.native_notice_types(res), "INFO")   # the planning caveats only
     expect_match(res$methodology$content, "Methodology", fixed = TRUE)
     warned <- fn_run(kappa0 = 0.2, props = "0.5", n = 30)
     expect_match(.kappa_warnings(warned), "The expected lower bound is at or below zero.", fixed = TRUE)
@@ -606,11 +607,11 @@ test_that("the Summary-panel cross-reference appears only when kappaSize printed
     line <- "The Summary panel's line 'At least one expected cell count is less than five'"
     sparse <- fn_run(outcome = "5", kappa0 = 0.60, props = "0.01, 0.04, 0.15, 0.30, 0.50", n = 20)
     expect_match(sparse$text_summary$content, "expected cell count is less than five", fixed = TRUE)
-    expect_match(sparse$methodology$content, line, fixed = TRUE)
+    expect_match(.kappa_notes(sparse), line, fixed = TRUE)
     dense <- fn_run(kappa0 = 0.60, props = "0.30, 0.70", n = 500)
     expect_false(grepl("expected cell count", dense$text_summary$content, fixed = TRUE))
-    expect_false(grepl(line, dense$methodology$content, fixed = TRUE))
-    expect_false(grepl("If the Summary panel also prints", dense$methodology$content, fixed = TRUE))
+    expect_false(grepl(line, .kappa_notes(dense), fixed = TRUE))
+    expect_false(grepl("If the Summary panel also prints", .kappa_notes(dense), fixed = TRUE))
 })
 
 test_that("the notice builder follows its arguments, not self$options", {
@@ -621,7 +622,7 @@ test_that("the notice builder follows its arguments, not self$options", {
     expect_match(build(0.30, kappa0 = 0.35), "anticipated kappa at or below 0.40", fixed = TRUE)
     expect_match(build(0.30, kappa0 = 0.50), "Assess whether a larger sample", fixed = TRUE)
     expect_match(build(0.30, kappa0 = 0.4001, liftable = FALSE), "even 1,000,000 subjects", fixed = TRUE)
-    meth <- an$.__enclos_env__$private$.buildMethodology
+    meth <- function(...) .kappa_built(an$.__enclos_env__$private$.buildMethodology(...))
     expect_false(grepl("lower of two", meth(outcome = 2, raters = 2, alpha = 0.05), fixed = TRUE))
     expect_match(meth(outcome = 2, raters = 3, alpha = 0.05), "lower of two", fixed = TRUE)
     expect_match(meth(outcome = 3, raters = 2, alpha = 0.05, rml = "failed"), "could not be re-estimated", fixed = TRUE)
@@ -696,7 +697,8 @@ test_that("F2 Study Explanation, method detail and kappaSize's summary are off b
     expect_identical(res$text2$content, "")
     expect_identical(res$text_summary$content, "")
     expect_match(res$text1$content, "lower limit for kappa of", fixed = TRUE)
-    m <- flat(res$methodology$content)
+    expect_false(res$methodology$visible)
+    m <- flat(.kappa_notes(res))
     # always shown: what the number promises, which interval and which kappa it is about
     expect_match(m, "This is a planning expectation, not a guarantee.", fixed = TRUE)
     expect_match(m, "The observed lower limit can be higher or lower", fixed = TRUE)
@@ -739,7 +741,7 @@ test_that("F2 the toggles are declared as in kappaSizeCI", {
     it <- setNames(r$items, vapply(r$items, function(x) x$name, ""))
     expect_identical(it$text2$visible, "(showExplanations)")
     expect_identical(it$text_summary$visible, "(showSummary)")
-    expect_null(it$methodology$visible)          # caveats are always shown
+    expect_identical(it$methodology$visible, "(showExplanations)")   # the caveats are banners, always shown
     u <- paste(readLines("../../jamovi/kappaSizeFixedN.u.yaml"), collapse = "\n")
     expect_match(u, "label: Additional Output\n    collapsed: true", fixed = TRUE)
 })

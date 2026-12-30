@@ -40,14 +40,14 @@ vkp_N <- function(outcome, raters, props, k0, k1, alpha = 0.05, power = 0.80) {
     vkp_lambda(alpha, power) / sum((P1 - P0)^2 / P0)
 }
 vkp_run <- function(outcome = "2", kappa0 = 0.4, kappa1 = 0.6, props = "0.20, 0.80", raters = "2",
-                    alpha = 0.05, power = 0.80)
+                    alpha = 0.05, power = 0.80, showSummary = FALSE)
     ClinicoPath::kappaSizePower(outcome = outcome, kappa0 = kappa0, kappa1 = kappa1, props = props,
-                                raters = raters, alpha = alpha, power = power)
+                                raters = raters, alpha = alpha, power = power, showSummary = showSummary)
 vkp_num <- function(txt, pattern) {
     m <- regmatches(txt, regexec(pattern, txt))[[1]]
     if (length(m) < 2) NA_real_ else as.numeric(gsub(",", "", m[2]))
 }
-vkp_n <- function(res) vkp_num(res$text1$content, "A minimum of (\\S+) subjects")
+vkp_n <- function(res) as.numeric(res$resultTable$asDF$n)
 vkp_has <- function(res, title) grepl(title, .kappa_notes(res), fixed = TRUE)
 
 
@@ -107,11 +107,12 @@ test_that("VAL C25: alpha and power act through lambda only (two-sided 1-df test
 })
 
 
-test_that("VAL C02: the four panes report the same N", {
+test_that("VAL C02: the table and the panes report the same N", {
     for (args in list(list(), list(outcome = "4", props = "0.1, 0.2, 0.3, 0.4", raters = "5"),
                       list(props = "0.01"))) {
-        res <- do.call(vkp_run, args)
+        res <- do.call(vkp_run, c(args, showSummary = TRUE))
         n <- vkp_n(res)
+        expect_equal(vkp_num(res$text1$content, "A minimum of (\\S+) subjects"), n)
         expect_equal(vkp_num(res$text_summary$content, "A minimum of (\\S+) subjects"), n)
         expect_equal(vkp_num(gsub("\\s+", " ", res$text2$content), "The required sample size is ([0-9,]+) subject"), n)
         expect_equal(vkp_num(.kappa_notes(res), "Required sample size: <b>([0-9,]+)</b>"), n)
@@ -252,7 +253,7 @@ test_that("VAL C31: a round N prints as an integer in every pane (fixed: VAL-kap
     # own (slightly off) N lands on 99,999 once the module computes N exactly, and the test
     # would then pass without ever printing a round number.
     k1 <- uniroot(function(k1) vkp_N(2, 2, 0.3, 0.4, k1) - 99999.5, c(0.4001, 0.45), tol = 1e-13)$root
-    res <- vkp_run(props = "0.3", kappa1 = k1)
+    res <- vkp_run(props = "0.3", kappa1 = k1, showSummary = TRUE)
     expect_equal(vkp_n(res), 1e5)
     expect_match(res$text1$content, "A minimum of 100000 subjects", fixed = TRUE)
     expect_false(grepl("1e+05", res$text1$content, fixed = TRUE))

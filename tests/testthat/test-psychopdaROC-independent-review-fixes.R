@@ -91,7 +91,7 @@ test_that("IR02 degenerate DeLong contrasts preserve estimates and withhold infe
     row <- r$delongComparisonTable$asDF
     expect_equal(row$auc_diff, if (opposite) 1 else 0)
     expect_true(all(is.na(row[c("ci_lower", "ci_upper", "z", "p")])))
-    expect_match(r$delongTest$content, "Overall test: unavailable", fixed = TRUE)
+    expect_match(.irROC_note(r$delongOverallTable, "unavailable"), "Overall test: unavailable", fixed = TRUE)
     expect_match(.irROC_note(r$delongComparisonTable, "degenerate_contrast"),
       "do not establish equality", fixed = TRUE)
   }
@@ -129,7 +129,7 @@ test_that("IR02 fallback also withholds zero-variance comparison inference", {
     cov = function(...) stop("injected covariance failure"), .package = "pROC")
   expect_equal(r$delongComparisonTable$asDF$auc_diff, 0)
   expect_true(is.na(r$delongComparisonTable$asDF$p))
-  expect_match(r$delongTest$content, "Overall test: unavailable", fixed = TRUE)
+  expect_match(.irROC_note(r$delongOverallTable, "unavailable"), "Overall test: unavailable", fixed = TRUE)
   expect_match(.irROC_note(r$delongComparisonTable, "delong_method"), "fallback")
 })
 

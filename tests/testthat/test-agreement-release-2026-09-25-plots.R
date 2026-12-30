@@ -174,7 +174,9 @@ test_that("L403 clustering refuses a mix of continuous and categorical raters an
                     R3 = factor(sample(lv, 30, TRUE), levels = lv, ordered = TRUE))
     expect_equal(sum(stats::complete.cases(d)), 30L)
     a <- agreement_run(d, vars = names(d), raterClustering = TRUE, nClusters = 2)
-    expect_equal(nrow(a$results$raterClusterGroup$raterClusterTable$asDF), 0L)
+    tab <- a$results$raterClusterGroup$raterClusterTable
+    expect_equal(tab$rowCount, 3L)
+    for (key in tab$rowKeys) expect_true(agreement_blank_row(tab, key, "rater"))
     notice <- agreement_subanalysis_notice(a$results$raterClusterGroup$raterClusterTable)
     expect_false(grepl("fewer than 3 complete cases", notice, fixed = TRUE))
     expect_true(grepl("R1", notice, fixed = TRUE))

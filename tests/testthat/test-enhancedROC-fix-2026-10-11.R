@@ -43,7 +43,10 @@ test_that("X-02: an invalid Partial AUC range warns and skips only the partial A
         expect_identical(notice[[1]]$type, "WARNING", info = paste(rng, collapse = ","))
         expect_gt(r$aucSummary$rowCount, 0L)
         expect_gt(r$cutoffAnalysis$rowCount, 0L)
-        expect_equal(r$partialAucAnalysis$rowCount, 0)
+        expect_equal(r$partialAucAnalysis$rowCount, 1)   # the predictor keeps its row, blank, with the reason
+        for (col in c("range_min", "partial_auc", "normalized_pauc"))
+            expect_identical(r$partialAucAnalysis$getCell(rowNo = 1, col = col)$value, "", info = col)
+        expect_gt(length(r$partialAucAnalysis$getCell(rowNo = 1, col = "partial_auc")$footnotes), 0L)
         expect_false(grepl("partial AUC", r$methodsExplanation$content, ignore.case = TRUE), info = paste(rng, collapse = ","))
     }
     ok <- fx_run(fx_asah(), outcome = "outcome", positiveClass = "Poor", predictors = "s100b",

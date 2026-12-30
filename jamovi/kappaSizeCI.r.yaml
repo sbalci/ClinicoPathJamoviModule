@@ -4,6 +4,54 @@ title: Confidence Interval Approach for the Number of Subjects Required
 jrs:   '1.1'
 
 items:
+    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the answer is a Table cell; text panes only explain it
+    - name:  resultTable
+      title: Required Sample Size
+      type:  Table
+      rows:  1
+      clearWith:
+          - outcome
+          - citype
+          - kappa0
+          - kappaL
+          - kappaU
+          - props
+          - raters
+          - alpha
+      columns:
+          - name: outcome
+            title: Outcome levels
+            type: integer
+          - name: raters
+            title: Raters
+            type: integer
+          - name: props
+            title: Category proportions
+            type: text
+          - name: kappa0
+            title: "\u03ba\u2080"
+            type: number
+            format: zto
+          - name: kappaL
+            title: Lower limit
+            type: number
+            format: zto
+          - name: kappaU
+            title: Upper limit
+            type: number
+            format: zto
+            visible: (citype:two_sided)
+          - name: interval
+            title: Interval
+            type: text
+          - name: alpha
+            title: Alpha
+            type: number
+            format: zto
+          - name: n
+            title: Required N
+            type: integer
+
     # Warnings are native jmvcore::Notice banners, inserted at run time by .renderNativeNotices();
     # they need no results item here (2026-12-19).
     # This panel keeps the answer sentence and the method text.

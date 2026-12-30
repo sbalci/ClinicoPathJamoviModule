@@ -26,7 +26,7 @@ options:
           R: The data as a data frame, with one independent observation per row.
 
     - name: outcome
-      title: 'Binary Outcome'
+      title: 'Binary outcome'
       type: Variable
       suggested: [ ordinal, nominal ]
       permitted: [ factor, numeric ]
@@ -53,7 +53,7 @@ options:
           argument has no default: pass the level, or NULL for a 0/1 outcome.
 
     - name: explanatory
-      title: Explanatory Variables
+      title: Explanatory variables
       type: Variables
       suggested: [ nominal, ordinal, continuous ]
       permitted: [ factor, numeric ]

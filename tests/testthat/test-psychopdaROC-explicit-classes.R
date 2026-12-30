@@ -35,15 +35,15 @@ test_that("both classes require explicit distinct observed selections", {
     expect_null(option$default)
     args <- setNames(list(NULL), name)
     result <- do.call(.classes_run, args)
-    expect_equal(result$aucSummaryTable$rowCount, 0L)
-    expect_match(result$runSummary$content, "both are selected", fixed = TRUE)
+    expect_true(all(is.na(result$aucSummaryTable$asDF$auc)))   # rows are laid out, nothing is computed
+    expect_match(.native_notice_text(result), "both are selected", fixed = TRUE)
   }
   expect_error(.classes_run(negativeClass = "case"), "must be different observed levels")
   expect_error(.classes_run(negativeClass = "absent"), "Negative Class is set to absent")
   expect_error(.classes_run(positiveClass = "absent"), "Positive Class is set to absent")
   d <- .classes_data(); d$outcome <- as.integer(d$outcome == "case")
   result <- .classes_run(d, positiveClass = NULL, negativeClass = NULL)
-  expect_equal(result$aucSummaryTable$rowCount, 0L)
+  expect_true(all(is.na(result$aucSummaryTable$asDF$auc)))
 })
 
 test_that("all optional statistics use exactly the selected pair", {
@@ -152,8 +152,8 @@ test_that("changing the negative class recomputes and clearing it removes result
   expect_false(isTRUE(all.equal(result$aucSummaryTable$asDF$auc, previous)))
   option$value <- NULL
   result$analysis$run()
-  expect_equal(result$aucSummaryTable$rowCount, 0L)
-  expect_match(result$runSummary$content, "both are selected", fixed = TRUE)
+  expect_true(all(is.na(result$aucSummaryTable$asDF$auc)))
+  expect_match(.native_notice_text(result), "both are selected", fixed = TRUE)
   image <- result$plotROC$get("m1")
   expect_false(isTRUE(image$state$ready))
 })
@@ -184,14 +184,14 @@ test_that("negative class changes invalidate every cached statistical plot", {
   }
 })
 
-test_that("unavailable DeLong inference uses missing cells for native serialization", {
+test_that("unavailable DeLong inference leaves blank cells, not NaN", {
   d <- .classes_data()
   d$m2 <- d$m1
   result <- .classes_run(d, delongTest = TRUE)
   expect_equal(result$delongComparisonTable$asDF$auc_diff, 0)
   for (column in c("ci_lower", "ci_upper", "z", "p")) {
-    # A logical NA becomes a protobuf MISSING cell; numeric NA is rendered as NaN.
+    # "" prints as an empty cell; numeric NA is rendered as NaN.
     expect_identical(result$delongComparisonTable$getCell(
-      rowKey = "pair_1_2", col = column)$value, NA)
+      rowKey = "pair_1_2", col = column)$value, "")
   }
 })

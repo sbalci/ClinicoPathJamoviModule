@@ -40,9 +40,9 @@ items:
       visible: (showGlossary)
       clearWith: [showGlossary]
 
+    # library-audit 2026-12-29 meddecide [LOW] DONE: tables that had an empty title are named
     - name:  cTable
-      title: ''
-      # title: 'Decision Test Statistics'
+      title: '2x2 Table'
       type: Table
       rows: 0
       columns:
@@ -62,8 +62,7 @@ items:
 
 
     - name:  nTable
-      title: ''
-      # title: 'Decision Test Statistics'
+      title: 'Counts'
       type: Table
       swapRowsColumns: true
       rows:  1
@@ -103,8 +102,7 @@ items:
 
 
     - name:  ratioTable
-      title: ''
-      # title: 'Decision Test Statistics'
+      title: 'Diagnostic Test Performance'
       type: Table
       swapRowsColumns: true
       rows:  1
@@ -218,7 +216,7 @@ items:
 
 
     - name: epirTable_ratio
-      title: ''
+      title: 'Sensitivity, Specificity and Predictive Values with 95% CI'
       type: Table
       visible: (ci)
       rows: 0
@@ -254,7 +252,7 @@ items:
 
 
     - name: epirTable_number
-      title: ''
+      title: 'Likelihood Ratios and Related Measures with 95% CI'
       visible: (ci)
       type: Table
       rows: 0
@@ -331,15 +329,15 @@ items:
           - Fagan
           - Fagan1975
           
-    # Multiple cut-off comparison table (DiagROC inspired)
+    # Multiple cutoff comparison table (DiagROC inspired)
     - name: multipleCutoffTable
-      title: 'Cut-off Comparison'
+      title: 'Cutoff Comparison'
       type: Table
       visible: (multiplecuts)
       rows: 0
       columns:
         - name: cutoffName
-          title: "Cut-off Scenario"
+          title: "Cutoff Scenario"
           type: text
         - name: sensitivity
           title: "Sensitivity"

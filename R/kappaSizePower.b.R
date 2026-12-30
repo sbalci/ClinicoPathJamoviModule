@@ -220,12 +220,13 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                                  sparse_min = NA_real_, sparse_below5 = NA_integer_,
                                  sparse_total = NA_integer_, marg_min = NA_real_,
                                  marg_sparse = FALSE, est = NULL, min_prop = NA_real_) {
-            info_div <- "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>"
             # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
             block <- function(title, ...)
                 list(list(type = "WARNING", content = paste(c(title, ...), collapse = " ")))
+            # library-audit 2026-12-29 meddecide [LOW] DONE: plain method text, no box and no "Note:" label;
+            #   whatever the planner must act on is a native notice.
             info_block <- function(title, ...)
-                paste0(info_div, "<b>", .("Note"), ": ", title, "</b> ", paste(c(...), collapse = " "), "</div>")
+                paste0("<p><b>", title, "</b> ", paste(c(...), collapse = " "), "</p>")
 
             warn <- list()
             has_n <- length(n_required) == 1 && is.finite(n_required)
@@ -444,7 +445,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                     else .("Required sample size: <b>{n}</b> {subjects}, each rated by all {raters} raters."),
                     n = private$.fmtN(n_required),
                     subjects = private$.subjects(n_required), raters = raters)
-            if (!is.null(answer)) answer <- paste0(info_div, answer, "</div>")
+            if (!is.null(answer)) answer <- paste0("<p>", answer, "</p>")
 
             list(notices = warn, html = paste0(answer, info))
         },
@@ -627,11 +628,6 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                     .("The sample size could not be computed: a proportion is too close to 0 for the agreement-pattern probabilities to be evaluated. Check the proportions."),
                     code = "n_not_computable")
 
-            # kappaSize's print() and summary() write N with cat(), which prints a round 100000 as
-            # "1e+05" (VAL-04); scipen keeps both panes in plain digits.
-            op <- options(scipen = 999)
-            on.exit(options(op), add = TRUE)
-
             # --- Populate outputs ---------------------------------------------
             # print() gives the headline sentence ("A minimum of N subjects ..."); summary()
             # repeats it and adds the study parameters. The engine prints its cell-count warning
@@ -645,17 +641,21 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # that covers the designs those cells miss (see .buildNotices).
             dedupe <- function(lines)
                 lines[!(duplicated(lines) & grepl("expected cell count", lines, fixed = TRUE))]
-            result_text <- paste(dedupe(utils::capture.output(print(result))), collapse = "\n")
             # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
             #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
-            self$results$text1$setContent("")
-            self$results$text_summary$setContent("")
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the package's English console text is built only
+            #   when showSummary asks for it; resultTable carries the answer.
+            show_summary <- isTRUE(self$options$showSummary)
+            # printed-output: .run the kappaSize summary, only when Show summary is on; the answer is in resultTable
+            engine_text <- function(f)
+                if (show_summary) paste(dedupe(utils::capture.output(f(result))), collapse = "\n") else ""
+            # kappaSize writes N with cat(), which prints a round 100000 as "1e+05" (VAL-04);
+            # scipen keeps both panes in plain digits.
+            op <- options(scipen = 999)
+            on.exit(options(op), add = TRUE)
+            self$results$text1$setContent(engine_text(print))
+            self$results$text_summary$setContent(engine_text(summary))
             self$results$text2$setContent("")
-            self$results$text1$setContent(result_text)
-
-            summary_text <- paste(dedupe(utils::capture.output(summary(result))),
-                                  collapse = "\n")
-            self$results$text_summary$setContent(summary_text)
 
             # Put the computed answer in the explanation too, so the sentence a user copies into
             # a protocol carries the number it is explaining.
@@ -690,6 +690,15 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                     est <- list(type = "cat")
                 }
             }
+
+            table <- self$results$resultTable
+            table$setRow(rowNo = 1, values = list(
+                outcome = outcome, raters = raters, props = paste(private$.fmtProp(
+                    if (length(props) == 1) c(props, 1 - props) else props), collapse = ", "),
+                kappa0 = kappa0, kappa1 = kappa1, alpha = alpha, power = power, n = n_required,
+                n_sim = if (is.null(est$n)) "" else est$n))
+            # Shown only when the published N falls short in the simulation the Notes describe.
+            table$getColumn("n_sim")$setVisible(!is.null(est$n))
 
             self$results$text2$setContent(paste0(
                 private$.buildExplanation(kappa0, kappa1, alpha, power, raters, props),

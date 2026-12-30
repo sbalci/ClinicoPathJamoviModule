@@ -361,13 +361,6 @@ msgstr ""
 msgid "'{var}' takes the same value in every row"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"'{var}' was analyzed with only {pos} positive and {neg} negative case(s). "
-"Below about 10 per class the AUC, its confidence interval and the selected "
-"cutpoint are unstable; treat these results as exploratory."
-msgstr ""
-
 #: R/jjsegmentedtotalbar.b.R
 msgid ""
 "'{var}' was declared to be a count, but its category totals are fractional "
@@ -1045,13 +1038,6 @@ msgstr ""
 msgid "{base} (highest: {var} at {pct} missing)"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid ""
-"{better} has both higher sensitivity and higher specificity than {worse}. "
-"Moving a single threshold on the same patients trades one for the other, so "
-"these rows describe different tests or cohorts, not cut-offs of one marker."
-msgstr ""
-
 #: R/pathagreement.b.R
 msgid "{cases} cases"
 msgstr ""
@@ -1363,13 +1349,6 @@ msgstr ""
 
 #: R/cotest.b.R
 msgid "{ctx} resulted in a non-finite probability."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"{cutoff} has the highest Youden's J, {margin} above current; its Youden's J "
-"interval overlaps the current cut-off's, so these separate intervals do not "
-"show a difference."
 msgstr ""
 
 #: R/decisioncalculator.b.R
@@ -4408,14 +4387,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "{tag1}Concern:{tag2} Trainee may systematically underdiagnose severe disease"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Conclusion:{tag2} A non-significant test is not an equivalence test, "
-"so this does not establish that the clones may be used in place of one "
-"another. That would need an equivalence design with a prespecified margin - "
-"concordance at the TPS cutpoints that change category - and adequate power"
 msgstr ""
 
 #: R/agreement.b.R
@@ -8797,14 +8768,6 @@ msgid ""
 "%1$s cutoffs for %2$s are equally close to the top-left corner of the ROC "
 "curve: %3$s. By this module's convention the smallest of them is reported "
 "(cutoff %4$s); the others are equally good by this criterion."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"%1$s cutoffs for %2$s reach the same highest Youden index (%3$s): %4$s. By "
-"this module's convention the one closest to the top-left corner of the ROC "
-"curve is reported (cutoff %5$s), and the smallest cutoff if that still ties; "
-"the others are equally good by the Youden criterion."
 msgstr ""
 
 #: R/lassologistic.b.R
@@ -27440,10 +27403,6 @@ msgstr ""
 msgid "Advanced correlation with confidence intervals"
 msgstr ""
 
-#: psychopdaROC/ui[5][1][0].label
-msgid "Advanced Cutpoint Settings"
-msgstr ""
-
 #: treeadvanced/results/treeplot.title
 msgid "Advanced Decision Tree"
 msgstr ""
@@ -29635,10 +29594,6 @@ msgstr ""
 msgid "All flows"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid "All four frequencies for cut-off \"{cutoff}\" are zero."
-msgstr ""
-
 #: R/jjdotchart.b.R
 msgid "all group summaries are identical (zero between-group variance)"
 msgstr ""
@@ -29719,11 +29674,6 @@ msgstr ""
 
 #: wsiaccuracy/options/macroF1Scope/all_observed.title
 msgid "All observed classes (reference and predicted union)"
-msgstr ""
-
-#: psychopdaROC/options/allObserved.title
-#: psychopdaROC/ui[5][1][0]/allObserved.label
-msgid "All observed cutpoints"
 msgstr ""
 
 #: R/psychopdaROC.b.R
@@ -29952,12 +29902,6 @@ msgstr ""
 
 #: R/diagnosticmeta.b.R
 msgid "All values are non-negative integers"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"All values for cut-off \"{cutoff}\" must be non-negative finite numbers "
-"(TP={tp}, FP={fp}, TN={tn}, FN={fn})."
 msgstr ""
 
 #: R/datetimeconverter.b.R
@@ -34397,25 +34341,6 @@ msgid ""
 "so the required n is less dependable here."
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"At the cutoff closest to the top-left corner of the ROC curve, %1$s, "
-"sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f)."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"At the cutoff that maximized the Youden index, %1$s, sensitivity was "
-"%2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f)."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"At the cutoff with the highest Youden index among those meeting the minimum "
-"sensitivity and specificity set for this analysis, %1$s, sensitivity was "
-"%2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f)."
-msgstr ""
-
 #: R/decisioncompare.b.R
 msgid ""
 "At the disease prevalence observed in this sample, %1$s positive predictive "
@@ -36055,26 +35980,9 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"Bands used: Absolute = 100%%; High >= %1$.0f%%; Low >= %2$.0f%%; Poor below "
-"that. Tertiles give only two cut-points, so the Moderate band is empty by "
-"construction and every case falls into Absolute, High, Low or Poor. The two "
-"cut-points are the tertiles of the agreement percentages of the cases that "
-"are not unanimous, so they move with the data."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%% (the "
 "midpoint of the High and Low thresholds, which is not itself an option); Low "
 ">= %3$.0f%%; Poor below that."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%%; Low >= "
-"%3$.0f%%; Poor below that. The three cut-points are the quartiles of the "
-"agreement percentages of the cases that are not unanimous, so they move with "
-"the data."
 msgstr ""
 
 #: smoothhazard/options/bandwidth.title
@@ -40723,10 +40631,6 @@ msgstr ""
 msgid "Bootstrap resamples (optimism)"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid "Bootstrap resamples averaged for the cutpoint"
-msgstr ""
-
 #: R/wsiaccuracy.b.R
 msgid "Bootstrap resamples must be between 100 and 5000."
 msgstr ""
@@ -43105,12 +43009,6 @@ msgstr ""
 
 #: survivalendpoints/ui[4][0]/showMilestones.label
 msgid "Calculate Survival at Milestones"
-msgstr ""
-
-#: enhancedROC/options/convexHull.description
-msgid ""
-"Calculate the ROC convex hull (operating points reachable by randomly mixing "
-"two cut-offs; in-sample, so optimistic)"
 msgstr ""
 
 #: survivalendpoints/options/calculateTOT.title
@@ -46812,14 +46710,14 @@ msgstr ""
 #: R/decision.b.R
 msgid ""
 "Check that the level selected under Test positive level is the one you "
-"meant: this analysis has no numeric cut-point, it simply treats that level "
+"meant: this analysis has no numeric cutoff, it simply treats that level "
 "as a positive result."
 msgstr ""
 
 #: R/decision.b.R
 msgid ""
 "Check that the level you chose under Test positive level is the one you "
-"meant: this analysis has no numeric cutpoint, it simply treats that level as "
+"meant: this analysis has no numeric cutoff, it simply treats that level as "
 "a positive result, so swapping the test positive and test negative levels "
 "exchanges true positives with false negatives, and false positives with true "
 "negatives"
@@ -50452,12 +50350,6 @@ msgstr ""
 msgid "Clinical Preset Applied: {title}"
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"Clinical preset in force: %s (it turns Youden optimization on and may "
-"replace the minimum sensitivity and specificity)."
-msgstr ""
-
 #: jjscatterstats/results/presetInfo.title
 msgid "Clinical Preset Info"
 msgstr ""
@@ -50477,13 +50369,6 @@ msgstr ""
 
 #: jjscatterstats/ui[9].label
 msgid "Clinical Presets & Options"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"Clinical presets change only how the optimal cutoff is searched for: each "
-"turns Youden index optimization on and sets the minimum sensitivity and "
-"specificity."
 msgstr ""
 
 #: greyzoneroc/options/optimal_threshold/clinical.title
@@ -50625,10 +50510,6 @@ msgstr ""
 #: R/enhancedROC.b.R
 #: enhancedROC/results/results/clinicalReport.title
 msgid "Clinical Report Sentences"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid "Clinical Report Sentences Not Generated"
 msgstr ""
 
 #: multiplexanalysis/results/clinicalreport.title
@@ -54415,13 +54296,6 @@ msgstr ""
 msgid "Comparator Agreement (Radar)"
 msgstr ""
 
-#: R/decision.b.R
-#: R/decisioncompare.b.R
-#: decision/options/referenceDescription.title
-#: decisioncompare/options/referenceDescription.title
-msgid "Comparator description"
-msgstr ""
-
 #: decision/results/comparatorReport.title
 #: decisioncompare/results/comparatorReport.title
 msgid "Comparator Interpretation"
@@ -54522,12 +54396,6 @@ msgstr ""
 #: package/analyses/treecompare.menuSubtitle
 #: treecompare/options.menuSubtitle
 msgid "Compare Decision Tree Algorithms"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Compare diagnostic markers and select cutpoints for explicitly selected "
-"positive and negative classes."
 msgstr ""
 
 #: splinehazard/options/show_model_comparison.description
@@ -58953,10 +58821,6 @@ msgstr ""
 msgid "Confidence level for AUC confidence intervals"
 msgstr ""
 
-#: agreement/options/confLevel.title
-msgid "Confidence level for CIs"
-msgstr ""
-
 #: coefplot/options/ci_level.description
 msgid ""
 "Confidence level for coefficient confidence intervals (e.g., 0.95 for 95 "
@@ -61430,13 +61294,6 @@ msgstr ""
 #: ihcheterogeneity/options/showReportSentences.title
 #: ihcheterogeneity/ui[5]/showReportSentences.label
 msgid "Copy-ready report sentences"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"Copy-ready report sentences were not generated because %1$s. Check Positive "
-"class (is %2$s the level that means the condition is present?), then "
-"Direction, before quoting any cutoff from this analysis."
 msgstr ""
 
 #: R/jjridges.b.R
@@ -65855,10 +65712,6 @@ msgstr ""
 msgid "Current Method: {method}"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid "Current cut-off has the highest Youden's J ({youden})."
-msgstr ""
-
 #: R/psychopdaROC.b.R
 msgid "Current n=%1$d provides %2$.1f%% power at an AUC distance from 0.5 of %3$s."
 msgstr ""
@@ -66867,18 +66720,6 @@ msgstr ""
 msgid "cut-off"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid ""
-"Cut-off \"{cutoff}\" has no reference-negative observations, so specificity "
-"is undefined."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Cut-off \"{cutoff}\" has no reference-positive observations, so sensitivity "
-"is undefined."
-msgstr ""
-
 #: ihcscoring/results/molecularclassification/checkpointanalysis.columns.title
 msgid "Cut-off (%)"
 msgstr ""
@@ -66916,36 +66757,12 @@ msgid ""
 "not automatically higher risk."
 msgstr ""
 
-#: decisioncalculator/results/multipleCutoffTable.title
-msgid "Cut-off Comparison"
-msgstr ""
-
 #: survivalcont/ui[1][2].label
 msgid "Cut-off Constraints"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid "Cut-off intervals omitted for fractional counts"
-msgstr ""
-
-#: decisioncalculator/results/multipleCutoffTable.columns.title
-msgid "Cut-off Scenario"
-msgstr ""
-
-#: decisioncalculator/options/cutoff1.title
-msgid "Cut-off scenario 1 name"
-msgstr ""
-
-#: decisioncalculator/options/cutoff2.title
-msgid "Cut-off scenario 2 name"
-msgstr ""
-
 #: ihcscoring/results/multiplecutoffs/cutoffresults.columns.title
 msgid "Cut-off Threshold"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid "Cut-off validation failed"
 msgstr ""
 
 #: survivalcont/results/multipleCutTable.columns.title
@@ -66954,22 +66771,6 @@ msgstr ""
 
 #: ihcscoring/options/cutoff_values.title
 msgid "Cut-off Values ( percent)"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Cut-offs are compared on point estimates; no paired test of the difference "
-"is performed. The intervals referred to above are Agresti-Caffo 95% "
-"intervals for each scenario's Youden's J, computed separately. For "
-"thresholds applied to the same patients, non-overlap is a conservative "
-"signal of a difference, and overlap does not show that there is none. Like "
-"every interval here, they treat each count as one independent patient and "
-"can be too narrow when a patient contributes several slides, blocks or "
-"lesions."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid "Cut-offs describe different cohorts"
 msgstr ""
 
 #: R/survivalcont.b.R
@@ -67039,24 +66840,6 @@ msgid ""
 "need not occur in the data."
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"Cutoffs maximize the Youden index, J = sensitivity + specificity - 1 "
-"(Youden, 1950), over the thresholds midway between adjacent observed values: "
-"the empirical estimator of the Youden-optimal cutoff (Fluss et al., 2005). A "
-"patient is test-positive at or above the cutoff (at or below it when lower "
-"values are positive)."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"Cutoffs minimize the squared distance to the top-left corner of the ROC "
-"plot, (1 - sensitivity)^2 + (1 - specificity)^2, over the thresholds midway "
-"between adjacent observed values (Perkins & Schisterman, 2006); Youden "
-"optimization was switched off. A patient is test-positive at or above the "
-"cutoff (at or below it when lower values are positive)."
-msgstr ""
-
 #: ihcdiagnostic/results/diagnosticPerformance.columns.title
 #: psychopdaROC/results/resultsTable.template.columns.title
 #: psychopdaROC/results/sensSpecTable.template.columns.title
@@ -67065,10 +66848,6 @@ msgstr ""
 
 #: stagemigration/ui[8][1][0]/performOptimalCutpoint.label
 msgid "Cutpoint analysis"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid "Cutpoint caveat"
 msgstr ""
 
 #: likelihoodratio/ui[2].label
@@ -67126,34 +66905,10 @@ msgid ""
 "with no patients still at risk."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"cutpointr could not analyze %1$s (%2$s). A built-in Youden-index search was "
-"used instead, so the selected cutpoint method, metric and tolerance were not "
-"applied to that marker."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"cutpointr could not run for this marker, so the cutpoint was chosen by a "
-"built-in Youden-index search on these same data instead of the selected "
-"cutpoint method. The sensitivity, specificity and other metrics reported at "
-"that cutpoint are therefore optimistically biased and will typically be "
-"lower in a new sample; the bias grows as the sample gets smaller and as more "
-"candidate cutpoints are searched. Use bootstrap or split-sample validation "
-"before quoting these figures."
-msgstr ""
-
 #: multisurvival/options/cutp.title
 #: singlearm/options/cutp.title
 #: survival/options/cutp.title
 msgid "Cutpoints"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Cutpoints selected on these data require external validation before clinical "
-"use."
 msgstr ""
 
 #: featurequality/results/variance_analysis.columns.title
@@ -70210,8 +69965,27 @@ msgstr ""
 msgid "DeLong Test (Binary)"
 msgstr ""
 
-#: psychopdaROC/results/delongTest.title
-msgid "DeLong Test Details"
+#: psychopdaROC/results/delongAUCTable.title
+msgid "DeLong Test Paired AUCs"
+msgstr ""
+
+#: psychopdaROC/results/delongOverallTable.title
+msgid "DeLong Test Overall Comparison"
+msgstr ""
+
+#: psychopdaROC/results/delongComparisonTable/columns/correlation.title
+msgid "Correlation of AUCs"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Tests whether all compared AUCs are equal."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"AUCs and DeLong standard errors (SE) use only the observations complete for "
+"every compared test, so they can differ from the AUC summary table, which "
+"uses each test's own complete observations."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -70892,18 +70666,6 @@ msgid ""
 "Youden's J."
 msgstr ""
 
-#: decisioncalculator/options/cutoff1.description.ui
-msgid ""
-"Descriptive name for the first illustrative cut-off scenario; not clinical "
-"guidance."
-msgstr ""
-
-#: decisioncalculator/options/cutoff2.description.ui
-msgid ""
-"Descriptive name for the second illustrative cut-off scenario; not clinical "
-"guidance."
-msgstr ""
-
 #: R/jjridges.b.R
 msgid "Descriptive only (right-censoring not modeled)"
 msgstr ""
@@ -71084,12 +70846,6 @@ msgstr ""
 
 #: R/ihcheterogeneity.b.R
 msgid "Descriptive, robust to a few extreme cases; not graded"
-msgstr ""
-
-#: decisioncalculator/options/multiplecuts.description.ui
-msgid ""
-"Descriptively compare illustrative cut-off scenarios. These examples are not "
-"clinical guides."
 msgstr ""
 
 #: package/analyses/groupedbar.menuSubgroup
@@ -71761,10 +71517,6 @@ msgid ""
 "limits {limits} in an interobserver agreement study."
 msgstr ""
 
-#: psychopdaROC/results/fixedSensSpecTable.columns.title
-msgid "Determined Cutpoint"
-msgstr ""
-
 #: package/analyses/optimalcutpoint.description
 #: optimalcutpoint/options.description.main
 msgid ""
@@ -72325,13 +72077,6 @@ msgstr ""
 
 #: R/diagnosticmeta.b.R
 msgid "Diagnostic Odds Ratio (DOR)"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Diagnostic odds ratio compares the odds of a positive result between "
-"reference-positive and reference-negative groups. Its magnitude is "
-"descriptive and has no universal clinical cut-off."
 msgstr ""
 
 #: R/decision.b.R
@@ -73256,10 +73001,6 @@ msgstr ""
 #: lassologistic/results/scoringTable.columns.title
 #: modalitycomparison/results/discordanceTable.columns.title
 msgid "Direction"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid "Direction (relative to cutpoint)"
 msgstr ""
 
 #: netreclassification/options/direction_analysis.title
@@ -78001,22 +77742,8 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"Each row uses the cases that <b>both</b> raters in that pair scored "
-"(pairwise-complete), so the Cases count can differ between rows. Rows with "
-"fewer than 10 paired observations are omitted."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "Each row uses the cases that both raters in that pair scored "
 "(pairwise-complete), so the Cases count can differ between rows."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Each row uses the cases that both raters in that pair scored "
-"(pairwise-complete), so the Cases count can differ between rows. %d pair(s) "
-"with fewer than 10 paired observations are omitted."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -82127,10 +81854,6 @@ msgid ""
 "κ₀ too often with four or more raters and a rare finding."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid "Estimated AUCs"
-msgstr ""
-
 #: nogoldstandard/results/prevalence.title
 msgid "Estimated Class or Rule Proportion"
 msgstr ""
@@ -84508,10 +84231,6 @@ msgstr ""
 msgid "Example: Should we perform surgery or use medication?"
 msgstr ""
 
-#: decisioncalculator/ui[5][0][0][1].label
-msgid "Examples only—not clinical guides or validated cut-off recommendations"
-msgstr ""
-
 #: R/dataquality.b.R
 msgid "Examples that are flagged:"
 msgstr ""
@@ -86175,19 +85894,8 @@ msgstr ""
 msgid "Exploratory response categories"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Exploratory ROC analysis: analysis units must be independent; selected "
-"cutpoints need validation. Nominal interval coverage is not guaranteed in "
-"small or imbalanced samples."
-msgstr ""
-
 #: lassocox/results/modelComparison.title
 msgid "Exploratory Unpenalized Refit Comparison"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid "Explore diagnostic methods or illustrative cut-off scenarios."
 msgstr ""
 
 #: package/datasets/HistopathologyDataIncludingAnalysis.description
@@ -87776,10 +87484,6 @@ msgid "Failed to create the ROC curve plot: %s"
 msgstr ""
 
 #: R/enhancedROC.b.R
-msgid "Failed to create the Youden Index plot: %s"
-msgstr ""
-
-#: R/enhancedROC.b.R
 msgid "Failed to evaluate custom cutoffs for %1$s: %2$s"
 msgstr ""
 
@@ -88938,18 +88642,6 @@ msgstr ""
 msgid "Financial data (invoices, expenses, revenues)"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Find a cutpoint for target sensitivity %1$.3f (%2$.1f%%), then report the "
-"achieved sensitivity and corresponding specificity."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Find a cutpoint for target specificity %1$.3f (%2$.1f%%), then report the "
-"achieved specificity and corresponding sensitivity."
-msgstr ""
-
 #: ihcdiagnostic/ui[1][0][0]/antibodyOptimization.label
 msgid "Find best marker combinations"
 msgstr ""
@@ -89016,15 +88708,6 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "Find the maximum statistic"
-msgstr ""
-
-#: enhancedROC/options/youdenOptimization.description
-msgid ""
-"Find the optimal cutoff by maximizing the Youden index (sensitivity + "
-"specificity - 1), subject to the minimum sensitivity/specificity below. When "
-"off, the cutoff closest to the top-left corner of the ROC curve is reported "
-"instead. The minimum sensitivity and specificity are used only by the Youden "
-"search; with this off they are not applied and a warning says so."
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -89143,17 +88826,6 @@ msgstr "Finite population model (sampling without replacement)"
 
 #: betabinomialdiagnostic/options/finite_sample_correction.title
 msgid "Finite Sample Correction"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Finn (1970) proposed no interpretive bands for this coefficient himself. The "
-"0.40, 0.60 and 0.75 cut-points follow the Cicchetti (1994) reliability "
-"convention, which was written for the ICC and for kappa rather than for "
-"Finn's coefficient; the split at 0.90 into Excellent and Outstanding is this "
-"module's own. They are not the Landis {tag1} Koch (1977) kappa bands or the "
-"Koo {tag2} Li (2016) ICC bands used elsewhere in this analysis, so the same "
-"number is described differently there."
 msgstr ""
 
 #: R/agreement.b.R
@@ -90523,14 +90195,6 @@ msgstr ""
 msgid "FN"
 msgstr ""
 
-#: decisioncalculator/options/fn1.title
-msgid "FN (cut-off 1)"
-msgstr ""
-
-#: decisioncalculator/options/fn2.title
-msgid "FN (cut-off 2)"
-msgstr ""
-
 #: R/sequentialtests.b.R
 msgid "FN (n={n})"
 msgstr ""
@@ -91341,17 +91005,6 @@ msgstr ""
 msgid "For continuous outcomes"
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"For continuous ratings iota is a variance-ratio reliability coefficient "
-"rather than a chance-corrected kappa, and it stays close to ICC(2,1), so the "
-"Interpretation label uses the Koo & Li (2016) ICC bands - the same scale as "
-"the ICC table in this analysis, so the two panels describe one reliability "
-"with one word. Iota is not an ICC and no benchmark has been published for "
-"iota itself; the bands are borrowed. They are half-open, so a value landing "
-"exactly on a cut-point takes the higher band: 0.75 reads Good."
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid "For continuous variables, interpolate between the given values"
 msgstr ""
@@ -91513,17 +91166,6 @@ msgstr ""
 
 #: R/lassocox.b.R
 msgid "For numeric outcomes, Event Level must be one of the observed outcome values."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"For one nominal variable iota is numerically Conger's exact kappa, so the "
-"Interpretation label uses the Landis & Koch (1977) kappa bands, the same "
-"scale as the kappa tables in this analysis. The bands are half-open, so a "
-"value landing exactly on a cut-point takes the higher band: 0.20 reads Fair. "
-"The published table quotes two-decimal ranges (Fair is 0.21 to 0.40) and "
-"leaves the gap between the bands undefined, so a value on the boundary has "
-"to be assigned by convention."
 msgstr ""
 
 #: R/agreement.b.R
@@ -92179,14 +91821,6 @@ msgstr ""
 #: diagnosticmeta/results/individualstudies.columns.title
 #: prauc/results/optimalThresholds.columns.title
 msgid "FP"
-msgstr ""
-
-#: decisioncalculator/options/fp1.title
-msgid "FP (cut-off 1)"
-msgstr ""
-
-#: decisioncalculator/options/fp2.title
-msgid "FP (cut-off 2)"
 msgstr ""
 
 #: R/sequentialtests.b.R
@@ -101648,7 +101282,7 @@ msgstr ""
 
 #: R/decisioncurve.b.R
 msgid ""
-"If they were - including a cutpoint, a score, or a regression developed here "
+"If they were - including a cutoff, a score, or a regression developed here "
 "- the net benefit is apparent and optimistically biased, and the model can "
 "appear to beat treat-all when it does not."
 msgstr ""
@@ -101950,10 +101584,6 @@ msgstr ""
 
 #: R/nogoldstandard.b.R
 msgid "Illustrative context"
-msgstr ""
-
-#: decisioncalculator/ui[5][0].label
-msgid "Illustrative Cut-off Comparison"
 msgstr ""
 
 #: R/nogoldstandard.b.R
@@ -104005,10 +103635,6 @@ msgid ""
 msgstr ""
 
 #: R/decisioncalculator.b.R
-msgid "Incomplete cut-off data"
-msgstr ""
-
-#: R/decisioncalculator.b.R
 msgid "Incomplete data; some measures are undefined"
 msgstr ""
 
@@ -104414,19 +104040,6 @@ msgstr ""
 
 #: R/jjridges.b.R
 msgid "Indicates probability density (taller = more observations in that range)"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"indicating %1$s discrimination in this sample: the marker ranks a randomly "
-"chosen case from the positive class ahead of a randomly chosen case from the "
-"negative class about %2$.0f%% of the time (ties count one half), in the "
-"classification direction in use. AUC is a ranking property of pairs, "
-"computed over all cutpoints; it does not depend on which cutpoint was "
-"selected, and it does not describe how reliably any single cutpoint "
-"classifies an individual patient, which also depends on the cutpoint and on "
-"disease prevalence. This AUC is an in-sample estimate that has not been "
-"internally or externally validated. %3$s"
 msgstr ""
 
 #: latentbiomarker/results/loadingsTable.columns.title
@@ -107031,18 +106644,6 @@ msgid ""
 "scale the ICC, inter/intra-rater and subgroup tables use."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"Interpretation labels follow Landis & Koch (1977) for kappa and Koo & Li "
-"(2016) for ICC(2,1); the two scales are not interchangeable, so read the "
-"label together with the statistic named in the Statistic column. The bands "
-"are half-open, so a value landing exactly on a cut-point takes the higher "
-"band: kappa = 0.20 reads Fair and an ICC of 0.75 reads Good. The published "
-"tables quote two-decimal ranges (Fair is 0.21 to 0.40) and leave the gap "
-"between the bands undefined, so a value on the boundary has to be assigned "
-"by convention."
-msgstr ""
-
 #: R/dataquality.b.R
 msgid "Interpretation Note:"
 msgstr ""
@@ -107069,25 +106670,6 @@ msgstr ""
 msgid ""
 "Interpretation: %1$s (Landis & Koch, 1977). Light's kappa averages %2$d "
 "pairwise kappas between raters."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from "
-"%3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations "
-"indicate measurements vary together linearly. Note: Correlation measures "
-"association, not absolute agreement. The pairwise values are called "
-"consistent when they span less than 0.20; that cut-off is this module's "
-"display convention, not a published rule."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Interpretation: %1$s (Mean ρ = %2$.3f). Pairwise correlations range from "
-"%3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive "
-"correlations indicate raters rank cases similarly. The pairwise values are "
-"called consistent when they span less than 0.20; that cut-off is this "
-"module's display convention, not a published rule."
 msgstr ""
 
 #: R/agreement.b.R
@@ -107694,14 +107276,6 @@ msgstr ""
 msgid "Invalid custom colors replaced with defaults"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid "Invalid cut-off inputs"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid "Invalid cutpoint specification"
-msgstr ""
-
 #: R/survival.b.R
 msgid ""
 "Invalid data: {count} observation(s) have infinite (Inf) survival times. "
@@ -108108,20 +107682,6 @@ msgstr ""
 msgid ""
 "Iota needs at least two rater columns for one variable. Select two or more "
 "raters, or use ICC for continuous ratings and kappa for categorical ratings."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Iota publishes no bands of its own, so each branch borrows the scale of the "
-"statistic it\n"
-"                            coincides with: for one nominal variable iota IS "
-"a kappa, and for continuous ratings it\n"
-"                            stays close to ICC(2,1). Grading the continuous "
-"case on the kappa scale is what used to put\n"
-"                            {tag1}Almost perfect{tag2} beside the ICC "
-"table's {tag3}Good{tag4} for the same reliability in one output. The\n"
-"                            bands are half-open, so a value landing exactly "
-"on a cut-point takes the higher band."
 msgstr ""
 
 #: R/agreement.b.R
@@ -110413,12 +109973,6 @@ msgstr ""
 msgid ""
 "Krippendorff's alpha has no closed-form standard error. For a confidence "
 "interval, enable Krippendorff's alpha with bootstrap confidence intervals."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Krippendorff's alpha has no row here because it is not defined for these "
-"data, most often because every rating is the same category."
 msgstr ""
 
 #: R/pathagreement.b.R
@@ -116772,10 +116326,6 @@ msgstr ""
 msgid "Mark Outliers"
 msgstr ""
 
-#: psychopdaROC/options/showOptimalPoint.title
-msgid "Mark selected cutpoint"
-msgstr ""
-
 #: gtsummary/options/outputFormat/markdown.title
 #: tinytable/options/output_format/markdown.title
 msgid "Markdown"
@@ -117249,13 +116799,6 @@ msgid ""
 "Matthews Correlation Coefficient (MCC) - a balanced metric for binary "
 "classification, especially useful for imbalanced datasets. Ranges from -1 "
 "(total disagreement) to +1 (perfect prediction)."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Matthews correlation coefficient summarizes all four cells and ranges from "
-"-1 to +1. Interpretation is context-dependent; no universal clinical cut-off "
-"is assumed."
 msgstr ""
 
 #: R/summarydata.b.R
@@ -118764,10 +118307,6 @@ msgstr ""
 msgid "Mean of this dataset"
 msgstr ""
 
-#: psychopdaROC/options/break_ties/mean.title
-msgid "Mean of tied cutpoints"
-msgstr ""
-
 #: ihcscoring/results/automatedanalysis/intensityanalysis.columns.title
 msgid "Mean Optical Density"
 msgstr ""
@@ -119903,10 +119442,6 @@ msgstr ""
 
 #: lassologistic/options/scoreCutMethod/median.title
 msgid "Median of this dataset"
-msgstr ""
-
-#: psychopdaROC/options/break_ties/median.title
-msgid "Median of tied cutpoints"
 msgstr ""
 
 #: qtwist/results/descriptiveStats.columns.title
@@ -121891,13 +121426,6 @@ msgstr ""
 msgid "Metric Score"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Metric Score applies only to metric-optimization cutpoint methods "
-"(Maximize/Minimize metric, including LOESS and bootstrapped variants) and is "
-"left blank for this method."
-msgstr ""
-
 #: stagemigration/results/clinicalUtilityBootstrapTable.columns.title
 msgid "Metric Stability"
 msgstr ""
@@ -121909,15 +121437,6 @@ msgstr ""
 #: psychopdaROC/options/tol_metric.title
 #: psychopdaROC/ui[5][1][0]/tol_metric.label
 msgid "Metric tolerance"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Metric tolerance is %1$s: every cutpoint scoring within %2$s of the best "
-"%3$s was treated as equivalent and the reported cutpoint is their %4$s. It "
-"is therefore <i>not</i> necessarily the cutpoint that maximizes the metric, "
-"and its sensitivity and specificity can differ appreciably from the maximum. "
-"Set the tolerance to 0 to report the maximizing cutpoint itself."
 msgstr ""
 
 #: R/decisioncompare.b.R
@@ -123079,16 +122598,6 @@ msgstr ""
 msgid "minimum sensitivity 0.90, no minimum specificity"
 msgstr ""
 
-#: enhancedROC/options/sensitivityThreshold.description
-msgid ""
-"Minimum sensitivity a cutoff must achieve to be considered. 0 (the default) "
-"searches for the overall Youden optimum with no constraint. Raising it "
-"restricts the search, which is what you want for a screening test, but the "
-"reported cutoff is then the best one meeting your minimum rather than the "
-"Youden maximum - a notice says so when the two differ. Used only when Youden "
-"index optimization is on."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid "Minimum Sensitivity and Specificity Not Applied"
 msgstr ""
@@ -123115,16 +122624,6 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "minimum specificity 0.95, no minimum sensitivity"
-msgstr ""
-
-#: enhancedROC/options/specificityThreshold.description
-msgid ""
-"Minimum specificity a cutoff must achieve to be considered. 0 (the default) "
-"searches for the overall Youden optimum with no constraint. Raising it "
-"restricts the search, which is what you want for a confirmatory test, but "
-"the reported cutoff is then the best one meeting your minimum rather than "
-"the Youden maximum - a notice says so when the two differ. Used only when "
-"Youden index optimization is on."
 msgstr ""
 
 #: decisionpanel/ui[2][2]/minSpecificity.label
@@ -127615,10 +127114,6 @@ msgstr ""
 msgid "Multiple Cut-off Detection"
 msgstr ""
 
-#: decisioncalculator/options/multiplecuts.title
-msgid "Multiple cut-off evaluation"
-msgstr ""
-
 #: survivalcont/options/calculatedmulticut.title
 msgid "Multiple cut-off marker groups"
 msgstr ""
@@ -130899,10 +130394,6 @@ msgstr ""
 msgid "No cases excluded."
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid "No cases for cut-off"
-msgstr ""
-
 #: R/decisioncompare.b.R
 msgid ""
 "No cases remain for {test} after applying the selected positive and negative "
@@ -131368,12 +130859,6 @@ msgid ""
 "possible total score and every patient is classified positive: the "
 "sensitivity of %1$s with a specificity of %2$s shown here is an artefact of "
 "that, not evidence of a sensitive score."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"No cutoffs meet the specified sensitivity/specificity constraints for %s. "
-"Using unconstrained Youden optimization instead."
 msgstr ""
 
 #: plscox/options/cross_validation/none.title
@@ -132671,10 +132156,6 @@ msgid ""
 "Confirm how occasions enter the study design."
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid "No report sentences were written, because %s."
-msgstr ""
-
 #: R/survival.b.R
 msgid "No requested time point falls within the observed follow-up of every group."
 msgstr ""
@@ -133198,37 +132679,6 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "no usable continuous split was found"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"No usable cut-point exists for this marker in the classification direction "
-"currently selected: no threshold separates the groups better than chance. "
-"First check Positive Class: is %1$s the level that means the condition is "
-"present? Only if it is, check Classification Direction. The AUC and its "
-"confidence interval in the Area Under the ROC Curve table are unaffected."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"No usable cut-point is shown for this marker: the cut-point chosen by the "
-"selected method lies beyond the observed values, so every patient would be "
-"classified negative, although some cut-points do separate the groups better "
-"than chance in the classification direction currently selected. This "
-"happens, for example, when accuracy, a misclassification cost or a total "
-"utility is optimized in an imbalanced sample, when at the cost ratio entered "
-"the cost-benefit method finds classifying every patient negative the least "
-"costly choice, or when Metric Tolerance is wide enough to count that choice "
-"as tied with the best cut-point. If a cut-point is needed, lower Metric "
-"Tolerance or choose another Cutpoint Method or Optimization Metric. The AUC "
-"and its confidence interval in the Area Under the ROC Curve table are "
-"unaffected."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"no usable cutoff exists - every threshold gives a Youden index of zero or "
-"less"
 msgstr ""
 
 #: R/survival.b.R
@@ -135613,10 +135063,6 @@ msgstr ""
 msgid "Not shown here: {missing}."
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid "Not shown, because they have values outside 0 to 1: %s."
-msgstr ""
-
 #: R/alluvial.b.R
 msgid "Not shown: {variables}"
 msgstr ""
@@ -136260,16 +135706,6 @@ msgid ""
 "methods can be used in place of one another - that\n"
 "                        requires a prespecified acceptable difference, "
 "assessed with the Total Deviation Index or Bland-Altman limits."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"Note: These cutoffs are adapted from Landis {tag1} Koch (1977), who put a "
-"value exactly on a cut-point (0.20, 0.40, 0.60, 0.80) in the band below; "
-"this analysis puts it in the band above. Different coefficient families "
-"originate from distinct statistical traditions (e.g., Krippendorff 2004 for "
-"Alpha, Cicchetti 1994 / Koo {tag2} Li 2016 for ICC) with different benchmark "
-"thresholds."
 msgstr ""
 
 #: R/singlearm.b.R
@@ -139076,12 +138512,6 @@ msgstr ""
 msgid "Ocean (9 colors)"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid ""
-"Odds of a positive result in reference-positive versus reference-negative "
-"observations; no universal clinical cut-off is assumed."
-msgstr ""
-
 #: R/clinicalscore.b.R
 #: R/misclassificationbias.b.R
 #: clinicalcalculators/options/risk_communication/odds_ratio.title
@@ -141008,10 +140438,6 @@ msgstr ""
 
 #: ihcsurvival/options/riskStratification/optimal.title
 msgid "Optimal cutpoint-based"
-msgstr ""
-
-#: psychopdaROC/results/resultsTable.title
-msgid "Optimal Cutpoints and Performance"
 msgstr ""
 
 #: timedependent/results/cutpoint_stability_plot.title
@@ -148166,16 +147592,6 @@ msgid ""
 "protection measures."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Patient-level analysis: {rows} included rows were reduced to {patients} "
-"patients using the prespecified {method} of available scores for each "
-"marker. All cutpoints, models, intervals and resamples use these patient "
-"summaries. This estimates accuracy of the patient summary, not of individual "
-"lesions or visits. Patients with no observed score for a marker are excluded "
-"for that marker."
-msgstr ""
-
 #: clinicaldashboard/options/dashboardType/patient.title
 msgid "Patient-level dashboard"
 msgstr ""
@@ -151222,13 +150638,6 @@ msgstr ""
 msgid "Period Analysis Results"
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"Perkins & Schisterman (2006) show that this criterion and the Youden index "
-"can choose different cutoffs, and that only the Youden index is optimal with "
-"respect to the overall misclassification rate."
-msgstr ""
-
 #: stagemigration/options/winRatioConfidenceMethod/permutation.title
 msgid "Permutation"
 msgstr ""
@@ -152287,10 +151696,6 @@ msgstr ""
 
 #: R/reportcat.b.R
 msgid "Please select the Variables you wish to analyze."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid "Please specify a cut score for using the manual cutpoint method."
 msgstr ""
 
 #: R/jwaffle.b.R
@@ -154716,13 +154121,6 @@ msgstr ""
 
 #: prauc/options/positive_level.title
 msgid "Positive Class Level"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Positive class: %1$s. Negative class: %2$s. Sensitivity, PPV, LR+, every "
-"cutpoint and the AUC describe detection of %1$s relative to %2$s. Other "
-"outcome levels are excluded."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -158069,13 +157467,6 @@ msgstr ""
 
 #: stagemigration/ui[1][1].label
 msgid "Presets & Settings"
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Presets and scenarios are illustrative examples, not clinical guides. A "
-"cut-off requires external validation and consideration of harms, benefits, "
-"workflow, and the intended population."
 msgstr ""
 
 #: conditionalsurvival/options/method/pkm.title
@@ -164305,30 +163696,10 @@ msgid ""
 "%2$s</i>."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Reading of the test values: <i>HIGHER values were taken to indicate %1$s</i> "
-"(Classification Direction = \"%2$s\"). If that reading looks reversed for "
-"this marker, first check Positive Class: is %1$s the level that means the "
-"condition is present? Only if it is, switch Classification Direction to "
-"\"<=\": the AUC becomes 1 minus the value shown, and the cutpoint, "
-"sensitivity and specificity are re-estimated."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid ""
 "Reading of the test values: <i>LOWER values of %1$s were taken to indicate "
 "%2$s</i>."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Reading of the test values: <i>LOWER values were taken to indicate %1$s</i> "
-"(Classification Direction = \"%2$s\"). If that reading looks reversed for "
-"this marker, first check Positive Class: is %1$s the level that means the "
-"condition is present? Only if it is, switch Classification Direction to "
-"\">=\": the AUC becomes 1 minus the value shown, and the cutpoint, "
-"sensitivity and specificity are re-estimated."
 msgstr ""
 
 #: R/agreement.b.R
@@ -167507,12 +166878,6 @@ msgstr ""
 msgid "Reporting"
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"Reporting a cutoff and a sensitivity from this analysis would misdescribe "
-"the marker."
-msgstr ""
-
 #: survivalmodelvalidation/options/reporting_guidelines.description.ui
 msgid "Reporting guideline compliance"
 msgstr ""
@@ -168937,12 +168302,6 @@ msgstr ""
 msgid ""
 "Results have not been updated for the current settings. Any displayed "
 "estimates are from the previous run."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Results include Area Under the Curve (AUC), optimal cutpoints, and "
-"performance statistics."
 msgstr ""
 
 #: conditionalgee/results/interpretationContent.title
@@ -171132,12 +170491,6 @@ msgstr ""
 
 #: enhancedROC/options/convexHull.title
 msgid "ROC convex hull"
-msgstr ""
-
-#: enhancedROC/results/results/convexHullTable.description
-msgid ""
-"ROC convex hull - operating points reachable by randomly mixing two cut-offs "
-"(in-sample)"
 msgstr ""
 
 #: enhancedROC/results/results/convexHullTable.title
@@ -176032,10 +175385,6 @@ msgstr ""
 msgid "selected cutoff %1$.3f (sensitivity %2$.1f%%, specificity %3$.1f%%)"
 msgstr ""
 
-#: psychopdaROC/ui[8][0][0][0][0]/showOptimalPoint.label
-msgid "Selected cutpoint"
-msgstr ""
-
 #: agreementintro/options/dataLayout.title
 msgid "Selected data layout"
 msgstr ""
@@ -176785,13 +176134,6 @@ msgid ""
 "uncertainty."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Sensitivity and specificity use the positive and negative groups separately. "
-"They can change with case mix. Small class counts make both the cutpoint and "
-"the achieved rates unstable."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid "Sensitivity and Specificity vs Threshold"
 msgstr ""
@@ -176927,12 +176269,6 @@ msgid ""
 "level or Disease present level; swapping it would give the mirror-image "
 "performance. Check the level selection before reading any number in these "
 "tables."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"Sensitivity plus specificity minus one; it weights both equally and is not a "
-"measure of clinical utility or a universal cut-off."
 msgstr ""
 
 #: misclassificationbias/options/senRange.title
@@ -177539,16 +176875,6 @@ msgstr ""
 msgid "Set3"
 msgstr ""
 
-#: enhancedROC/options/clinicalPresets.description
-msgid ""
-"Sets how the optimal cutoff is searched for: each preset turns Youden index "
-"optimization on and sets the minimums (Screening: sensitivity 0.90; "
-"Diagnostic validation: 0.80 and 0.80; Confirmatory: specificity 0.95; "
-"Research: keeps the minimums you enter, so it differs from Custom only by "
-"switching Youden optimization on). No other option changes. The controls a "
-"preset overrides are greyed while it is selected."
-msgstr ""
-
 #: jcomplexupset/options/sets_width.title
 msgid "Sets Width"
 msgstr ""
@@ -177592,20 +176918,6 @@ msgid ""
 "Several conditions are present. Select one condition for a single-panel "
 "analysis or choose a matched paired-condition workflow; do not pool "
 "conditions as independent cases."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Several cut-points tie for the best %1$s (%2$s): %3$s. The cut-point shown, "
-"%4$s, is computed from them and is not one of them; its %1$s is %5$s. Choose "
-"'All tied cutpoints' in Tie Breaking Method to list each one."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Several cut-points tie for the best value of the selected cutpoint method: "
-"%1$s. The cut-point shown, %2$s, is their %3$s. Choose 'All tied cutpoints' "
-"in Tie Breaking Method to list each one."
 msgstr ""
 
 #: R/linechart.b.R
@@ -179667,12 +178979,6 @@ msgstr ""
 
 #: mixedmodelanova/options/show_icc.title
 msgid "Show Intraclass Correlation (ICC)"
-msgstr ""
-
-#: enhancedROC/options/nntCalculation.description
-msgid ""
-"Show inverse net benefit and inverse Youden index; neither is a count of "
-"tests or reviews"
 msgstr ""
 
 #: irecist/options/showGlossary.title
@@ -194794,10 +194100,6 @@ msgstr ""
 msgid "Target sensitivity / PPA"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid "Target sensitivity %1$s | achieved %2$s | cutpoint %3$s"
-msgstr ""
-
 #: assayoptimization/options/optimization_goal/target_value.title
 msgid "Target Specific Value"
 msgstr ""
@@ -194813,10 +194115,6 @@ msgstr ""
 
 #: diagnosticsamplesize/options/target_specificity.title
 msgid "Target specificity / NPA"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid "Target specificity %1$s | achieved %2$s | cutpoint %3$s"
 msgstr ""
 
 #: labcontrolcharts/options/target_sd.title
@@ -196160,13 +195458,6 @@ msgstr ""
 msgid "Test method: %s"
 msgstr ""
 
-#: R/sequentialtests.b.R
-msgid ""
-"Test names are similar (\"%s\" vs \"%s\"). If tests measure similar "
-"biomarkers or use similar technology, they may be conditionally dependent. "
-"This can bias combined sensitivity and specificity in opposite directions."
-msgstr ""
-
 #: R/decision.b.R
 #: R/decisioncombine.b.R
 #: R/decisioncompare.b.R
@@ -196887,12 +196178,6 @@ msgid ""
 "can be read both ways."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"The '%1$s' metric is best at its %2$s, so the cut-point was found by %3$s "
-"it; the Cutpoint method setting asked for the opposite direction."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid ""
 "The '%1$s' preset replaced settings you can still see in the options panel: "
@@ -197224,13 +196509,6 @@ msgid ""
 "of the minimum and may select no predictors."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"The 0.60, 0.75 and 0.90 cut-points are display conventions. Report the "
-"proportions and uncertainty. Clinical acceptability depends on the intended "
-"use."
-msgstr ""
-
 #: R/decisioncompare.b.R
 msgid ""
 "The 95 percent confidence interval for the accuracy difference comes from "
@@ -197277,14 +196555,6 @@ msgid ""
 "The 95% confidence intervals are calculated from your study sample. They do "
 "NOT apply to the PPV and NPV in the main table, which are recomputed by "
 "Bayes' theorem at the population prevalence you supplied."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"The achieved value is the rate in this sample at the selected cutpoint. It "
-"is not guaranteed in another sample. Cutpoint selection and performance "
-"assessment use the same observations, so these are apparent estimates "
-"requiring independent validation."
 msgstr ""
 
 #: R/decisiongraph.b.R
@@ -197754,10 +197024,6 @@ msgid ""
 "0.6, Minimal from 0.5, Below chance under 0.5."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid "The AUC is computed over all cutpoints and is not affected by that search."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid ""
 "The AUC is the probability that a randomly chosen case has a HIGHER value "
@@ -197792,13 +197058,6 @@ msgstr ""
 msgid ""
 "The average outcome that would be obtained if the decision were repeated "
 "many times under identical circumstances."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"the balance between sensitivity and specificity, by taking the cutpoint at "
-"which the two come closest to being equal; the Optimization Metric setting "
-"is not used by this method"
 msgstr ""
 
 #: R/agepyramid.b.R
@@ -197941,12 +197200,6 @@ msgid ""
 msgstr ""
 
 #: R/enhancedROC.b.R
-msgid ""
-"the best AUC is {auc}, below 0.5 - Positive class may name the wrong level, "
-"Direction may not match the marker, or the marker may not discriminate at all"
-msgstr ""
-
-#: R/enhancedROC.b.R
 msgid "The best performing predictor was '%1$s' with an AUC of %2$.3f.%3$s"
 msgstr ""
 
@@ -197960,12 +197213,6 @@ msgid ""
 "This is the extension of {tag7}McNemar's test{tag8}\n"
 "                        (which is limited to 2{tag9}2 tables) to larger "
 "contingency tables."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"The bias grows as the sample gets smaller and as more candidate cutpoints "
-"are searched."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -199023,10 +198270,6 @@ msgstr ""
 msgid "The credible level was {ci}%."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid "the criterion belonging to the cutpoint method you selected"
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid ""
 "The CROC AUC weights the ROC curve toward its low false-positive end with an "
@@ -199109,14 +198352,6 @@ msgid ""
 "The current paired agreement tool compares categorical kappa and exact "
 "matches. It does not compare continuous ICC or CCC estimates. A paired "
 "continuous agreement comparison needs a separate verified workflow."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"The current row and the two scenarios have {current}, {scenario1} and "
-"{scenario2} reference-positive/reference-negative cases. Moving a cut-off on "
-"one cohort changes neither count, so these rows cannot be interpreted as "
-"thresholds applied to the same participants."
 msgstr ""
 
 #: R/decisioncurve.b.R
@@ -199215,13 +198450,6 @@ msgid ""
 "selected predictors here have only two observed values)"
 msgstr ""
 
-#: R/decisioncalculator.b.R
-msgid ""
-"The cut-off comparison is omitted because these scenarios have invalid "
-"frequencies: {scenarios}. Their rows are left blank; the other rows and the "
-"rest of the analysis are unaffected."
-msgstr ""
-
 #: R/survivalcont.b.R
 msgid "the cut-off groups of '%s'"
 msgstr ""
@@ -199257,23 +198485,6 @@ msgstr ""
 msgid ""
 "The cutoff was chosen on these same data, so the sensitivity, specificity "
 "and accuracy reported at it are optimistic."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"The cutpoint was chosen to optimize %s on these same data. The sensitivity, "
-"specificity and other metrics reported at that cutpoint are therefore "
-"optimistically biased and will typically be lower in a new sample; the bias "
-"grows as the sample gets smaller and as more candidate cutpoints are "
-"searched. Use bootstrap or split-sample validation before quoting these "
-"figures."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"The cutpoint was supplied by you rather than searched for in these data, so "
-"the sensitivity and specificity reported at it are not inflated by cutpoint "
-"selection. They remain subject to ordinary sampling error."
 msgstr ""
 
 #: R/ihcheterogeneity.b.R
@@ -201069,13 +200280,6 @@ msgid ""
 "value)). No odds ratio or importance applies to it."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"The interpretation column applies this module's own cut-points to each "
-"component's share of the total variance. They are a reading aid, not a "
-"published standard, so judge each share against the purpose of the study."
-msgstr ""
-
 #: R/survival.b.R
 msgid ""
 "The interval 0.40 to 0.85 is the range of hazard ratios compatible with the "
@@ -201241,39 +200445,6 @@ msgstr ""
 msgid ""
 "the Kruskal-Wallis test, through the F approximation the NEJM, Lancet and "
 "Hmisc layouts use"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"The labels use the 0, 0.40, 0.60, 0.75 and 0.90 cut-points; below 0 the "
-"raters disagree more than uniform random rating on the s-point scale would. "
-"Finn (1970) proposed no interpretive bands for this coefficient himself. The "
-"first three follow the Cicchetti (1994) reliability convention, which was "
-"written for the ICC and for kappa rather than for Finn's coefficient; the "
-"split at 0.90 into Excellent and Outstanding is this module's own. These are "
-"not the Landis & Koch (1977) kappa bands or the Koo & Li (2016) ICC bands "
-"used elsewhere in this analysis, so the same number is described differently "
-"there; report the coefficient itself."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"The labels use the 0.30, 0.50, 0.70 and 0.90 cut-points. Pearson (1895) "
-"proposed no interpretive bands for the coefficient himself; cut-points of "
-"this kind come from a widely used rule of thumb for correlation strength, of "
-"the sort Mukaka (2012) sets out for medical research. Several such "
-"conventions are in circulation and they disagree with one another, so report "
-"the coefficient itself and say which convention you are reading it against."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"The labels use the 0.30, 0.50, 0.70 and 0.90 cut-points. Spearman (1904) "
-"proposed no interpretive bands for the coefficient himself; cut-points of "
-"this kind come from a widely used rule of thumb for correlation strength, of "
-"the sort Mukaka (2012) sets out for medical research. Several such "
-"conventions are in circulation and they disagree with one another, so report "
-"the coefficient itself and say which convention you are reading it against."
 msgstr ""
 
 #: R/classicalSurvivalPower.b.R
@@ -201993,12 +201164,6 @@ msgid ""
 "over no intervention."
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"The minimum sensitivity and specificity settings apply only to Youden "
-"optimization and were not used."
-msgstr ""
-
 #: R/decisioncurve.b.R
 msgid "The minimum threshold is {min}%."
 msgstr ""
@@ -202187,14 +201352,6 @@ msgid ""
 "at the cut-off would relabel patients into the baseline state instead of "
 "censoring them. Nothing was changed. Use an analysis type that has a "
 "censored code, or truncate follow-up before this analysis."
-msgstr ""
-
-#: R/decisioncalculator.b.R
-msgid ""
-"The named scenarios are illustrative examples, not clinical guides. The "
-"current row compares Youden's J only when at least two rows have estimable "
-"values. Choosing a cut-off on the same data used to assess it is "
-"optimistically biased and does not establish clinical utility."
 msgstr ""
 
 #: R/decision.b.R
@@ -202570,14 +201727,6 @@ msgstr ""
 
 #: R/clinicalscore.b.R
 msgid "The optimal cutoff divides patients into high-risk vs low-risk groups"
-msgstr ""
-
-#: R/lassologistic.b.R
-msgid ""
-"The optimal threshold maximizes the Youden index on the same data used to "
-"fit the model, so sensitivity, specificity, accuracy, precision, and F1 are "
-"apparent (in-sample) and optimistic. Enable bootstrap validation for an "
-"optimism-corrected estimate of discrimination."
 msgstr ""
 
 #: R/singlearm.b.R
@@ -203830,16 +202979,6 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid ""
-"The reported cutoff for %1$s is the best one meeting your minimum "
-"sensitivity (%2$s) and specificity (%3$s), not the overall Youden optimum. "
-"Reported: cutoff %4$s, sensitivity %5$s, specificity %6$s, Youden index "
-"%7$s. Unconstrained optimum: cutoff %8$s, sensitivity %9$s, specificity "
-"%10$s, Youden index %11$s. Set both minimums to 0 to search without "
-"constraints."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
 "The requested bootstrap interval could not be computed; DeLong's method was "
 "used as the fallback."
 msgstr ""
@@ -204529,25 +203668,11 @@ msgid ""
 "holds."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"The sensitivity and specificity quoted at the cut score you supplied are a "
-"separate matter: those were not inflated by any cutpoint search, but they "
-"still carry ordinary sampling error."
-msgstr ""
-
 #: R/enhancedROC.b.R
 msgid ""
 "The sensitivity and specificity quoted at the selected cutoff are a separate "
 "matter: those ARE optimistic, because that cutoff was searched for on these "
 "same data."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"The sensitivity and specificity quoted at the selected cutpoint are a "
-"separate matter: those are optimistic, because that cutpoint was searched "
-"for on these same data."
 msgstr ""
 
 #: R/decision.b.R
@@ -204561,18 +203686,6 @@ msgstr ""
 
 #: R/diagnosticmeta.b.R
 msgid "The sensitivity heterogeneity model failed: %s"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"The sentence in the Interpretation column splits the random share at 0.30, "
-"0.50 and 0.70. These cut-points are this module's convention for putting the "
-"share into words; no published source defines them and they carry no "
-"diagnostic status. Read the share itself and the two variance components "
-"beside it, not the label. A low random share implies the disagreement is an "
-"offset that a calibration factor or a shared reference set can remove; a "
-"high one implies it is case-by-case noise, which instead points to protocol "
-"standardization, training, or averaging replicate reads."
 msgstr ""
 
 #: R/lassocox.b.R
@@ -205949,14 +205062,6 @@ msgid ""
 "give intervals that are too narrow, especially for rare categories."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"The word beside strict accuracy uses the 0.70, 0.80 and 0.90 cut-points. No "
-"published source defines interpretive bands for an accuracy, so these are a "
-"display convention of this module and not a standard; report the accuracy "
-"itself."
-msgstr ""
-
 #: R/cotest.b.R
 msgid ""
 "The worked example replaced values you supplied: %s. A worked example sets "
@@ -205985,26 +205090,6 @@ msgstr ""
 
 #: eurostatmap/options/year.description.jamovi
 msgid "The year for which to display data."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"the Youden index (sensitivity + specificity - 1) computed under a "
-"normal-distribution model for the two groups; the Optimization Metric "
-"setting is not used by this method"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"the Youden index (sensitivity + specificity - 1) read off a kernel-smoothed "
-"ROC curve; the Optimization Metric setting is not used by this method"
-msgstr ""
-
-#: R/lassologistic.b.R
-msgid ""
-"The Youden search did find a cut point (%1$s and above, sensitivity %2$s, "
-"specificity %3$s), but the score points the wrong way, so calling the high "
-"scores high risk inverts the real risk."
 msgstr ""
 
 #: package/analyses/contTables.description
@@ -206303,14 +205388,6 @@ msgid ""
 "use requires a frozen prediction model and independent validation."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"These cut-points are this module's display convention for describing the "
-"share in words - they have no published source and no diagnostic status, so "
-"read the share and the two variance components rather than the row you land "
-"in."
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid ""
 "These define separate baseline hazards and have no point scale, so the "
@@ -206367,16 +205444,6 @@ msgid ""
 "ratios cannot be told apart: {variables}. Rename one of them."
 msgstr ""
 
-#: R/lassologistic.b.R
-msgid ""
-"These figures are APPARENT (in-sample) and optimistic twice over: the points "
-"were derived from a model fitted to this dataset, and the score cutoff was "
-"chosen to maximize the Youden index on the same rows. They are not an "
-"estimate of how the score would perform on new patients. Enable bootstrap "
-"validation for an optimism-corrected estimate of the model, and validate any "
-"score externally before clinical use."
-msgstr ""
-
 #: R/agreement.b.R
 msgid ""
 "These intervals may be conservative: in simulation with at least 100 cases "
@@ -206423,14 +205490,6 @@ msgid ""
 "distinct values (a name containing a comma, semicolon or '=' cannot be given "
 "a manual cut; two-valued predictors are scored directly on their observed "
 "values)."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"These markers take the same value in every case and carry no discrimination "
-"information: %s. Their AUC of 0.500 has zero empirical variance; the AUC "
-"summary withholds the interval and p-value. No clinically useful cutpoint "
-"can distinguish the classes. Remove them from the analysis."
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -207906,15 +206965,6 @@ msgid ""
 "diagnostic accuracy."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"This metric counts every false positive and every false negative at an equal "
-"unit cost (and every correct classification at an equal unit utility), so it "
-"selects the same cut-point as accuracy. Cost ratio (FP:FN) is not used here; "
-"to weigh the two errors unequally, choose the Cost-benefit optimized "
-"cutpoint method."
-msgstr ""
-
 #: R/lassologistic.b.R
 msgid ""
 "This model assigns every case the same predicted probability, so it does not "
@@ -208323,13 +207373,6 @@ msgid ""
 "dominates, and ICC falls when the cases within a subgroup are alike, so two "
 "subgroups whose raters behave identically can still differ for that reason "
 "alone."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"This table lists every observed test value as a candidate cutpoint, not only "
-"the selected one; the bias above applies to whichever row you report as the "
-"cutpoint."
 msgstr ""
 
 #: R/tableone.b.R
@@ -211278,14 +210321,6 @@ msgstr ""
 msgid "TN"
 msgstr ""
 
-#: decisioncalculator/options/tn1.title
-msgid "TN (cut-off 1)"
-msgstr ""
-
-#: decisioncalculator/options/tn2.title
-msgid "TN (cut-off 2)"
-msgstr ""
-
 #: R/sequentialtests.b.R
 msgid "TN (n={n})"
 msgstr ""
@@ -212495,14 +211530,6 @@ msgstr ""
 #: diagnosticmeta/results/individualstudies.columns.title
 #: prauc/results/optimalThresholds.columns.title
 msgid "TP"
-msgstr ""
-
-#: decisioncalculator/options/tp1.title
-msgid "TP (cut-off 1)"
-msgstr ""
-
-#: decisioncalculator/options/tp2.title
-msgid "TP (cut-off 2)"
 msgstr ""
 
 #: R/sequentialtests.b.R
@@ -216896,14 +215923,6 @@ msgstr ""
 msgid "Unknown test type '{type}' for {first} vs {second}."
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Unless you supplied the cutpoint yourself using the Manual cutpoint method, "
-"the optimal cutpoint is searched on these same data, so the sensitivity and "
-"specificity reported at it are optimistically biased and will typically be "
-"lower in a new sample."
-msgstr ""
-
 #: R/agreement.b.R
 msgid ""
 "Unlike a rank correlation, A is a measure of {tag1}agreement, not "
@@ -218914,12 +217933,6 @@ msgstr ""
 msgid "Validate Marker Consistency"
 msgstr ""
 
-#: R/psychopdaROC.b.R
-msgid ""
-"Validate the cutpoint and its uncertainty in the intended population before "
-"clinical use."
-msgstr ""
-
 #: survivalcalibration/results/discriminationMetrics.columns.title
 #: survivalvalidation/results/performanceTable.columns.title
 msgid "Validated"
@@ -219041,10 +218054,6 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "Validation failed for {pred}: {msg}"
-msgstr ""
-
-#: R/decisioncompare.b.R
-msgid "Validation failed: %s"
 msgstr ""
 
 #: digitalvalidation/results/interpretation.title
@@ -223355,18 +222364,6 @@ msgstr ""
 msgid "W"
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"W is about 1/m, not 0, for raters who agree no better than chance, so the "
-"label is read from the average Spearman correlation between raters, %s here, "
-"which is 0 at chance. The labels use the 0.20, 0.40, 0.60 and 0.80 "
-"cut-points on that value, half-open, so a value landing exactly on a "
-"cut-point takes the higher band; at -0.30 or below the label flags a "
-"possibly reversed scale instead. Kendall (1939) publishes no interpretive "
-"bands, so these are a display convention of this module and not a standard; "
-"report the coefficient itself."
-msgstr ""
-
 #: jwaffle/results/plot.title
 msgid "Waffle Chart"
 msgstr ""
@@ -223597,19 +222594,6 @@ msgid ""
 "quasi-complete separation. Its apparent AUC (often ~1.0), AIC, and Brier "
 "score are unreliable and should not be interpreted - this is exactly the "
 "instability that LASSO penalization is designed to avoid."
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"WARNING: AUC below 0.5 (worse than chance) for: %1$s. First check Positive "
-"Class: is %2$s the level that means the condition is present? If it is, the "
-"marker either separates the groups in the opposite direction to the one in "
-"use or does not separate them at all (an uninformative marker falls below "
-"0.5 about half the time by chance, so check whether the confidence interval "
-"excludes 0.5). Classification Direction is currently \"%3$s\"; switching it "
-"to \"%4$s\" gives an AUC of 1 minus the value shown and re-estimates the "
-"cutpoint, sensitivity and specificity. Change it only if that matches what "
-"the marker means clinically."
 msgstr ""
 
 #: R/survival.b.R
@@ -227530,16 +226514,6 @@ msgstr ""
 msgid "Working Correlation Structure"
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid ""
-"Workload uses fixed score cutoffs, not prevalence-selected thresholds. "
-"Population prevalence and the utility harm/benefit threshold are separate "
-"inputs. Projected counts are expectations, conditional on transportable "
-"sensitivity/specificity. Inverse net benefit and inverse Youden are not "
-"numbers of tests or reviews. This replaces the legacy "
-"prevalence-as-threshold calculation."
-msgstr ""
-
 #: screeningevaluation/options/screening_type/workplace.title
 msgid "Workplace Screening"
 msgstr ""
@@ -228570,40 +227544,6 @@ msgstr ""
 msgid "Youden Index (Sensitivity + Specificity - 1)"
 msgstr ""
 
-#: R/enhancedROC.b.R
-msgid "Youden index %1$.2f at this cutoff (sensitivity %2$.2f, specificity %3$.2f)."
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid ""
-"Youden index optimization is off, so each reported cutoff is the one closest "
-"to the top-left corner of the ROC curve, searched over all thresholds. The "
-"minimum sensitivity (%1$s) and minimum specificity (%2$s) you set apply only "
-"to Youden optimization and were not used, so a reported cutoff may fall "
-"below them. Turn Youden index optimization on to restrict the search to "
-"cutoffs that meet these minimums."
-msgstr ""
-
-#: enhancedROC/results/results/optimalCutoffSummary.description
-msgid "Youden Index optimization results for each predictor"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid "Youden index optimization turned on"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid "Youden Index Plot Error"
-msgstr ""
-
-#: enhancedROC/results/results/youdenIndexPlot.description
-msgid "Youden Index values across cutoff range"
-msgstr ""
-
-#: R/enhancedROC.b.R
-msgid "Youden Index vs Threshold"
-msgstr ""
-
 #: ordinalroc/results/cumulativeAUC.columns.title
 #: ordinalroc/results/optimalThresholds.columns.title
 msgid "Youden J"
@@ -228756,12 +227696,6 @@ msgstr ""
 #: decisioncombine/options/optimismCorrection.title
 #: decisioncombine/ui[2]/showRecommendation/optimismCorrection.label
 msgid "Youden's J corrected for rule selection"
-msgstr ""
-
-#: R/psychopdaROC.b.R
-msgid ""
-"Youden's J equals sensitivity plus specificity minus one. Use the actual "
-"trade-off and clinical consequences when assessing a cutpoint."
 msgstr ""
 
 #: R/decisioncombine.b.R
@@ -230429,4 +229363,1329 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "{k} isolated values ({values}) lie far outside the rest and are set aside when the range is measured."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"'{var}' was analyzed with only {pos} positive and {neg} negative case(s). "
+"Below about 10 per class the AUC, its confidence interval and the selected "
+"cutoff are unstable; treat these results as exploratory."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"{better} has both higher sensitivity and higher specificity than {worse}. "
+"Moving a single threshold on the same patients trades one for the other, so "
+"these rows describe different tests or cohorts, not cutoffs of one marker."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"{cutoff} has the highest Youden's J, {margin} above current; its Youden's J "
+"interval overlaps the current cutoff's, so these separate intervals do not "
+"show a difference."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Conclusion:{tag2} A non-significant test is not an equivalence test, "
+"so this does not establish that the clones may be used in place of one "
+"another. That would need an equivalence design with a prespecified margin - "
+"concordance at the TPS cutoffs that change category - and adequate power"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"%1$s cutoffs for %2$s reach the same highest value of Youden's index "
+"(%3$s): %4$s. By this module's convention the one closest to the top-left "
+"corner of the ROC curve is reported (cutoff %5$s), and the smallest cutoff "
+"if that still ties; the others are equally good by the Youden criterion."
+msgstr ""
+
+#: R/cotest.b.R
+msgid ""
+"%s has low discriminatory power (sensitivity plus specificity below 1.1, "
+"i.e. Youden's index below 0.1). Check its likelihood ratios in the Test "
+"Parameters table: an operating point close to the chance diagonal can still "
+"give an informative LR+ or LR- when sensitivity and specificity are very "
+"unequal."
+msgstr ""
+
+#: kappaSizePower/options/showSummary.description.ui
+msgid ""
+"Adds the kappaSize package's own printed output, which is in English only."
+msgstr ""
+
+#: psychopdaROC/ui[5][1][0].label
+msgid "Advanced Cutoff Settings"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "All four frequencies for cutoff \"{cutoff}\" are zero."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "All Observed Cutoffs"
+msgstr ""
+
+#: psychopdaROC/options/allObserved.title
+#: psychopdaROC/ui[5][1][0]/allObserved.label
+msgid "All observed cutoffs"
+msgstr ""
+
+#: psychopdaROC/options/break_ties/c.title
+msgid "All tied cutoffs"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"All values for cutoff \"{cutoff}\" must be non-negative finite numbers "
+"(TP={tp}, FP={fp}, TN={tn}, FN={fn})."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"At the cutoff closest to the top-left corner of the ROC curve, %1$s, "
+"sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden's index %4$.3f)."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"At the cutoff that maximized Youden's index, %1$s, sensitivity was %2$.1f%% "
+"and specificity %3$.1f%% (Youden's index %4$.3f)."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"At the cutoff with the highest value of Youden's index among those meeting "
+"the minimum sensitivity and specificity set for this analysis, %1$s, "
+"sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden's index %4$.3f)."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Bands used: Absolute = 100%%; High >= %1$.0f%%; Low >= %2$.0f%%; Poor below "
+"that. Tertiles give only two cutoffs, so the Moderate band is empty by "
+"construction and every case falls into Absolute, High, Low or Poor. The two "
+"cutoffs are the tertiles of the agreement percentages of the cases that are "
+"not unanimous, so they move with the data."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Bands used: Absolute = 100%%; High >= %1$.0f%%; Moderate >= %2$.0f%%; Low "
+">= %3$.0f%%; Poor below that. The three cutoffs are the quartiles of the "
+"agreement percentages of the cases that are not unanimous, so they move "
+"with the data."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Bootstrap resamples averaged for the cutoff"
+msgstr ""
+
+#: enhancedROC/options/convexHull.description
+msgid ""
+"Calculate the ROC convex hull (operating points reachable by randomly "
+"mixing two cutoffs; in-sample, so optimistic)"
+msgstr ""
+
+#: kappaSizeCI/results/resultTable.columns.title
+#: kappaSizeFixedN/results/resultTable.columns.title
+#: kappaSizePower/results/resultTable.columns.title
+msgid "Category proportions"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Check Positive class (is {level} the level that means the condition is "
+"present?), then Direction, before quoting any cutoff from this analysis."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Clinical preset in force: %s (it turns Youden's index optimization on and "
+"may replace the minimum sensitivity and specificity)."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Clinical presets change only how the optimal cutoff is searched for: each "
+"turns Youden's index optimization on and sets the minimum sensitivity and "
+"specificity."
+msgstr ""
+
+#: package/analyses/enhancedROC.description
+#: enhancedROC/options.description.main
+msgid ""
+"Clinical ROC analysis toolkit for comprehensive diagnostic performance "
+"evaluation. Includes ROC curve analysis, Youden's index optimization, "
+"sensitivity/specificity analysis, optimal cutoff determination, and "
+"comparative ROC analysis. Essential for biomarker validation, diagnostic "
+"test evaluation, and clinical decision support in medical research."
+msgstr ""
+
+#: agreement/options/ssMetric/kappa.title
+msgid "Cohen's kappa (2 raters)"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Compare diagnostic markers and select cutoffs for explicitly selected "
+"positive and negative classes."
+msgstr ""
+
+#: agreement/options/confLevel.title
+msgid "Confidence level (proportion, 0.80 to 0.99)"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Copy-ready report sentences were not generated because no usable cutoff "
+"exists: Youden's index is zero or less at every threshold."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Copy-ready report sentences were not generated because the best AUC is "
+"{auc}, below 0.5: Positive class may name the wrong level, Direction may "
+"not match the marker, or the marker may not discriminate at all."
+msgstr ""
+
+#: agreement/options/baConfidenceLevel.title
+msgid "Coverage for limits of agreement (proportion, 0.50 to 0.99)"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Current cutoff has the highest Youden's J ({youden})."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Cutoff \"{cutoff}\" has no reference-negative observations, so specificity "
+"is undefined."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Cutoff \"{cutoff}\" has no reference-positive observations, so sensitivity "
+"is undefined."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Cutoff caveat"
+msgstr ""
+
+#: decisioncalculator/results/multipleCutoffTable.title
+msgid "Cutoff Comparison"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Cutoff intervals omitted for fractional counts"
+msgstr ""
+
+#: psychopdaROC/options/method.title
+#: psychopdaROC/ui[5][0]/method.label
+msgid "Cutoff method"
+msgstr ""
+
+#: psychopdaROC/ui[5].label
+msgid "Cutoff Optimization"
+msgstr ""
+
+#: decisioncalculator/results/multipleCutoffTable.columns.title
+msgid "Cutoff Scenario"
+msgstr ""
+
+#: decisioncalculator/options/cutoff1.title
+msgid "Cutoff scenario 1 name"
+msgstr ""
+
+#: decisioncalculator/options/cutoff2.title
+msgid "Cutoff scenario 2 name"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Cutoff validation failed"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Cutoffs are compared on point estimates; no paired test of the difference "
+"is performed. The intervals referred to above are Agresti-Caffo 95% "
+"intervals for each scenario's Youden's J, computed separately. For "
+"thresholds applied to the same patients, non-overlap is a conservative "
+"signal of a difference, and overlap does not show that there is none. Like "
+"every interval here, they treat each count as one independent patient and "
+"can be too narrow when a patient contributes several slides, blocks or "
+"lesions."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Cutoffs describe different cohorts"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Cutoffs maximize Youden's index, J = sensitivity + specificity - 1 (Youden, "
+"1950), over the thresholds midway between adjacent observed values: the "
+"empirical estimator of the Youden-optimal cutoff (Fluss et al., 2005). A "
+"patient is test-positive at or above the cutoff (at or below it when lower "
+"values are positive)."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Cutoffs minimize the squared distance to the top-left corner of the ROC "
+"plot, (1 - sensitivity)^2 + (1 - specificity)^2, over the thresholds midway "
+"between adjacent observed values (Perkins & Schisterman, 2006); Youden's "
+"index optimization was switched off. A patient is test-positive at or above "
+"the cutoff (at or below it when lower values are positive)."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Cutoffs selected on these data require external validation before clinical "
+"use."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"cutpointr could not analyze %1$s (%2$s). A built-in Youden's index search "
+"was used instead, so the selected cutoff method, metric and tolerance were "
+"not applied to that marker."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"cutpointr could not run for this marker, so the cutoff was chosen by a "
+"built-in Youden's index search on these same data instead of the selected "
+"cutoff method. The sensitivity, specificity and other metrics reported at "
+"that cutoff are therefore optimistically biased and will typically be lower "
+"in a new sample; the bias grows as the sample gets smaller and as more "
+"candidate cutoffs are searched. Use bootstrap or split-sample validation "
+"before quoting these figures."
+msgstr ""
+
+#: decisioncalculator/options/cutoff1.description.ui
+msgid ""
+"Descriptive name for the first illustrative cutoff scenario; not clinical "
+"guidance."
+msgstr ""
+
+#: decisioncalculator/options/cutoff2.description.ui
+msgid ""
+"Descriptive name for the second illustrative cutoff scenario; not clinical "
+"guidance."
+msgstr ""
+
+#: decisioncalculator/options/multiplecuts.description.ui
+msgid ""
+"Descriptively compare illustrative cutoff scenarios. These examples are not "
+"clinical guides."
+msgstr ""
+
+#: psychopdaROC/results/fixedSensSpecTable.columns.title
+msgid "Determined Cutoff"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Diagnostic odds ratio compares the odds of a positive result between "
+"reference-positive and reference-negative groups. Its magnitude is "
+"descriptive and has no universal clinical cutoff."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Direction (relative to cutoff)"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Each row uses the cases that <b>both</b> raters in that pair scored "
+"(pairwise-complete), so the Cases count can differ between rows. Rows with "
+"fewer than 10 paired observations are left blank."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Each row uses the cases that both raters in that pair scored "
+"(pairwise-complete), so the Cases count can differ between rows. %d pair(s) "
+"with fewer than 10 paired observations are left blank."
+msgstr ""
+
+#: decisioncalculator/ui[5][0][0][1].label
+msgid "Examples only—not clinical guides or validated cutoff recommendations"
+msgstr ""
+
+#: kappaSizeFixedN/results/resultTable.columns.title
+msgid "Expected lower limit"
+msgstr ""
+
+#: lassologistic/options/explanatory.title
+msgid "Explanatory variables"
+msgstr ""
+
+#: package/analyses/psychopdaROC.description
+#: psychopdaROC/options.description.main
+msgid ""
+"Exploratory Receiver Operating Characteristic (ROC) curve analysis with "
+"optimal cutoff determination and optional pooling of AUC across independent "
+"cohorts supplied via the group variable. Analyze independent rows or a "
+"prespecified mean or median per patient. Patient summaries require an ID "
+"and a consistent outcome within each patient; all calculations and "
+"resampling then use one summary per patient. Nominal coverage is not "
+"guaranteed in small or imbalanced samples. Cutoffs selected on these data "
+"report apparent performance and require validation in the intended setting."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Exploratory ROC analysis: analysis units must be independent; selected "
+"cutoffs need validation. Nominal interval coverage is not guaranteed in "
+"small or imbalanced samples."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Explore diagnostic methods or illustrative cutoff scenarios."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Failed to create the plot of Youden's index: %s"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Fewer than 10 paired observations for this pair of raters, so no estimate "
+"is given."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Fewer than 2 cases were rated by both this rater and the reference rater, "
+"so no kappa is given."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Find a cutoff for target sensitivity %1$.3f (%2$.1f%%), then report the "
+"achieved sensitivity and corresponding specificity."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Find a cutoff for target specificity %1$.3f (%2$.1f%%), then report the "
+"achieved specificity and corresponding sensitivity."
+msgstr ""
+
+#: enhancedROC/options/youdenOptimization.description
+msgid ""
+"Find the optimal cutoff by maximizing Youden's index (sensitivity + "
+"specificity - 1), subject to the minimum sensitivity/specificity below. "
+"When off, the cutoff closest to the top-left corner of the ROC curve is "
+"reported instead. The minimum sensitivity and specificity are used only by "
+"the Youden search; with this off they are not applied and a warning says so."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Finn (1970) proposed no interpretive bands for this coefficient himself. "
+"The 0.40, 0.60 and 0.75 cutoffs follow the Cicchetti (1994) reliability "
+"convention, which was written for the ICC and for kappa rather than for "
+"Finn's coefficient; the split at 0.90 into Excellent and Outstanding is "
+"this module's own. They are not the Landis {tag1} Koch (1977) kappa bands "
+"or the Koo {tag2} Li (2016) ICC bands used elsewhere in this analysis, so "
+"the same number is described differently there."
+msgstr ""
+
+#: agreement/options/ssMetric/fleiss.title
+msgid "Fleiss' kappa (3+ raters)"
+msgstr ""
+
+#: decisioncalculator/options/fn1.title
+msgid "FN (cutoff 1)"
+msgstr ""
+
+#: decisioncalculator/options/fn2.title
+msgid "FN (cutoff 2)"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"For continuous ratings iota is a variance-ratio reliability coefficient "
+"rather than a chance-corrected kappa, and it stays close to ICC(2,1), so "
+"the Interpretation label uses the Koo & Li (2016) ICC bands - the same "
+"scale as the ICC table in this analysis, so the two panels describe one "
+"reliability with one word. Iota is not an ICC and no benchmark has been "
+"published for iota itself; the bands are borrowed. They are half-open, so a "
+"value landing exactly on a cutoff takes the higher band: 0.75 reads Good."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"For one nominal variable iota is numerically Conger's exact kappa, so the "
+"Interpretation label uses the Landis & Koch (1977) kappa bands, the same "
+"scale as the kappa tables in this analysis. The bands are half-open, so a "
+"value landing exactly on a cutoff takes the higher band: 0.20 reads Fair. "
+"The published table quotes two-decimal ranges (Fair is 0.21 to 0.40) and "
+"leaves the gap between the bands undefined, so a value on the boundary has "
+"to be assigned by convention."
+msgstr ""
+
+#: decisioncalculator/options/fp1.title
+msgid "FP (cutoff 1)"
+msgstr ""
+
+#: decisioncalculator/options/fp2.title
+msgid "FP (cutoff 2)"
+msgstr ""
+
+#: decisioncalculator/ui[5][0].label
+msgid "Illustrative Cutoff Comparison"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Incomplete cutoff data"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"indicating %1$s discrimination in this sample: the marker ranks a randomly "
+"chosen case from the positive class ahead of a randomly chosen case from "
+"the negative class about %2$.0f%% of the time (ties count one half), in the "
+"classification direction in use. AUC is a ranking property of pairs, "
+"computed over all cutoffs; it does not depend on which cutoff was selected, "
+"and it does not describe how reliably any single cutoff classifies an "
+"individual patient, which also depends on the cutoff and on disease "
+"prevalence. This AUC is an in-sample estimate that has not been internally "
+"or externally validated. %3$s"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Interpretation labels follow Landis & Koch (1977) for kappa and Koo & Li "
+"(2016) for ICC(2,1); the two scales are not interchangeable, so read the "
+"label together with the statistic named in the Statistic column. The bands "
+"are half-open, so a value landing exactly on a cutoff takes the higher "
+"band: kappa = 0.20 reads Fair and an ICC of 0.75 reads Good. The published "
+"tables quote two-decimal ranges (Fair is 0.21 to 0.40) and leave the gap "
+"between the bands undefined, so a value on the boundary has to be assigned "
+"by convention."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from "
+"%3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations "
+"indicate measurements vary together linearly. Note: Correlation measures "
+"association, not absolute agreement. The pairwise values are called "
+"consistent when they span less than 0.20; that cutoff is this module's "
+"display convention, not a published rule."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Interpretation: %1$s (Mean ρ = %2$.3f). Pairwise correlations range from "
+"%3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive "
+"correlations indicate raters rank cases similarly. The pairwise values are "
+"called consistent when they span less than 0.20; that cutoff is this "
+"module's display convention, not a published rule."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "Invalid cutoff inputs"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Invalid cutoff specification"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Iota publishes no bands of its own, so each branch borrows the scale of the "
+"statistic it\n                            coincides with: for one nominal "
+"variable iota IS a kappa, and for continuous ratings "
+"it\n                            stays close to ICC(2,1). Grading the "
+"continuous case on the kappa scale is what used to "
+"put\n                            {tag1}Almost perfect{tag2} beside the ICC "
+"table's {tag3}Good{tag4} for the same reliability in one output. "
+"The\n                            bands are half-open, so a value landing "
+"exactly on a cutoff takes the higher band."
+msgstr ""
+
+#: R/agreement.b.R
+msgid "Kappa could not be computed: %s"
+msgstr ""
+
+#: R/agreement.b.R
+msgid "Kappa is undefined for these data, so there is nothing to bootstrap."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Krippendorff's alpha is not defined for these data, most often because "
+"every rating is the same category."
+msgstr ""
+
+#: decision/results/epirTable_number.title
+#: decisioncalculator/results/epirTable_number.title
+msgid "Likelihood Ratios and Related Measures with 95% CI"
+msgstr ""
+
+#: kappaSizeCI/results/resultTable.columns.title
+msgid "Lower limit"
+msgstr ""
+
+#: kappaSizeFixedN/results/resultTable.title
+msgid "Lowest Expected Kappa"
+msgstr ""
+
+#: psychopdaROC/options/method/oc_manual.title
+msgid "Manual cutoff"
+msgstr ""
+
+#: psychopdaROC/options/specifyCutScore.title
+msgid "Manual cutoff value"
+msgstr ""
+
+#: psychopdaROC/options/showOptimalPoint.title
+msgid "Mark selected cutoff"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Matthews correlation coefficient summarizes all four cells and ranges from "
+"-1 to +1. Interpretation is context-dependent; no universal clinical cutoff "
+"is assumed."
+msgstr ""
+
+#: psychopdaROC/options/break_ties/mean.title
+msgid "Mean of tied cutoffs"
+msgstr ""
+
+#: psychopdaROC/options/break_ties/median.title
+msgid "Median of tied cutoffs"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Metric Score applies only to metric-optimization cutoff methods "
+"(Maximize/Minimize metric, including LOESS and bootstrapped variants) and "
+"is left blank for this method."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Metric tolerance is %1$s: every cutoff scoring within %2$s of the best %3$s "
+"was treated as equivalent and the reported cutoff is their %4$s. It is "
+"therefore <i>not</i> necessarily the cutoff that maximizes the metric, and "
+"its sensitivity and specificity can differ appreciably from the maximum. "
+"Set the tolerance to 0 to report the maximizing cutoff itself."
+msgstr ""
+
+#: enhancedROC/options/sensitivityThreshold.description
+msgid ""
+"Minimum sensitivity a cutoff must achieve to be considered. 0 (the default) "
+"searches for the overall Youden optimum with no constraint. Raising it "
+"restricts the search, which is what you want for a screening test, but the "
+"reported cutoff is then the best one meeting your minimum rather than the "
+"Youden maximum - a notice says so when the two differ. Used only when "
+"Youden's index optimization is on."
+msgstr ""
+
+#: enhancedROC/options/specificityThreshold.description
+msgid ""
+"Minimum specificity a cutoff must achieve to be considered. 0 (the default) "
+"searches for the overall Youden optimum with no constraint. Raising it "
+"restricts the search, which is what you want for a confirmatory test, but "
+"the reported cutoff is then the best one meeting your minimum rather than "
+"the Youden maximum - a notice says so when the two differ. Used only when "
+"Youden's index optimization is on."
+msgstr ""
+
+#: decisioncalculator/options/multiplecuts.title
+msgid "Multiple cutoff evaluation"
+msgstr ""
+
+#: R/decisioncombine.b.R
+msgid ""
+"No candidate rule has an estimable Youden's index with at least 10 "
+"disease-present and 10 disease-absent cases. Youden's index needs both "
+"reference groups to be reasonably sized before a ranking means anything."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid "No cases for cutoff"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"No cutoffs meet the specified sensitivity/specificity constraints for %s. "
+"Using unconstrained Youden's index optimization instead."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"No usable cutoff exists for this marker in the classification direction "
+"currently selected: no threshold separates the groups better than chance. "
+"First check Positive Class: is %1$s the level that means the condition is "
+"present? Only if it is, check Classification Direction. The AUC and its "
+"confidence interval in the Area Under the ROC Curve table are unaffected."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"No usable cutoff is shown for this marker: the cutoff chosen by the "
+"selected method lies beyond the observed values, so every patient would be "
+"classified negative, although some cutoffs do separate the groups better "
+"than chance in the classification direction currently selected. This "
+"happens, for example, when accuracy, a misclassification cost or a total "
+"utility is optimized in an imbalanced sample, when at the cost ratio "
+"entered the cost-benefit method finds classifying every patient negative "
+"the least costly choice, or when Metric Tolerance is wide enough to count "
+"that choice as tied with the best cutoff. If a cutoff is needed, lower "
+"Metric Tolerance or choose another Cutoff Method or Optimization Metric. "
+"The AUC and its confidence interval in the Area Under the ROC Curve table "
+"are unaffected."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Not computed; the notice above the results says why."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Not computed: {msg}"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Not computed: a multi-class average needs an outcome with 3 or more levels."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Not computed: fewer than two cases of one class have a value of both tests."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Not computed: no analyzed observations for this row."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Not computed: only {kept} of {total} bootstrap resamples contained both "
+"outcome classes."
+msgstr ""
+
+#: R/agreement.b.R
+msgid "Not computed: see the note below the table."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Not computed: some values lie outside 0 to 1, so they are not probabilities."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Not estimable: the marker has the same value in every analyzed row, so no "
+"cutoff exists."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"Note: These cutoffs are adapted from Landis {tag1} Koch (1977), who put a "
+"value exactly on a cutoff (0.20, 0.40, 0.60, 0.80) in the band below; this "
+"analysis puts it in the band above. Different coefficient families "
+"originate from distinct statistical traditions (e.g., Krippendorff 2004 for "
+"Alpha, Cicchetti 1994 / Koo {tag2} Li 2016 for ICC) with different "
+"benchmark thresholds."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Odds of a positive result in reference-positive versus reference-negative "
+"observations; no universal clinical cutoff is assumed."
+msgstr ""
+
+#: R/kappaSizeCI.b.R
+msgid "One-sided (lower limit)"
+msgstr ""
+
+#: psychopdaROC/results/resultsTable.title
+msgid "Optimal Cutoffs and Performance"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Patient-level analysis: {rows} included rows were reduced to {patients} "
+"patients using the prespecified {method} of available scores for each "
+"marker. All cutoffs, models, intervals and resamples use these patient "
+"summaries. This estimates accuracy of the patient summary, not of "
+"individual lesions or visits. Patients with no observed score for a marker "
+"are excluded for that marker."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Perkins & Schisterman (2006) show that this criterion and Youden's index "
+"can choose different cutoffs, and that only Youden's index is optimal with "
+"respect to the overall misclassification rate."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Please specify a cut score for using the manual cutoff method."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Positive class: %1$s. Negative class: %2$s. Sensitivity, PPV, LR+, every "
+"cutoff and the AUC describe detection of %1$s relative to %2$s. Other "
+"outcome levels are excluded."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Presets and scenarios are illustrative examples, not clinical guides. A "
+"cutoff requires external validation and consideration of harms, benefits, "
+"workflow, and the intended population."
+msgstr ""
+
+#: enhancedROC/options/imbalanceThreshold.description
+msgid ""
+"Ratio threshold for imbalance detection (e.g., 3.0 means 3:1 or 1:3 ratio). "
+"Used when Class imbalance detection is on; when it is off, the imbalance "
+"warning uses 3:1."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Reading of the test values: <i>HIGHER values were taken to indicate "
+"%1$s</i> (Classification Direction = \"%2$s\"). If that reading looks "
+"reversed for this marker, first check Positive Class: is %1$s the level "
+"that means the condition is present? Only if it is, switch Classification "
+"Direction to \"<=\": the AUC becomes 1 minus the value shown, and the "
+"cutoff, sensitivity and specificity are re-estimated."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Reading of the test values: <i>LOWER values were taken to indicate %1$s</i> "
+"(Classification Direction = \"%2$s\"). If that reading looks reversed for "
+"this marker, first check Positive Class: is %1$s the level that means the "
+"condition is present? Only if it is, switch Classification Direction to "
+"\">=\": the AUC becomes 1 minus the value shown, and the cutoff, "
+"sensitivity and specificity are re-estimated."
+msgstr ""
+
+#: decision/results/referenceDefinition.title
+#: decisioncompare/results/referenceDefinition.title
+msgid "Reference Definition"
+msgstr ""
+
+#: kappaSizePower/results/resultTable.columns.title
+msgid "Required N by simulation"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Results include Area Under the Curve (AUC), optimal cutoffs, and "
+"performance statistics."
+msgstr ""
+
+#: enhancedROC/results/results/convexHullTable.description
+msgid ""
+"ROC convex hull - operating points reachable by randomly mixing two cutoffs "
+"(in-sample)"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Rows are the decision at the cutoff and columns the criterion: the Positive "
+"row holds true and false positives, the Negative row false and true "
+"negatives."
+msgstr ""
+
+#: decisioncombine/results/recommendationTable.description
+msgid ""
+"Sample-dependent descriptive ranking of eligible exact-pattern rules, "
+"single tests and named testing strategies by observed Youden's index; this "
+"is not a clinical guide or validated recommendation"
+msgstr ""
+
+#: psychopdaROC/ui[8][0][0][0][0]/showOptimalPoint.label
+msgid "Selected cutoff"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Sensitivity and specificity use the positive and negative groups "
+"separately. They can change with case mix. Small class counts make both the "
+"cutoff and the achieved rates unstable."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"Sensitivity plus specificity minus one; it weights both equally and is not "
+"a measure of clinical utility or a universal cutoff."
+msgstr ""
+
+#: enhancedROC/options/clinicalPresets.description
+msgid ""
+"Sets how the optimal cutoff is searched for: each preset turns Youden's "
+"index optimization on and sets the minimums (Screening: sensitivity 0.90; "
+"Diagnostic validation: 0.80 and 0.80; Confirmatory: specificity 0.95; "
+"Research: keeps the minimums you enter, so it differs from Custom only by "
+"switching Youden's index optimization on). No other option changes. The "
+"controls a preset overrides are greyed while it is selected."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Several cutoffs tie for the best %1$s (%2$s): %3$s. The cutoff shown, %4$s, "
+"is computed from them and is not one of them; its %1$s is %5$s. Choose 'All "
+"tied cutoffs' in Tie Breaking Method to list each one."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Several cutoffs tie for the best value of the selected cutoff method: %1$s. "
+"The cutoff shown, %2$s, is their %3$s. Choose 'All tied cutoffs' in Tie "
+"Breaking Method to list each one."
+msgstr ""
+
+#: enhancedROC/options/nntCalculation.description
+msgid ""
+"Show inverse net benefit and inverse Youden's index; neither is a count of "
+"tests or reviews"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Target sensitivity %1$s | achieved %2$s | cutoff %3$s"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "Target specificity %1$s | achieved %2$s | cutoff %3$s"
+msgstr ""
+
+#: R/sequentialtests.b.R
+msgid ""
+"Test 1 has low overall discrimination (Sensitivity=%1$.1f%%, "
+"Specificity=%2$.1f%%, Youden's J=%3$.2f). Verify whether these assumptions "
+"are suitable for the intended illustrative comparison."
+msgstr ""
+
+#: R/sequentialtests.b.R
+msgid ""
+"Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%1$.1f%%, "
+"Specificity=%2$.1f%%), so a positive result does not raise disease "
+"probability. Check whether the test coding or values are reversed."
+msgstr ""
+
+#: R/sequentialtests.b.R
+msgid ""
+"Test 2 has low overall discrimination (Sensitivity=%1$.1f%%, "
+"Specificity=%2$.1f%%, Youden's J=%3$.2f). Verify whether these assumptions "
+"are suitable for the intended illustrative comparison."
+msgstr ""
+
+#: R/sequentialtests.b.R
+msgid ""
+"Test 2 has sensitivity + specificity <= 100%% (Sensitivity=%1$.1f%%, "
+"Specificity=%2$.1f%%), so a positive result does not raise disease "
+"probability. Check whether the test coding or values are reversed."
+msgstr ""
+
+#: R/sequentialtests.b.R
+msgid ""
+"Test names are similar (\"%1$s\" vs \"%2$s\"). If tests measure similar "
+"biomarkers or use similar technology, they may be conditionally dependent. "
+"This can bias combined sensitivity and specificity in opposite directions."
+msgstr ""
+
+#: decision/options/newtest.title
+msgid "Test under evaluation"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The '%1$s' metric is best at its %2$s, so the cutoff was found by %3$s it; "
+"the Cutoff method setting asked for the opposite direction."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The 0.60, 0.75 and 0.90 cutoffs are display conventions. Report the "
+"proportions and uncertainty. Clinical acceptability depends on the intended "
+"use."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The achieved value is the rate in this sample at the selected cutoff. It is "
+"not guaranteed in another sample. Cutoff selection and performance "
+"assessment use the same observations, so these are apparent estimates "
+"requiring independent validation."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The AUC is computed over all cutoffs and is not affected by that search."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"the balance between sensitivity and specificity, by taking the cutoff at "
+"which the two come closest to being equal; the Optimization Metric setting "
+"is not used by this method"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The bias grows as the sample gets smaller and as more candidate cutoffs are "
+"searched."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid "the criterion belonging to the cutoff method you selected"
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"The current row and the two scenarios have {current}, {scenario1} and "
+"{scenario2} reference-positive/reference-negative cases. Moving a cutoff on "
+"one cohort changes neither count, so these rows cannot be interpreted as "
+"thresholds applied to the same participants."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"The cutoff comparison is omitted because these scenarios have invalid "
+"frequencies: {scenarios}. Their rows are left blank; the other rows and the "
+"rest of the analysis are unaffected."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The cutoff was chosen to optimize %s on these same data. The sensitivity, "
+"specificity and other metrics reported at that cutoff are therefore "
+"optimistically biased and will typically be lower in a new sample; the bias "
+"grows as the sample gets smaller and as more candidate cutoffs are "
+"searched. Use bootstrap or split-sample validation before quoting these "
+"figures."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The cutoff was supplied by you rather than searched for in these data, so "
+"the sensitivity and specificity reported at it are not inflated by cutoff "
+"selection. They remain subject to ordinary sampling error."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The interpretation column applies this module's own cutoffs to each "
+"component's share of the total variance. They are a reading aid, not a "
+"published standard, so judge each share against the purpose of the study."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The labels use the 0, 0.40, 0.60, 0.75 and 0.90 cutoffs; below 0 the raters "
+"disagree more than uniform random rating on the s-point scale would. Finn "
+"(1970) proposed no interpretive bands for this coefficient himself. The "
+"first three follow the Cicchetti (1994) reliability convention, which was "
+"written for the ICC and for kappa rather than for Finn's coefficient; the "
+"split at 0.90 into Excellent and Outstanding is this module's own. These "
+"are not the Landis & Koch (1977) kappa bands or the Koo & Li (2016) ICC "
+"bands used elsewhere in this analysis, so the same number is described "
+"differently there; report the coefficient itself."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The labels use the 0.30, 0.50, 0.70 and 0.90 cutoffs. Pearson (1895) "
+"proposed no interpretive bands for the coefficient himself; cutoffs of this "
+"kind come from a widely used rule of thumb for correlation strength, of the "
+"sort Mukaka (2012) sets out for medical research. Several such conventions "
+"are in circulation and they disagree with one another, so report the "
+"coefficient itself and say which convention you are reading it against."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The labels use the 0.30, 0.50, 0.70 and 0.90 cutoffs. Spearman (1904) "
+"proposed no interpretive bands for the coefficient himself; cutoffs of this "
+"kind come from a widely used rule of thumb for correlation strength, of the "
+"sort Mukaka (2012) sets out for medical research. Several such conventions "
+"are in circulation and they disagree with one another, so report the "
+"coefficient itself and say which convention you are reading it against."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"The minimum sensitivity and specificity settings apply only to Youden's "
+"index optimization and were not used."
+msgstr ""
+
+#: R/decisioncalculator.b.R
+msgid ""
+"The named scenarios are illustrative examples, not clinical guides. The "
+"current row compares Youden's J only when at least two rows have estimable "
+"values. Choosing a cutoff on the same data used to assess it is "
+"optimistically biased and does not establish clinical utility."
+msgstr ""
+
+#: R/lassologistic.b.R
+msgid ""
+"The optimal threshold maximizes Youden's index on the same data used to fit "
+"the model, so sensitivity, specificity, accuracy, precision, and F1 are "
+"apparent (in-sample) and optimistic. Enable bootstrap validation for an "
+"optimism-corrected estimate of discrimination."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"The reported cutoff for %1$s is the best one meeting your minimum "
+"sensitivity (%2$s) and specificity (%3$s), not the overall Youden optimum. "
+"Reported: cutoff %4$s, sensitivity %5$s, specificity %6$s, Youden's index "
+"%7$s. Unconstrained optimum: cutoff %8$s, sensitivity %9$s, specificity "
+"%10$s, Youden's index %11$s. Set both minimums to 0 to search without "
+"constraints."
+msgstr ""
+
+#: R/lassologistic.b.R
+msgid ""
+"The search for the highest Youden's J did find a cut point (%1$s and above, "
+"sensitivity %2$s, specificity %3$s), but the score points the wrong way, so "
+"calling the high scores high risk inverts the real risk."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The sensitivity and specificity quoted at the cut score you supplied are a "
+"separate matter: those were not inflated by any cutoff search, but they "
+"still carry ordinary sampling error."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"The sensitivity and specificity quoted at the selected cutoff are a "
+"separate matter: those are optimistic, because that cutoff was searched for "
+"on these same data."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The sentence in the Interpretation column splits the random share at 0.30, "
+"0.50 and 0.70. These cutoffs are this module's convention for putting the "
+"share into words; no published source defines them and they carry no "
+"diagnostic status. Read the share itself and the two variance components "
+"beside it, not the label. A low random share implies the disagreement is an "
+"offset that a calibration factor or a shared reference set can remove; a "
+"high one implies it is case-by-case noise, which instead points to protocol "
+"standardization, training, or averaging replicate reads."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"The word beside strict accuracy uses the 0.70, 0.80 and 0.90 cutoffs. No "
+"published source defines interpretive bands for an accuracy, so these are a "
+"display convention of this module and not a standard; report the accuracy "
+"itself."
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"These cutoffs are this module's display convention for describing the share "
+"in words - they have no published source and no diagnostic status, so read "
+"the share and the two variance components rather than the row you land in."
+msgstr ""
+
+#: R/lassologistic.b.R
+msgid ""
+"These figures are APPARENT (in-sample) and optimistic twice over: the "
+"points were derived from a model fitted to this dataset, and the score "
+"cutoff was chosen to maximize Youden's index on the same rows. They are not "
+"an estimate of how the score would perform on new patients. Enable "
+"bootstrap validation for an optimism-corrected estimate of the model, and "
+"validate any score externally before clinical use."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"These markers take the same value in every case and carry no discrimination "
+"information: %s. Their AUC of 0.500 has zero empirical variance; the AUC "
+"summary withholds the interval and p-value. No clinically useful cutoff can "
+"distinguish the classes. Remove them from the analysis."
+msgstr ""
+
+#: R/decision.b.R
+#: R/decisioncompare.b.R
+msgid ""
+"This file was saved when these settings were text boxes. They are menus now "
+"and read Not specified until you choose an entry. The saved text was: "
+"{entries}."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"This metric counts every false positive and every false negative at an "
+"equal unit cost (and every correct classification at an equal unit "
+"utility), so it selects the same cutoff as accuracy. Cost ratio (FP:FN) is "
+"not used here; to weigh the two errors unequally, choose the Cost-benefit "
+"optimized cutoff method."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"This table lists every observed test value as a candidate cutoff, not only "
+"the selected one; the bias above applies to whichever row you report as the "
+"cutoff."
+msgstr ""
+
+#: decisioncurve/ui[1][0][0].label
+msgid "Threshold settings"
+msgstr ""
+
+#: decisioncalculator/options/tn1.title
+msgid "TN (cutoff 1)"
+msgstr ""
+
+#: decisioncalculator/options/tn2.title
+msgid "TN (cutoff 2)"
+msgstr ""
+
+#: decisioncalculator/options/tp1.title
+msgid "TP (cutoff 1)"
+msgstr ""
+
+#: decisioncalculator/options/tp2.title
+msgid "TP (cutoff 2)"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Unless you supplied the cutoff yourself using the Manual cutoff method, the "
+"optimal cutoff is searched on these same data, so the sensitivity and "
+"specificity reported at it are optimistically biased and will typically be "
+"lower in a new sample."
+msgstr ""
+
+#: kappaSizeCI/results/resultTable.columns.title
+msgid "Upper limit"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Validate the cutoff and its uncertainty in the intended population before "
+"clinical use."
+msgstr ""
+
+#: R/decision.b.R
+#: R/decisioncompare.b.R
+msgid "Validation context needs a choice"
+msgstr ""
+
+#: R/agreement.b.R
+msgid ""
+"W is about 1/m, not 0, for raters who agree no better than chance, so the "
+"label is read from the average Spearman correlation between raters, %s "
+"here, which is 0 at chance. The labels use the 0.20, 0.40, 0.60 and 0.80 "
+"cutoffs on that value, half-open, so a value landing exactly on a cutoff "
+"takes the higher band; at -0.30 or below the label flags a possibly "
+"reversed scale instead. Kendall (1939) publishes no interpretive bands, so "
+"these are a display convention of this module and not a standard; report "
+"the coefficient itself."
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"WARNING: AUC below 0.5 (worse than chance) for: %1$s. First check Positive "
+"Class: is %2$s the level that means the condition is present? If it is, the "
+"marker either separates the groups in the opposite direction to the one in "
+"use or does not separate them at all (an uninformative marker falls below "
+"0.5 about half the time by chance, so check whether the confidence interval "
+"excludes 0.5). Classification Direction is currently \"%3$s\"; switching it "
+"to \"%4$s\" gives an AUC of 1 minus the value shown and re-estimates the "
+"cutoff, sensitivity and specificity. Change it only if that matches what "
+"the marker means clinically."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Workload uses fixed score cutoffs, not prevalence-selected thresholds. "
+"Population prevalence and the utility harm/benefit threshold are separate "
+"inputs. Projected counts are expectations, conditional on transportable "
+"sensitivity/specificity. Inverse net benefit and inverse Youden's index are "
+"not numbers of tests or reviews. This replaces the legacy "
+"prevalence-as-threshold calculation."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Youden's index (Sensitivity + Specificity - 1)"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Youden's index (sensitivity + specificity - 1) computed under a "
+"normal-distribution model for the two groups; the Optimization Metric "
+"setting is not used by this method"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Youden's index (sensitivity + specificity - 1) read off a kernel-smoothed "
+"ROC curve; the Optimization Metric setting is not used by this method"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Youden's index %1$.2f at this cutoff (sensitivity %2$.2f, specificity "
+"%3$.2f)."
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid ""
+"Youden's index optimization is off, so each reported cutoff is the one "
+"closest to the top-left corner of the ROC curve, searched over all "
+"thresholds. The minimum sensitivity (%1$s) and minimum specificity (%2$s) "
+"you set apply only to Youden's index optimization and were not used, so a "
+"reported cutoff may fall below them. Turn Youden's index optimization on to "
+"restrict the search to cutoffs that meet these minimums."
+msgstr ""
+
+#: enhancedROC/results/results/optimalCutoffSummary.description
+msgid "Youden's index optimization results for each predictor"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Youden's index optimization turned on"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Youden's Index Plot Error"
+msgstr ""
+
+#: enhancedROC/results/results/youdenIndexPlot.description
+msgid "Youden's index values across cutoff range"
+msgstr ""
+
+#: R/enhancedROC.b.R
+msgid "Youden's index vs Threshold"
+msgstr ""
+
+#: R/psychopdaROC.b.R
+msgid ""
+"Youden's J equals sensitivity plus specificity minus one. Use the actual "
+"trade-off and clinical consequences when assessing a cutoff."
+msgstr ""
+
+#: kappaSizeCI/results/resultTable.columns.title
+#: kappaSizeFixedN/results/resultTable.columns.title
+#: kappaSizePower/results/resultTable.columns.title
+msgid "κ₀"
+msgstr ""
+
+#: kappaSizePower/results/resultTable.columns.title
+msgid "κ₁"
 msgstr ""

@@ -83,15 +83,16 @@ test_that("a failed clinical-risk fit is disclosed instead of silently dropping 
   })
   result <- analysis$results
   expect_gt(result$aucSummaryTable$rowCount, 0)
-  expect_equal(result$clinicalUtilityTable$rowCount, 0)
-  expect_equal(result$decisionCurveTable$rowCount, 0)
+  # the rows stay, blank, and the reason is a footnote (library audit 2026-12-29)
+  expect_true(all(is.na(result$clinicalUtilityTable$asDF$net_benefit)))
+  expect_true(all(is.na(result$decisionCurveTable$asDF$net_benefit)))
   expect_length(result$decisionCurvePlot$itemKeys, 0)
-  expect_match(.native_notice_text(result), "Clinical utility analysis", fixed = TRUE)
-  expect_match(.native_notice_text(result), "fit unavailable", fixed = TRUE)
+  for (tab in list(result$clinicalUtilityTable, result$decisionCurveTable))
+    expect_match(.footnotes(tab), "fit unavailable", fixed = TRUE)
   suppressMessages(private$.run())
-  expect_gt(result$decisionCurveTable$rowCount, 0)
+  expect_false(anyNA(result$decisionCurveTable$asDF$net_benefit))
   expect_length(result$decisionCurvePlot$itemKeys, 1)
-  expect_false(grepl("fit unavailable", .native_notice_text(result), fixed = TRUE))
+  expect_false(grepl("fit unavailable", .footnotes(result$decisionCurveTable), fixed = TRUE))
 })
 
 test_that("multiple DeLong comparisons retain raw inference and add Holm adjustment", {
@@ -110,7 +111,6 @@ test_that("multiple DeLong comparisons retain raw inference and add Holm adjustm
   expect_equal(result$delongComparisonTable$asDF$p, expected, tolerance = 1e-12)
   note <- result$delongComparisonTable$.__enclos_env__$private$.notes$multiplicity$note
   expect_match(note, "Holm-adjusted pairwise p-values", fixed = TRUE)
-  expect_match(result$delongTest$content, "Holm-adjusted pairwise p-values", fixed = TRUE)
 })
 
 test_that("a minimise-type metric is minimised whatever the method's direction (2026-10-21)", {

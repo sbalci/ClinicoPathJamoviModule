@@ -108,7 +108,7 @@ children:
   # 4. CUTPOINT OPTIMIZATION
   # ==============================================
   - type: CollapseBox
-    label: Cutpoint Optimization
+    label: Cutoff Optimization
     margin: normal
     collapsed: false
     children:
@@ -117,7 +117,7 @@ children:
         children:
           - type: ComboBox
             name: method
-            label: Cutpoint method
+            label: Cutoff method
           - type: ComboBox
             name: metric
             label: Optimization metric
@@ -139,7 +139,7 @@ children:
         margin: large
         children:
           - type: Label
-            label: Advanced Cutpoint Settings
+            label: Advanced Cutoff Settings
             children:
               - type: TextBox
                 name: tol_metric
@@ -171,7 +171,7 @@ children:
                   bootstrapCI || calculateIDI || calculateNRI || bayesianAnalysis)
               - type: CheckBox
                 name: allObserved
-                label: All observed cutpoints
+                label: All observed cutoffs
 
   # ==============================================
   # 5. FIXED SENSITIVITY / SPECIFICITY ANALYSIS
@@ -270,7 +270,7 @@ children:
                         enable: (plotROC)
                       - type: CheckBox
                         name: showOptimalPoint
-                        label: Selected cutpoint
+                        label: Selected cutoff
                         enable: (plotROC)
                       - type: CheckBox
                         name: directLabel

@@ -100,7 +100,6 @@ items:
                 - predictors
                 - positiveClass
                 - direction
-            rows: 1
             columns:
                 - name: predictor
                   title: 'Predictor'
@@ -369,7 +368,7 @@ items:
           - name: optimalCutoffSummary
             title: Optimal Cutoff Analysis
             type: Table
-            description: Youden Index optimization results for each predictor
+            description: Youden's index optimization results for each predictor
             visible: (optimalCutoffs && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - youden1950
@@ -676,7 +675,7 @@ items:
           - name: convexHullTable
             title: ROC Convex Hull Analysis
             type: Table
-            description: ROC convex hull - operating points reachable by randomly mixing two cut-offs (in-sample)
+            description: ROC convex hull - operating points reachable by randomly mixing two cutoffs (in-sample)
             visible: (convexHull && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - ProvostFawcett2001
@@ -860,7 +859,7 @@ items:
           - name: youdenIndexPlot
             title: "Youden's Index Optimization Plot"
             type: Image
-            description: Youden Index values across cutoff range
+            description: Youden's index values across cutoff range
             visible: (youdenOptimization && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotYoudenIndex
             clearWith:
@@ -1135,7 +1134,6 @@ items:
                 - positiveClass
                 - multiClassStrategy
                 - multiClassAveraging
-            rows: 1
             columns:
                 - name: averaging_method
                   title: 'Averaging Method'

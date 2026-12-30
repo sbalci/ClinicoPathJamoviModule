@@ -44,6 +44,14 @@ agreement_subanalysis_notice <- function(table) {
     if (is.null(notice) || !isTRUE(notice$visible)) "" else notice$content
 }
 
+# A row that could not be computed stays, blank (library-audit 2026-12-29 meddecide [MEDIUM]): TRUE when
+# every cell of row `key` but those in `filled` is "" (never NA, which jamovi shows as "." or "NaN").
+agreement_blank_row <- function(table, key, filled) {
+    cols <- setdiff(agreement_column_names(table), filled)
+    length(cols) > 0 && all(vapply(cols, function(col)
+        identical(table$getCell(rowKey = key, col)$value, ""), logical(1)))
+}
+
 # The names of every declared column, hidden ones included (asDF drops hidden
 # columns, so a "column is gone" check against asDF passes vacuously).
 agreement_column_names <- function(table) {

@@ -216,8 +216,9 @@ Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied th
 | `fixedSensSpecTable` | `Table` | Fixed Sensitivity/Specificity Results | `(fixedSensSpecAnalysis)` |
 | `fixedSensSpecExplanation` | `Html` | Fixed Sensitivity/Specificity Analysis Guide | `(fixedSensSpecAnalysis && showFixedExplanation)` |
 | `aucSummaryTable` | `Table` | Area Under the ROC Curve | `True` |
+| `delongAUCTable` | `Table` | DeLong Test Paired AUCs | `(delongTest)` |
 | `delongComparisonTable` | `Table` | DeLong Test Pairwise Comparisons | `(delongTest)` |
-| `delongTest` | `Preformatted` | DeLong Test Details | `(delongTest)` |
+| `delongOverallTable` | `Table` | DeLong Test Overall Comparison | `(delongTest)` |
 | `plotROC` | `Array` | ROC Curves | `(plotROC)` |
 | `interactivePlot` | `Image` | Additional Static ROC Plot | `(plotROC && interactiveROC)` |
 | `fixedSensSpecROC` | `Array` | Fixed Sensitivity/Specificity ROC Curves | `(fixedSensSpecAnalysis && showFixedROC)` |

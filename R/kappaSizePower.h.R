@@ -12,7 +12,8 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             props = "0.20, 0.80",
             raters = "2",
             alpha = 0.05,
-            power = 0.8, ...) {
+            power = 0.8,
+            showSummary = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -67,6 +68,10 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 default=0.8,
                 min=0.01,
                 max=0.99)
+            private$..showSummary <- jmvcore::OptionBool$new(
+                "showSummary",
+                showSummary,
+                default=FALSE)
 
             self$.addOption(private$..outcome)
             self$.addOption(private$..kappa0)
@@ -75,6 +80,7 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$.addOption(private$..raters)
             self$.addOption(private$..alpha)
             self$.addOption(private$..power)
+            self$.addOption(private$..showSummary)
         }),
     active = list(
         outcome = function() private$..outcome$value,
@@ -83,7 +89,8 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
         props = function() private$..props$value,
         raters = function() private$..raters$value,
         alpha = function() private$..alpha$value,
-        power = function() private$..power$value),
+        power = function() private$..power$value,
+        showSummary = function() private$..showSummary$value),
     private = list(
         ..outcome = NA,
         ..kappa0 = NA,
@@ -91,13 +98,15 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
         ..props = NA,
         ..raters = NA,
         ..alpha = NA,
-        ..power = NA)
+        ..power = NA,
+        ..showSummary = NA)
 )
 
 kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "kappaSizePowerResults",
     inherit = jmvcore::Group,
     active = list(
+        resultTable = function() private$.items[["resultTable"]],
         methodology = function() private$.items[["methodology"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
@@ -116,6 +125,61 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "donnerEliasziwKappaGOF",
                     "altayeDonnerKlarKappaRaters",
                     "altayeDonnerEliasziwKappaGOF"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="resultTable",
+                title="Required Sample Size",
+                rows=1,
+                clearWith=list(
+                    "outcome",
+                    "kappa0",
+                    "kappa1",
+                    "props",
+                    "raters",
+                    "alpha",
+                    "power"),
+                columns=list(
+                    list(
+                        `name`="outcome", 
+                        `title`="Outcome levels", 
+                        `type`="integer"),
+                    list(
+                        `name`="raters", 
+                        `title`="Raters", 
+                        `type`="integer"),
+                    list(
+                        `name`="props", 
+                        `title`="Category proportions", 
+                        `type`="text"),
+                    list(
+                        `name`="kappa0", 
+                        `title`="\u03BA\u2080", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="kappa1", 
+                        `title`="\u03BA\u2081", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="alpha", 
+                        `title`="Alpha", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="power", 
+                        `title`="Power", 
+                        `type`="number", 
+                        `format`="zto"),
+                    list(
+                        `name`="n", 
+                        `title`="Required N", 
+                        `type`="integer"),
+                    list(
+                        `name`="n_sim", 
+                        `title`="Required N by simulation", 
+                        `type`="integer", 
+                        `visible`=FALSE))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="methodology",
@@ -132,6 +196,7 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 options=options,
                 name="text1",
                 title="Result by the Published Formula",
+                visible="(showSummary)",
                 clearWith=list(
                     "outcome",
                     "kappa0",
@@ -144,6 +209,7 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 options=options,
                 name="text_summary",
                 title="Summary by the Published Formula",
+                visible="(showSummary)",
                 clearWith=list(
                     "outcome",
                     "kappa0",
@@ -228,13 +294,22 @@ kappaSizePowerBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param power Probability of rejecting kappa0 when the true agreement is
 #'   kappa1 (1 - type II error). Conventional values are 0.80 or 0.90; must
 #'   exceed alpha.
+#' @param showSummary If TRUE, shows the kappaSize package's own printed
+#'   result and summary.
 #' @return A results object containing:
 #' \tabular{llllll}{
+#'   \code{results$resultTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$resultTable$asDF}
+#'
+#' \code{as.data.frame(results$resultTable)}
 #'
 #' @export
 kappaSizePower <- function(
@@ -244,7 +319,8 @@ kappaSizePower <- function(
     props = "0.20, 0.80",
     raters = "2",
     alpha = 0.05,
-    power = 0.8) {
+    power = 0.8,
+    showSummary = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("kappaSizePower requires jmvcore to be installed (restart may be required)")
@@ -257,7 +333,8 @@ kappaSizePower <- function(
         props = props,
         raters = raters,
         alpha = alpha,
-        power = power)
+        power = power,
+        showSummary = showSummary)
 
     analysis <- kappaSizePowerClass$new(
         options = options,

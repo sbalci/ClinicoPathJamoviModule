@@ -124,8 +124,8 @@ test_that("ROC identical markers have zero reclassification improvement", {
 
 test_that("ROC requires a declared positive level and guards non-independent pooling", {
   r <- .valROC_run(positiveClass = NULL)
-  expect_equal(nrow(r$aucSummaryTable$asDF), 0)
-  expect_match(r$runSummary$content, "Choose the positive and negative classes")
+  expect_true(all(is.na(r$aucSummaryTable$asDF$auc)))
+  expect_match(.native_notice_text(r), "Choose distinct observed levels in Positive Class and Negative Class")
   d <- .valROC_data(); d$w <- -d$x
   r <- .valROC_run(d, c("x", "z", "w"), metaAnalysis = TRUE)
   expect_true(.native_notice_has(r, "STRONG_WARNING", "independent studies"))

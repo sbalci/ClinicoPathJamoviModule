@@ -110,7 +110,7 @@ test_that("patient summaries treat blank and missing outcomes consistently", {
 test_that("exported syntax still runs after jamovi releases its dataset", {
   d <- .applyROC_data()[rep(seq_len(20), 501), ]
   a <- .applyROC_analysis(d, run = FALSE)
-  expect_equal(a$results$aucSummaryTable$rowCount, 0)
+  expect_true(all(is.na(a$results$aucSummaryTable$asDF$auc)))
   a$.__enclos_env__$private$.data <- NULL
   code <- parse(text = a$asSource())[[1]]
   expect_true(as.list(code)$run)

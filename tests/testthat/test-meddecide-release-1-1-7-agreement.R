@@ -230,7 +230,7 @@ test_that("S2-4: bootstrapCI omits unweighted Fleiss kappa when weights are requ
     d <- data.frame(R1 = mk(), R2 = mk(), R3 = mk())
     r <- agreement_run(d, vars = names(d), wght = "equal", bootstrapCI = TRUE, nBoot = 100, seed = 42)$results
     bt <- r$advancedGroup$bootstrapCITable
-    expect_false("kappa" %in% bt$rowKeys)
+    expect_true(agreement_blank_row(bt, "kappa", "metric"))   # the row stays, without a value
     expect_true("weights_unsupported" %in% names(agreement_notes(bt)))
 })
 
@@ -254,7 +254,9 @@ test_that("S2-5: raterClustering and caseClustering emit domain notices on 0-ove
             raterClustering = TRUE, clusterDistance = metric, clusterMethod = "hierarchical"
         )$results$raterClusterGroup$raterClusterTable
         expect_true(nzchar(agreement_subanalysis_notice(rr)), info = paste("rater", metric))
-        expect_equal(rr$rowCount, 0L, info = paste("rater", metric))
+        # one row per rater, laid in .init(); the refusal leaves them blank
+        expect_equal(rr$rowCount, 3L, info = paste("rater", metric))
+        for (key in rr$rowKeys) expect_true(agreement_blank_row(rr, key, "rater"), info = paste("rater", metric, key))
 
         rc <- agreement_run(
             d_cc, vars = names(d_cc),

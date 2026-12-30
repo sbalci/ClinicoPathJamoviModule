@@ -128,7 +128,7 @@ children:
     collapsed: true
     children:
       - type: Label
-        label: Illustrative Cut-off Comparison
+        label: Illustrative Cutoff Comparison
         children:
           - type: LayoutBox
             margin: large
@@ -136,7 +136,7 @@ children:
               - type: CheckBox
                 name: multiplecuts
               - type: Label
-                label: "Examples only—not clinical guides or validated cut-off recommendations"
+                label: "Examples only—not clinical guides or validated cutoff recommendations"
                 style: list-inline
                 enable: (multiplecuts)
 

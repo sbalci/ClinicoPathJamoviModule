@@ -950,39 +950,38 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             #   with the overall rating proportions plugged in, 0.929 (4 raters, binary) and 0.915
             #   (3 raters, 3 categories, RD2012's own example); with the prevalences re-estimated by
             #   restricted maximum likelihood at each kappa, 0.958 and 0.950. Two raters: 0.945.
-            info_div <- "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>"
 
             # Always shown: what the number does and does not promise, and which kappa it is about.
             # The method detail below is ~300 more words, so it waits for showExplanations
             # (/review-function 2026-10-16: the Notes ran to ~480 words on every run).
-            caveats <- paste0(
-                info_div,
+            # library-audit 2026-12-29 meddecide [LOW] DONE: both caveats are native INFO notices, not a blue
+            #   "Note:" box beside the native warnings.
+            caveats <- c(paste0(
                 # The planning statistic does not give a probability of attainment.
-                "<b>", .("Note"), ": ", .("This is a planning expectation, not a guarantee."), "</b> ",
+                .("This is a planning expectation, not a guarantee."), " ",
                 if (one_sided || identical(binding, "lower"))
                     .("The lower target governs sample size.")
                 else if (identical(binding, "upper"))
                     .("The upper target governs sample size. A lower estimate may still meet the lower target.")
                 else
                     .("Sampling variation can move either limit outside the requested range."),
-                " ", .("Assumed kappa and proportions determine precision. The probability of reaching it is unknown."), " ",
+                " ", .("Assumed kappa and proportions determine precision. The probability of reaching it is unknown."),
+                if (!isTRUE(rml_checked))
+                    paste0(" ", .("For this design the proportions could not be re-estimated, so the sample size holds them at their anticipated values only.")),
+                # Beside the pane it qualifies, so only when that pane is shown.
+                if (isTRUE(show_summary))
+                    paste0(" ", .("(The Summary panel below reproduces the kappaSize package's own wording, which says the sample size will \u201censure\u201d the limits \u2014 read it with this caveat in mind.)"))),
+                paste0(
                 # Agreement software rarely computes the goodness-of-fit interval: ClinicoPath's own
                 # agreement analysis gives Cohen's kappa a Wald or Fisher-z interval and pooled Fleiss'
                 # kappa none (R/agreement.b.R, 2026-10-16). At the default design a simulated Wald
                 # interval at n = 118 averaged [0.412, 0.776] against the planned [0.40, 0.80]
                 # (R = 4000, coverage 0.941): close for two raters, not the same interval.
                 .("This sample size is planned for the model-based goodness-of-fit interval; it does not establish the requested precision for the Wald, Fisher-z or bootstrap intervals that agreement software usually reports for Cohen's or Fleiss' \u03ba. Report the goodness-of-fit interval, or size the study for the interval that will be reported."), " ",
-                if (!isTRUE(rml_checked))
-                    paste0(.("For this design the proportions could not be re-estimated, so the sample size holds them at their anticipated values only."), " "),
-                .("For any pair of raters this \u03ba equals Cohen's \u03ba when the raters share the same category frequencies (no rater bias); when their frequencies differ, it does not."),
-                # Beside the pane it qualifies, so only when that pane is shown.
-                if (isTRUE(show_summary))
-                    paste0(" ", .("(The Summary panel below reproduces the kappaSize package's own wording, which says the sample size will \u201censure\u201d the limits \u2014 read it with this caveat in mind.)")),
-                "</div>")
+                .("For any pair of raters this \u03ba equals Cohen's \u03ba when the raters share the same category frequencies (no rater bias); when their frequencies differ, it does not.")))
 
             info <- if (isTRUE(show_details)) paste0(
-                info_div,
-                "<b>", .("Methodology."), "</b> ",
+                "<p><b>", .("Methodology."), "</b> ",
                 .("The required sample size follows the confidence-interval approach of Rotondi and Donner, on the goodness-of-fit models of Donner and Eliasziw (two raters, binary outcome), Altaye, Donner and Klar (binary outcome, more raters) and Altaye, Donner and Eliasziw (three to five categories), as implemented in the kappaSize package."), " ",
                 # IR-kappaSizeCI-01: the n now reaches the limits under BOTH ways of analysing the
                 # study, so the sentence says so -- but only when the restricted fit ran; otherwise the
@@ -1008,7 +1007,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # in the independent review; 0.929, 0.915 in the validation).
                 if (private$.reestimationApplies(outcome, raters))
                     paste0(.("When the study is analyzed, estimate the category prevalences by maximum likelihood at each candidate value of \u03ba: with three or more raters, or three or more categories, plugging in the overall proportions of ratings gives an interval that covers \u03ba less often than stated (about 0.86 to 0.93 instead of 0.95 in the designs simulated for this analysis, lowest with many raters and a rare category)."), " "),
-                "</div>")
+                "</p>")
             else ""
 
             # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
@@ -1095,15 +1094,16 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # so the n used to sit below up to ~410 words of method text, in text1. Same msgid as
             # R/kappaSizePower.b.R (whose Turkish already exists), hence the <b> inside it.
             answer <- if (isTRUE(is.finite(required_n)) && isTRUE(is.finite(raters)))
-                paste0(info_div,
+                paste0("<p>",
                        .fmt(if (isTRUE(raters == 2)) .("Required sample size: <b>{n}</b> {subjects}, each rated by both raters.")
                             else .("Required sample size: <b>{n}</b> {subjects}, each rated by all {raters} raters."),
                             n = private$.fmtN(required_n), subjects = private$.subjects(required_n),
                             raters = raters),
-                       "</div>")
+                       "</p>")
             else ""
 
-            return(list(notices = warn, html = paste0(answer, caveats, info)))
+            warn <- c(warn, lapply(caveats, function(s) list(type = "INFO", content = s)))
+            return(list(notices = warn, html = paste0(answer, info)))
         },
 
         .subjects = function(n) if (isTRUE(n == 1)) .("subject") else .("subjects"),
@@ -1166,6 +1166,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     # `kappaU = NA` sentinel as a bare "KappaU: NA" that reads to a clinician like a
                     # failed calculation. Both siblings already strip the repeats; this file never
                     # got the fix.
+                    # printed-output: .run the kappaSize summary, only when Show summary is on; the answer is in resultTable
                     summary_lines <- utils::capture.output(summary(raw_result))
                     summary_lines <- summary_lines[
                         !(duplicated(summary_lines) &
@@ -1238,6 +1239,14 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
                 #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
                 # Every panel is written, so a panel switched off cannot keep an earlier run's text.
+                self$results$resultTable$setRow(rowNo = 1, values = list(
+                    outcome = params$outcome, raters = params$raters,
+                    props = paste(private$.fmtNum(params$props), collapse = ", "),
+                    kappa0 = params$kappa0, kappaL = params$kappaL,
+                    kappaU = if (isTRUE(params$citype == "one_sided")) "" else params$kappaU,
+                    interval = if (isTRUE(params$citype == "one_sided")) .("One-sided (lower limit)")
+                               else .("Two-sided"),
+                    alpha = params$alpha, n = required_n))
                 self$results$text1$setContent(formatted_result)
                 self$results$text_summary$setContent(if (show_summary) summary_text else "")
                 self$results$text2$setContent(if (show_details) private$.generateExplanation(params) else "")

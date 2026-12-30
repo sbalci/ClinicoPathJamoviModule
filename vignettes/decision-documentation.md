@@ -14,6 +14,9 @@
 
 ## 1a. Changelog
 
+- **Date**: 2026-12-30, meddecide 1.2.3
+- **Summary**: `cohortRole`, `samplingDesign` and `thresholdSource` are menus (default `unspecified`). `modelVersion`, `referenceDescription` and `targetDefinition` removed. All tables have titles.
+
 - **Date**: 2026-11-07, meddecide 1.1.3
 - **Summary**: Prevented 32-bit integer overflow in the phi determinant (`as.numeric(TP) * as.numeric(TN) - as.numeric(FP) * as.numeric(FN)`). Added a `"truncated"` table note on `comparatorCases` when discordant cases exceed `maxCasesShow`. Synchronized options and results tables with `jamovi/decision.a.yaml` and `jamovi/decision.r.yaml` (`referenceType`, `referenceDescription`, `targetDefinition`, `excludeIndeterminate`, `faganPalette`, `showValidationContext`, `cohortRole`, `samplingDesign`, `thresholdSource`, `modelVersion`, `analysisUnit`, and the `levelMapping`, `referenceDefinition`, `comparator*`, and `validationContext` outputs).
 
@@ -28,8 +31,6 @@
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | `NULL` |  |
 | `referenceType` | `List` | `legacy` | Reference interpretation (`legacy`, `disease`, `consensus`, `method`) |
-| `referenceDescription` | `String` | `` | Comparator description |
-| `targetDefinition` | `String` | `` | Target definition |
 | `gold` | `Variable` | `NULL` | Gold Standard (Reference) |
 | `goldPositive` | `Level` | `NULL` | Disease present level |
 | `newtest` | `Variable` | `NULL` | Test Under Evaluation |
@@ -52,10 +53,9 @@
 | `maxCasesShow` | `Integer` | `50` | Maximum cases to display |
 | `saveClassifications` | `Output` | `NULL` | Save classifications to data |
 | `showValidationContext` | `Bool` | `FALSE` | Validation context table |
-| `cohortRole` | `String` | `` | Cohort role |
-| `samplingDesign` | `String` | `` | Sampling design |
-| `thresholdSource` | `String` | `` | Threshold source |
-| `modelVersion` | `String` | `` | Model version |
+| `cohortRole` | `List` | `unspecified` | Cohort role |
+| `samplingDesign` | `List` | `unspecified` | Sampling design |
+| `thresholdSource` | `List` | `unspecified` | Threshold source |
 | `analysisUnit` | `String` | `` | Unit of observation |
 
 ## 3. Results Definition (`.r.yaml`)

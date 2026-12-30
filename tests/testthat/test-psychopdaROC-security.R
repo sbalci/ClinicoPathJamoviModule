@@ -140,15 +140,15 @@ test_that("intensive settings wait for Run before entering analysis", {
     })
     expect_no_error(a$run())
     expect_false(entered)
-    expect_equal(a$results$aucSummaryTable$rowCount, 0L)
+    expect_true(all(is.na(a$results$aucSummaryTable$asDF$auc)))
     expect_true(a$results$instructions$visible)
     expect_match(a$results$instructions$content, "Run selected analyses", fixed = TRUE)
   }
   large <- .secROC_data()[rep(seq_len(40), 251), ]
   a <- .secROC_analysis(large)
   a$run()
-  expect_equal(a$results$aucSummaryTable$rowCount, 0L)
-  expect_match(a$results$runSummary$content, "not been updated", fixed = TRUE)
+  expect_true(all(is.na(a$results$aucSummaryTable$asDF$auc)))
+  expect_match(.native_notice_text(a), "not been updated", fixed = TRUE)
 })
 
 test_that("basic analysis remains automatic and each intensive rerun needs an action", {
@@ -177,7 +177,7 @@ test_that("basic analysis remains automatic and each intensive rerun needs an ac
   expect_equal(calls, 1L)
   expect_equal(a$results$aucSummaryTable$asDF, previous)
   expect_true(a$results$instructions$visible)
-  expect_match(a$results$runSummary$content, "previous run", fixed = TRUE)
+  expect_match(.native_notice_text(a), "previous run", fixed = TRUE)
   .secROC_set(a, "run", TRUE)
   p$.run()
   expect_equal(calls, 2L)

@@ -228,8 +228,8 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     )
                 )
 
-                # The cut-off comparison always has exactly these three rows -- the two
-                # user-named scenarios and the current cut-off. Creating them here keeps the
+                # The cutoff comparison always has exactly these three rows -- the two
+                # user-named scenarios and the current cutoff. Creating them here keeps the
                 # structure stable and leaves .run() setting only the computed cells.
                 multipleCutoffTable <- self$results$multipleCutoffTable
                 multipleCutoffTable$addRow(
@@ -267,6 +267,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 list(targets = targets, error = parsed$error, empty = is.null(parsed$values))
             },
             .run = function() {
+                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
                 private$.noticeList <- list()
                 on.exit(private$.renderNotices(), add = TRUE)
 
@@ -285,6 +286,43 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 pp <- self$options$pp
                 pprob <- self$options$pprob
                 ci <- self$options$ci
+
+                vals <- list(TP = TP, FP = FP, TN = TN, FN = FN, pp = pp, pprob = pprob, ci = ci)
+                vals <- c(vals, private$.validateCounts(vals))
+
+                # Restored Html can retain old content despite clearWith, so the narrative panels
+                # are cleared once validation has passed; invalid counts reject() above, and under
+                # the error jamovi greys the previous run's panels in place.
+                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule and no blank
+                #   before reject(); visible: decides. "<div></div>" clears: the client skips "" (guide section 5).
+                for (name in c("summary", "faganSummary", "assumptions", "about", "glossary"))
+                    self$results[[name]]$setContent("<div></div>")
+
+                vals <- c(vals, private$.populateTwoByTwo(vals))
+                vals <- c(vals, private$.computeRatioRules(vals))
+                vals <- c(vals, private$.computeMeasures(vals))
+                private$.populateMeasures(vals)
+                if (ci)
+                    private$.populateIntervals(vals)
+                if (self$options$multiplecuts) {
+                    vals <- c(vals, private$.populateCutoffs(vals))
+                    private$.compareCutoffs(vals)
+                }
+                private$.renderPanels(vals)
+                private$.renderFagan(vals)
+
+                # Render collected notices once at the end of a successful run. This also
+                # clears the panel when no notice was raised this cycle (.noticeList was
+                # reset at the top of .run()), preventing a stale notice from persisting
+                # after the user corrects an input not covered by the notices clearWith.
+                private$.renderNotices()
+            },
+
+            # Refuse impossible counts, with the previous results untouched, and say which intervals the
+            # options leave out.
+            .validateCounts = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN; pp <- vals$pp
+                ci <- vals$ci
 
                 # Input validation ----
                 # epiR estimates intervals from the study 2x2 table. When an external
@@ -356,14 +394,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     private$.addNotice("WARNING", .("No negative test results"), .("TN + FN equals zero: the test was never negative. The negative predictive value, the negative likelihood ratio and the diagnostic odds ratio are not estimable, and the test cannot separate the two groups. The positive likelihood ratio is exactly 1: a positive result carries no information."))
                 }
 
+                list(large_counts = large_counts)
+            },
 
-                # Restored Html can retain old content despite clearWith, so the narrative panels
-                # are cleared once validation has passed; invalid counts reject() above, and under
-                # the error jamovi greys the previous run's panels in place.
-                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule and no blank
-                #   before reject(); visible: decides. "<div></div>" clears: the client skips "" (guide section 5).
-                for (name in c("summary", "faganSummary", "assumptions", "about", "glossary"))
-                    self$results[[name]]$setContent("<div></div>")
+            # The 2x2 table, and the epiR input built from the same counts.
+            .populateTwoByTwo = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN
 
                 # Create confusion matrix ----
                 # Store counts as double so epiR::epi.tests() does not hit 32-bit
@@ -417,6 +453,13 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     )
                 )
 
+                list(table3 = table3)
+            },
+
+            # Margins, and the zero-cell rule that decides which ratios use the 0.5-corrected counts.
+            .computeRatioRules = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN
+                large_counts <- vals$large_counts
 
                 # Self Calculations ----
 
@@ -504,6 +547,28 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # Footnotes for a corrected ratio and for a ratio that is exactly 0.
                 zc_note <- .("The denominator cell of this ratio is zero, so 0.5 was added to every cell (Haldane-Anscombe correction). Its confidence interval uses the same corrected counts.")
                 zero_note <- .("The numerator cell of this ratio is zero, so the ratio is exactly 0 and is not corrected. Its confidence interval runs from 0 to the upper limit of the same log-scale interval computed with 0.5 added to every cell (Haldane-Anscombe correction).")
+
+                list(TotalPop = TotalPop, DiseaseP = DiseaseP, DiseaseN = DiseaseN, TestP = TestP,
+                     TestN = TestN, TestT = TestT, TestW = TestW, fractional_counts =
+                     fractional_counts, interval_counts = interval_counts, precision_note =
+                     precision_note, zero_cell = zero_cell, rules = rules, lrp_corr = lrp_corr,
+                     lrn_corr = lrn_corr, dor_corr = dor_corr, TP_cc = TP_cc, FP_cc = FP_cc, TN_cc =
+                     TN_cc, FN_cc = FN_cc, TP_lrp = TP_lrp, FP_lrp = FP_lrp, TN_lrp = TN_lrp, FN_lrp
+                     = FN_lrp, TP_lrn = TP_lrn, FP_lrn = FP_lrn, TN_lrn = TN_lrn, FN_lrn = FN_lrn,
+                     zc_note = zc_note, zero_note = zero_note)
+            },
+
+            # Workload table, accuracy measures and the notices that depend on them.
+            .computeMeasures = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN; pp <- vals$pp
+                pprob <- vals$pprob; large_counts <- vals$large_counts
+                precision_note <- vals$precision_note; fractional_counts <- vals$fractional_counts
+                rules <- vals$rules; DiseaseP <- vals$DiseaseP; DiseaseN <- vals$DiseaseN
+                TotalPop <- vals$TotalPop; TestT <- vals$TestT; TestP <- vals$TestP
+                TestN <- vals$TestN; TP_cc <- vals$TP_cc; FP_cc <- vals$FP_cc; TN_cc <- vals$TN_cc
+                FN_cc <- vals$FN_cc; TP_lrp <- vals$TP_lrp; FP_lrp <- vals$FP_lrp
+                TN_lrp <- vals$TN_lrp; FN_lrp <- vals$FN_lrp; TP_lrn <- vals$TP_lrn
+                FP_lrn <- vals$FP_lrn; TN_lrn <- vals$TN_lrn; FN_lrn <- vals$FN_lrn
 
                 # The early returns above guarantee DiseaseP, DiseaseN > 0. The fallbacks here and
                 # for AccurT/PrevalenceD are NA_real_ (a footnoted blank), never a fabricated 0%,
@@ -652,7 +717,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 no_pos_tests <- TestP == 0
                 no_neg_tests <- TestN == 0
 
-                # Youden's Index (optimal cut-off criterion)
+                # Youden's Index (optimal cutoff criterion)
                 YoudenIndex <- Sens + Spec - 1
 
                 # sens + spec < 1: a positive result is rarer among reference-positive than among
@@ -708,6 +773,28 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     scaled(TP, TestP, DiseaseP) * scaled(TN, TestN, DiseaseN) -
                         scaled(FP, TestP, DiseaseN) * scaled(FN, TestN, DiseaseP)
                 } else NA_real_
+
+                list(Sens = Sens, Spec = Spec, na_note = na_note, AccurT = AccurT, PrevalenceD =
+                     PrevalenceD, PriorProb = PriorProb, PPV = PPV, NPV = NPV, PostTestProbDisease =
+                     PostTestProbDisease, PostTestProbNeg = PostTestProbNeg, LRP = LRP, LRN = LRN,
+                     DOR = DOR, no_pos_tests = no_pos_tests, no_neg_tests = no_neg_tests,
+                     YoudenIndex = YoudenIndex, BalancedAccuracy = BalancedAccuracy, F1Score =
+                     F1Score, MCC = MCC)
+            },
+
+            # Counts, performance and advanced tables, with their notes and footnotes.
+            .populateMeasures = function(vals) {
+                pp <- vals$pp; TotalPop <- vals$TotalPop; DiseaseP <- vals$DiseaseP
+                DiseaseN <- vals$DiseaseN; TestP <- vals$TestP; TestN <- vals$TestN
+                TestT <- vals$TestT; TestW <- vals$TestW; Sens <- vals$Sens; Spec <- vals$Spec
+                AccurT <- vals$AccurT; PrevalenceD <- vals$PrevalenceD; PriorProb <- vals$PriorProb
+                PPV <- vals$PPV; NPV <- vals$NPV; PostTestProbDisease <- vals$PostTestProbDisease
+                PostTestProbNeg <- vals$PostTestProbNeg; LRP <- vals$LRP; LRN <- vals$LRN
+                DOR <- vals$DOR; YoudenIndex <- vals$YoudenIndex
+                BalancedAccuracy <- vals$BalancedAccuracy; F1Score <- vals$F1Score; MCC <- vals$MCC
+                rules <- vals$rules; lrp_corr <- vals$lrp_corr; lrn_corr <- vals$lrn_corr
+                dor_corr <- vals$dor_corr; na_note <- vals$na_note; zc_note <- vals$zc_note
+                zero_note <- vals$zero_note
 
                 nTable <- self$results$nTable
                 nTable$setRow(
@@ -872,382 +959,406 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
 
                     advancedMetricsTable$addFootnote(
                         rowNo = 1, col = "mcc",
-                        .("Matthews correlation coefficient summarizes all four cells and ranges from -1 to +1. Interpretation is context-dependent; no universal clinical cut-off is assumed.")
+                        .("Matthews correlation coefficient summarizes all four cells and ranges from -1 to +1. Interpretation is context-dependent; no universal clinical cutoff is assumed.")
                     )
 
                     advancedMetricsTable$addFootnote(
                         rowNo = 1, col = "dor",
-                        .("Diagnostic odds ratio compares the odds of a positive result between reference-positive and reference-negative groups. Its magnitude is descriptive and has no universal clinical cut-off.")
+                        .("Diagnostic odds ratio compares the odds of a positive result between reference-positive and reference-negative groups. Its magnitude is descriptive and has no universal clinical cutoff.")
                     )
                     if (dor_corr) advancedMetricsTable$addFootnote(rowNo = 1, col = "dor", zc_note)
                     if (rules$dor == "zero") advancedMetricsTable$addFootnote(rowNo = 1, col = "dor", zero_note)
                 }
+            },
 
+            # The two confidence interval tables.
+            .populateIntervals = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN; pp <- vals$pp
+                interval_counts <- vals$interval_counts; table3 <- vals$table3; LRP <- vals$LRP
+                LRN <- vals$LRN; DOR <- vals$DOR; PrevalenceD <- vals$PrevalenceD
+                PriorProb <- vals$PriorProb; rules <- vals$rules; zero_cell <- vals$zero_cell
+                zero_note <- vals$zero_note; na_note <- vals$na_note; TP_cc <- vals$TP_cc
+                FP_cc <- vals$FP_cc; TN_cc <- vals$TN_cc; FN_cc <- vals$FN_cc; TP_lrp <- vals$TP_lrp
+                FP_lrp <- vals$FP_lrp; TN_lrp <- vals$TN_lrp; FN_lrp <- vals$FN_lrp
+                TP_lrn <- vals$TP_lrn; FP_lrn <- vals$FP_lrn; TN_lrn <- vals$TN_lrn
+                FN_lrn <- vals$FN_lrn
 
                 # 95% CI ----
-
-                ci <- self$options$ci
-
-                if (ci) {
-                    epirTable_ratio <- self$results$epirTable_ratio
-                    epirTable_number <- self$results$epirTable_number
-                    # The rows are the fixed statistic set scaffolded in .init(); deleting them here
-                    # would make the table appear only once epiR returns. Blank the values instead,
-                    # footnoted: fill() below replaces each row it fills (setRow clears footnotes),
-                    # so the footnote survives only on a row left empty - fractional counts, no
-                    # epiR, an epiR error, or a statistic a future epiR no longer reports.
-                    blank <- list(est = NA_real_, lower = NA_real_, upper = NA_real_)
-                    blank_note <- .("Not computed for this table; the notices at the top say why.")
-                    for (key in private$.epirRatioStats()) {
-                        epirTable_ratio$setRow(rowKey = key, values = blank)
-                        private$.footnoteNA(epirTable_ratio, blank, blank_note, rowKey = key)
-                    }
-                    for (key in private$.epirNumberStats()) {
-                        epirTable_number$setRow(rowKey = key, values = blank)
-                        private$.footnoteNA(epirTable_number, blank, blank_note, rowKey = key)
-                    }
-
-                    # Confidence intervals are an OPTIONAL extra. A missing epiR, or an
-                    # error inside it, used to `return()` out of .run() -- which threw away
-                    # the summary/about/assumptions/glossary panels and left plot1 without a
-                    # state, so the Fagan nomogram came up blank with no explanation, even
-                    # though every table above had already been filled successfully. Both
-                    # now only skip the proportion intervals, the only ones epiR supplies.
-                    epir_ok <- interval_counts &&
-                        requireNamespace("epiR", quietly = TRUE)
-
-                    if (interval_counts && !epir_ok) {
-                        private$.addNotice(
-                            "ERROR",
-                            .("epiR package missing"),
-                            .("The epiR package is required for the intervals of sensitivity, specificity and the other proportions. Install it or disable confidence intervals. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and every other result on this page are unaffected.")
-                        )
-                    }
-
-                    epirresult2 <- NULL
-                    if (epir_ok) {
-                        # Wrap ONLY the third-party call, so that a failure inside epiR
-                        # cannot discard the tables already populated above. Nothing here
-                        # raises jmvcore::reject() or a checkpoint restart.
-                        epirresult2 <- tryCatch(
-                            epiR::epi.tests(dat = table3) |>
-                                summary() |>
-                                as.data.frame(),
-                            error = function(e) {
-                                private$.addNotice(
-                                    "ERROR",
-                                    .("Confidence intervals could not be computed"),
-                                    .fmt(
-                                        .("epiR could not compute the intervals of the proportions for this table: {error}. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and the point estimates above are unaffected."),
-                                        error = conditionMessage(e)
-                                    )
-                                )
-                                NULL
-                            }
-                        )
-                    }
-
-                    # Writes each row of df whose `statistic` is in keys (as.character: a factor
-                    # would not match a string rowKey). Returns the number of rows it filled.
-                    inf_note <- .("No finite limit: the interval is unbounded on this side.")
-                    fill <- function(table, df, keys) {
-                        stats <- as.character(df$statistic)
-                        filled <- 0L
-                        for (i in seq_len(nrow(df)))
-                            if (stats[i] %in% keys) {
-                                # epiR reports a zero cell as est = Inf with lower = NaN
-                                # (verified: TP=90 FP=0 TN=80 FN=10 gives lr.pos and
-                                # diag.or = Inf, lower = NaN). NaN is a floating-point
-                                # artifact, not a confidence bound, and Inf is not an
-                                # estimate; send NA and footnote the cell. A missing limit in
-                                # a row with any finite value is an unbounded side (LR, DOR,
-                                # and NNDx when only the Youden upper limit is above 0).
-                                v <- c(df$est[i], df$lower[i], df$upper[i])
-                                v[!is.finite(v)] <- NA_real_
-                                # A 0/0 proportion (PPV with TP = FP = 0) comes back with the
-                                # interval 0 to 1, which bounds nothing: blank it with the estimate.
-                                if (is.nan(df$est[i])) v[2:3] <- NA_real_
-                                table$setRow(rowKey = stats[i],
-                                    values = list(est = v[1], lower = v[2],
-                                                  upper = v[3]))
-                                private$.footnoteNA(table, list(est = v[1]), na_note, rowKey = stats[i])
-                                private$.footnoteNA(table, list(lower = v[2], upper = v[3]),
-                                    if (all(is.na(v))) na_note else inf_note, rowKey = stats[i])
-                                filled <- filled + 1L
-                            }
-                        filled
-                    }
-                    # Every interval here is binomial: one independent subject per count.
-                    # Pathology counts are often slides, blocks or lesions, several per
-                    # patient (Genders et al., Radiology 2012;265:910-6).
-                    independence_note <- .("These intervals treat each count as one independent patient. If a patient contributes several slides, blocks or lesions, they can be too narrow: count one result per patient, or use a method for clustered data.")
-
-                    # epirTable_number is not epiR's: every row is computed here, so it does not
-                    # wait on epiR (an epiR error or a renamed statistic used to blank it).
-                    # LR+, LR- and the DOR are the values the
-                    # tables above show (all cells + 0.5 only when the ratio's denominator cell is
-                    # empty, .diagRatioRules; none for an exact 0, whose interval is [0, U] with U from the
-                    # +0.5 table, .diagZeroRatioUpper) with log-scale intervals on those same counts (Simel 1991; Woolf for
-                    # the DOR), finite on both sides; without a zero cell this is exactly
-                    # epi.tests(), and with one it is what decision and decisioncombine print.
-                    # Known ceiling, accepted 2026-10-21 for agreement between the three
-                    # analyses: a +0.5 bound can lie below the true ratio at extreme accuracy
-                    # (true LR+ 900 at specificity 0.999 lay above every possible upper limit at
-                    # 10 + 10). Until then this table left the upper limit blank when the RAW
-                    # denominator count was 0 and set the lower to 0 when the raw numerator was
-                    # 0; exact enumeration of that rule over six designs (10 + 10 to 100 + 100,
-                    # sens/spec 0.5-0.999) gave mean coverage 0.94-0.96 for the LRs and
-                    # 0.96-0.98 for the DOR. Restore it here AND in decision/decisioncombine if
-                    # coverage at extreme accuracy matters more than the shared definition.
-                    # Youden: Agresti-Caffo on the observed counts.
-                    if (interval_counts) {
-                        z <- stats::qnorm(0.975)
-                        # Finite Haldane-Anscombe limits on the corrected counts, as decision and
-                        # decisioncombine print for the same table (maintainer decision 2026-10-21;
-                        # the raw-count blank/0 limits used to differ between the three analyses).
-                        log_ci <- function(est, v) {
-                            if (!is.finite(est)) return(c(NA_real_, NA_real_))   # not estimable
-                            if (est > 0 && is.finite(v) && v > 0) exp(log(est) + c(-1, 1) * z * sqrt(v))
-                            else c(NA_real_, NA_real_)
-                        }
-                        youden_ci <- private$.youdenCI(TP, TP + FN, FP, FP + TN, z)
-                        # Simel variance of log(LR) = log(x / (x + y)) - log(u / (u + w)).
-                        lr_v <- function(x, y, u, w) 1 / x - 1 / (x + y) + 1 / u - 1 / (u + w)
-                        # Each LR's variance on the counts its point estimate uses (_lrp/_lrn),
-                        # not another ratio's set: TP=25 FN=5 FP=0 TN=30 put LR- 0.1667 on raw
-                        # counts inside an interval built from corrected ones. Only where those
-                        # counts give variance 0 - the other ratio of a never-positive or
-                        # never-negative test, e.g. LR- with TP = FP = 0 - would that be the
-                        # zero-width [LR, LR] epiR prints, so that one interval comes from the
-                        # all-cells +0.5 table.
-                        v_or_cc <- function(v, v_cc) if (is.finite(v) && v > 0) v else v_cc
-                        own <- rbind(
-                            lr.pos = c(LRP, log_ci(LRP, v_or_cc(lr_v(TP_lrp, FN_lrp, FP_lrp, TN_lrp),
-                                                                lr_v(TP + 0.5, FN + 0.5, FP + 0.5, TN + 0.5)))),
-                            lr.neg = c(LRN, log_ci(LRN, v_or_cc(lr_v(FN_lrn, TP_lrn, TN_lrn, FP_lrn),
-                                                                lr_v(FN + 0.5, TP + 0.5, TN + 0.5, FP + 0.5)))),
-                            diag.or = c(DOR, log_ci(DOR, 1 / TP_cc + 1 / FP_cc + 1 / FN_cc + 1 / TN_cc)),
-                            youden = unname(youden_ci),
-                            nndx = unname(private$.nndxFromYouden(youden_ci)))
-                        # An exact 0: [0, U], U from the +0.5 table (same helper as decision, decisioncombine).
-                        zero_keys <- c(lr.pos = "lrp", lr.neg = "lrn", diag.or = "dor")
-                        zero_rows <- names(zero_keys)[unlist(rules[zero_keys]) == "zero"]
-                        for (k in zero_rows)
-                            own[k, ] <- c(0, 0, .diagZeroRatioUpper(zero_keys[[k]], TP, FP, FN, TN))
-                        fill(epirTable_number,
-                             data.frame(statistic = rownames(own), est = own[, 1], lower = own[, 2], upper = own[, 3]),
-                             private$.epirNumberStats())
-                        for (k in zero_rows) epirTable_number$addFootnote(rowKey = k, col = "upper", zero_note)
-
-                        # Always on: a reader cannot reproduce an interval without its method.
-                        epirTable_number$setNote("method", .("Likelihood ratios: approximate log-scale 95% interval (Simel, Samsa and Matchar 1991), which can fall short of 95% when sensitivity or specificity is near 100% in a small study. Diagnostic odds ratio: log-scale (Woolf) interval. Youden's index: Agresti-Caffo interval for the difference between the true-positive and false-positive rates. Number needed to diagnose = 1 / Youden's index; its interval is the inverse of the positive part of the Youden interval."))
-                        epirTable_number$setNote("independence", independence_note)
-                        epirTable_number$setNote("rawcounts", if (zero_cell)
-                            .("A zero cell was present. As in the tables above, a ratio whose denominator cell is empty (FP for LR+, TN for LR-, FP or FN for the diagnostic odds ratio) while its numerator cell is not uses the table with 0.5 added to every cell (Haldane-Anscombe), and so does its interval; these corrected limits are approximate. If that correction would put the ratio at or below 1 it is left blank, because it would reverse the direction of an infinite observed value. A ratio whose numerator cell is empty and denominator cell is not is exactly 0, and its interval runs from 0 to the upper limit of the same log-scale interval computed with 0.5 added to every cell; one with both cells empty (0/0) is not estimable. Every other ratio, Youden's index and the number needed to diagnose use the observed counts.")
-                            else NULL)
-                        # An empty NNDx cell needs its reason on screen (decision.b.R wording).
-                        nn <- own["nndx", ]
-                        epirTable_number$setNote("nndx",
-                            if (!is.finite(nn[1]) && !is.finite(nn[2]))
-                                .("The number needed to diagnose is not estimable: Youden's index and its whole confidence interval are at or below 0.")
-                            else if (!is.finite(nn[1]))
-                                .("Youden's index is 0 or below in this sample, so the number needed to diagnose has no point estimate. Its confidence interval starts at the lower limit shown and has no upper bound.")
-                            else if (!is.finite(nn[3]))
-                                .("The number needed to diagnose has no finite upper limit: the Youden's index interval includes 0, so the interval for its inverse has no upper bound.")
-                            else NULL)
-                    }
-
-                    epirTable_ratio$setNote("sample_accuracy", NULL)
-                    if (!is.null(epirresult2)) {
-                        # The join is by epiR's own `statistic` strings, against the key set
-                        # .init() scaffolded. A future epiR that renames them (it has before)
-                        # would leave those rows blank with nothing on screen to say why.
-                        n_filled <- fill(epirTable_ratio, epirresult2, private$.epirRatioStats())
-                        if (n_filled == 0L) {
-                            private$.addNotice(
-                                "ERROR",
-                                .("Confidence intervals could not be matched"),
-                                .("No interval for sensitivity, specificity or the other proportions could be matched to the statistics epiR reported. The installed version of epiR labels its output differently from the version this analysis expects. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and the point estimates above are unaffected.")
-                            )
-                        } else {
-                            if (n_filled < length(private$.epirRatioStats()))
-                                private$.addNotice(
-                                    "WARNING",
-                                    .("Some confidence intervals could not be matched"),
-                                    .("Some rows of the interval table for the proportions are empty because the installed version of epiR does not report those statistics. The values that are shown are unaffected.")
-                                )
-                            epirTable_ratio$setNote("method", .("Exact Clopper-Pearson 95% intervals, computed by epiR from the observed counts."))
-                            epirTable_ratio$setNote("independence", independence_note)
-                            epirTable_ratio$setNote("sample_accuracy", if (isTRUE(pp)) .fmt(
-                                .("Diagnostic accuracy and its 95% interval are computed at the prevalence observed in this sample ({observed}), not at the supplied population prevalence ({prior}), and change with case mix."),
-                                observed = private$.pct(PrevalenceD),
-                                prior = private$.pct(PriorProb)
-                            ) else NULL)
-                        }
-                    }
+                epirTable_ratio <- self$results$epirTable_ratio
+                epirTable_number <- self$results$epirTable_number
+                # The rows are the fixed statistic set scaffolded in .init(); deleting them here
+                # would make the table appear only once epiR returns. Blank the values instead,
+                # footnoted: fill() below replaces each row it fills (setRow clears footnotes),
+                # so the footnote survives only on a row left empty - fractional counts, no
+                # epiR, an epiR error, or a statistic a future epiR no longer reports.
+                blank <- list(est = NA_real_, lower = NA_real_, upper = NA_real_)
+                blank_note <- .("Not computed for this table; the notices at the top say why.")
+                for (key in private$.epirRatioStats()) {
+                    epirTable_ratio$setRow(rowKey = key, values = blank)
+                    private$.footnoteNA(epirTable_ratio, blank, blank_note, rowKey = key)
+                }
+                for (key in private$.epirNumberStats()) {
+                    epirTable_number$setRow(rowKey = key, values = blank)
+                    private$.footnoteNA(epirTable_number, blank, blank_note, rowKey = key)
                 }
 
-                # Multiple cut-off evaluation (DiagROC inspired)
-                if (self$options$multiplecuts) {
-                    multipleCutoffTable <- self$results$multipleCutoffTable
+                # Confidence intervals are an OPTIONAL extra. A missing epiR, or an
+                # error inside it, used to `return()` out of .run() -- which threw away
+                # the summary/about/assumptions/glossary panels and left plot1 without a
+                # state, so the Fagan nomogram came up blank with no explanation, even
+                # though every table above had already been filled successfully. Both
+                # now only skip the proportion intervals, the only ones epiR supplies.
+                epir_ok <- interval_counts &&
+                    requireNamespace("epiR", quietly = TRUE)
 
-                    # Helper function to calculate metrics for a cut-off
-                    calculate_cutoff_metrics <- function(tp, fp, tn, fn, cutoff_name) {
-                        # Validate inputs and guard against non-finite/negative values.
-                        cutoff_values <- c(tp, fp, tn, fn)
-                        if (any(!is.finite(cutoff_values)) || any(cutoff_values < 0)) {
+                if (interval_counts && !epir_ok) {
+                    private$.addNotice(
+                        "ERROR",
+                        .("epiR package missing"),
+                        .("The epiR package is required for the intervals of sensitivity, specificity and the other proportions. Install it or disable confidence intervals. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and every other result on this page are unaffected.")
+                    )
+                }
+
+                epirresult2 <- NULL
+                if (epir_ok) {
+                    # Wrap ONLY the third-party call, so that a failure inside epiR
+                    # cannot discard the tables already populated above. Nothing here
+                    # raises jmvcore::reject() or a checkpoint restart.
+                    epirresult2 <- tryCatch(
+                        epiR::epi.tests(dat = table3) |>
+                            summary() |>
+                            as.data.frame(),
+                        error = function(e) {
                             private$.addNotice(
                                 "ERROR",
-                                .("Invalid cut-off inputs"),
+                                .("Confidence intervals could not be computed"),
                                 .fmt(
-                                    .('All values for cut-off "{cutoff}" must be non-negative finite numbers (TP={tp}, FP={fp}, TN={tn}, FN={fn}).'),
-                                    cutoff = cutoff_name,
-                                    tp = tp,
-                                    fp = fp,
-                                    tn = tn,
-                                    fn = fn
+                                    .("epiR could not compute the intervals of the proportions for this table: {error}. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and the point estimates above are unaffected."),
+                                    error = conditionMessage(e)
                                 )
                             )
-                            return(NULL)
+                            NULL
                         }
+                    )
+                }
 
-                        total <- tp + fp + tn + fn
-                        diseased <- tp + fn
-                        healthy <- tn + fp
-
-                        if (!is.finite(total)) {
-                            private$.addNotice("ERROR", .("Frequency total out of range"),
-                                .fmt(.("The total frequency for {cutoff} is too large to represent. Check the four counts."),
-                                     cutoff = cutoff_name))
-                            return(NULL)
+                # Writes each row of df whose `statistic` is in keys (as.character: a factor
+                # would not match a string rowKey). Returns the number of rows it filled.
+                inf_note <- .("No finite limit: the interval is unbounded on this side.")
+                fill <- function(table, df, keys) {
+                    stats <- as.character(df$statistic)
+                    filled <- 0L
+                    for (i in seq_len(nrow(df)))
+                        if (stats[i] %in% keys) {
+                            # epiR reports a zero cell as est = Inf with lower = NaN
+                            # (verified: TP=90 FP=0 TN=80 FN=10 gives lr.pos and
+                            # diag.or = Inf, lower = NaN). NaN is a floating-point
+                            # artifact, not a confidence bound, and Inf is not an
+                            # estimate; send NA and footnote the cell. A missing limit in
+                            # a row with any finite value is an unbounded side (LR, DOR,
+                            # and NNDx when only the Youden upper limit is above 0).
+                            v <- c(df$est[i], df$lower[i], df$upper[i])
+                            v[!is.finite(v)] <- NA_real_
+                            # A 0/0 proportion (PPV with TP = FP = 0) comes back with the
+                            # interval 0 to 1, which bounds nothing: blank it with the estimate.
+                            if (is.nan(df$est[i])) v[2:3] <- NA_real_
+                            table$setRow(rowKey = stats[i],
+                                values = list(est = v[1], lower = v[2],
+                                              upper = v[3]))
+                            private$.footnoteNA(table, list(est = v[1]), na_note, rowKey = stats[i])
+                            private$.footnoteNA(table, list(lower = v[2], upper = v[3]),
+                                if (all(is.na(v))) na_note else inf_note, rowKey = stats[i])
+                            filled <- filled + 1L
                         }
+                    filled
+                }
+                # Every interval here is binomial: one independent subject per count.
+                # Pathology counts are often slides, blocks or lesions, several per
+                # patient (Genders et al., Radiology 2012;265:910-6).
+                independence_note <- .("These intervals treat each count as one independent patient. If a patient contributes several slides, blocks or lesions, they can be too narrow: count one result per patient, or use a method for clustered data.")
 
-                        # Validate that we have cases to analyze
-                        if (total == 0) {
-                            private$.addNotice(
-                                "ERROR",
-                                .("No cases for cut-off"),
-                                .fmt(
-                                    .('All four frequencies for cut-off "{cutoff}" are zero.'),
-                                    cutoff = cutoff_name
-                                )
-                            )
-                            return(NULL)
-                        }
-
-                        # Safe division with appropriate handling for zero denominators
-                        sens <- if (diseased > 0) tp / diseased else NA_real_
-                        spec <- if (healthy > 0) tn / healthy else NA_real_
-                        if (pp) {
-                            # Bayes at the supplied prevalence needs both sens and spec; the
-                            # sample formula is not a substitute (it printed PPV 0 / NPV 1).
-                            ppv <- npv <- NA_real_
-                            if (is.finite(sens) && is.finite(spec)) {
-                                ppv_den <- sens * PriorProb + (1 - spec) * (1 - PriorProb)
-                                npv_den <- spec * (1 - PriorProb) + (1 - sens) * PriorProb
-                                if (ppv_den > 0) ppv <- sens * PriorProb / ppv_den
-                                if (npv_den > 0) npv <- spec * (1 - PriorProb) / npv_den
-                            }
-                        } else {
-                            ppv <- if ((tp + fp) > 0) tp / (tp + fp) else NA_real_
-                            npv <- if ((tn + fn) > 0) tn / (tn + fn) else NA_real_
-                        }
-                        accuracy <- if (total > 0) (tp + tn) / total else NA_real_
-
-                        # Youden index only defined when both sens and spec are available
-                        youden <- if (!is.na(sens) && !is.na(spec)) sens + spec - 1 else NA_real_
-
-                        # Warn if metrics are undefined
-                        if (diseased == 0 || healthy == 0) {
-                            if (diseased == 0) {
-                                msg <- .fmt(
-                                    .('Cut-off "{cutoff}" has no reference-positive observations, so sensitivity is undefined.'),
-                                    cutoff = cutoff_name
-                                )
-                            } else {
-                                msg <- .fmt(
-                                    .('Cut-off "{cutoff}" has no reference-negative observations, so specificity is undefined.'),
-                                    cutoff = cutoff_name
-                                )
-                            }
-                            private$.addNotice("WARNING", .("Incomplete cut-off data"), msg)
-                        }
-
-                        if (is.na(youden) || is.na(accuracy)) {
-                            recommendation <- .("Incomplete data; some measures are undefined")
-                        } else {
-                            recommendation <- .("Illustrative point estimates; not clinical guidance")
-                        }
-
-                        # No cutoffName: .init() wrote the (cell-safe) name, and setRow()
-                        # leaves cells it is not given.
-                        return(list(
-                            sensitivity = sens,
-                            specificity = spec,
-                            ppv = ppv,
-                            npv = npv,
-                            accuracy = accuracy,
-                            youden = youden,
-                            recommendation = recommendation
-                        ))
+                # epirTable_number is not epiR's: every row is computed here, so it does not
+                # wait on epiR (an epiR error or a renamed statistic used to blank it).
+                # LR+, LR- and the DOR are the values the
+                # tables above show (all cells + 0.5 only when the ratio's denominator cell is
+                # empty, .diagRatioRules; none for an exact 0, whose interval is [0, U] with U from the
+                # +0.5 table, .diagZeroRatioUpper) with log-scale intervals on those same counts (Simel 1991; Woolf for
+                # the DOR), finite on both sides; without a zero cell this is exactly
+                # epi.tests(), and with one it is what decision and decisioncombine print.
+                # Known ceiling, accepted 2026-10-21 for agreement between the three
+                # analyses: a +0.5 bound can lie below the true ratio at extreme accuracy
+                # (true LR+ 900 at specificity 0.999 lay above every possible upper limit at
+                # 10 + 10). Until then this table left the upper limit blank when the RAW
+                # denominator count was 0 and set the lower to 0 when the raw numerator was
+                # 0; exact enumeration of that rule over six designs (10 + 10 to 100 + 100,
+                # sens/spec 0.5-0.999) gave mean coverage 0.94-0.96 for the LRs and
+                # 0.96-0.98 for the DOR. Restore it here AND in decision/decisioncombine if
+                # coverage at extreme accuracy matters more than the shared definition.
+                # Youden: Agresti-Caffo on the observed counts.
+                if (interval_counts) {
+                    z <- stats::qnorm(0.975)
+                    # Finite Haldane-Anscombe limits on the corrected counts, as decision and
+                    # decisioncombine print for the same table (maintainer decision 2026-10-21;
+                    # the raw-count blank/0 limits used to differ between the three analyses).
+                    log_ci <- function(est, v) {
+                        if (!is.finite(est)) return(c(NA_real_, NA_real_))   # not estimable
+                        if (est > 0 && is.finite(v) && v > 0) exp(log(est) + c(-1, 1) * z * sqrt(v))
+                        else c(NA_real_, NA_real_)
                     }
+                    youden_ci <- private$.youdenCI(TP, TP + FN, FP, FP + TN, z)
+                    # Simel variance of log(LR) = log(x / (x + y)) - log(u / (u + w)).
+                    lr_v <- function(x, y, u, w) 1 / x - 1 / (x + y) + 1 / u - 1 / (u + w)
+                    # Each LR's variance on the counts its point estimate uses (_lrp/_lrn),
+                    # not another ratio's set: TP=25 FN=5 FP=0 TN=30 put LR- 0.1667 on raw
+                    # counts inside an interval built from corrected ones. Only where those
+                    # counts give variance 0 - the other ratio of a never-positive or
+                    # never-negative test, e.g. LR- with TP = FP = 0 - would that be the
+                    # zero-width [LR, LR] epiR prints, so that one interval comes from the
+                    # all-cells +0.5 table.
+                    v_or_cc <- function(v, v_cc) if (is.finite(v) && v > 0) v else v_cc
+                    own <- rbind(
+                        lr.pos = c(LRP, log_ci(LRP, v_or_cc(lr_v(TP_lrp, FN_lrp, FP_lrp, TN_lrp),
+                                                            lr_v(TP + 0.5, FN + 0.5, FP + 0.5, TN + 0.5)))),
+                        lr.neg = c(LRN, log_ci(LRN, v_or_cc(lr_v(FN_lrn, TP_lrn, TN_lrn, FP_lrn),
+                                                            lr_v(FN + 0.5, TP + 0.5, TN + 0.5, FP + 0.5)))),
+                        diag.or = c(DOR, log_ci(DOR, 1 / TP_cc + 1 / FP_cc + 1 / FN_cc + 1 / TN_cc)),
+                        youden = unname(youden_ci),
+                        nndx = unname(private$.nndxFromYouden(youden_ci)))
+                    # An exact 0: [0, U], U from the +0.5 table (same helper as decision, decisioncombine).
+                    zero_keys <- c(lr.pos = "lrp", lr.neg = "lrn", diag.or = "dor")
+                    zero_rows <- names(zero_keys)[unlist(rules[zero_keys]) == "zero"]
+                    for (k in zero_rows)
+                        own[k, ] <- c(0, 0, .diagZeroRatioUpper(zero_keys[[k]], TP, FP, FN, TN))
+                    fill(epirTable_number,
+                         data.frame(statistic = rownames(own), est = own[, 1], lower = own[, 2], upper = own[, 3]),
+                         private$.epirNumberStats())
+                    for (k in zero_rows) epirTable_number$addFootnote(rowKey = k, col = "upper", zero_note)
 
-                    # Calculate metrics for both cut-offs
-                    cutoff1_metrics <- calculate_cutoff_metrics(
-                        self$options$tp1, self$options$fp1,
-                        self$options$tn1, self$options$fn1,
-                        self$options$cutoff1
-                    )
+                    # Always on: a reader cannot reproduce an interval without its method.
+                    epirTable_number$setNote("method", .("Likelihood ratios: approximate log-scale 95% interval (Simel, Samsa and Matchar 1991), which can fall short of 95% when sensitivity or specificity is near 100% in a small study. Diagnostic odds ratio: log-scale (Woolf) interval. Youden's index: Agresti-Caffo interval for the difference between the true-positive and false-positive rates. Number needed to diagnose = 1 / Youden's index; its interval is the inverse of the positive part of the Youden interval."))
+                    epirTable_number$setNote("independence", independence_note)
+                    epirTable_number$setNote("rawcounts", if (zero_cell)
+                        .("A zero cell was present. As in the tables above, a ratio whose denominator cell is empty (FP for LR+, TN for LR-, FP or FN for the diagnostic odds ratio) while its numerator cell is not uses the table with 0.5 added to every cell (Haldane-Anscombe), and so does its interval; these corrected limits are approximate. If that correction would put the ratio at or below 1 it is left blank, because it would reverse the direction of an infinite observed value. A ratio whose numerator cell is empty and denominator cell is not is exactly 0, and its interval runs from 0 to the upper limit of the same log-scale interval computed with 0.5 added to every cell; one with both cells empty (0/0) is not estimable. Every other ratio, Youden's index and the number needed to diagnose use the observed counts.")
+                        else NULL)
+                    # An empty NNDx cell needs its reason on screen (decision.b.R wording).
+                    nn <- own["nndx", ]
+                    epirTable_number$setNote("nndx",
+                        if (!is.finite(nn[1]) && !is.finite(nn[2]))
+                            .("The number needed to diagnose is not estimable: Youden's index and its whole confidence interval are at or below 0.")
+                        else if (!is.finite(nn[1]))
+                            .("Youden's index is 0 or below in this sample, so the number needed to diagnose has no point estimate. Its confidence interval starts at the lower limit shown and has no upper bound.")
+                        else if (!is.finite(nn[3]))
+                            .("The number needed to diagnose has no finite upper limit: the Youden's index interval includes 0, so the interval for its inverse has no upper bound.")
+                        else NULL)
+                }
 
-                    cutoff2_metrics <- calculate_cutoff_metrics(
-                        self$options$tp2, self$options$fp2,
-                        self$options$tn2, self$options$fn2,
-                        self$options$cutoff2
-                    )
-
-                    # The cut-off scenarios are an OPTIONAL extra. This used to `return()`
-                    # out of .run(), so one bad scenario frequency also blanked the
-                    # summary/about/assumptions/glossary panels and left plot1 without a
-                    # state (an empty Fagan nomogram) -- with nothing on screen to say why.
-                    # Skip only the comparison; calculate_cutoff_metrics() has already raised a
-                    # notice naming the offending scenario and its frequencies. The rows that can
-                    # be computed are still filled: unset .init() cells render "." in jamovi, so a
-                    # single bad scenario used to blank the current row as well.
-                    if (is.null(cutoff1_metrics) || is.null(cutoff2_metrics)) {
-                        bad <- c(self$options$cutoff1, self$options$cutoff2)[
-                            c(is.null(cutoff1_metrics), is.null(cutoff2_metrics))]
+                epirTable_ratio$setNote("sample_accuracy", NULL)
+                if (!is.null(epirresult2)) {
+                    # The join is by epiR's own `statistic` strings, against the key set
+                    # .init() scaffolded. A future epiR that renames them (it has before)
+                    # would leave those rows blank with nothing on screen to say why.
+                    n_filled <- fill(epirTable_ratio, epirresult2, private$.epirRatioStats())
+                    if (n_filled == 0L) {
                         private$.addNotice(
                             "ERROR",
-                            .("Cut-off validation failed"),
+                            .("Confidence intervals could not be matched"),
+                            .("No interval for sensitivity, specificity or the other proportions could be matched to the statistics epiR reported. The installed version of epiR labels its output differently from the version this analysis expects. That interval table is left blank; the likelihood-ratio, odds-ratio and Youden's index intervals and the point estimates above are unaffected.")
+                        )
+                    } else {
+                        if (n_filled < length(private$.epirRatioStats()))
+                            private$.addNotice(
+                                "WARNING",
+                                .("Some confidence intervals could not be matched"),
+                                .("Some rows of the interval table for the proportions are empty because the installed version of epiR does not report those statistics. The values that are shown are unaffected.")
+                            )
+                        epirTable_ratio$setNote("method", .("Exact Clopper-Pearson 95% intervals, computed by epiR from the observed counts."))
+                        epirTable_ratio$setNote("independence", independence_note)
+                        epirTable_ratio$setNote("sample_accuracy", if (isTRUE(pp)) .fmt(
+                            .("Diagnostic accuracy and its 95% interval are computed at the prevalence observed in this sample ({observed}), not at the supplied population prevalence ({prior}), and change with case mix."),
+                            observed = private$.pct(PrevalenceD),
+                            prior = private$.pct(PriorProb)
+                        ) else NULL)
+                    }
+                }
+            },
+
+            # The rows of the two named scenarios. Returns their measures, NULL for a scenario that cannot be
+            # used.
+            .populateCutoffs = function(vals) {
+                pp <- vals$pp; Sens <- vals$Sens; Spec <- vals$Spec; PPV <- vals$PPV; NPV <- vals$NPV
+                AccurT <- vals$AccurT; PriorProb <- vals$PriorProb; YoudenIndex <- vals$YoudenIndex
+                na_note <- vals$na_note
+
+                multipleCutoffTable <- self$results$multipleCutoffTable
+
+                # Helper function to calculate metrics for a cutoff
+                calculate_cutoff_metrics <- function(tp, fp, tn, fn, cutoff_name) {
+                    # Validate inputs and guard against non-finite/negative values.
+                    cutoff_values <- c(tp, fp, tn, fn)
+                    if (any(!is.finite(cutoff_values)) || any(cutoff_values < 0)) {
+                        private$.addNotice(
+                            "ERROR",
+                            .("Invalid cutoff inputs"),
                             .fmt(
-                                .("The cut-off comparison is omitted because these scenarios have invalid frequencies: {scenarios}. Their rows are left blank; the other rows and the rest of the analysis are unaffected."),
-                                scenarios = paste(bad, collapse = ", ")
+                                .('All values for cutoff "{cutoff}" must be non-negative finite numbers (TP={tp}, FP={fp}, TN={tn}, FN={fn}).'),
+                                cutoff = cutoff_name,
+                                tp = tp,
+                                fp = fp,
+                                tn = tn,
+                                fn = fn
                             )
                         )
-                        invalid_row <- list(sensitivity = "", specificity = "", ppv = "", npv = "",
-                                            accuracy = "", youden = "",
-                                            recommendation = .("Not computed: invalid frequencies"))
-                        rows <- list(cutoff1_metrics %||% invalid_row, cutoff2_metrics %||% invalid_row,
-                                     list(sensitivity = Sens, specificity = Spec, ppv = PPV, npv = NPV,
-                                          accuracy = AccurT, youden = YoudenIndex,
-                                          recommendation = .("Descriptive comparison unavailable")))
-                        for (k in c(1, 2, 3)) {   # double keys, as .init() created them
-                            multipleCutoffTable$setRow(rowKey = k, values = rows[[k]])
-                            private$.footnoteNA(multipleCutoffTable, rows[[k]], na_note, rowKey = k)
+                        return(NULL)
+                    }
+
+                    total <- tp + fp + tn + fn
+                    diseased <- tp + fn
+                    healthy <- tn + fp
+
+                    if (!is.finite(total)) {
+                        private$.addNotice("ERROR", .("Frequency total out of range"),
+                            .fmt(.("The total frequency for {cutoff} is too large to represent. Check the four counts."),
+                                 cutoff = cutoff_name))
+                        return(NULL)
+                    }
+
+                    # Validate that we have cases to analyze
+                    if (total == 0) {
+                        private$.addNotice(
+                            "ERROR",
+                            .("No cases for cutoff"),
+                            .fmt(
+                                .('All four frequencies for cutoff "{cutoff}" are zero.'),
+                                cutoff = cutoff_name
+                            )
+                        )
+                        return(NULL)
+                    }
+
+                    # Safe division with appropriate handling for zero denominators
+                    sens <- if (diseased > 0) tp / diseased else NA_real_
+                    spec <- if (healthy > 0) tn / healthy else NA_real_
+                    if (pp) {
+                        # Bayes at the supplied prevalence needs both sens and spec; the
+                        # sample formula is not a substitute (it printed PPV 0 / NPV 1).
+                        ppv <- npv <- NA_real_
+                        if (is.finite(sens) && is.finite(spec)) {
+                            ppv_den <- sens * PriorProb + (1 - spec) * (1 - PriorProb)
+                            npv_den <- spec * (1 - PriorProb) + (1 - sens) * PriorProb
+                            if (ppv_den > 0) ppv <- sens * PriorProb / ppv_den
+                            if (npv_den > 0) npv <- spec * (1 - PriorProb) / npv_den
                         }
+                    } else {
+                        ppv <- if ((tp + fp) > 0) tp / (tp + fp) else NA_real_
+                        npv <- if ((tn + fn) > 0) tn / (tn + fn) else NA_real_
+                    }
+                    accuracy <- if (total > 0) (tp + tn) / total else NA_real_
+
+                    # Youden index only defined when both sens and spec are available
+                    youden <- if (!is.na(sens) && !is.na(spec)) sens + spec - 1 else NA_real_
+
+                    # Warn if metrics are undefined
+                    if (diseased == 0 || healthy == 0) {
+                        if (diseased == 0) {
+                            msg <- .fmt(
+                                .('Cutoff "{cutoff}" has no reference-positive observations, so sensitivity is undefined.'),
+                                cutoff = cutoff_name
+                            )
+                        } else {
+                            msg <- .fmt(
+                                .('Cutoff "{cutoff}" has no reference-negative observations, so specificity is undefined.'),
+                                cutoff = cutoff_name
+                            )
+                        }
+                        private$.addNotice("WARNING", .("Incomplete cutoff data"), msg)
+                    }
+
+                    if (is.na(youden) || is.na(accuracy)) {
+                        recommendation <- .("Incomplete data; some measures are undefined")
+                    } else {
+                        recommendation <- .("Illustrative point estimates; not clinical guidance")
+                    }
+
+                    # No cutoffName: .init() wrote the (cell-safe) name, and setRow()
+                    # leaves cells it is not given.
+                    return(list(
+                        sensitivity = sens,
+                        specificity = spec,
+                        ppv = ppv,
+                        npv = npv,
+                        accuracy = accuracy,
+                        youden = youden,
+                        recommendation = recommendation
+                    ))
+                }
+
+                # Calculate metrics for both cutoffs
+                cutoff1_metrics <- calculate_cutoff_metrics(
+                    self$options$tp1, self$options$fp1,
+                    self$options$tn1, self$options$fn1,
+                    self$options$cutoff1
+                )
+
+                cutoff2_metrics <- calculate_cutoff_metrics(
+                    self$options$tp2, self$options$fp2,
+                    self$options$tn2, self$options$fn2,
+                    self$options$cutoff2
+                )
+
+                # The cutoff scenarios are an OPTIONAL extra. This used to `return()`
+                # out of .run(), so one bad scenario frequency also blanked the
+                # summary/about/assumptions/glossary panels and left plot1 without a
+                # state (an empty Fagan nomogram) -- with nothing on screen to say why.
+                # Skip only the comparison; calculate_cutoff_metrics() has already raised a
+                # notice naming the offending scenario and its frequencies. The rows that can
+                # be computed are still filled: unset .init() cells render "." in jamovi, so a
+                # single bad scenario used to blank the current row as well.
+                if (is.null(cutoff1_metrics) || is.null(cutoff2_metrics)) {
+                    bad <- c(self$options$cutoff1, self$options$cutoff2)[
+                        c(is.null(cutoff1_metrics), is.null(cutoff2_metrics))]
+                    private$.addNotice(
+                        "ERROR",
+                        .("Cutoff validation failed"),
+                        .fmt(
+                            .("The cutoff comparison is omitted because these scenarios have invalid frequencies: {scenarios}. Their rows are left blank; the other rows and the rest of the analysis are unaffected."),
+                            scenarios = paste(bad, collapse = ", ")
+                        )
+                    )
+                    invalid_row <- list(sensitivity = "", specificity = "", ppv = "", npv = "",
+                                        accuracy = "", youden = "",
+                                        recommendation = .("Not computed: invalid frequencies"))
+                    rows <- list(cutoff1_metrics %||% invalid_row, cutoff2_metrics %||% invalid_row,
+                                 list(sensitivity = Sens, specificity = Spec, ppv = PPV, npv = NPV,
+                                      accuracy = AccurT, youden = YoudenIndex,
+                                      recommendation = .("Descriptive comparison unavailable")))
+                    for (k in c(1, 2, 3)) {   # double keys, as .init() created them
+                        multipleCutoffTable$setRow(rowKey = k, values = rows[[k]])
+                        private$.footnoteNA(multipleCutoffTable, rows[[k]], na_note, rowKey = k)
                     }
                 }
 
-                if (self$options$multiplecuts &&
-                    !is.null(cutoff1_metrics) && !is.null(cutoff2_metrics)) {
+                list(multipleCutoffTable = multipleCutoffTable, cutoff1_metrics = cutoff1_metrics,
+                     cutoff2_metrics = cutoff2_metrics)
+            },
+
+            # The current row, and what the three rows can and cannot show about each other.
+            .compareCutoffs = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN
+                large_counts <- vals$large_counts; precision_note <- vals$precision_note
+                Sens <- vals$Sens; Spec <- vals$Spec; PPV <- vals$PPV; NPV <- vals$NPV
+                AccurT <- vals$AccurT; YoudenIndex <- vals$YoudenIndex; na_note <- vals$na_note
+                multipleCutoffTable <- vals$multipleCutoffTable
+                cutoff1_metrics <- vals$cutoff1_metrics; cutoff2_metrics <- vals$cutoff2_metrics
+
+                if (!is.null(cutoff1_metrics) && !is.null(cutoff2_metrics)) {
                     # Rows are created in .init(); only the computed cells are set here.
                     multipleCutoffTable$setRow(rowKey = 1, values = cutoff1_metrics)
                     private$.footnoteNA(multipleCutoffTable, cutoff1_metrics, na_note, rowKey = 1)
                     multipleCutoffTable$setRow(rowKey = 2, values = cutoff2_metrics)
                     private$.footnoteNA(multipleCutoffTable, cutoff2_metrics, na_note, rowKey = 2)
 
-                    # Optimal cut-off recommendation: the best of the three on Youden's J, its
-                    # margin over the current cut-off, and an uncertainty statement about that
+                    # Optimal cutoff recommendation: the best of the three on Youden's J, its
+                    # margin over the current cutoff, and an uncertainty statement about that
                     # SAME quantity. It used to rank on J and judge by Wilson ACCURACY
                     # intervals, so a winner with far lower accuracy (0.595 vs 0.941) read
                     # "their sample-accuracy intervals do not overlap" (validation 2026-10-06).
@@ -1268,9 +1379,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         cohort <- paste0(num(n_pos), "/", num(n_neg))
                         private$.addNotice(
                             "WARNING",
-                            .("Cut-offs describe different cohorts"),
+                            .("Cutoffs describe different cohorts"),
                             .fmt(
-                                .("The current row and the two scenarios have {current}, {scenario1} and {scenario2} reference-positive/reference-negative cases. Moving a cut-off on one cohort changes neither count, so these rows cannot be interpreted as thresholds applied to the same participants."),
+                                .("The current row and the two scenarios have {current}, {scenario1} and {scenario2} reference-positive/reference-negative cases. Moving a cutoff on one cohort changes neither count, so these rows cannot be interpreted as thresholds applied to the same participants."),
                                 current = cohort[1],
                                 scenario1 = cohort[2],
                                 scenario2 = cohort[3]
@@ -1279,7 +1390,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     # Moving one threshold of one marker trades sensitivity against specificity;
-                    # a row better on BOTH than another is a different test, not a cut-off.
+                    # a row better on BOTH than another is a different test, not a cutoff.
                     cand_names <- c(.("Current"), o$cutoff1, o$cutoff2)
                     se3 <- c(Sens, cutoff1_metrics$sensitivity, cutoff2_metrics$sensitivity)
                     sp3 <- c(Spec, cutoff1_metrics$specificity, cutoff2_metrics$specificity)
@@ -1289,7 +1400,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                             "WARNING",
                             .("Rows are not thresholds of one marker"),
                             .fmt(
-                                .("{better} has both higher sensitivity and higher specificity than {worse}. Moving a single threshold on the same patients trades one for the other, so these rows describe different tests or cohorts, not cut-offs of one marker."),
+                                .("{better} has both higher sensitivity and higher specificity than {worse}. Moving a single threshold on the same patients trades one for the other, so these rows describe different tests or cohorts, not cutoffs of one marker."),
                                 better = cand_names[dominant[1, 1]],
                                 worse = cand_names[dominant[1, 2]]
                             )
@@ -1318,7 +1429,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     if (any(!integer_scenarios)) {
                         private$.addNotice(
                             "WARNING",
-                            .("Cut-off intervals omitted for fractional counts"),
+                            .("Cutoff intervals omitted for fractional counts"),
                             .("Youden's index intervals are not computed for scenarios containing fractional frequencies because no effective sample size or weighting design was supplied.")
                         )
                     }
@@ -1329,7 +1440,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                         # Allow for rounding of mathematically equal sums of two rates.
                         tied <- eligible[max(ys[eligible]) - ys[eligible] <= 8 * .Machine$double.eps]
                         best <- tied[1]
-                        margin <- ys[best] - ys[1]                      # vs the current cut-off
+                        margin <- ys[best] - ys[1]                      # vs the current cutoff
                         ov <- NA                                        # do the J intervals overlap?
                         if (best != 1L && all(is.finite(c(j_ci[[best]], j_ci[[1]]))))
                             ov <- j_ci[[best]][1] <= j_ci[[1]][2] && j_ci[[1]][1] <= j_ci[[best]][2]
@@ -1342,12 +1453,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                             )
                         } else if (best == 1L) {
                             optimal_msg <- .fmt(
-                                .("Current cut-off has the highest Youden's J ({youden})."),
+                                .("Current cutoff has the highest Youden's J ({youden})."),
                                 youden = sprintf("%.3f", ys[1])
                             )
                         } else if (isTRUE(ov)) {
                             optimal_msg <- .fmt(
-                                .("{cutoff} has the highest Youden's J, {margin} above current; its Youden's J interval overlaps the current cut-off's, so these separate intervals do not show a difference."),
+                                .("{cutoff} has the highest Youden's J, {margin} above current; its Youden's J interval overlaps the current cutoff's, so these separate intervals do not show a difference."),
                                 cutoff = cand_names[best],
                                 margin = sprintf("%.3f", margin)
                             )
@@ -1375,12 +1486,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
 
                     multipleCutoffTable$setNote(
                         "sameData",
-                        jmvcore::.("The named scenarios are illustrative examples, not clinical guides. The current row compares Youden's J only when at least two rows have estimable values. Choosing a cut-off on the same data used to assess it is optimistically biased and does not establish clinical utility.")
+                        jmvcore::.("The named scenarios are illustrative examples, not clinical guides. The current row compares Youden's J only when at least two rows have estimable values. Choosing a cutoff on the same data used to assess it is optimistically biased and does not establish clinical utility.")
                     )
 
                     multipleCutoffTable$setNote(
                         "uncertainty",
-                        jmvcore::.("Cut-offs are compared on point estimates; no paired test of the difference is performed. The intervals referred to above are Agresti-Caffo 95% intervals for each scenario's Youden's J, computed separately. For thresholds applied to the same patients, non-overlap is a conservative signal of a difference, and overlap does not show that there is none. Like every interval here, they treat each count as one independent patient and can be too narrow when a patient contributes several slides, blocks or lesions.")
+                        jmvcore::.("Cutoffs are compared on point estimates; no paired test of the difference is performed. The intervals referred to above are Agresti-Caffo 95% intervals for each scenario's Youden's J, computed separately. For thresholds applied to the same patients, non-overlap is a conservative signal of a difference, and overlap does not show that there is none. Like every interval here, they treat each count as one independent patient and can be too narrow when a patient contributes several slides, blocks or lesions.")
                     )
 
                     current_values <- list(
@@ -1396,6 +1507,15 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     multipleCutoffTable$setRow(rowKey = 3, values = current_values)
                     private$.footnoteNA(multipleCutoffTable, current_values, na_note, rowKey = 3)
                 }
+            },
+
+            # Summary, about, assumptions and glossary panels.
+            .renderPanels = function(vals) {
+                TP <- vals$TP; FP <- vals$FP; TN <- vals$TN; FN <- vals$FN; pp <- vals$pp
+                Sens <- vals$Sens; Spec <- vals$Spec; PPV <- vals$PPV; NPV <- vals$NPV
+                LRP <- vals$LRP; LRN <- vals$LRN; YoudenIndex <- vals$YoudenIndex
+                AccurT <- vals$AccurT; PriorProb <- vals$PriorProb; lrp_corr <- vals$lrp_corr
+                lrn_corr <- vals$lrn_corr
 
                 # Generate Summary, About, and Glossary panels ----
 
@@ -1422,6 +1542,14 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     glossary_html <- private$.createGlossary()
                     self$results$glossary$setContent(glossary_html)
                 }
+            },
+
+            # Fagan nomogram state, its notices and the sentence panel beside it.
+            .renderFagan = function(vals) {
+                Sens <- vals$Sens; Spec <- vals$Spec; LRP <- vals$LRP; LRN <- vals$LRN
+                PriorProb <- vals$PriorProb; rules <- vals$rules; zero_cell <- vals$zero_cell
+                no_pos_tests <- vals$no_pos_tests; no_neg_tests <- vals$no_neg_tests
+                lrp_corr <- vals$lrp_corr; lrn_corr <- vals$lrn_corr
 
                 # Send Data to Plot ----
 
@@ -1571,12 +1699,6 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                             "</p></div>"))
                     }
                 }
-
-                # Render collected notices once at the end of a successful run. This also
-                # clears the panel when no notice was raised this cycle (.noticeList was
-                # reset at the top of .run()), preventing a stale notice from persisting
-                # after the user corrects an input not covered by the notices clearWith.
-                private$.renderNotices()
             },
             .plot1 = function(image1, ggtheme, theme = NULL, ...) {
                 plotData1 <- image1$state
@@ -1693,7 +1815,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</p><p><strong>", .("When to use it:"),
                     "</strong></p><ul style='margin: 10px 0; padding-left: 25px;'><li>",
                     .("Describe a test against a stated reference standard."), "</li><li>",
-                    .("Explore diagnostic methods or illustrative cut-off scenarios."), "</li><li>",
+                    .("Explore diagnostic methods or illustrative cutoff scenarios."), "</li><li>",
                     .("Demonstrate how prevalence changes predictive values."), "</li><li>",
                     .("Support, but do not replace, a clinical validation plan."),
                     "</li></ul><p><strong>", .("Key outputs:"),
@@ -1712,7 +1834,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     private$.aboutReferences(),
                     "<li><a href='https://cran.r-project.org/package=epiR' target='_blank'>epiR package documentation</a></li>",
                     "</ul><p><strong>", .("Scope:"), "</strong> ",
-                    .("Presets and scenarios are illustrative examples, not clinical guides. A cut-off requires external validation and consideration of harms, benefits, workflow, and the intended population."),
+                    .("Presets and scenarios are illustrative examples, not clinical guides. A cutoff requires external validation and consideration of harms, benefits, workflow, and the intended population."),
                     "</p></div></div>"
                 )
             },
@@ -1852,7 +1974,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     ),
                     c(
                         .("Youden's index (J)"),
-                        .("Sensitivity plus specificity minus one; it weights both equally and is not a measure of clinical utility or a universal cut-off.")
+                        .("Sensitivity plus specificity minus one; it weights both equally and is not a measure of clinical utility or a universal cutoff.")
                     ),
                     c(
                         .("Balanced accuracy"),
@@ -1868,7 +1990,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     ),
                     c(
                         .("DOR (diagnostic odds ratio)"),
-                        .("Odds of a positive result in reference-positive versus reference-negative observations; no universal clinical cut-off is assumed.")
+                        .("Odds of a positive result in reference-positive versus reference-negative observations; no universal clinical cutoff is assumed.")
                     )
                 )
                 terms <- vapply(entries, function(entry) {

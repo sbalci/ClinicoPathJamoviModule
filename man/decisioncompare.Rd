@@ -7,8 +7,6 @@
 decisioncompare(
   data,
   referenceType = "legacy",
-  referenceDescription = "",
-  targetDefinition = "",
   gold = NULL,
   goldPositive,
   goldNegative,
@@ -42,10 +40,9 @@ decisioncompare(
   showReportSentence = FALSE,
   showDescriptiveReport = FALSE,
   showValidationContext = FALSE,
-  cohortRole = "",
-  samplingDesign = "",
-  thresholdSource = "",
-  modelVersion = "",
+  cohortRole = "unspecified",
+  samplingDesign = "unspecified",
+  thresholdSource = "unspecified",
   analysisUnit = ""
 )
 }
@@ -55,15 +52,6 @@ decisioncompare(
 \item{referenceType}{Comparator interpretation; legacy retains diagnostic
 terminology. All modes require explicit positive and negative levels.
 Consensus and method report agreement without disease-risk interpretation.}
-
-\item{referenceDescription}{Free text describing the reference or
-comparator (e.g. consensus of three pathologists); displayed in the
-Reference and target table and, when shown, the Validation context table;
-not validated.}
-
-\item{targetDefinition}{Free text defining the target condition the
-positive level represents; displayed in the Reference and target table
-only, not validated.}
 
 \item{gold}{The reference variable; its interpretation is selected
 separately.}
@@ -160,23 +148,20 @@ educational content.}
 templates.}
 
 \item{showValidationContext}{Display the user-declared validation context
-(cohort role, sampling design, threshold source, model version, unit of
-observation) with the reference interpretation and comparator description
-in the Validation context table.}
+(cohort role, sampling design, threshold source, unit of observation) with
+the reference interpretation in the Validation Context table.}
 
-\item{cohortRole}{Declared role of this cohort (e.g. development, internal
-or external validation); displayed only, not verified.}
+\item{cohortRole}{Declared role of this cohort, shown in the Validation
+Context table; not verified. "unspecified" (default) prints "Not
+specified".}
 
-\item{samplingDesign}{Declared sampling design (e.g. consecutive,
-case-control); displayed only, not verified. Case-control sampling distorts
-predictive values.}
+\item{samplingDesign}{Declared sampling design, shown in the Validation
+Context table; not verified. Enriched or case-control sampling distorts
+predictive values. "unspecified" (default) prints "Not specified".}
 
-\item{thresholdSource}{Declared origin of any cut-off used to make the
-tests binary (e.g. prespecified, chosen in this sample); displayed only,
-not verified.}
-
-\item{modelVersion}{Declared version of the test, assay or algorithm;
-displayed only, not verified.}
+\item{thresholdSource}{Declared origin of any cutoff used to make a test
+binary, shown in the Validation Context table; not verified. "unspecified"
+(default) prints "Not specified".}
 
 \item{analysisUnit}{Declared unit each row represents (e.g. case, patient,
 lesion); displayed only, not verified. This analysis assumes independent

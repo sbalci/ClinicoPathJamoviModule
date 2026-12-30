@@ -92,7 +92,7 @@ test_that("C56-C62 cut-off comparison rows and the overlap sentence", {
   j_s2  <- DescTools::BinomDiffCI(80, 110, 15, 110, method = "ac")[1, ]
   expect_true(j_s2[["lwr.ci"]] <= j_cur[["upr.ci"]] && j_cur[["lwr.ci"]] <= j_s2[["upr.ci"]])
   expect_identical(val_key(mc, "3")$recommendation,
-                   "Higher specificity example has the highest Youden's J, 0.045 above current; its Youden's J interval overlaps the current cut-off's, so these separate intervals do not show a difference.")
+                   "Higher specificity example has the highest Youden's J, 0.045 above current; its Youden's J interval overlaps the current cutoff's, so these separate intervals do not show a difference.")
 })
 
 test_that("C64-C75 workload rows reproduce the study table and project by Bayes", {
@@ -201,7 +201,7 @@ test_that("C62 VAL-decisioncalculator-06: the recommendation does not judge a Yo
 
 test_that("C63 VAL-decisioncalculator-07: scenarios with a different reference-positive count are flagged", {
   r <- val_dc(multiplecuts = TRUE, tp1 = 110, fn1 = 10, fp1 = 30, tn1 = 70)
-  expect_match(val_notices(r), "Cut-offs describe different", fixed = TRUE)
+  expect_match(val_notices(r), "Cutoffs describe different", fixed = TRUE)
 })
 
 test_that("C80 VAL-decisioncalculator-09: the summary discloses a corrected LR beside a raw PPV", {

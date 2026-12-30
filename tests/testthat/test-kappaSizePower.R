@@ -7,13 +7,12 @@ test_that("kappaSizePower works for binary outcomes (2 categories)", {
     props = "0.30, 0.70",
     raters = "2",
     alpha = 0.05,
-    power = 0.80
+    power = 0.80,
+    showSummary = TRUE
   )
 
-  expect_true(!is.null(results$text1$content))
   expect_true(!is.null(results$text2$content))
-  expect_true(!is.null(results$text_summary$content))
-  expect_true(nchar(results$text1$content) > 0)
+  expect_gt(results$resultTable$asDF$n, 0)
 
   # Explanation should contain the descriptive sentence
   content2 <- gsub("\\s+", " ", results$text2$content)   # wrapped at ~78 columns
@@ -39,7 +38,7 @@ test_that("kappaSizePower works for 3 categories", {
     power = 0.80
   )
 
-  expect_true(nchar(results$text1$content) > 0)
+  expect_gt(results$resultTable$asDF$n, 0)
   expect_match(results$text2$content, "required sample size")
   expect_match(results$text2$content, "3 raters")
 })
@@ -55,7 +54,7 @@ test_that("kappaSizePower works for 4 categories", {
     power = 0.80
   )
 
-  expect_true(nchar(results$text1$content) > 0)
+  expect_gt(results$resultTable$asDF$n, 0)
   expect_match(results$text2$content, "required sample size")
 })
 
@@ -70,7 +69,7 @@ test_that("kappaSizePower works for 5 categories", {
     power = 0.80
   )
 
-  expect_true(nchar(results$text1$content) > 0)
+  expect_gt(results$resultTable$asDF$n, 0)
   expect_match(results$text2$content, "required sample size")
 })
 
@@ -85,6 +84,6 @@ test_that("kappaSizePower integration with kappaSize package calculations", {
     power = 0.80
   )
 
-  expect_true(nchar(results$text1$content) > 0)
+  expect_gt(results$resultTable$asDF$n, 0)
   expect_true(nchar(results$text2$content) > 0)
 })

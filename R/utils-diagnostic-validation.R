@@ -1,4 +1,28 @@
 # Shared fixed-model diagnostic validation primitives. No model fitting or cutoff selection.
+
+# library-audit 2026-12-29 meddecide [LOW] DONE: free-text context boxes became menus
+.dvContextMenus <- c("cohortRole", "samplingDesign", "thresholdSource")
+
+# These three were text boxes until 2026-12-30. jamovi hands a saved file's old value to the engine
+# unchecked, and jmvcore then refuses the whole analysis ("must be one of"), the old empty default
+# included. Call after super$initialize(), before init() checks the options. Typed text is returned
+# so the analysis can show it once more. An R caller's unknown value still gets jmvcore's error.
+.dvRestoreContextMenus <- function(options, from_engine) {
+  typed <- character()
+  for (name in .dvContextMenus) {
+    option <- options$option(name)
+    value <- as.character(option$value)
+    choices <- option$.__enclos_env__$private$.options  # jmvcore has no accessor for them
+    if (length(value) == 1L && value %in% choices) next
+    blank <- length(value) != 1L || is.na(value) || !nzchar(trimws(value))
+    if (!blank && !from_engine) next
+    if (!blank) typed[[name]] <- value
+    option$value <- "unspecified"
+    options$.addOption(option)
+  }
+  typed
+}
+
 .dvProvenance <- function(table, options, text = NULL) {
   .deleteTableRows(table)
   if (!isTRUE(options$showValidationContext)) return(invisible(NULL))
@@ -7,20 +31,27 @@
   # `text` (any subset of the names below). Show the reference label, not the option key,
   # and "Not specified" for blanks; break "<" before a letter because cells are parsed as HTML.
   t <- c(cohortRole = "Cohort role", samplingDesign = "Sampling design",
-         thresholdSource = "Threshold source", modelVersion = "Model version",
-         analysisUnit = "Unit of observation", referenceType = "Reference interpretation",
-         referenceDescription = "Comparator description", not_specified = "Not specified",
+         thresholdSource = "Threshold source", analysisUnit = "Unit of observation",
+         referenceType = "Reference interpretation", not_specified = "Not specified",
          legacy = "Not specified", disease = "Disease reference",
          consensus = "Expert consensus", method = "Comparative method",
+         cohortRole.development = "Development / exploratory",
+         cohortRole.frozen = "Frozen external / temporal evaluation",
+         samplingDesign.consecutive = "Consecutive", samplingDesign.enriched = "Enriched",
+         samplingDesign.positive_only = "Positive only", samplingDesign.other = "Other / unknown",
+         thresholdSource.prespecified = "Prespecified independently",
+         thresholdSource.development = "Selected in development",
+         thresholdSource.exploratory = "Selected in evaluation data",
          note = "User-declared context does not verify independence or external validation. Mapping and exclusion ledgers define the analyzed pairs; unknown levels must not silently become negative.")
   if (length(text)) t[names(text)] <- unlist(text)
-  fields <- c("cohortRole", "samplingDesign", "thresholdSource", "modelVersion",
-              "analysisUnit", "referenceType", "referenceDescription")
+  fields <- c("cohortRole", "samplingDesign", "thresholdSource", "analysisUnit", "referenceType")
   for (name in fields) {
     value <- tryCatch(as.character(options[[name]]), error = function(e) character())
     if (name == "referenceType" && length(value) == 1L &&
         value %in% c("legacy", "disease", "consensus", "method"))
       value <- t[[value]]
+    if (name %in% .dvContextMenus)
+      value <- if (identical(value, "unspecified")) "" else unname(t[paste0(name, ".", value)])
     value <- if (length(value) != 1L || is.na(value) || !nzchar(trimws(value))) t[["not_specified"]]
              else gsub("<(?=[A-Za-z/!?])", "< ", value, perl = TRUE)
     table$addRow(rowKey = name, values = list(setting = t[[name]], value = value))

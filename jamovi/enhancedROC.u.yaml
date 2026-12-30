@@ -41,6 +41,7 @@ children:
           name: siteID
           maxItemCount: 1
           isTarget: true
+          enable: (validationPanel)
       - type: TargetLayoutBox
         label: Partition Identifier
         children:
@@ -48,6 +49,7 @@ children:
           name: partitionID
           maxItemCount: 1
           isTarget: true
+          enable: (validationPanel && patientID)
   - type: CollapseBox
     label: Analysis Options
     collapsed: false
@@ -134,8 +136,10 @@ children:
                     name: plotTheme
                   - type: CheckBox
                     name: showMetricsDiff
+                    enable: (analysisType:comparative)
                   - type: CheckBox
                     name: statisticalComparison
+                    enable: (analysisType:comparative)
   - type: CollapseBox
     label: Clinical Context & Prevalence
     collapsed: true
@@ -211,9 +215,10 @@ children:
             children:
               - type: CheckBox
                 name: pairwiseComparisons
+                enable: (analysisType:comparative)
               - type: ComboBox
                 name: comparisonMethod
-                enable: (pairwiseComparisons || showMetricsDiff || statisticalComparison)
+                enable: (analysisType:comparative && (pairwiseComparisons || showMetricsDiff || statisticalComparison))
           # NOT IMPLEMENTED - bootstrapCutoffCI is commented out in enhancedROC.a.yaml,
           # so its LayoutBox held no children at all and `children:` parsed as NULL --
           # the only null children node in this module's .u.yaml files. The box is removed
@@ -275,10 +280,13 @@ children:
           - type: TextBox
             name: imbalanceThreshold
             format: number
+            enable: (detectImbalance)
           - type: CheckBox
             name: showImbalanceWarning
+            enable: (detectImbalance)
           - type: CheckBox
             name: recommendPRC
+            enable: (detectImbalance)
   - type: CollapseBox
     label: Calibration Analysis
     collapsed: true
@@ -400,6 +408,30 @@ children:
           # - type: CheckBox
           #   name: competingRisksConcordance
   - type: CollapseBox
+    label: Deployment Prevalence and Workload
+    collapsed: true
+    children:
+    - type: TextBox
+      name: impactCutoffs
+      format: string
+      enable: (clinicalImpact || validationPanel)
+    - type: TextBox
+      name: utilityThreshold
+      format: number
+      enable: (clinicalImpact)
+    - type: TextBox
+      name: workloadPopulationSize
+      format: number
+      enable: (clinicalImpact)
+    - type: TextBox
+      name: analysisUnit
+      format: string
+      enable: (clinicalImpact || validationPanel)
+    - type: TextBox
+      name: prevalenceScenarios
+      format: string
+      enable: (clinicalImpact)
+  - type: CollapseBox
     label: Plot Settings
     collapsed: true
     stretchFactor: 1
@@ -456,26 +488,6 @@ children:
                   #   name: transportability
 
   - type: CollapseBox
-    label: Deployment Prevalence and Workload
-    collapsed: true
-    children:
-    - type: TextBox
-      name: impactCutoffs
-      format: string
-    - type: TextBox
-      name: utilityThreshold
-      format: number
-    - type: TextBox
-      name: workloadPopulationSize
-      format: number
-    - type: TextBox
-      name: analysisUnit
-      format: string
-    - type: TextBox
-      name: prevalenceScenarios
-      format: string
-
-  - type: CollapseBox
     label: Frozen-Model Validation
     collapsed: true
     children:
@@ -487,17 +499,24 @@ children:
     - type: TextBox
       name: referenceDescription
       format: string
+      enable: (validationPanel)
     - type: TextBox
       name: modelVersion
       format: string
+      enable: (validationPanel)
     - type: ComboBox
       name: cohortRole
+      enable: (validationPanel)
     - type: ComboBox
       name: samplingDesign
+      enable: (validationPanel)
     - type: ComboBox
       name: thresholdSource
+      enable: (validationPanel)
     - type: CheckBox
       name: validationBootstrap
+      enable: (validationPanel)
     - type: TextBox
       name: validationDraws
       format: number
+      enable: (validationPanel && validationBootstrap)

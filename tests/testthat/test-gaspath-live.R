@@ -45,12 +45,12 @@ test_that("compiled impact outputs separate cutoff, prevalence and utility", {
 test_that("binary decision analyses display their declared validation context", {
   for (name in c("decision", "decisioncompare")) {
     a <- gas_live(name, options = list(showValidationContext = TRUE,
-      modelVersion = "model-v2", cohortRole = "external", analysisUnit = "patient"))
+      cohortRole = "frozen", analysisUnit = "patient"))
     t <- a$results$validationContext$asDF
-    expect_equal(t$value[t$setting == "Model version"], "model-v2")
+    expect_equal(t$value[t$setting == "Cohort role"], "Frozen external / temporal evaluation")
     expect_equal(t$value[t$setting == "Unit of observation"], "patient")
     a$run()
-    expect_equal(a$results$validationContext$rowCount, 7)
+    expect_equal(a$results$validationContext$rowCount, 5)
   }
 })
 

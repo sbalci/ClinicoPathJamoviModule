@@ -161,16 +161,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     self$results$predictions$setValues(rep(NA_real_, nrow(self$data)))
                 }
             },
-            .run = function() {
-                # Reset accumulated notices at the top of every run: a re-run on the
-                # same R6 instance would otherwise render the earlier run's notices
-                # again beside the new ones.
-                private$.noticeList <- list()
-                private$.cutFellback <- character(0)
-                private$.cutAdjusted <- character(0)
-                private$.cutManualUsed <- character(0)
-                # A saved result can be restored before an incomplete selection is run.
-                # Clear dependent content before every early-return path.
+            # Empty what a previous run filled: a saved result can be restored before an incomplete
+            # selection is run.
+            .clearResults = function() {
                 .renderNativeNotices(self, list())   # hide an earlier run's notice banners
                 for (nm in c("summaryText", "lassoExplanation",
                              "methodologyNotes", "clinicalGuidance"))
@@ -196,10 +189,20 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     for (key in names(fixed[[nm]]$rows))
                         self$results[[nm]]$setRow(rowKey = key, values = blank)
                 }
+            },
+            .run = function() {
+                # Reset accumulated notices at the top of every run: a re-run on the
+                # same R6 instance would otherwise render the earlier run's notices
+                # again beside the new ones.
+                private$.noticeList <- list()
+                private$.cutFellback <- character(0)
+                private$.cutAdjusted <- character(0)
+                private$.cutManualUsed <- character(0)
 
                 if (is.null(self$options$outcome) ||
                     is.null(self$options$explanatory) ||
                     length(self$options$explanatory) < 2) {
+                    private$.clearResults()
                     # .init() shows the welcome/To Do panel only when explanatory is
                     # NULL or empty, so with EXACTLY ONE predictor selected both
                     # guards stayed silent and the user got a completely blank
@@ -221,6 +224,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # analysis, not an error. Show the levels to choose from and stop.
                 coding <- .rocOutcomeCoding(self$data[[self$options$outcome]], self$options$outcomeLevel)
                 if (identical(coding$status, "unset")) {
+                    private$.clearResults()
                     private$.showEventLevelPending(coding)
                     return()
                 }
@@ -228,11 +232,15 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 withr::local_seed(self$options$random_seed)
 
                 # -- 1. Clean data ----------------------------------------------
+                # A refusal leaves the previous results alone: jamovi greys them under the message.
+                # Only the saved column is blanked, because the data sheet is never greyed.
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
                 data <- tryCatch(private$.cleanData(), error = function(e) {
                     # A .checkpoint() restart is CONTROL FLOW, not a failure: it
                     # arrives here as an error carrying code = "restart" and must
                     # leave before anything is rendered.
                     if (identical(e$code, "restart")) stop(e)
+                    private$.clearPredictions()
                     # Reported once: the re-raised error is jamovi's error message, so no red banner
                     # or ERROR notice repeats it (library-audit 2026-10-23 meddecide [LOW]).
                     private$.renderNotices()
@@ -247,6 +255,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     stop(e)
                 })
 
+                private$.clearResults()
                 self$results$todo$setContent("")
 
                 # -- 2. Suitability assessment ----------------------------------
@@ -433,17 +442,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
                 # Subsetting by repeated names creates extra design columns and
                 # can change the fitted penalty and individual predictions.
-                if (anyDuplicated(explanatory_vars)) {
-                    # A refit on the same object can skip .init() and retain the
-                    # previous fit's patient-level risks and interpretation notes.
-                    private$.clearPredictions()
-                    for (item in self$results$items) {
-                        if (inherits(item, "Table"))
-                            for (key in names(item$notes)) item$setNote(key, NULL)
-                        if (inherits(item, "Html")) item$setContent("<div></div>")
-                    }
+                if (anyDuplicated(explanatory_vars))
                     jmvcore::reject(.("Select each explanatory variable only once."))
-                }
                 # R API only (jamovi's variable list will not place one column twice): the
                 # outcome as its own predictor separates the classes perfectly.
                 if (outcome_var %in% explanatory_vars)
@@ -1336,10 +1336,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     ),
                     # .fmtNum, not sprintf: precision and f1 are NA_real_ when the
                     # model predicts no positives, and sprintf would print "NA".
-                    # Not "Youden index" when the score is constant: the 0.500 is then the
+                    # library-audit 2026-12-29 meddecide [LOW] DONE: one name for the statistic across the module
+                    # Not "Youden's index" when the score is constant: the 0.500 is then the
                     # default the degenerate_note describes, not a maximised Youden J (LR-03).
                     threshold = list(private$.fmtNum(optimal_threshold),
-                                     if (degenerate && optimal_threshold == 0.5) .("Default (no discrimination)") else .("Youden index")),
+                                     if (degenerate && optimal_threshold == 0.5) .("Default (no discrimination)") else .("Youden's index")),
                     accuracy = list(private$.fmtNum(accuracy), ""),
                     sensitivity = list(private$.fmtNum(sensitivity), ""),
                     specificity = list(private$.fmtNum(specificity), ""),
@@ -1405,7 +1406,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 table$setNote(
                     "threshold_note",
-                    .("The optimal threshold maximizes the Youden index on the same data used to fit the model, so sensitivity, specificity, accuracy, precision, and F1 are apparent (in-sample) and optimistic. Enable bootstrap validation for an optimism-corrected estimate of discrimination.")
+                    .("The optimal threshold maximizes Youden's index on the same data used to fit the model, so sensitivity, specificity, accuracy, precision, and F1 are apparent (in-sample) and optimistic. Enable bootstrap validation for an optimism-corrected estimate of discrimination.")
                 )
 
                 # The fallback to 0.5 was implemented but never announced. Without
@@ -2300,7 +2301,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # these data AND the cutoff is Youden-optimised on the same data.
                 perf_table$setNote(
                     "apparent",
-                    .("These figures are APPARENT (in-sample) and optimistic twice over: the points were derived from a model fitted to this dataset, and the score cutoff was chosen to maximize the Youden index on the same rows. They are not an estimate of how the score would perform on new patients. Enable bootstrap validation for an optimism-corrected estimate of the model, and validate any score externally before clinical use.")
+                    .("These figures are APPARENT (in-sample) and optimistic twice over: the points were derived from a model fitted to this dataset, and the score cutoff was chosen to maximize Youden's index on the same rows. They are not an estimate of how the score would perform on new patients. Enable bootstrap validation for an optimism-corrected estimate of the model, and validate any score externally before clinical use.")
                 )
 
                 # -- Degenerate score guard ---------------------------------
@@ -2337,7 +2338,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         sprintf(.("No cut point separated the two groups, so the search settled on the lowest possible total score and every patient is classified positive: the sensitivity of %1$s with a specificity of %2$s shown here is an artefact of that, not evidence of a sensitive score."),
                             sens_txt, spec_txt)
                     else
-                        sprintf(.("The Youden search did find a cut point (%1$s and above, sensitivity %2$s, specificity %3$s), but the score points the wrong way, so calling the high scores high risk inverts the real risk."),
+                        sprintf(.("The search for the highest Youden's J did find a cut point (%1$s and above, sensitivity %2$s, specificity %3$s), but the score points the wrong way, so calling the high scores high risk inverts the real risk."),
                             as.character(perf$cutoff), sens_txt, spec_txt)
                     # Headline and AUC sentence are separate msgids so the inverted
                     # case is not described as "does not discriminate" - it does

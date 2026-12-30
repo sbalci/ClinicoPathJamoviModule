@@ -223,7 +223,8 @@ test_that("DeLong test works for comparing multiple AUCs", {
       refVar = NULL
     )
   
-  expect_true(result$delongTest$visible)
+  expect_true(result$delongAUCTable$visible)
+  expect_true(result$delongOverallTable$visible)
 })
 
 test_that("IDI calculation works correctly", {
@@ -534,7 +535,7 @@ test_that("function handles manual cutpoint without score", {
     ,
       refVar = NULL
     )
-  }, "Please specify a cut score for using the manual cutpoint method.", fixed = TRUE)
+  }, "Please specify a cut score for using the manual cutoff method.", fixed = TRUE)
 })
 
 # =============================================================================

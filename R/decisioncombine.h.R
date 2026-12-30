@@ -1119,7 +1119,7 @@ decisioncombineBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #'   \code{results$heatmapPlot} \tab \tab \tab \tab \tab Color-coded heatmap of prevalence, sensitivity, specificity, PPV, NPV, accuracy and balanced accuracy for each pattern by default, or of one selected metric \cr
 #'   \code{results$forestPlot} \tab \tab \tab \tab \tab Forest plot of 95 percent confidence intervals: proportions on a 0 to 100 percent axis, and LR+, LR- and the diagnostic odds ratio on a log axis with a dashed reference line at 1 \cr
 #'   \code{results$decisionTreePlot} \tab \tab \tab \tab \tab Decision-space scatter plot positioning each test pattern by its sensitivity and specificity, with point size scaled by Youden's J \cr
-#'   \code{results$recommendationTable} \tab \tab \tab \tab \tab Sample-dependent descriptive ranking of eligible exact-pattern rules, single tests and named testing strategies by observed Youden index; this is not a clinical guide or validated recommendation \cr
+#'   \code{results$recommendationTable} \tab \tab \tab \tab \tab Sample-dependent descriptive ranking of eligible exact-pattern rules, single tests and named testing strategies by observed Youden's index; this is not a clinical guide or validated recommendation \cr
 #'   \code{results$addedPattern} \tab \tab \tab \tab \tab an output \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr

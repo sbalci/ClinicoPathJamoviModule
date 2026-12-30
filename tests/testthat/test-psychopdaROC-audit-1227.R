@@ -25,8 +25,11 @@ test_that("insufficient common class counts omit only the unsupported paired tes
   for (counts in list(c(20, 0), c(0, 20), c(1, 20), c(20, 1), c(1, 1))) {
     r <- .audit_roc(.audit_roc_data(counts[1], counts[2]))
     expect_equal(nrow(r$aucSummaryTable$asDF), 2L)
-    expect_equal(nrow(r$delongComparisonTable$asDF), 0L)
-    expect_match(r$delongTest$content, sprintf("%d positive, %d negative", counts[1], counts[2]))
+    expect_true(all(is.na(r$delongComparisonTable$asDF$p)))   # the pair keeps its row, blank
+    expect_match(r$delongComparisonTable$notes$subgroup_skipped$note,
+      sprintf("%d positive, %d negative", counts[1], counts[2]))
+    expect_equal(unique(r$delongAUCTable$asDF$positive), counts[1])
+    expect_true(all(is.na(r$delongAUCTable$asDF$auc)))
     expect_match(.audit_roc_notices(r), "Paired DeLong")
     expect_false(grepl("fallback", .audit_roc_notices(r)))
   }
@@ -38,15 +41,17 @@ test_that("paired eligibility is specific to the subgroup and recovers on rerun"
   d$site <- factor(d$site)
   r <- .audit_roc(d, c("x", "z", "w"), subGroup = "site")
   expect_equal(nrow(r$aucSummaryTable$asDF), 6L)
-  expect_equal(nrow(r$delongComparisonTable$asDF), 3L)
-  expect_true(all(grepl("full", r$delongComparisonTable$asDF$comparison)))
-  expect_match(r$delongTest$content, "thin (20 positive, 1 negative)", fixed = TRUE)
+  pairs <- r$delongComparisonTable$asDF
+  expect_equal(nrow(pairs), 6L)
+  expect_equal(grepl("full", pairs$comparison), !is.na(pairs$p))   # only the usable stratum is tested
+  expect_match(r$delongAUCTable$notes$subgroup_skipped$note, "thin (20 positive, 1 negative)", fixed = TRUE)
   option <- r$analysis$options$option("dependentVars")
   option$value <- c("x", "w")
   suppressMessages(r$analysis$run())
   expect_equal(nrow(r$delongComparisonTable$asDF), 2L)
   expect_false(grepl("Paired DeLong", .audit_roc_notices(r)))
-  expect_false(grepl("thin (20 positive, 1 negative)", r$delongTest$content, fixed = TRUE))
+  expect_null(r$delongAUCTable$notes$subgroup_skipped)
+  expect_false(anyNA(r$delongAUCTable$asDF$auc))
 })
 
 test_that("failed full and partial AUC intervals retain points and identify the failure", {
@@ -67,18 +72,6 @@ test_that("failed full and partial AUC intervals retain points and identify the 
   expect_match(.audit_roc_notices(r), "raw partial AUC.*x.*synthetic failure")
   off <- .audit_roc(d, "x", partialAUC = TRUE)
   expect_false(grepl("synthetic failure", .audit_roc_notices(off)))
-})
-
-test_that("printed DeLong probabilities keep small values distinct from zero", {
-  r <- .audit_roc(.audit_roc_data(), "x")
-  pr <- r$analysis$.__enclos_env__$private
-  result <- list(AUC = data.frame(AUC = .8, `SD(DeLong)` = .1, check.names = FALSE),
-    difference = data.frame(P.Value = 1e-12, P.Holm = 3e-12),
-    comparison_labels = "x vs z", global.p = 1e-12)
-  txt <- pr$.printEnhancedDeLong(result, digits = 4)
-  expect_false(grepl("0.0000", txt, fixed = TRUE))
-  expect_match(txt, "x vs z +< *[^ ]+ +< *[^ ]+")
-  expect_identical(result$difference$P.Value, 1e-12)
 })
 
 test_that("ROC notices show comparisons without markup", {

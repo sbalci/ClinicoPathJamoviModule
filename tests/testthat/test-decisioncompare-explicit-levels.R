@@ -64,7 +64,7 @@ test_that("extra observed levels stop every mode until exclusion is explicitly s
     expect_equal(mapping$otherN, c(0, 34, 34))
     expect_equal(mapping$negativeN, c(105, 130, 130))
     expect_match(.native_notice_text(a$results), "Estimates Conditional on Selected Levels")
-    expect_match(a$results$referenceDefinition$asDF$value[4], "negative = N")
+    expect_match(a$results$referenceDefinition$asDF$value[2], "negative = N")
   }
 })
 
@@ -150,30 +150,27 @@ test_that("paired comparison cannot reward abstention by turning it into a negat
   }
 })
 
-test_that("invalid mapping reruns clear previous tables, plots and reports in every mode", {
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: a refusal keeps the greyed previous results
+test_that("an invalid mapping keeps the previous tables, plots and reports in every mode", {
   for (mode in c("legacy", "disease", "consensus", "method")) {
     a <- dc_explicit_analysis(referenceType = mode, excludeIndeterminate = TRUE,
       plot = TRUE, heatmap = TRUE, radarplot = TRUE, statComp = TRUE)
     a$run()
     expect_equal(a$results$levelMapping$rowCount, 3)
+    tables <- c("levelMapping", "comparatorMetrics", "comparatorDifferences", "comparisonTable",
+                "mcnemarTable", "diffTable")
+    plots <- c("plot1", "plotRadar", "plotHeatmap", "comparatorPlot", "comparatorRadar", "comparatorHeatmap")
+    seen <- function() list(lapply(tables, function(name) a$results[[name]]$asDF),
+      lapply(plots, function(name) a$results[[name]]$state), a$results$comparatorReport$content)
+    before <- seen()
     options <- a$options
     # An identical negative level, not an empty box: an empty box is now a quiet INFO
     # (IR2-decisioncompare-04), and this test needs a rerun that fails validation.
     option <- options$option("test2Negative")
     option$value <- "P"
     options$.__enclos_env__$private$.env$test2Negative <- "P"
-    a$optionsChangedHandler("test2Negative")
     expect_error(a$run(), "b: Choose different")
-    for (name in c("levelMapping", "comparatorMetrics", "comparatorDifferences"))
-      expect_equal(a$results[[name]]$rowCount, 0)
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the option-fixed tables keep their .init() rows, all empty
-    for (cell in list(c("comparisonTable", "Sens"), c("mcnemarTable", "p"), c("diffTable", "diff")))
-      expect_true(all(is.na(a$results[[cell[1]]]$asDF[[cell[2]]])), info = cell[1])
-    for (name in c("plot1", "plotRadar", "plotHeatmap", "comparatorPlot",
-                   "comparatorRadar", "comparatorHeatmap"))
-      expect_null(a$results[[name]]$state)
-    expect_identical(a$results$comparatorReport$content, "")
-    expect_match(.native_notice_text(a$results), "b: Choose different")
+    expect_identical(seen(), before)
   }
 })
 

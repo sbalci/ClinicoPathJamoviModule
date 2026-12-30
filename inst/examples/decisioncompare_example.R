@@ -109,7 +109,6 @@ data(decisioncompare_raters)
 decisioncompare(
   data = decisioncompare_raters,
   referenceType = "consensus",
-  referenceDescription = "Consensus panel diagnosis",
   gold = "ConsensusPanel",
   goldPositive = "Disease",
   goldNegative = "No Disease",

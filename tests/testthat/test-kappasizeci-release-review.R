@@ -424,7 +424,8 @@ test_that("the large-n warning no longer deletes the sparse-cell warning", {
     both <- build(5000, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)
     expect_match(both, "Sparse categories")
     expect_match(both, "very large and may be")
-    expect_length(raw(5000, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)$notices, 2L)  # sparse + large-n
+    entries <- raw(5000, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)$notices
+    expect_length(Filter(function(e) e$type != "INFO", entries), 2L)  # sparse + large-n
 
     only_sparse <- build(500, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)
     expect_match(only_sparse, "Sparse categories")

@@ -173,7 +173,7 @@ test_that("the 20-complete-observation policy cannot be bypassed by missing rows
         h <- ir_roc_object(input)
         if (n < 20) expect_error(h$p$.run(), "at least 20", fixed = TRUE)
         else expect_no_error(h$p$.run())
-        expect_equal(nrow(h$a$results$results$aucSummary$asDF), as.integer(n >= 20),
+        expect_equal(sum(is.finite(h$a$results$results$aucSummary$asDF$auc)), as.integer(n >= 20),
                      info = paste(n, "complete;", pad, "missing"))
         if (n < 20) {
             expect_match(.native_notice_text(h$a$results$results),
@@ -185,7 +185,7 @@ test_that("the 20-complete-observation policy cannot be bypassed by missing rows
     d$second[1:5] <- NA_real_
     h <- ir_roc_object(d, predictors = c("score", "second"))
     expect_error(h$p$.run(), "Only 19 complete", fixed = TRUE)
-    expect_equal(nrow(h$a$results$results$aucSummary$asDF), 0L)
+    expect_equal(sum(is.finite(h$a$results$results$aucSummary$asDF$auc)), 0L)
     expect_match(.native_notice_text(h$a$results$results), "Only 19 complete", fixed = TRUE)
 })
 

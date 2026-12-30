@@ -83,7 +83,7 @@ items:
     # OPTIMAL CUTPOINTS AND DETAILED RESULTS
     # ==========================================
     - name: resultsTable
-      title: Optimal Cutpoints and Performance
+      title: Optimal Cutoffs and Performance
       type: Array
       visible: true
       refs: 
@@ -114,7 +114,7 @@ items:
         rows: 0
         columns:
           - name: cutpoint
-            title: Cutpoint
+            title: Cutoff
             type: number
           - name: sensitivity
             title: Sensitivity
@@ -175,7 +175,7 @@ items:
         rows: 0
         columns:
           - name: cutpoint
-            title: Cutpoint
+            title: Cutoff
             type: number
             combineBelow: true
           - name: decision
@@ -226,7 +226,7 @@ items:
           title: Test Variable
           type: text
         - name: threshold
-          title: Cut-off
+          title: Cutoff
           type: number
         - name: sensitivity
           title: Sensitivity
@@ -295,7 +295,7 @@ items:
           type: number
           format: pc
         - name: cutpoint
-          title: Determined Cutpoint
+          title: Determined Cutoff
           type: number
         - name: achieved_sensitivity
           title: Achieved Sensitivity
@@ -372,6 +372,49 @@ items:
         - DeLong1988
         - ObuchowskiLieber1998
 
+    # library-audit 2026-12-29 meddecide [HIGH] DONE: DeLong results are Tables, never printed console text.
+    #   These AUCs use the rows complete for every compared test, so they are not a column of aucSummaryTable.
+    - name: delongAUCTable
+      title: DeLong Test Paired AUCs
+      type: Table
+      rows: 0
+      visible: (delongTest)
+      clearWith:
+        - dependentVars
+        - patientID
+        - analysisUnit
+        - classVar
+        - positiveClass
+        - negativeClass
+        - direction
+        - subGroup
+        - delongTest
+      columns:
+        - name: group
+          title: Subgroup
+          type: text
+          visible: (subGroup)
+          combineBelow: true
+        - name: variable
+          title: Variable
+          type: text
+        - name: positive
+          title: Positive
+          type: integer
+        - name: negative
+          title: Negative
+          type: integer
+        - name: auc
+          title: AUC
+          type: number
+          format: zto
+        - name: se
+          title: SE
+          type: number
+          format: zto
+      refs:
+        - DeLong1988
+
     - name: delongComparisonTable
       title: DeLong Test Pairwise Comparisons
       type: Table
@@ -417,10 +460,15 @@ items:
           title: p (Holm)
           type: number
           format: zto,pvalue
+        - name: correlation
+          title: Correlation of AUCs
+          type: number
+          format: zto
 
-    - name: delongTest
-      title: DeLong Test Details
-      type: Preformatted
+    - name: delongOverallTable
+      title: DeLong Test Overall Comparison
+      type: Table
+      rows: 0
       visible: (delongTest)
       clearWith:
         - dependentVars
@@ -432,8 +480,21 @@ items:
         - direction
         - subGroup
         - delongTest
-      refs:
-        - DeLong1988
+      columns:
+        - name: group
+          title: Subgroup
+          type: text
+          visible: (subGroup)
+        - name: chisq
+          title: Chi-square
+          type: number
+        - name: df
+          title: df
+          type: integer
+        - name: p
+          title: p
+          type: number
+          format: zto,pvalue
 
     # ==========================================
     # VISUALIZATIONS - Main plots
@@ -1179,7 +1240,7 @@ items:
           type: number
           format: zto
         - name: f1_score
-          title: F1 Score
+          title: F1 score
           type: number
           format: zto
         - name: accuracy

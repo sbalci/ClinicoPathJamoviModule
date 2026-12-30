@@ -344,7 +344,7 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="cTable",
-                title="",
+                title="2x2 Table",
                 rows=0,
                 columns=list(
                     list(
@@ -371,7 +371,7 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="nTable",
-                title="",
+                title="Counts",
                 swapRowsColumns=TRUE,
                 rows=1,
                 columns=list(
@@ -418,7 +418,7 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="ratioTable",
-                title="",
+                title="Diagnostic Test Performance",
                 swapRowsColumns=TRUE,
                 rows=1,
                 columns=list(
@@ -526,7 +526,7 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="epirTable_ratio",
-                title="",
+                title="Sensitivity, Specificity and Predictive Values with 95% CI",
                 visible="(ci)",
                 rows=0,
                 columns=list(
@@ -565,7 +565,7 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="epirTable_number",
-                title="",
+                title="Likelihood Ratios and Related Measures with 95% CI",
                 visible="(ci)",
                 rows=0,
                 columns=list(
@@ -640,13 +640,13 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
             self$add(jmvcore::Table$new(
                 options=options,
                 name="multipleCutoffTable",
-                title="Cut-off Comparison",
+                title="Cutoff Comparison",
                 visible="(multiplecuts)",
                 rows=0,
                 columns=list(
                     list(
                         `name`="cutoffName", 
-                        `title`="Cut-off Scenario", 
+                        `title`="Cutoff Scenario", 
                         `type`="text"),
                     list(
                         `name`="sensitivity", 
@@ -847,14 +847,14 @@ decisioncalculatorBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
 #' @param showAbout Boolean selection whether to show about and assumptions
 #'   panels.
 #' @param showGlossary Boolean selection whether to show clinical glossary.
-#' @param multiplecuts Boolean selection whether to evaluate multiple cut-off
+#' @param multiplecuts Boolean selection whether to evaluate multiple cutoff
 #'   scenarios.
-#' @param cutoff1 Name identifier for cut-off scenario 1.
+#' @param cutoff1 Name identifier for cutoff scenario 1.
 #' @param tp1 True-positive frequency for illustrative scenario 1.
 #' @param fp1 False-positive frequency for illustrative scenario 1.
 #' @param tn1 True-negative frequency for illustrative scenario 1.
 #' @param fn1 False-negative frequency for illustrative scenario 1.
-#' @param cutoff2 Name identifier for cut-off scenario 2.
+#' @param cutoff2 Name identifier for cutoff scenario 2.
 #' @param tp2 True-positive frequency for illustrative scenario 2.
 #' @param fp2 False-positive frequency for illustrative scenario 2.
 #' @param tn2 True-negative frequency for illustrative scenario 2.

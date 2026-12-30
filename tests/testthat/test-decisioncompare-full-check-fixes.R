@@ -67,28 +67,22 @@ test_that("conditional notes follow method and informativeness on the same objec
     expect_equal(table$asDF$p, 1)
 })
 
-test_that("invalid reruns clear old values while preserving fixed table rows", {
+# library-audit 2026-12-29 meddecide [MEDIUM] DONE: a refusal keeps the previous results (jamovi greys them)
+test_that("a refused rerun keeps the previous results and a valid one replaces them", {
     skip_if_not_installed("epiR")
     analysis <- dc_fix_analysis(ci = TRUE, od = TRUE, plot = TRUE,
                                 radarplot = TRUE, heatmap = TRUE)
     expect_true(any(is.finite(analysis$results$epirTable1$asDF$est)))
     expect_false(is.null(analysis$results$plot1$state))
     dc_fix_option(analysis, "test1Positive", "absent")
-    expect_error(analysis$run(), "Validation failed")
-    for (name in c("cTable1", "cTable2")) {
-        table <- analysis$results[[name]]$asDF
-        expect_equal(nrow(table), 3L)
-        expect_true(all(is.na(table[, c("GP", "GN", "Total")])))
-    }
-    for (name in c("epirTable1", "epirTable2"))
-        expect_true(all(is.na(analysis$results[[name]]$asDF[, c("est", "lower", "upper")])))
-    for (name in c("plot1", "plotRadar", "plotHeatmap"))
-        expect_null(analysis$results[[name]]$state)
-    # library-audit 2026-10-23 meddecide [HIGH] DONE: original data are Tables now (goldFrequency, originalCrossTab)
-    expect_equal(analysis$results$goldFrequency$rowCount, 0)
-    expect_equal(analysis$results$originalCrossTab$rowCount, 0)
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: rows come from .init(); nothing is computed
-    expect_true(all(is.na(analysis$results$comparisonTable$asDF$Sens)))
+    tables <- c("cTable1", "cTable2", "epirTable1", "epirTable2", "goldFrequency",
+                "originalCrossTab", "comparisonTable")
+    plots <- c("plot1", "plotRadar", "plotHeatmap")
+    before <- lapply(tables, function(name) analysis$results[[name]]$asDF)
+    states <- lapply(plots, function(name) analysis$results[[name]]$state)
+    expect_error(analysis$run(), "Level Mapping Problem")
+    expect_identical(lapply(tables, function(name) analysis$results[[name]]$asDF), before)
+    expect_identical(lapply(plots, function(name) analysis$results[[name]]$state), states)
     dc_fix_option(analysis, "test1Positive", "P")
     expect_no_error(analysis$run())
     expect_equal(analysis$results$cTable1$asDF$Total[3], 26)

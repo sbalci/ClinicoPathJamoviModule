@@ -92,7 +92,7 @@ test_that("S1-NEW: oc_cost_ratio, oc_equal_sens_spec, and oc_closest_01 run clea
     suppressMessages(suppressWarnings(a$run()))
   })
   note <- r117_notes(a$results$resultsTable$get("m1"))
-  expect_match(note, "built-in Youden-index search", fixed = TRUE)
+  expect_match(note, "built-in Youden's index search", fixed = TRUE)
   expect_false(grepl("expected misclassification cost", note, fixed = TRUE))
 })
 
@@ -188,7 +188,8 @@ test_that("F-04: discrete markers use one calibration stratum per distinct proba
   r2 <- r117_er_run(data = data.frame(y = y_bin, s = s2), outcome = "y", predictors = "s",
     positiveClass = "Pos", calibrationAnalysis = TRUE, hosmerLemeshow = TRUE, calibrationPlot = TRUE)
   expect_equal(nrow(r2$results$calibrationPlotImage$state$calibration$bins), 2L)
-  expect_equal(r2$results$hosmerLemeshowTable$rowCount, 0L)
+  # The marker keeps its row, with no statistic in it.
+  expect_true(all(is.na(r2$results$hosmerLemeshowTable$asDF$p_value)))
 
   r2p <- r117_er_run(data = data.frame(y = y_bin, p = ifelse(s2 == 1, 0.7, 0.3)), outcome = "y",
     predictors = "p", positiveClass = "Pos", predictionScale = "probability",

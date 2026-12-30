@@ -9,8 +9,6 @@
 | :--- | :--- | :--- | :--- |
 | `data` | UI Control `data` | `self$options$data` | Output item / Table |
 | `referenceType` | UI Control `referenceType` | `self$options$referenceType` | `referenceDefinition`, comparator outputs |
-| `referenceDescription` | UI Control `referenceDescription` | `self$options$referenceDescription` | `referenceDefinition`, `validationContext` |
-| `targetDefinition` | UI Control `targetDefinition` | `self$options$targetDefinition` | `referenceDefinition` |
 | `gold` | UI Control `gold` | `self$options$gold` | Output item / Table |
 | `goldPositive` | UI Control `goldPositive` | `self$options$goldPositive` | Output item / Table |
 | `newtest` | UI Control `newtest` | `self$options$newtest` | Output item / Table |
@@ -36,7 +34,6 @@
 | `cohortRole` | UI Control `cohortRole` | `self$options$cohortRole` | `validationContext` |
 | `samplingDesign` | UI Control `samplingDesign` | `self$options$samplingDesign` | `validationContext` |
 | `thresholdSource` | UI Control `thresholdSource` | `self$options$thresholdSource` | `validationContext` |
-| `modelVersion` | UI Control `modelVersion` | `self$options$modelVersion` | `validationContext` |
 | `analysisUnit` | UI Control `analysisUnit` | `self$options$analysisUnit` | `validationContext` |
 
 ## Verification Checklist

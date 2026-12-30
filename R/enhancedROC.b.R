@@ -59,6 +59,7 @@ enhancedROCClass <- R6::R6Class(
         .decisionCurves = NULL,
         .instructionsHtml = "", # Accumulator for instructions panel content
         .analysisSummaryHtml = "", # Accumulator for analysis summary content
+        .failedWhy = character(0), # row key -> why that predictor has no ROC result (footnote text)
 
         # Preserve simple legacy keys. All other names use a reserved prefix and
         # UTF-8 hex: no two names collapse, including names resembling an encoded
@@ -215,6 +216,169 @@ enhancedROCClass <- R6::R6Class(
                 .fmt(.("Sensitivity {pct}% CI"), pct = conf_pct))
             diagTable$getColumn("specificity_ci")$setTitle(
                 .fmt(.("Specificity {pct}% CI"), pct = conf_pct))
+
+            private$.layRows()
+        },
+
+        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every row that follows from the options is laid
+        #   here with its label, from .init() and again once .run() has validated; .run() fills it with
+        #   .fillRow(), and one it cannot compute stays, blank and footnoted (.explainBlankRows()).
+        # Rows that depend on the data (outcome levels, sampled cutoffs, sites) are added in .run().
+        .layRows = function() {
+            o <- self$options
+            preds <- unique(private$.predictors)
+            keys <- private$.escapeVar(preds)
+            labels <- vapply(preds, .rocLabel, character(1), note = FALSE, USE.NAMES = FALSE)
+            # `rows` (row key -> label cells) is evaluated only for a table that is shown. An R caller's
+            # positiveClass = "" passes the visible: rule, yet a multi-class-only run fills no binary table.
+            lay <- function(name, rows) {
+                table <- self$results$results$get(name)
+                .deleteTableRows(table)
+                if (!isTRUE(table$visible) || !(private$.binaryEnabled || name == "multiClassAverage")) return(invisible())
+                for (key in names(rows)) table$addRow(rowKey = key, values = rows[[key]])
+            }
+            per_pred <- function(...) stats::setNames(
+                lapply(labels, function(l) list(predictor = l, ...)), keys)
+            for (name in c("precisionRecallTable", "aucSummary", "optimalCutoffSummary", "diagnosticPerformance",
+                           "clinicalApplicationMetrics", "convexHullTable", "calibrationSummary", "hosmerLemeshowTable"))
+                lay(name, per_pred())
+            lay("crocAnalysisTable", per_pred(alpha = o$crocAlpha))
+            lay("partialAucAnalysis", per_pred(range_type = private$.partialRangeLabel()))
+            lay("cutoffAnalysis", do.call(c, lapply(preds, private$.cutoffRows)))
+            lay("comprehensiveAnalysisSummary", private$.comprehensiveRows())
+            lay("multiClassAverage", stats::setNames(lapply(labels, function(l)
+                list(averaging_method = private$.averagingLabel(l))), keys))
+
+            pairs <- private$.predictorPairs()
+            pair_rows <- function(suffixes, values) {
+                rows <- list()
+                for (p in pairs) for (x in suffixes) rows[[private$.pairKey(p, x)]] <- values(p, x)
+                rows
+            }
+            lay("rocComparisons", pair_rows("", function(p, x)
+                list(predictor1 = .rocLabel(p[1], note = FALSE), predictor2 = .rocLabel(p[2], note = FALSE))))
+            lay("detailedComparison", pair_rows(private$.pairMetrics, function(p, x)
+                list(metric = private$.pairMetricLabel(p, x))))
+            lay("statisticalSummary", pair_rows("stat", function(p, x)
+                list(test_name = private$.pairTestLabel(p))))
+
+            cuts <- tryCatch(.dvNumbers(o$impactCutoffs), error = function(e) numeric())
+            scenarios <- tryCatch(.dvNumbers(o$prevalenceScenarios, 0, 1), error = function(e) numeric())
+            impact <- list(); workload <- list()
+            for (i in seq_along(preds)) for (cut in cuts) {
+                key <- paste(preds[i], cut, sep = "_")
+                impact[[key]] <- list(predictor = labels[i], threshold = cut)
+                for (k in seq_len(1L + length(scenarios)))
+                    workload[[paste(key, k, sep = "_")]] <- list(predictor = labels[i], cutoff = cut,
+                        source = if (k == 1L && isTRUE(o$useObservedPrevalence)) .("Observed") else .("Projected"),
+                        unit = .rocLabel(o$analysisUnit, note = FALSE))
+            }
+            lay("clinicalImpactTable", impact)
+            lay("decisionImpactSummary", impact)
+            # The frozen report numbers its rows 1, 2, ... in the same order.
+            numbered <- function(rows) stats::setNames(rows, as.character(seq_along(rows)))
+            lay("screeningWorkload", if (isTRUE(o$validationPanel)) numbered(unname(workload)) else workload)
+            lay("validationContext", numbered(lapply(unname(private$.contextSettings()), function(x) list(setting = x))))
+            lay("denominatorLedger", numbered(lapply(unname(private$.ledgerStatuses()), function(x) list(status = x))))
+            lay("frozenMetrics", numbered(private$.frozenMetricRows(preds, cuts)))
+        },
+
+        # The whole-sample rows of the frozen report, in the order .enhancedROCValidation() returns
+        # them; the per-site rows follow from the data.
+        .frozenMetricRows = function(preds, cuts) {
+            # i18n-exempt: metric keys and "minus", which .frozenRow() turns into display labels
+            row <- function(model, metric, cutoff = NULL) c(
+                private$.frozenRow("frozenMetrics", list(site = "All", model = model, metric = metric))[c("site", "model", "metric")],
+                if (!is.null(cutoff)) list(cutoff = cutoff))
+            models <- c(preds, if (length(preds) > 1L) paste(preds[-1], "minus", preds[1]))
+            rows <- list()
+            for (model in models) {
+                for (metric in c("auc", "ap", "pr_auc", "brier", "calibration_intercept", "calibration_slope", "calibration_in_large"))
+                    rows[[length(rows) + 1L]] <- row(model, metric)
+                for (cut in cuts) for (metric in c("sensitivity", "specificity", "ppv", "npv", "f1", "flags_per_1000"))
+                    rows[[length(rows) + 1L]] <- row(model, metric, cut)
+            }
+            rows
+        },
+
+        # Pairs of selected predictors, in the order every comparison table lists them.
+        .predictorPairs = function() {
+            preds <- unique(private$.predictors)
+            if (length(preds) < 2L) return(list())
+            utils::combn(preds, 2L, simplify = FALSE)
+        },
+        .pairMetrics = c("AUC", "Sensitivity", "Specificity", "Accuracy"),
+        # "" is the ROC Curve Comparisons table; a metric or "stat" one of the other two.
+        .pairKey = function(pair, suffix = "") {
+            keys <- private$.escapeVar(pair)
+            if (nzchar(suffix)) paste(keys[1], keys[2], suffix, sep = "_") else paste(keys[1], keys[2], sep = "_vs_")
+        },
+        .pairMetricLabel = function(pair, metric) {
+            .fmt(.("{metric} ({a} vs {b})"), metric = private$.metricLabel(metric),
+                 a = .rocLabel(pair[1], note = FALSE), b = .rocLabel(pair[2], note = FALSE))
+        },
+        .pairTestLabel = function(pair) {
+            test <- switch(self$options$comparisonMethod,
+                delong = .("DeLong Test for AUC Comparison"),
+                bootstrap = .("Bootstrap Test for AUC Comparison"),
+                .("Venkatraman permutation test of ROC curve equality"))
+            .fmt(.("{test} ({a} vs {b})"), test = test, a = .rocLabel(pair[1], note = FALSE), b = .rocLabel(pair[2], note = FALSE))
+        },
+        .partialRangeLabel = function() {
+            if (identical(self$options$partialAucType, "sensitivity")) .("Sensitivity") else .("Specificity")
+        },
+        .averagingLabel = function(label) {
+            paste0(label, ": ", if (identical(self$options$multiClassStrategy, "ovr")) .("One-vs-rest averages") else .("One-vs-One Pairwise"))
+        },
+        # One predictor's rows in Detailed Cutoff Analysis that follow from the options: the optimal
+        # cutoff and each custom one. The sampled cutoffs come from the data.
+        .cutoffRows = function(predictor) {
+            label <- .rocLabel(predictor, note = FALSE)
+            youden <- isTRUE(self$options$youdenOptimization) || !identical(self$options$clinicalPresets, "custom")
+            rows <- list(optimal = list(predictor = label, cutoff_type = private$.optimalLabel(youden)))
+            custom <- suppressWarnings(as.numeric(trimws(strsplit(self$options$customCutoffs %||% "", ",", fixed = TRUE)[[1]])))
+            custom <- custom[!is.na(custom)]
+            for (i in seq_along(custom))
+                rows[[paste("custom", i, sep = "_")]] <- list(predictor = label, cutoff = custom[i], cutoff_type = .fmt(.("Custom {i}"), i = i))
+            stats::setNames(rows, paste(private$.escapeVar(predictor), names(rows), sep = "_"))
+        },
+        .optimalLabel = function(youden) {
+            if (youden) .("Optimal (Youden)") else .("Optimal (closest to top-left)")
+        },
+        .comprehensiveRows = function() {
+            list("1" = list(measure = .("Number of Predictors"), interpretation = .("Number of predictor variables analyzed")),
+                 "2" = list(measure = .("Sample Size"), interpretation = .("Total number of observations in analysis")),
+                 "3" = list(measure = .("Clinical Context"), interpretation = .("Clinical application context for interpretation")),
+                 "4" = list(measure = .("Analysis Type"), interpretation = .("Type of ROC analysis performed")),
+                 "5" = list(measure = .("Best Predictor"), interpretation = .("Predictor with highest AUC value")))
+        },
+
+        # Why a predictor's row stays blank, by row key: its ROC analysis failed or, for a table that
+        # needs a cutoff, the marker is constant.
+        .whyBlank = function(needs_cutoff = FALSE) {
+            why <- private$.failedWhy
+            if (needs_cutoff) for (p in names(private$.rocResults))
+                if (isTRUE(private$.rocResults[[p]]$constant)) why[[private$.escapeVar(p)]] <- private$.constantWhy()
+            why
+        },
+        .constantWhy = function() {
+            .("Not estimable: the marker has the same value in every analyzed row, so no cutoff exists.")
+        },
+        # The same for a pair of predictors: the reason of the first one that has none to offer.
+        .whyPairBlank = function(pair, needs_cutoff = FALSE) {
+            why <- private$.whyBlank(needs_cutoff)
+            unname(why[intersect(private$.escapeVar(pair), names(why))])[1]
+        },
+
+        # A laid row that this run could not compute keeps its label. An unset cell prints ".", so each
+        # is blanked and footnoted; `why` is one sentence, or sentences by row key.
+        .explainBlankRows = function(table, why) {
+            for (key in unlist(table$rowKeys)) {
+                unset <- Filter(function(col) is.null(table$getCell(rowKey = key, col = col)$value), names(table$columns))
+                note <- if (is.null(names(why)) && length(why) == 1L) why else if (key %in% names(why)) why[[key]] else NA
+                if (is.na(note)) note <- .("Not computed; the notice above the results says why.")
+                .footnoteMissingCells(table, key, stats::setNames(rep(list(NA), length(unset)), unset), note)
+            }
         },
 
         .plotImageNames = function() {
@@ -352,6 +516,21 @@ enhancedROCClass <- R6::R6Class(
             }
         },
 
+        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: called only once validation has passed or before a
+        #   normal early return, never ahead of a reject(): jamovi greys the previous results under the error.
+        # jmvcore restores an Html item's previous content whatever its clearWith says
+        # (Html$fromProtoBuf only marks it stale), so the narrative items are emptied here: an early
+        # return (no positive class chosen yet) would otherwise show the previous outcome's report.
+        # Plot state goes too, or a renderer would restore the previous run's data.
+        # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule - visible: in the
+        #   .r.yaml decides. "<div></div>" clears, because the client skips an Html update of "" (guide section 5).
+        .clearPrevious = function() {
+            for (nm in c("analysisSummary", "clinicalReport", "methodsExplanation", "clinicalInterpretationGuide"))
+                self$results$results$get(nm)$setContent("<div></div>")
+            private$.clearPlotStates()
+            private$.layRows()
+        },
+
         # Restore the current image's coordinates, without a fit or a sibling image.
         # These are plain plotting lists, not partially reconstructed pROC models.
         .restoreFromState = function(image) {
@@ -383,14 +562,6 @@ enhancedROCClass <- R6::R6Class(
             on.exit(private$.renderNotices(), add = TRUE)
             # Table notes are opt-in (Table notes); stripped on every exit path, like the notices.
             on.exit(private$.applyTableNotesOption(), add = TRUE)
-            # jmvcore restores an Html item's previous content whatever its clearWith says
-            # (Html$fromProtoBuf only marks it stale), so empty these narrative items now - an
-            # early return (no positive class chosen yet) would otherwise show the previous
-            # outcome's report. Not in .init(): that also runs on render-only cycles.
-            # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule - visible: in the
-            #   .r.yaml decides. "<div></div>" clears, because the client skips an Html update of "" (guide section 5).
-            for (nm in c("analysisSummary", "clinicalReport", "methodsExplanation", "clinicalInterpretationGuide"))
-                self$results$results$get(nm)$setContent("<div></div>")
             private$.instructionsHtml <- private$.getInstructions()
             private$.presetConfig <- NULL
             private$.presetNoticeShown <- FALSE
@@ -418,9 +589,7 @@ enhancedROCClass <- R6::R6Class(
             private$.rocResults <- list()
             private$.rocObjects <- list()
             private$.rocSmoothed <- list()
-            # A run that fails or returns early must leave no plot state behind, or the
-            # renderers would restore the PREVIOUS run's data.
-            private$.clearPlotStates()
+            private$.failedWhy <- character(0)
 
             # Every resampling call (bootstrap intervals and bands, comparison tests, internal
             # validation) starts from this seed through .withSeed(), so a result does not depend
@@ -446,12 +615,10 @@ enhancedROCClass <- R6::R6Class(
                     title = .("Missing Variables"),
                     content = .("Please select an outcome variable and at least one predictor variable for ROC analysis. \u2022 Outcome variable: required (binary/factor). \u2022 Predictor variables: at least one numeric variable required for ROC curve calculation.")
                 )
+                private$.clearPrevious()
                 return()
             }
 
-            for (name in c("validationContext", "denominatorLedger", "frozenMetrics", "screeningWorkload")) {
-                .deleteTableRows(self$results$results$get(name))
-            }
             # A numeric reference can otherwise masquerade as a perfect frozen score.
             if (private$.outcome %in% private$.predictors) {
                 private$.addNotice(
@@ -473,6 +640,7 @@ enhancedROCClass <- R6::R6Class(
                     .diagRejectInputErrors(private$.noticeList)
                     return()
                 }
+                private$.clearPrevious()
                 if (report$partitions > 1L) {
                     private$.addNotice(type = "WARNING", title = .("Partitions pooled"),
                         content = .fmt(.("Results pool rows from {n} partitions. The partition check detects patient overlap but does not select a validation set. Filter to the intended held-out partition before interpreting validation performance."),
@@ -505,7 +673,7 @@ enhancedROCClass <- R6::R6Class(
                             # A known zero TP still gives the usual no-detections footnote.
                             reasons$flags_per_detected <- reasons$tests_per_detected <- reason
                         }
-                        table$addRow(rowKey = as.character(i), values = values)
+                        .fillRow(table, as.character(i), values)
                         private$.blankUndefined(table, as.character(i), values, reasons)
                     }
                 }
@@ -545,6 +713,7 @@ enhancedROCClass <- R6::R6Class(
             analysisData <- private$.prepareData()
             if (is.null(analysisData)) {
                 .diagRejectInputErrors(private$.noticeList)
+                private$.clearPrevious()   # no error: the positive class is still to be chosen
                 return()
             }
 
@@ -599,6 +768,7 @@ enhancedROCClass <- R6::R6Class(
                     .diagRejectInputErrors(private$.noticeList)
                     return()
                 }
+                private$.clearPrevious()
                 # The Outcome coding table also says which way each marker was read.
                 private$.noteDirection(self$results$results$outcomeCoding, private$.rocObjects, "reading")
 
@@ -652,7 +822,7 @@ enhancedROCClass <- R6::R6Class(
                     private$.addNotice(
                         type = "WARNING",
                         title = .("Minimum Sensitivity and Specificity Not Applied"),
-                        content = sprintf(.("Youden index optimization is off, so each reported cutoff is the one closest to the top-left corner of the ROC curve, searched over all thresholds. The minimum sensitivity (%1$s) and minimum specificity (%2$s) you set apply only to Youden optimization and were not used, so a reported cutoff may fall below them. Turn Youden index optimization on to restrict the search to cutoffs that meet these minimums."), sens_min, spec_min)
+                        content = sprintf(.("Youden's index optimization is off, so each reported cutoff is the one closest to the top-left corner of the ROC curve, searched over all thresholds. The minimum sensitivity (%1$s) and minimum specificity (%2$s) you set apply only to Youden's index optimization and were not used, so a reported cutoff may fall below them. Turn Youden's index optimization on to restrict the search to cutoffs that meet these minimums."), sens_min, spec_min)
                     )
                 }
 
@@ -790,7 +960,7 @@ enhancedROCClass <- R6::R6Class(
                 private$.computeDecisionCurves()
                 # After the decision curves: the reference list includes what their subtitle cites.
                 if (self$options$comprehensive_output) private$.populateMethodsExplanation()
-            }
+            } else private$.clearPrevious()
 
             if (self$options$multiClassROC) {
                 private$.checkpoint()
@@ -1517,6 +1687,27 @@ enhancedROCClass <- R6::R6Class(
                     .("Probability inputs must lie between 0 and 1 for the selected positive class, and the direction must be higher."))
             known[[message]] %||% message
         },
+        # The helper's fixed row labels, in its order (also the rows laid in .init()).
+        .ledgerStatuses = function() {
+            # i18n-exempt: a lookup; each name is the English label being matched
+            list("Input rows" = .("Input rows"), "Missing reference" = .("Missing reference"),
+                 "Missing / nonfinite score" = .("Missing / nonfinite score"),
+                 "Analyzed common cases" = .("Analyzed common cases"),
+                 "Analyzed positive" = .("Analyzed positive"), "Analyzed negative" = .("Analyzed negative"))
+        },
+        .contextSettings = function() {
+            # i18n-exempt: a lookup; each name is the English label being matched
+            list("Cohort role (declared, not verified)" = .("Cohort role (declared, not verified)"),
+                 "Sampling design" = .("Sampling design"), "Model version" = .("Model version"),
+                 "Reference standard" = .("Reference standard"), "Positive / negative" = .("Positive / negative"),
+                 "Threshold source" = .("Threshold source"), "Unit of observation" = .("Unit of observation"),
+                 "Prediction scale" = .("Prediction scale"),
+                 "Analyzed independent units" = .("Analyzed independent units"),
+                 "Positive independent units" = .("Positive independent units"),
+                 "Negative independent units" = .("Negative independent units"),
+                 "Resampling unit" = .("Resampling unit"), "Site inference" = .("Site inference"),
+                 "Partition audit" = .("Partition audit"), "Interpretation" = .("Interpretation"))
+        },
         .frozenRow = function(table, values) {
             # i18n-exempt: a lookup; each name is the English label or key being matched and each
             #   value is its translation
@@ -1548,11 +1739,7 @@ enhancedROCClass <- R6::R6Class(
                 values$site <- if (identical(site, "All")) .("All") else if (isTRUE(startsWith(site, "Site: ")))
                     .fmt(.("Site: {site}"), site = substring(site, 7)) else site
             } else if (identical(table, "denominatorLedger")) {
-                values$status <- pick(as.character(values$status), list(
-                    "Input rows" = .("Input rows"), "Missing reference" = .("Missing reference"),
-                    "Missing / nonfinite score" = .("Missing / nonfinite score"),
-                    "Analyzed common cases" = .("Analyzed common cases"),
-                    "Analyzed positive" = .("Analyzed positive"), "Analyzed negative" = .("Analyzed negative")))
+                values$status <- pick(as.character(values$status), private$.ledgerStatuses())
             } else if (identical(table, "validationContext")) {
                 setting <- as.character(values$setting)
                 value <- as.character(values$value)
@@ -1587,17 +1774,7 @@ enhancedROCClass <- R6::R6Class(
                           paste0("Frozen scores; no refitting or threshold optimization. Every analysed row (", unit, ") weighs equally in the metrics; paired differences use common cases."))))
                 }
                 values$value <- value
-                values$setting <- pick(setting, list(
-                    "Cohort role (declared, not verified)" = .("Cohort role (declared, not verified)"),
-                    "Sampling design" = .("Sampling design"), "Model version" = .("Model version"),
-                    "Reference standard" = .("Reference standard"), "Positive / negative" = .("Positive / negative"),
-                    "Threshold source" = .("Threshold source"), "Unit of observation" = .("Unit of observation"),
-                    "Prediction scale" = .("Prediction scale"),
-                    "Analyzed independent units" = .("Analyzed independent units"),
-                    "Positive independent units" = .("Positive independent units"),
-                    "Negative independent units" = .("Negative independent units"),
-                    "Resampling unit" = .("Resampling unit"), "Site inference" = .("Site inference"),
-                    "Partition audit" = .("Partition audit"), "Interpretation" = .("Interpretation")))
+                values$setting <- pick(setting, private$.contextSettings())
             } else if (identical(table, "screeningWorkload")) {
                 values$source <- pick(as.character(values$source), list(Observed = .("Observed"), Projected = .("Projected")))
             }
@@ -2038,6 +2215,7 @@ enhancedROCClass <- R6::R6Class(
                             title = sprintf(.("ROC Analysis Failed: %s"), predictor),
                             content = error_msg
                         )
+                        private$.failedWhy[[private$.escapeVar(predictor)]] <- .rocLabel(error_msg)
                     }
                 )
             }
@@ -2116,7 +2294,7 @@ enhancedROCClass <- R6::R6Class(
                     changed <- c(changed, sprintf(.("minimum specificity %1$s -> %2$s"), user_spec, spec_threshold))
                 }
                 if (!isTRUE(user_youden)) {
-                    changed <- c(changed, .("Youden index optimization turned on"))
+                    changed <- c(changed, .("Youden's index optimization turned on"))
                 }
                 preset_label <- private$.choiceLabel("clinicalPresets", self$options$clinicalPresets)
                 if (length(changed) > 0 && !isTRUE(private$.presetNoticeShown)) {
@@ -2168,7 +2346,7 @@ enhancedROCClass <- R6::R6Class(
 
                 # If no thresholds meet constraints, use unconstrained optimization
                 if (!any(valid_indices)) {
-                    private$.addNotice(type = "WARNING", title = sprintf(.("Constraints Not Met: %s"), predictor), content = sprintf(.("No cutoffs meet the specified sensitivity/specificity constraints for %s. Using unconstrained Youden optimization instead."), predictor))
+                    private$.addNotice(type = "WARNING", title = sprintf(.("Constraints Not Met: %s"), predictor), content = sprintf(.("No cutoffs meet the specified sensitivity/specificity constraints for %s. Using unconstrained Youden's index optimization instead."), predictor))
                     valid_indices <- everything
                     min_sens <- 0
                     min_spec <- 0
@@ -2187,7 +2365,7 @@ enhancedROCClass <- R6::R6Class(
                     private$.addNotice(
                         type = "WARNING",
                         title = sprintf(.("Cutoff Constrained by Your Thresholds: %s"), predictor),
-                        content = sprintf(.("The reported cutoff for %1$s is the best one meeting your minimum sensitivity (%2$s) and specificity (%3$s), not the overall Youden optimum. Reported: cutoff %4$s, sensitivity %5$s, specificity %6$s, Youden index %7$s. Unconstrained optimum: cutoff %8$s, sensitivity %9$s, specificity %10$s, Youden index %11$s. Set both minimums to 0 to search without constraints."), predictor, sens_threshold, spec_threshold, signif(cr$threshold[opt], 4), round(cr$sensitivity[opt], 3), round(cr$specificity[opt], 3), round(J[opt], 3), signif(cr$threshold[free], 4), round(cr$sensitivity[free], 3), round(cr$specificity[free], 3), round(J[free], 3))
+                        content = sprintf(.("The reported cutoff for %1$s is the best one meeting your minimum sensitivity (%2$s) and specificity (%3$s), not the overall Youden optimum. Reported: cutoff %4$s, sensitivity %5$s, specificity %6$s, Youden's index %7$s. Unconstrained optimum: cutoff %8$s, sensitivity %9$s, specificity %10$s, Youden's index %11$s. Set both minimums to 0 to search without constraints."), predictor, sens_threshold, spec_threshold, signif(cr$threshold[opt], 4), round(cr$sensitivity[opt], 3), round(cr$specificity[opt], 3), round(J[opt], 3), signif(cr$threshold[free], 4), round(cr$sensitivity[free], 3), round(cr$specificity[free], 3), round(J[free], 3))
                     )
                 }
             }
@@ -2203,7 +2381,7 @@ enhancedROCClass <- R6::R6Class(
                     type = "INFO",
                     title = sprintf(.("Tied Best Cutoff: %s"), predictor),
                     content = if (identical(method, "youden")) {
-                        sprintf(.("%1$s cutoffs for %2$s reach the same highest Youden index (%3$s): %4$s. By this module's convention the one closest to the top-left corner of the ROC curve is reported (cutoff %5$s), and the smallest cutoff if that still ties; the others are equally good by the Youden criterion."), length(pick$tied), predictor, round(J[i], 3), tied_txt, signif(optimal_cutoff, 4))
+                        sprintf(.("%1$s cutoffs for %2$s reach the same highest value of Youden's index (%3$s): %4$s. By this module's convention the one closest to the top-left corner of the ROC curve is reported (cutoff %5$s), and the smallest cutoff if that still ties; the others are equally good by the Youden criterion."), length(pick$tied), predictor, round(J[i], 3), tied_txt, signif(optimal_cutoff, 4))
                     } else {
                         sprintf(.("%1$s cutoffs for %2$s are equally close to the top-left corner of the ROC curve: %3$s. By this module's convention the smallest of them is reported (cutoff %4$s); the others are equally good by this criterion."), length(pick$tied), predictor, tied_txt, signif(optimal_cutoff, 4))
                     }
@@ -2318,7 +2496,6 @@ enhancedROCClass <- R6::R6Class(
         },
         .populateAUCSummary = function() {
             aucTable <- self$results$results$aucSummary
-            .deleteTableRows(aucTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             private$.noteDirection(aucTable, private$.rocObjects)
             aucTable$setNote("seed", if (isTRUE(self$options$useBootstrap)) .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             # What the AUC means depends on the direction each marker was read in (VAL-06): one
@@ -2376,7 +2553,7 @@ enhancedROCClass <- R6::R6Class(
                 )
 
                 key <- private$.escapeVar(predictor)
-                aucTable$addRow(rowKey = key, values = row)
+                .fillRow(aucTable, key, row)
                 # No zero-width or missing interval as an estimate (VAL-04); the SE under bootstrap is
                 # blank by design (std_error_blank note).
                 if (!is.null(result$ci_issue)) {
@@ -2388,6 +2565,7 @@ enhancedROCClass <- R6::R6Class(
                     private$.blankCells(aucTable, key, "std_error")
                 }
             }
+            private$.explainBlankRows(aucTable, private$.whyBlank())
 
             # Ties count one half in the AUC (VAL-14). Report the share of tied case-control pairs
             # and the AUC if every tie went to the cases or to the non-cases. Tied pairs are
@@ -2411,7 +2589,6 @@ enhancedROCClass <- R6::R6Class(
         },
         .populateOptimalCutoffs = function() {
             cutoffTable <- self$results$results$optimalCutoffSummary
-            .deleteTableRows(cutoffTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             cutoffTable$setNote(
                 "cutpoint_optimism",
                 paste(c(.("Sensitivity, specificity and accuracy are reported at a cutoff that was searched for on these same data, so they are optimistic; they are not cross-validated or externally validated estimates."),
@@ -2431,7 +2608,7 @@ enhancedROCClass <- R6::R6Class(
 
             for (predictor in names(private$.rocResults)) {
                 result <- private$.rocResults[[predictor]]
-                if (isTRUE(result$constant)) next   # no cut-point exists; its ERROR says so
+                if (isTRUE(result$constant)) next   # no cutoff exists: its row stays, blank and footnoted
                 optimal <- result$optimal_cutoff
 
                 # Descriptive performance summary for the selected context (no clinical advice)
@@ -2449,8 +2626,9 @@ enhancedROCClass <- R6::R6Class(
                     clinical_recommendation = clinical_rec
                 )
 
-                cutoffTable$addRow(rowKey = private$.escapeVar(predictor), values = row)
+                .fillRow(cutoffTable, private$.escapeVar(predictor), row)
             }
+            private$.explainBlankRows(cutoffTable, private$.whyBlank(needs_cutoff = TRUE))
 
             # A reported cutoff with J <= 0 at the displayed precision is no better than chance;
             # say so, and why, per predictor (VAL-04).
@@ -2503,13 +2681,22 @@ enhancedROCClass <- R6::R6Class(
         },
         .populateCutoffAnalysis = function() {
             cutoffTable <- self$results$results$cutoffAnalysis
-            # This table still builds its rows in .run(): the row count is not knowable in
-            # advance, so deleteRows() is required or every run would stack duplicates.
+            # The sampled cutoffs of a predictor follow its laid rows and come from the data, so the rows
+            # are added again here, in the final order.
             .deleteTableRows(cutoffTable)
+            why <- private$.whyBlank(needs_cutoff = TRUE)
+            why_rows <- character(0)
 
-            for (predictor in names(private$.rocResults)) {
+            for (predictor in unique(private$.predictors)) {
                 result <- private$.rocResults[[predictor]]
-                if (isTRUE(result$constant)) next   # no cut-point exists; its ERROR says so
+                if (is.null(result) || isTRUE(result$constant)) {
+                    laid <- private$.cutoffRows(predictor)
+                    for (key in names(laid)) {
+                        cutoffTable$addRow(rowKey = key, values = laid[[key]])
+                        why_rows[[key]] <- why[[private$.escapeVar(predictor)]]
+                    }
+                    next
+                }
                 roc_obj <- result$roc
                 optimal <- result$optimal_cutoff
                 custom_cutoffs <- result$custom_cutoffs
@@ -2521,7 +2708,7 @@ enhancedROCClass <- R6::R6Class(
                 row <- list(
                     predictor = .rocLabel(predictor, note = FALSE),
                     cutoff = optimal$cutoff,
-                    cutoff_type = if (identical(optimal$method, "closest_topleft")) .("Optimal (closest to top-left)") else .("Optimal (Youden)"),
+                    cutoff_type = private$.optimalLabel(!identical(optimal$method, "closest_topleft")),
                     sensitivity = optimal$sensitivity,
                     specificity = optimal$specificity,
                     one_minus_specificity = 1 - optimal$specificity,
@@ -2596,15 +2783,15 @@ enhancedROCClass <- R6::R6Class(
                     cutoffTable$addRow(rowKey = paste(private$.escapeVar(predictor), i, sep = "_"), values = row)
                 }
             }
+            private$.explainBlankRows(cutoffTable, why_rows)
         },
         .populateDiagnosticPerformance = function() {
             diagTable <- self$results$results$diagnosticPerformance
-            .deleteTableRows(diagTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             diagTable$setNote("ci_method", sprintf(.("Sensitivity and specificity intervals are %s%% Clopper-Pearson exact binomial intervals (Clopper & Pearson 1934). They treat the cutoff as fixed in advance, although it was chosen on these data, so they understate the uncertainty."), self$options$confidenceLevel))
 
             for (predictor in names(private$.rocResults)) {
                 result <- private$.rocResults[[predictor]]
-                if (isTRUE(result$constant)) next   # no cut-point exists; its ERROR says so
+                if (isTRUE(result$constant)) next   # no cutoff exists: its row stays, blank and footnoted
                 optimal <- result$optimal_cutoff
                 cm <- optimal$confusion_matrix
 
@@ -2632,8 +2819,9 @@ enhancedROCClass <- R6::R6Class(
                     balanced_accuracy = balanced_acc
                 )
 
-                diagTable$addRow(rowKey = private$.escapeVar(predictor), values = row)
+                .fillRow(diagTable, private$.escapeVar(predictor), row)
             }
+            private$.explainBlankRows(diagTable, private$.whyBlank(needs_cutoff = TRUE))
         },
         # Single source of truth for the predicted risk behind calibration, Brier, E/O,
         # Hosmer-Lemeshow and the decision and clinical impact curves. Prediction scale declares
@@ -2787,7 +2975,6 @@ enhancedROCClass <- R6::R6Class(
         },
         .populateClinicalMetrics = function() {
             clinTable <- self$results$results$clinicalApplicationMetrics
-            .deleteTableRows(clinTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             clinTable$setNote("lr_bands", .("The likelihood-ratio wording follows Jaeschke, Guyatt & Sackett (1994): LR+ above 10 or LR- below 0.1 gives a large change in the probability of the condition, 5-10 or 0.1-0.2 a moderate one, 2-5 or 0.2-0.5 a small but sometimes important one, and 1-2 or 0.5-1 a small, rarely important one. The bands are applied to the ratios at 3 significant figures (jamovi's default number format); how much a change matters depends on the probability before testing."))
 
             observed_prevalence <- mean(private$.binaryData == levels(private$.binaryData)[2])
@@ -2808,7 +2995,7 @@ enhancedROCClass <- R6::R6Class(
 
             for (predictor in names(private$.rocResults)) {
                 result <- private$.rocResults[[predictor]]
-                if (isTRUE(result$constant)) next   # no cut-point exists; its ERROR says so
+                if (isTRUE(result$constant)) next   # no cutoff exists: its row stays, blank and footnoted
                 optimal <- result$optimal_cutoff
 
                 # Calculate predictive values
@@ -2897,7 +3084,7 @@ enhancedROCClass <- R6::R6Class(
                 )
 
                 key <- private$.escapeVar(predictor)
-                clinTable$addRow(rowKey = key, values = row)
+                .fillRow(clinTable, key, row)
                 # An NA cell prints "NaN"; blank it and say why (A1). ppv/npv are NA only when
                 # nobody / everybody tests positive; a displayed NA ratio is 0/0 or infinite.
                 why <- list(
@@ -2910,12 +3097,15 @@ enhancedROCClass <- R6::R6Class(
                     if (is.na(row[[col]])) private$.blankCells(clinTable, key, col, why[[col]])
                 }
             }
+            private$.explainBlankRows(clinTable, private$.whyBlank(needs_cutoff = TRUE))
         },
         .populateROCComparisons = function() {
+            compTable <- self$results$results$rocComparisons
+            why <- character(0)
+            for (p in private$.predictorPairs()) why[[private$.pairKey(p)]] <- private$.whyPairBlank(p)
+            on.exit(private$.explainBlankRows(compTable, why), add = TRUE)
             if (length(private$.rocResults) < 2) return()   # said once in .run() for all three tables
 
-            compTable <- self$results$results$rocComparisons
-            .deleteTableRows(compTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             # bootstrap and Venkatraman (permutation) tests resample; DeLong does not
             compTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             compTable$setNote(
@@ -2940,6 +3130,7 @@ enhancedROCClass <- R6::R6Class(
                 for (j in (i + 1):length(predictors)) {
                     pred1 <- predictors[i]
                     pred2 <- predictors[j]
+                    key <- private$.pairKey(c(pred1, pred2))
 
                     tryCatch(
                         {
@@ -2964,14 +3155,15 @@ enhancedROCClass <- R6::R6Class(
                                 result = result
                             )
 
-                            key <- paste(private$.escapeVar(pred1), private$.escapeVar(pred2), sep = "_vs_")
-                            compTable$addRow(rowKey = key, values = row)
+                            .fillRow(compTable, key, row)
                             if (untested) private$.blankCells(compTable, key, c("test_statistic", "p_value"), comparison$why)
                         },
                         error = function(e) {
+                            msg <- sprintf(.("ROC comparison failed: %s"), e$message)
+                            why[[key]] <<- .rocLabel(msg)
                             private$.addNotice(
                                 type = "WARNING", title = sprintf(.("Comparison Error: %1$s vs %2$s"), pred1, pred2),
-                                content = sprintf(.("ROC comparison failed: %s"), e$message)
+                                content = msg
                             )
                         }
                     )
@@ -2979,12 +3171,13 @@ enhancedROCClass <- R6::R6Class(
             }
         },
         .populateDetailedComparison = function() {
-            if (length(private$.rocResults) < 2) {
-                return()
-            }
-
             detailTable <- self$results$results$detailedComparison
-            .deleteTableRows(detailTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
+            why <- character(0)
+            for (p in private$.predictorPairs()) for (metric in private$.pairMetrics)
+                why[[private$.pairKey(p, metric)]] <- private$.whyPairBlank(p, needs_cutoff = metric != "AUC")
+            on.exit(private$.explainBlankRows(detailTable, why), add = TRUE)
+            if (length(private$.rocResults) < 2) return()
+
 
             # Get all predictor pairs
             predictors <- names(private$.rocResults)
@@ -3018,9 +3211,7 @@ enhancedROCClass <- R6::R6Class(
                             result2 <- private$.rocResults[[pred2]]
 
                             # Compare various metrics
-                            metrics <- c("AUC", "Sensitivity", "Specificity", "Accuracy")
-
-                            for (metric in metrics) {
+                            for (metric in private$.pairMetrics) {
                                 # a constant marker has an AUC but no cut-point to compare
                                 if (metric != "AUC" && (isTRUE(result1$constant) || isTRUE(result2$constant))) next
                                 if (metric == "AUC") {
@@ -3058,8 +3249,7 @@ enhancedROCClass <- R6::R6Class(
                                     }
 
                                     row <- list(
-                                        metric = .fmt(.("{metric} ({a} vs {b})"), metric = private$.metricLabel(metric),
-                                                      a = .rocLabel(pred1, note = FALSE), b = .rocLabel(pred2, note = FALSE)),
+                                        metric = private$.pairMetricLabel(c(pred1, pred2), metric),
                                         model1_value = val1,
                                         model2_value = val2,
                                         difference = diff,
@@ -3073,8 +3263,8 @@ enhancedROCClass <- R6::R6Class(
                                         interpretation = interpretation
                                     )
 
-                                    key <- paste(private$.escapeVar(pred1), private$.escapeVar(pred2), metric, sep = "_")
-                                    detailTable$addRow(rowKey = key, values = row)
+                                    key <- private$.pairKey(c(pred1, pred2), metric)
+                                    .fillRow(detailTable, key, row)
                                     if (is.na(percent_change)) {
                                         private$.blankCells(detailTable, key, "percent_change", .("Undefined because the Model 2 value is 0."))
                                     }
@@ -3085,9 +3275,11 @@ enhancedROCClass <- R6::R6Class(
                             }
                         },
                         error = function(e) {
+                            msg <- sprintf(.("Detailed comparison failed: %s"), e$message)
+                            for (metric in private$.pairMetrics) why[[private$.pairKey(c(pred1, pred2), metric)]] <<- .rocLabel(msg)
                             private$.addNotice(
                                 type = "WARNING", title = sprintf(.("Detailed Comparison Error: %1$s vs %2$s"), pred1, pred2),
-                                content = sprintf(.("Detailed comparison failed: %s"), e$message)
+                                content = msg
                             )
                         }
                     )
@@ -3103,12 +3295,12 @@ enhancedROCClass <- R6::R6Class(
             }
         },
         .populateStatisticalSummary = function() {
-            if (length(private$.rocResults) < 2) {
-                return()
-            }
-
             statSummaryTable <- self$results$results$statisticalSummary
-            .deleteTableRows(statSummaryTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
+            why <- character(0)
+            for (p in private$.predictorPairs()) why[[private$.pairKey(p, "stat")]] <- private$.whyPairBlank(p)
+            on.exit(private$.explainBlankRows(statSummaryTable, why), add = TRUE)
+            if (length(private$.rocResults) < 2) return()
+
             statSummaryTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             statSummaryTable$setNote(
                 "no_equivalence",
@@ -3134,6 +3326,7 @@ enhancedROCClass <- R6::R6Class(
                 for (j in (i + 1):length(predictors)) {
                     pred1 <- predictors[i]
                     pred2 <- predictors[j]
+                    key <- private$.pairKey(c(pred1, pred2), "stat")
 
                     tryCatch(
                         {
@@ -3142,10 +3335,6 @@ enhancedROCClass <- R6::R6Class(
 
                             # The same test, and so the same p-value, as ROC Curve Comparisons.
                             test_result <- private$.pairTest(pred1, pred2)
-                            test_name <- switch(self$options$comparisonMethod,
-                                delong = .("DeLong Test for AUC Comparison"),
-                                bootstrap = .("Bootstrap Test for AUC Comparison"),
-                                .("Venkatraman permutation test of ROC curve equality"))
                             test_stat <- test_result$statistic
                             p_val <- test_result$p.value
 
@@ -3174,22 +3363,22 @@ enhancedROCClass <- R6::R6Class(
                             }
 
                             row <- list(
-                                test_name = .fmt(.("{test} ({a} vs {b})"), test = test_name, a = .rocLabel(pred1, note = FALSE),
-                                                 b = .rocLabel(pred2, note = FALSE)),
+                                test_name = private$.pairTestLabel(c(pred1, pred2)),
                                 test_statistic = test_stat,
                                 p_value = p_val,
                                 conclusion = conclusion,
                                 effect_magnitude = effect_magnitude
                             )
 
-                            key <- paste(private$.escapeVar(pred1), private$.escapeVar(pred2), "stat", sep = "_")
-                            statSummaryTable$addRow(rowKey = key, values = row)
+                            .fillRow(statSummaryTable, key, row)
                             if (is.na(p_val)) private$.blankCells(statSummaryTable, key, c("test_statistic", "p_value"), test_result$why)
                         },
                         error = function(e) {
+                            msg <- sprintf(.("Statistical comparison failed: %s"), e$message)
+                            why[[key]] <<- .rocLabel(msg)
                             private$.addNotice(
                                 type = "WARNING", title = sprintf(.("Statistical Summary Error: %1$s vs %2$s"), pred1, pred2),
-                                content = sprintf(.("Statistical comparison failed: %s"), e$message)
+                                content = msg
                             )
                         }
                     )
@@ -3204,9 +3393,12 @@ enhancedROCClass <- R6::R6Class(
         },
         .populatePartialAUC = function() {
             paTable <- self$results$results$partialAucAnalysis
-            .deleteTableRows(paTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             range_values <- private$.partialRangeValues()
-            if (is.null(range_values)) return()   # .prepareData() raised the WARNING
+            if (is.null(range_values)) {   # .prepareData() raised the WARNING
+                private$.explainBlankRows(paTable, .("Partial AUC from must be less than Partial AUC to."))
+                return()
+            }
+            why <- private$.whyBlank()
             use_pa_boot <- isTRUE(self$options$bootstrapPartialAUC)
             # The interval is seed-dependent, so the seed that produced it has to be on the table.
             paTable$setNote("seed", if (use_pa_boot) .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
@@ -3228,6 +3420,7 @@ enhancedROCClass <- R6::R6Class(
             range_type_name <- self$options$partialAucType
 
             for (predictor in names(private$.rocResults)) {
+                key <- private$.escapeVar(predictor)
                 tryCatch(
                     {
                         roc_obj <- private$.rocObjects[[predictor]]
@@ -3239,13 +3432,11 @@ enhancedROCClass <- R6::R6Class(
                                 partial.auc = c(range_max, range_min),
                                 partial.auc.focus = "sensitivity"
                             )
-                            range_display <- .("Sensitivity")
                         } else {
                             pauc <- pROC::auc(roc_obj,
                                 partial.auc = c(range_max, range_min),
                                 partial.auc.focus = "specificity"
                             )
-                            range_display <- .("Specificity")
                         }
 
                         # McClish (1989) normalized partial AUC via pROC's built-in correction
@@ -3292,7 +3483,7 @@ enhancedROCClass <- R6::R6Class(
 
                         row <- list(
                             predictor = .rocLabel(predictor, note = FALSE),
-                            range_type = range_display,
+                            range_type = private$.partialRangeLabel(),
                             range_min = range_min,
                             range_max = range_max,
                             partial_auc = as.numeric(pauc),
@@ -3304,8 +3495,7 @@ enhancedROCClass <- R6::R6Class(
                             clinical_relevance = clinical_relevance
                         )
 
-                        key <- private$.escapeVar(predictor)
-                        paTable$addRow(rowKey = key, values = row)
+                        .fillRow(paTable, key, row)
                         # F-28: pROC returns NA (with a warning) for a curve below the diagonal over
                         # the focus range; jamovi prints that NA as "NaN".
                         if (!is.finite(row$normalized_pauc)) {
@@ -3322,18 +3512,22 @@ enhancedROCClass <- R6::R6Class(
                         }
                     },
                     error = function(e) {
-                        private$.addNotice(type = "WARNING", title = sprintf(.("Partial AUC Error: %s"), predictor), content = sprintf(.("Partial AUC calculation failed for %1$s: %2$s. Check that the partial range is valid and data has sufficient variation."), predictor, e$message))
+                        msg <- sprintf(.("Partial AUC calculation failed for %1$s: %2$s. Check that the partial range is valid and data has sufficient variation."), predictor, e$message)
+                        why[[key]] <<- .rocLabel(msg)
+                        private$.addNotice(type = "WARNING", title = sprintf(.("Partial AUC Error: %s"), predictor), content = msg)
                     }
                 )
             }
+            private$.explainBlankRows(paTable, why)
         },
         .populateCROCAnalysis = function() {
             crocTable <- self$results$results$crocAnalysisTable
-            .deleteTableRows(crocTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             alpha <- self$options$crocAlpha
             crocTable$setNote("croc", .("The CROC AUC weights the ROC curve toward its low false-positive end with an exponential magnifier of strength alpha (Swamidass et al. 2010). It is never larger than the ROC AUC, so read it against the random-ranking value, 1/alpha - 1/(exp(alpha) - 1), not against the ROC AUC, and report alpha with the area. Gain over random = CROC AUC - random-ranking CROC AUC. Tied scores are integrated along the straight ROC segment that joins their operating points."))
+            why <- private$.whyBlank()
 
             for (predictor in names(private$.rocResults)) {
+                key <- private$.escapeVar(predictor)
                 tryCatch(
                     {
                         roc_obj <- private$.rocObjects[[predictor]]
@@ -3352,19 +3546,23 @@ enhancedROCClass <- R6::R6Class(
                             interpretation = private$.interpretCROC(gain, croc_result$random, alpha)
                         )
 
-                        crocTable$addRow(rowKey = private$.escapeVar(predictor), values = row)
+                        .fillRow(crocTable, key, row)
                     },
                     error = function(e) {
-                        private$.addNotice(type = "WARNING", title = sprintf(.("CROC Error: %s"), predictor), content = sprintf(.("CROC calculation failed for %1$s: %2$s"), predictor, e$message))
+                        msg <- sprintf(.("CROC calculation failed for %1$s: %2$s"), predictor, e$message)
+                        why[[key]] <<- .rocLabel(msg)
+                        private$.addNotice(type = "WARNING", title = sprintf(.("CROC Error: %s"), predictor), content = msg)
                     }
                 )
             }
+            private$.explainBlankRows(crocTable, why)
         },
         .populateConvexHull = function() {
             hullTable <- self$results$results$convexHullTable
-            .deleteTableRows(hullTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
+            why <- private$.whyBlank()
 
             for (predictor in names(private$.rocResults)) {
+                key <- private$.escapeVar(predictor)
                 tryCatch(
                     {
                         roc_obj <- private$.rocObjects[[predictor]]
@@ -3390,13 +3588,16 @@ enhancedROCClass <- R6::R6Class(
                             interpretation = interpretation
                         )
 
-                        hullTable$addRow(rowKey = private$.escapeVar(predictor), values = row)
+                        .fillRow(hullTable, key, row)
                     },
                     error = function(e) {
-                        private$.addNotice(type = "WARNING", title = sprintf(.("Convex Hull Error: %s"), predictor), content = sprintf(.("Convex hull calculation failed for %1$s: %2$s"), predictor, e$message))
+                        msg <- sprintf(.("Convex hull calculation failed for %1$s: %2$s"), predictor, e$message)
+                        why[[key]] <<- .rocLabel(msg)
+                        private$.addNotice(type = "WARNING", title = sprintf(.("Convex Hull Error: %s"), predictor), content = msg)
                     }
                 )
             }
+            private$.explainBlankRows(hullTable, why)
         },
         # CROC AUC (Swamidass et al. 2010): the integral of TPR d f(FPR) along the empirical ROC
         # path, f(x) = (1 - exp(-a x)) / (1 - exp(-a)), exact on each straight segment (integration
@@ -3512,7 +3713,11 @@ enhancedROCClass <- R6::R6Class(
             prc_baseline <- prevalence
 
             # Determine if imbalanced
-            threshold <- self$options$imbalanceThreshold
+            # library-audit 2026-12-29 meddecide [LOW] DONE: these three controls are greyed with Class imbalance
+            #   detection off, so off they have no effect: the check still runs, at its default 3:1.
+            detail <- isTRUE(self$options$detectImbalance)
+            recommend_prc <- detail && isTRUE(self$options$recommendPRC)
+            threshold <- if (detail) self$options$imbalanceThreshold
             if (is.null(threshold) || length(threshold) == 0 || is.na(threshold)) {
                 threshold <- 3
             }
@@ -3532,7 +3737,7 @@ enhancedROCClass <- R6::R6Class(
 
             # Generate recommendation. F-17: the PR curve complements the ROC curve (Davis & Goadrich
             # 2006 call it more informative for skewed data); it is not a more reliable replacement.
-            if (is_imbalanced && self$options$recommendPRC) {
+            if (is_imbalanced && recommend_prc) {
                 recommendation <- .("Add the Precision-Recall curve (PRC) alongside the ROC curve")
             } else if (is_imbalanced) {
                 recommendation <- .("Consider class imbalance in interpretation")
@@ -3564,7 +3769,7 @@ enhancedROCClass <- R6::R6Class(
                 # notice carried an English sentence mid-line. Translate the whole clause, and
                 # keep the leading separator OUTSIDE .() - a leading space in a msgid does not
                 # survive the catalog.
-                prc_recommendation <- paste0(" \u2022 ", if (self$options$recommendPRC) {
+                prc_recommendation <- paste0(" \u2022 ", if (recommend_prc) {
                     .("Consider adding the Precision-Recall curve (PRC), which shows precision (PPV) directly; it complements the ROC curve rather than replacing it.")
                 } else {
                     .("Interpret ROC results cautiously given class imbalance.")
@@ -3574,7 +3779,7 @@ enhancedROCClass <- R6::R6Class(
                 # old text said specificity is "dominated by the majority class" (it is computed
                 # within the negatives only) and that ROC curves "may be optimistic"; replicating
                 # every negative five times leaves the AUC unchanged.
-                imbalance_detail <- if (isTRUE(self$options$showImbalanceWarning)) {
+                imbalance_detail <- if (detail && isTRUE(self$options$showImbalanceWarning)) {
                     paste(" \u2022", if (n_positive < n_negative) {
                         .("ROC curves, the AUC, sensitivity and specificity do not depend on the class proportions: each rate is computed within one outcome group. With few positives, sensitivity is imprecise, and a high AUC can sit beside a low PPV, because most positive results may still be false positives.")
                     } else {
@@ -3596,58 +3801,28 @@ enhancedROCClass <- R6::R6Class(
         },
         .populateComprehensiveAnalysis = function() {
             compTable <- self$results$results$comprehensiveAnalysisSummary
-            .deleteTableRows(compTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
 
             # Summary statistics
             n_predictors <- length(private$.rocResults)
             n_observations <- nrow(private$.analysisData)
 
-            measures <- list(
-                list(
-                    .("Number of Predictors"), as.character(n_predictors),
-                    .("Number of predictor variables analyzed")
-                ),
-                list(
-                    .("Sample Size"), as.character(n_observations),
-                    .("Total number of observations in analysis")
-                ),
-                list(
-                    .("Clinical Context"), private$.choiceLabel("clinicalContext", self$options$clinicalContext),
-                    .("Clinical application context for interpretation")
-                ),
-                list(
-                    .("Analysis Type"), private$.choiceLabel("analysisType", self$options$analysisType),
-                    .("Type of ROC analysis performed")
-                )
-            )
-
-            # Add best performing predictor
-            if (n_predictors > 0) {
-                best_auc <- -Inf   # an AUC of 0 is still a result (a marker read backwards)
-                best_predictor <- ""
-                for (pred in names(private$.rocResults)) {
-                    auc_val <- as.numeric(private$.rocObjects[[pred]]$auc)
-                    if (auc_val > best_auc) {
-                        best_auc <- auc_val
-                        best_predictor <- pred
-                    }
+            best_auc <- -Inf   # an AUC of 0 is still a result (a marker read backwards)
+            best_predictor <- ""
+            for (pred in names(private$.rocResults)) {
+                auc_val <- as.numeric(private$.rocObjects[[pred]]$auc)
+                if (auc_val > best_auc) {
+                    best_auc <- auc_val
+                    best_predictor <- pred
                 }
-                measures[[length(measures) + 1]] <- list(
-                    .("Best Predictor"), paste(.rocLabel(best_predictor, note = FALSE), "(AUC =", round(best_auc, 3), ")"),
-                    .("Predictor with highest AUC value")
-                )
             }
-
-            for (i in seq_along(measures)) {
-                measure <- measures[[i]]
-                row <- list(
-                    measure = measure[[1]],
-                    value = measure[[2]],
-                    interpretation = measure[[3]],
-                    clinical_significance = .("Descriptive statistic")
-                )
-                compTable$addRow(rowKey = i, values = row)
-            }
+            values <- c(as.character(n_predictors), as.character(n_observations),
+                        private$.choiceLabel("clinicalContext", self$options$clinicalContext),
+                        private$.choiceLabel("analysisType", self$options$analysisType),
+                        paste(.rocLabel(best_predictor, note = FALSE), "(AUC =", round(best_auc, 3), ")"))
+            rows <- private$.comprehensiveRows()
+            for (i in seq_along(rows))
+                .fillRow(compTable, names(rows)[i],
+                         c(rows[[i]], list(value = values[i], clinical_significance = .("Descriptive statistic"))))
         },
         # Methods text built from what actually ran, with a reference list that matches it (VAL-10).
         # It used to be one static paragraph: "maximizing the Youden Index" with Youden
@@ -3698,15 +3873,15 @@ enhancedROCClass <- R6::R6Class(
 
             if (length(cuts) > 0) {
                 if (identical(cuts[[1]]$method, "closest_topleft")) {
-                    cp <- .("Cutoffs minimize the squared distance to the top-left corner of the ROC plot, (1 - sensitivity)^2 + (1 - specificity)^2, over the thresholds midway between adjacent observed values (Perkins & Schisterman, 2006); Youden optimization was switched off. A patient is test-positive at or above the cutoff (at or below it when lower values are positive).")
+                    cp <- .("Cutoffs minimize the squared distance to the top-left corner of the ROC plot, (1 - sensitivity)^2 + (1 - specificity)^2, over the thresholds midway between adjacent observed values (Perkins & Schisterman, 2006); Youden's index optimization was switched off. A patient is test-positive at or above the cutoff (at or below it when lower values are positive).")
                     if (isTRUE(o$sensitivityThreshold > 0 || o$specificityThreshold > 0)) {
-                        cp <- c(cp, .("The minimum sensitivity and specificity settings apply only to Youden optimization and were not used."))
+                        cp <- c(cp, .("The minimum sensitivity and specificity settings apply only to Youden's index optimization and were not used."))
                     }
                     # F-53b: the cited source's own conclusion goes with the citation.
-                    cp <- c(cp, .("Perkins & Schisterman (2006) show that this criterion and the Youden index can choose different cutoffs, and that only the Youden index is optimal with respect to the overall misclassification rate."))
+                    cp <- c(cp, .("Perkins & Schisterman (2006) show that this criterion and Youden's index can choose different cutoffs, and that only Youden's index is optimal with respect to the overall misclassification rate."))
                     cited <- c(cited, "perkins")
                 } else {
-                    cp <- .("Cutoffs maximize the Youden index, J = sensitivity + specificity - 1 (Youden, 1950), over the thresholds midway between adjacent observed values: the empirical estimator of the Youden-optimal cutoff (Fluss et al., 2005). A patient is test-positive at or above the cutoff (at or below it when lower values are positive).")
+                    cp <- .("Cutoffs maximize Youden's index, J = sensitivity + specificity - 1 (Youden, 1950), over the thresholds midway between adjacent observed values: the empirical estimator of the Youden-optimal cutoff (Fluss et al., 2005). A patient is test-positive at or above the cutoff (at or below it when lower values are positive).")
                     # F-53a: what the cited comparison found for this estimator.
                     cp <- c(cp, .("In the simulations of Fluss et al. (2005) this empirical estimator, the most commonly used, had the worst overall bias and root mean square error of the four estimators compared (normal, transformed-normal, empirical and kernel); for the cutoff itself their results were more variable."))
                     applied <- Filter(function(k) isTRUE(k$min_sens > 0 || k$min_spec > 0), cuts)
@@ -3714,7 +3889,7 @@ enhancedROCClass <- R6::R6Class(
                         cp <- c(cp, sprintf(.("The search was restricted to cutoffs with sensitivity of at least %1$s and specificity of at least %2$s; where none met both, the unconstrained optimum was used and a notice says so."), applied[[1]]$min_sens, applied[[1]]$min_spec))
                     }
                     if (!is.null(private$.presetConfig)) {
-                        cp <- c(cp, sprintf(.("Clinical preset in force: %s (it turns Youden optimization on and may replace the minimum sensitivity and specificity)."), private$.choiceLabel("clinicalPresets", o$clinicalPresets)))
+                        cp <- c(cp, sprintf(.("Clinical preset in force: %s (it turns Youden's index optimization on and may replace the minimum sensitivity and specificity)."), private$.choiceLabel("clinicalPresets", o$clinicalPresets)))
                     }
                     cited <- c(cited, "youden", "fluss")
                 }
@@ -3866,7 +4041,7 @@ enhancedROCClass <- R6::R6Class(
                     interpretation,
                     "<h4>", .("Clinical Decision Points"), "</h4>",
                     "<ul>",
-                    "<li><strong>", .("Youden index"), ":</strong> ", .("J = sensitivity + specificity - 1. The cutoff that maximizes it weighs sensitivity and specificity equally; at prevalence p that counts one missed case as (1 - p)/p false alarms, the same cost only when half the patients have the condition. That is a convention, not a clinical optimum."), "</li>",
+                    "<li><strong>", .("Youden's index"), ":</strong> ", .("J = sensitivity + specificity - 1. The cutoff that maximizes it weighs sensitivity and specificity equally; at prevalence p that counts one missed case as (1 - p)/p false alarms, the same cost only when half the patients have the condition. That is a convention, not a clinical optimum."), "</li>",
                     "<li><strong>", .("Clinical thresholds"), ":</strong> ", .("Weigh the cost of a false positive against the cost of a false negative."), "</li>",
                     "<li><strong>", .("Prevalence"), ":</strong> ", .("A higher prevalence raises the positive predictive value."), "</li>",
                     "</ul>"
@@ -4018,7 +4193,7 @@ enhancedROCClass <- R6::R6Class(
             } else {
                 # F-18: the 0.6 / 0.4 edges behind 'strong / moderate / limited separation' had no
                 # source; the value is restated, not graded (the table note says it is optimistic).
-                return(sprintf(.("Youden index %1$.2f at this cutoff (sensitivity %2$.2f, specificity %3$.2f)."),
+                return(sprintf(.("Youden's index %1$.2f at this cutoff (sensitivity %2$.2f, specificity %3$.2f)."),
                                round(optimal$youden_index, 2), sens, spec))
             }
         },
@@ -4136,7 +4311,6 @@ enhancedROCClass <- R6::R6Class(
             }
 
             prTable <- self$results$results$precisionRecallTable
-            .deleteTableRows(prTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             prTable$setNote("auc_pr", .("AUC-PR is the area under the precision-recall curve interpolated between neighbouring thresholds linearly in true- and false-positive counts, which traces achievable operating points (Davis & Goadrich 2006), integrated exactly (Keilwagen, Grosse & Grau 2014). It is not a trapezoid in precision-recall space: straight lines there, and a start at precision 1 when the highest score is tied between classes, overstate the area. A marker with no information scores about the prevalence. Average precision is the step-wise estimate: the area under the step curve in the Precision-Recall plot."))
             outcome <- analysisData[[private$.outcome]]
 
@@ -4149,7 +4323,7 @@ enhancedROCClass <- R6::R6Class(
                     roc_dir
                 )
                 if (!is.null(pr)) {
-                    prTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
+                    .fillRow(prTable, private$.escapeVar(predictor), list(
                         predictor = .rocLabel(predictor, note = FALSE),
                         auc_pr = pr$auprc,
                         f1_score = pr$max_f1,
@@ -4159,6 +4333,7 @@ enhancedROCClass <- R6::R6Class(
                     ))
                 }
             }
+            private$.explainBlankRows(prTable, private$.whyBlank())
         },
         # Nine renderers used to start from ggplot2::theme_minimal() here and never added their
         # `ggtheme` argument at all, so jamovi's own theme (including its dark mode) was thrown
@@ -4407,26 +4582,20 @@ enhancedROCClass <- R6::R6Class(
                 !is.finite(best_cut_value) ||
                 !is.finite(best_youden) || round(best_youden, 3) <= 0
             if (isTRUE(report_unsafe)) {
-                # Same splicing defect: this clause is dropped into two translated sentences.
+                # library-audit 2026-12-29 meddecide [LOW] DONE: said once, as the notice; no styled box in the panel.
+                # library-audit 2026-12-29 meddecide [LOW] DONE: one whole sentence per reason, no spliced clause.
                 # Neutral about the cause: the interval may still cross 0.5 (see the notices).
                 reason <- if (round(best_auc, 3) < 0.5) {
-                    .fmt(.("the best AUC is {auc}, below 0.5 - Positive class may name the wrong level, Direction may not match the marker, or the marker may not discriminate at all"),
+                    .fmt(.("Copy-ready report sentences were not generated because the best AUC is {auc}, below 0.5: Positive class may name the wrong level, Direction may not match the marker, or the marker may not discriminate at all."),
                          auc = round(best_auc, 3))
                 } else {
-                    .("no usable cutoff exists - every threshold gives a Youden index of zero or less")
+                    .("Copy-ready report sentences were not generated because no usable cutoff exists: Youden's index is zero or less at every threshold.")
                 }
-                self$results$results$clinicalReport$setContent(paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); border: 1px solid #f5c6cb; ",
-                    "padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0;'>", .("Clinical Report Sentences Not Generated"), "</h4>",
-                    "<p>", sprintf(.("No report sentences were written, because %s."), private$.safeHtmlOutput(reason)), " ",
-                    .("Reporting a cutoff and a sensitivity from this analysis would misdescribe the marker."),
-                    "</p></div>"
-                ))
                 private$.addNotice(
                     type = "WARNING",
                     title = .("Clinical Report Withheld"),
-                    content = sprintf(.("Copy-ready report sentences were not generated because %1$s. Check Positive class (is %2$s the level that means the condition is present?), then Direction, before quoting any cutoff from this analysis."), reason, private$.positiveClass)
+                    content = paste(reason, .fmt(.("Check Positive class (is {level} the level that means the condition is present?), then Direction, before quoting any cutoff from this analysis."),
+                                                 level = private$.positiveClass))
                 )
                 return()
             }
@@ -4498,11 +4667,11 @@ enhancedROCClass <- R6::R6Class(
             # Name the criterion that chose the cutoff, and no unsourced "high / moderate / low"
             # words for sensitivity and specificity (VAL-25h).
             cut_fmt <- if (identical(best_cutoff$method, "closest_topleft")) {
-                .("At the cutoff closest to the top-left corner of the ROC curve, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f).")
+                .("At the cutoff closest to the top-left corner of the ROC curve, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden's index %4$.3f).")
             } else if (isTRUE(best_cutoff$min_sens > 0 || best_cutoff$min_spec > 0)) {
-                .("At the cutoff with the highest Youden index among those meeting the minimum sensitivity and specificity set for this analysis, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f).")
+                .("At the cutoff with the highest value of Youden's index among those meeting the minimum sensitivity and specificity set for this analysis, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden's index %4$.3f).")
             } else {
-                .("At the cutoff that maximized the Youden index, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden index %4$.3f).")
+                .("At the cutoff that maximized Youden's index, %1$s, sensitivity was %2$.1f%% and specificity %3$.1f%% (Youden's index %4$.3f).")
             }
             # F-12: four significant digits, as the notices print a cut-point; "%.3f" printed 9.55e-12 as
             # 0.000 and 6.3e-4 as 0.001.
@@ -4711,7 +4880,7 @@ enhancedROCClass <- R6::R6Class(
                 "<div style='background-color: rgba(33, 144, 255, 0.11); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>",
                 # F-43: each preset described by what .calculateOptimalCutoff() does with it; no
                 # preset changes any other option.
-                "<p>", .("Clinical presets change only how the optimal cutoff is searched for: each turns Youden index optimization on and sets the minimum sensitivity and specificity."), "</p>",
+                "<p>", .("Clinical presets change only how the optimal cutoff is searched for: each turns Youden's index optimization on and sets the minimum sensitivity and specificity."), "</p>",
                 "<ul style='margin-left: 20px;'>",
                 "<li><strong>", .("Biomarker Screening (High Sensitivity)"), ":</strong> ", .("minimum sensitivity 0.90, no minimum specificity"), "</li>",
                 "<li><strong>", .("Diagnostic Test Validation (Balanced)"), ":</strong> ", .("minimum sensitivity 0.80 and minimum specificity 0.80"), "</li>",
@@ -4733,7 +4902,7 @@ enhancedROCClass <- R6::R6Class(
                 private$.aucBandsCaveat(),
                 "</div>",
                 "<div style='background-color: rgba(33, 163, 188, 0.21); padding: 10px; border-radius: 4px; flex: 1; min-width: 250px; color: inherit;'>",
-                "<strong>", .("Youden index"), ":</strong><br>",
+                "<strong>", .("Youden's index"), ":</strong><br>",
                 .("J = sensitivity + specificity - 1. The cutoff that maximizes it weighs sensitivity and specificity equally; at prevalence p that counts one missed case as (1 - p)/p false alarms, the same cost only when half the patients have the condition. That is a convention, not a clinical optimum."),
                 "</div>",
                 "</div>",
@@ -5125,6 +5294,7 @@ enhancedROCClass <- R6::R6Class(
             # render-time payload and never reached jamovi's image sizing, so plotWidth /
             # plotHeight had no effect on the output at all.
 
+            # library-audit 2026-12-29 meddecide [LOW] DONE: output says "Youden's index" and "cutoff" throughout.
             tryCatch(
                 {
                     # ggplot2 available via package Imports
@@ -5153,8 +5323,8 @@ enhancedROCClass <- R6::R6Class(
                         ggplot2::geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
                         ggplot2::labs(
                             x = .("Threshold"),
-                            y = .("Youden Index (Sensitivity + Specificity - 1)"),
-                            title = .("Youden Index vs Threshold"),
+                            y = .("Youden's index (Sensitivity + Specificity - 1)"),
+                            title = .("Youden's index vs Threshold"),
                             color = .("Predictor")
                         ) +
                         ggtheme +
@@ -5184,8 +5354,8 @@ enhancedROCClass <- R6::R6Class(
                     # A renderer cannot raise a notice - see .plotMessage().
                     private$.plotMessage(
                         ggtheme,
-                        .("Youden Index Plot Error"),
-                        sprintf(.("Failed to create the Youden Index plot: %s"), conditionMessage(e))
+                        .("Youden's Index Plot Error"),
+                        sprintf(.("Failed to create the plot of Youden's index: %s"), conditionMessage(e))
                     )
                 }
             )
@@ -5549,7 +5719,6 @@ enhancedROCClass <- R6::R6Class(
             }
 
             calTable <- self$results$results$calibrationSummary
-            .deleteTableRows(calTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             # Every measure has its own checkbox, all off by default: ticking Calibration analysis
             # alone gave a table with a predictor name and nothing else, and no word why.
             measures <- c("brierScore", "calibrationMetrics", "hosmerLemeshow", "eoRatio", "splineCalibration", "calibrationPlot")
@@ -5561,14 +5730,17 @@ enhancedROCClass <- R6::R6Class(
                 "eo",
                 if (isTRUE(self$options$eoRatio)) .("E/O is the sum of the predicted probabilities divided by the number of events actually observed; 1 means the marker predicts the right number of events overall, above 1 means it over-predicts them. It is reported only when Prediction scale is Probability. With Score the risks come from a logistic model fitted to these data, which forces the predicted and observed event totals to be equal, so E/O would be exactly 1 for any data at all; the cell is left blank there rather than report a perfect calibration that is an algebraic identity. No confidence interval is given."))
             hlTable <- self$results$results$hosmerLemeshowTable
-            .deleteTableRows(hlTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             supplied <- identical(self$options$predictionScale, "probability")
             n_groups <- self$options$hlGroups
             excluded <- character(0)    # Probability scale, a value outside 0-1: no outputs at all
             dropped <- character(0)     # Hosmer-Lemeshow groups left out (see below)
+            why <- private$.whyBlank()
+            hl_why <- why
+            hl_rows <- FALSE            # TRUE once a test is shown
             bins <- list(); spline_df <- list(); dens_df <- list(); spline_failed <- character(0)
 
             for (predictor in names(private$.rocResults)) {
+                key <- private$.escapeVar(predictor)
                 tryCatch(
                     {
                         # Get data
@@ -5584,6 +5756,8 @@ enhancedROCClass <- R6::R6Class(
                         risk <- private$.riskProbabilities(pred_vals, y_binary)
                         if (is.null(risk$probs)) {
                             excluded <- c(excluded, predictor)
+                            why[[key]] <- hl_why[[key]] <-
+                                .("Not computed: some values lie outside 0 to 1, so they are not probabilities.")
                             next
                         }
                         probs <- risk$probs
@@ -5742,8 +5916,7 @@ enhancedROCClass <- R6::R6Class(
                             eo_ratio = eo,
                             interpretation = interpretation
                         )
-                        key <- private$.escapeVar(predictor)
-                        calTable$addRow(rowKey = key, values = row)
+                        .fillRow(calTable, key, row)
                         # NA prints "NaN" in jamovi; only "" is blank (amendment A1).
                         if (!isTRUE(self$options$brierScore)) {
                             private$.blankCells(calTable, key, c("brier_score", "scaled_brier"))
@@ -5821,15 +5994,13 @@ enhancedROCClass <- R6::R6Class(
                             min_hl_groups <- if (isTRUE(risk$assumed_probability)) 2L else 3L
                             if (actual_groups < min_hl_groups) {
                                 # Too few distinct predicted risks to group; say which cause applies.
-                                private$.addNotice(
-                                    type = "WARNING",
-                                    title = sprintf(.("HL Test Skipped: %s"), predictor),
-                                    content = if (isTRUE(risk$constant)) {
-                                        sprintf(.("The logistic slope of %s is not estimable because the marker is constant in the analyzed rows, so every patient receives the same predicted risk (the sample prevalence) and there are no risk groups to compare."), predictor)
-                                    } else {
-                                        sprintf(.("Ties in the predicted risks of %1$s leave only %2$s risk group(s) for the Hosmer-Lemeshow test, which needs at least %3$s. This happens when the marker has very few distinct values or is heavily tied."), predictor, max(actual_groups, 1L), min_hl_groups)
-                                    }
-                                )
+                                msg <- if (isTRUE(risk$constant)) {
+                                    sprintf(.("The logistic slope of %s is not estimable because the marker is constant in the analyzed rows, so every patient receives the same predicted risk (the sample prevalence) and there are no risk groups to compare."), predictor)
+                                } else {
+                                    sprintf(.("Ties in the predicted risks of %1$s leave only %2$s risk group(s) for the Hosmer-Lemeshow test, which needs at least %3$s. This happens when the marker has very few distinct values or is heavily tied."), predictor, max(actual_groups, 1L), min_hl_groups)
+                                }
+                                hl_why[[key]] <- .rocLabel(msg)
+                                private$.addNotice(type = "WARNING", title = sprintf(.("HL Test Skipped: %s"), predictor), content = msg)
                             } else {
                                 obs <- tapply(y_binary, groups, sum)
                                 exp <- tapply(probs, groups, sum)
@@ -5863,7 +6034,8 @@ enhancedROCClass <- R6::R6Class(
                                     .("Could not compute")
                                 }
 
-                                hlTable$addRow(rowKey = key, values = list(
+                                hl_rows <- TRUE
+                                .fillRow(hlTable, key, list(
                                     predictor = .rocLabel(predictor, note = FALSE),
                                     chi_square = hl_stat,
                                     df = df,
@@ -5882,15 +6054,18 @@ enhancedROCClass <- R6::R6Class(
                         }
                     },
                     error = function(e) {
-                        private$.addNotice(type = "WARNING", title = sprintf(.("Calibration Error: %s"), predictor), content = sprintf(.("Calibration analysis failed for %1$s: %2$s"), predictor, e$message))
+                        msg <- sprintf(.("Calibration analysis failed for %1$s: %2$s"), predictor, e$message)
+                        why[[key]] <<- .rocLabel(msg)
+                        hl_why[[key]] <<- .rocLabel(msg)
+                        private$.addNotice(type = "WARNING", title = sprintf(.("Calibration Error: %s"), predictor), content = msg)
                     }
                 )
             }
+            private$.explainBlankRows(calTable, why)
+            private$.explainBlankRows(hlTable, hl_why)
 
             calTable$setNote("scale", if (supplied) {
-                paste(c(.("Prediction scale is Probability: each predictor's values are used as supplied, as predicted probabilities of the positive class."),
-                        if (length(excluded)) sprintf(.("Not shown, because they have values outside 0 to 1: %s."), paste(.rocLabel(excluded), collapse = ", "))),
-                      collapse = " ")
+                .("Prediction scale is Probability: each predictor's values are used as supplied, as predicted probabilities of the positive class.")
             } else {
                 paste(c(.("Prediction scale is Score: the risks come from a logistic model of each marker fitted to these same data, so this table describes that in-sample model, not an external prediction rule."),
                         if (isTRUE(self$options$calibrationMetrics) || isTRUE(self$options$eoRatio))
@@ -5909,7 +6084,6 @@ enhancedROCClass <- R6::R6Class(
                     sprintf(.("They are imprecise below about 200 patients with and 200 without the event (Van Calster et al. 2019); this sample has %1$s with and %2$s without. Sampling noise alone inflates them, so a well-calibrated model can look miscalibrated, and a small value is no proof of good calibration either."),
                             n_ev, length(y_cal) - n_ev)), collapse = " "))
             # Notes outlive deleteRows(), so a run without HL rows removes them.
-            hl_rows <- isTRUE(self$options$hosmerLemeshow) && hlTable$rowCount > 0
             hlTable$setNote("hl_df", if (hl_rows && supplied) {
                 .("Degrees of freedom are the number of groups because the probabilities were supplied, not estimated from these patients (Prediction scale: Probability). Supplied does not prove external: if they come from a model fitted to these same patients, g - 2 degrees of freedom apply and the p-value shown is too large.")
             } else if (hl_rows) {
@@ -6186,14 +6360,6 @@ enhancedROCClass <- R6::R6Class(
             # Why the one-vs-rest averages carry no band (F-03; see the macro computation below).
             avgTable$setNote("ovr_average", if (ovr)
                 .("The one-vs-rest Macro and Weighted AUCs are not a summary of discrimination and carry no performance band. Every class is read in one shared direction, so with equal class sizes the one-vs-rest AUCs always add up to half the number of classes and both averages are exactly 0.5 for any marker, a perfect one included; with unequal class sizes even a perfect marker can average below 0.5. Judge discrimination from the one-vs-one pairwise AUCs quoted in the Interpretation column (mean and range), or choose the One-vs-One strategy to list every class pair."))
-            # Declared `rows: 1` in the .r.yaml, but this method loops over predictors. Writing
-            # setRow(rowNo = 1) inside that loop meant each predictor overwrote the last, so the
-            # panel silently showed whichever marker happened to sit last in the Predictor
-            # Variables box - macro AUC 0.4938 or 0.7975 on identical data depending purely on
-            # list order, with no column saying which marker it belonged to. Clear the declared
-            # row and add one per predictor, naming the predictor in the method column.
-            .deleteTableRows(avgTable)
-
             # Check if outcome has > 2 levels
             outcome <- if (!is.null(private$.multiClassOutcome)) {
                 private$.multiClassOutcome
@@ -6210,8 +6376,10 @@ enhancedROCClass <- R6::R6Class(
                     title = .("Multi-Class ROC Needs 3 or More Outcome Levels"),
                     content = sprintf(.("Multi-class ROC analysis was requested, but the outcome variable has %s levels. \u2022 The Multi-Class ROC Summary, Multi-Class Average AUC and Multi-Class ROC Curves panels are therefore empty. \u2022 For a two-level outcome the standard ROC results above already give the complete analysis. \u2022 Clear \"Multi-class ROC analysis\" to remove the empty panels, or choose an outcome with 3 or more levels."), nlevels(outcome))
                 )
+                private$.explainBlankRows(avgTable, .("Not computed: a multi-class average needs an outcome with 3 or more levels."))
                 return()
             }
+            why <- character(0)
 
             # The direction note used to be written with setNote() INSIDE this loop, so with
             # two predictors the last one's direction silently overwrote the first's while the
@@ -6290,8 +6458,8 @@ enhancedROCClass <- R6::R6Class(
                             ovr_pair_aucs <- private$.pairwiseAUCs(outcome, pred_vals, ovr_dir)
                             ht_quote <- mean(ovr_pair_aucs, na.rm = TRUE)
                             ovr_pair_range <- private$.pairRange(ovr_pair_aucs)
-                            avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
-                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("One-vs-rest averages")),
+                            .fillRow(avgTable, private$.escapeVar(predictor), list(
+                                averaging_method = private$.averagingLabel(.rocLabel(predictor, note = FALSE)),
                                 macro_auc = ovr_macro_auc,
                                 # This column used to be filled with the PAIRWISE AUC, which is
                                 # an unweighted statistic over class pairs - printing it under a
@@ -6360,8 +6528,8 @@ enhancedROCClass <- R6::R6Class(
 
                             ht_auc <- mean(pair_aucs, na.rm = TRUE)
                             pair_range <- private$.pairRange(pair_aucs)
-                            avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
-                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("One-vs-One Pairwise")),
+                            .fillRow(avgTable, private$.escapeVar(predictor), list(
+                                averaging_method = private$.averagingLabel(.rocLabel(predictor, note = FALSE)),
                                 macro_auc = ht_auc,
                                 weighted_auc = "",
                                 # The bucket word describes the unweighted mean, which collapses
@@ -6374,10 +6542,13 @@ enhancedROCClass <- R6::R6Class(
                         }
                     },
                     error = function(e) {
-                        private$.addNotice(type = "WARNING", title = sprintf(.("Multi-Class ROC Error: %s"), predictor), content = sprintf(.("Multi-class ROC analysis failed for %1$s: %2$s"), predictor, e$message))
+                        msg <- sprintf(.("Multi-class ROC analysis failed for %1$s: %2$s"), predictor, e$message)
+                        why[[private$.escapeVar(predictor)]] <<- .rocLabel(msg)
+                        private$.addNotice(type = "WARNING", title = sprintf(.("Multi-Class ROC Error: %s"), predictor), content = msg)
                     }
                 )
             }
+            private$.explainBlankRows(avgTable, why)
 
             # One note for the whole table, written after every predictor has resolved its
             # direction. Two markers can resolve differently under Direction = auto, so the
@@ -6520,9 +6691,6 @@ enhancedROCClass <- R6::R6Class(
             impact <- self$results$results$clinicalImpactTable
             decision <- self$results$results$decisionImpactSummary
             workload <- self$results$results$screeningWorkload
-            .deleteTableRows(impact)
-            .deleteTableRows(decision)
-            .deleteTableRows(workload)
             # F-51: a blank or malformed box used to stop() the whole analysis - every table and
             # plot gone, the message untranslated. Now it empties only these three tables and says
             # which box to fix. Each box is read on its own; .dvNumbers() is shared, so it is not
@@ -6542,7 +6710,7 @@ enhancedROCClass <- R6::R6Class(
             })
             utility <- self$options$utilityThreshold
             population <- self$options$workloadPopulationSize
-            note <- .("Workload uses fixed score cutoffs, not prevalence-selected thresholds. Population prevalence and the utility harm/benefit threshold are separate inputs. Projected counts are expectations, conditional on transportable sensitivity/specificity. Inverse net benefit and inverse Youden are not numbers of tests or reviews. This replaces the legacy prevalence-as-threshold calculation.")
+            note <- .("Workload uses fixed score cutoffs, not prevalence-selected thresholds. Population prevalence and the utility harm/benefit threshold are separate inputs. Projected counts are expectations, conditional on transportable sensitivity/specificity. Inverse net benefit and inverse Youden's index are not numbers of tests or reviews. This replaces the legacy prevalence-as-threshold calculation.")
             impact$setNote("threshold_source", note)
             workload$setNote("source", note)
             decision$setNote("population", if (self$options$useObservedPrevalence)
@@ -6572,12 +6740,12 @@ enhancedROCClass <- R6::R6Class(
                         nnd = if (is.finite(se+sp) && se+sp > 1) 1 / (se+sp-1) else NA_real_,
                         tested_positive = w$flags / size, true_positive_rate = se,
                         false_positive_rate = 1-sp, net_benefit_per_100 = 100*w$net_benefit)
-                    impact$addRow(rowKey = key, values = values)
+                    .fillRow(impact, key, values)
                     private$.blankUndefined(impact, key, values, undefined)
                     values <- list(predictor = .rocLabel(predictor, note = FALSE), threshold = cut,
                         n_high_risk = w$flags, n_high_risk_with_event = w$tp,
                         n_high_risk_without_event = w$fp, ppv = w$ppv, npv = w$npv)
-                    decision$addRow(rowKey = key, values = values)
+                    .fillRow(decision, key, values)
                     private$.blankUndefined(decision, key, values, undefined)
                     scenarios <- c(prevalence, scenario)
                     for (i in seq_along(scenarios)) {
@@ -6585,11 +6753,17 @@ enhancedROCClass <- R6::R6Class(
                         values <- c(list(predictor = .rocLabel(predictor, note = FALSE), cutoff = cut,
                                          source = if (i == 1 && observed) .("Observed") else .("Projected"),
                                          unit = .rocLabel(self$options$analysisUnit, note = FALSE)), as.list(row))
-                        workload$addRow(rowKey = paste(key, i, sep = "_"), values = values)
+                        .fillRow(workload, paste(key, i, sep = "_"), values)
                         private$.blankUndefined(workload, paste(key, i, sep = "_"), values, undefined)
                     }
                 }
             }
+            why <- character(0)
+            for (p in setdiff(private$.predictors, preds)) for (cut in cuts) {
+                key <- paste(p, cut, sep = "_")
+                why[c(key, paste(key, seq_len(1L + length(scenario)), sep = "_"))] <- private$.failedWhy[[private$.escapeVar(p)]]
+            }
+            for (table in list(impact, decision, workload)) private$.explainBlankRows(table, why)
         },
         # Decision curve (Vickers et al. 2019) and clinical impact curve (Kerr et al. 2016) over
         # the threshold-probability grid 0.01-0.99 (VAL-11: they used to be drawn at the fixed SCORE

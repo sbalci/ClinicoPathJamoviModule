@@ -99,6 +99,7 @@ test_that("bootstrap cannot reintroduce a withheld kappa", {
   a <- agreement_run(d, vars = names(d), bootstrapCI = TRUE, nBoot = 100L, seed = 97L)
   tbl <- a$results$advancedGroup$bootstrapCITable
   expect_true("coverage" %in% names(tbl$notes))
-  expect_false("kappa" %in% unlist(tbl$rowKeys))
+  expect_true(agreement_blank_row(tbl, "kappa", "metric"))   # the row stays, without a value
+  expect_match(paste(tbl$getCell(rowKey = "kappa", "estimate")$footnotes, collapse = " "), "see the note")
   expect_true("pct_agreement" %in% unlist(tbl$rowKeys))
 })

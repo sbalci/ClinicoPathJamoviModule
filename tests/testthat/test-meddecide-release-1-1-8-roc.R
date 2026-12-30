@@ -74,7 +74,7 @@ test_that("B-2 Bootstrap iterations sets the resamples of the bootstrapped cutpo
     cut50 <- unlist(oracle(50)$optimal_cutpoint)[1]
     expect_false(isTRUE(all.equal(cut100, cut50)))   # the fixture distinguishes the two
     expect_equal(r$resultsTable$get("x")$asDF$cutpoint, cut100, tolerance = 1e-8)
-    expect_match(r$procedureNotes$content, "Bootstrap resamples averaged for the cutpoint: 100", fixed = TRUE)
+    expect_match(r$procedureNotes$content, "Bootstrap resamples averaged for the cutoff: 100", fixed = TRUE)
 })
 
 test_that("B-3 the chi-squared metric never selects a reversed cut-point", {
@@ -168,7 +168,7 @@ test_that("B-9 cost-ratio ties follow Tie Breaking Method and are disclosed", {
     expect_equal(rm$asDF$cutpoint, mean(tied))
     p <- d$x <= mean(tied)
     expect_equal(rm$asDF$sensitivity, mean(p[yy]))
-    expect_match(.r118roc_notes(rm), "Several cut-points tie for the best value of the selected cutpoint method", fixed = TRUE)
+    expect_match(.r118roc_notes(rm), "Several cutoffs tie for the best value of the selected cutoff method", fixed = TRUE)
     rmed <- .r118roc_run(d, direction = "<=", method = "oc_cost_ratio", costratioFP = 1,
         break_ties = "median")$resultsTable$get("x")$asDF
     expect_equal(rmed$cutpoint, stats::median(tied))
@@ -217,8 +217,12 @@ test_that("DeLong skips a level left with one class by listwise deletion instead
     d$x1[posB[1:2]] <- NA; d$x2[posB[3:4]] <- NA
     r <- .r118roc_run(d, vars = c("x1", "x2"), delongTest = TRUE, subGroup = "g")
     df <- r$delongComparisonTable$asDF
-    expect_equal(nrow(df), 1L)
-    expect_true(startsWith(df$comparison, "A: "))
+    # Level B keeps its row, laid out before the test runs, with no figures in it.
+    expect_equal(nrow(df), 2L)
+    expect_true(startsWith(df$comparison[1], "A: "))
+    expect_true(is.finite(df$p[1]))
+    expect_true(startsWith(df$comparison[2], "B: "))
+    expect_true(is.na(df$p[2]))
     expect_match(.r118roc_notes(r$delongComparisonTable), "Paired DeLong comparisons omitted: B (0 positive, 12 negative).", fixed = TRUE)
 })
 

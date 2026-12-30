@@ -33,9 +33,8 @@ Rater-versus-consensus agreement study with varying expertise levels. Use
 (PPA/NPA) with the panel, not sensitivity/specificity for disease.
 }
 \examples{
-data(decisioncompare_raters)
+decisioncompare_raters
 decisioncompare(data = decisioncompare_raters, referenceType = "consensus",
-                referenceDescription = "Consensus panel diagnosis",
                 gold = "ConsensusPanel",
                 goldPositive = "Disease", goldNegative = "No Disease", test1 = "Rater1",
                 test1Positive = "Disease", test1Negative = "No Disease", test2 = "Rater2",

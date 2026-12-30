@@ -25,6 +25,7 @@ false-negative cases.
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-decisionClass-initialize}{\code{decisionClass$new()}}
     \item \href{#method-decisionClass-clone}{\code{decisionClass$clone()}}
   }
 }
@@ -58,9 +59,19 @@ false-negative cases.
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>decisionBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-decisionClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-decisionClass-initialize}{}}}
+\subsection{\code{decisionClass$new()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{decisionClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-decisionClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-decisionClass-clone}{}}}

@@ -291,7 +291,7 @@ test_that("C88/C93 guards: fewer than 10 per class is an ERROR banner; fewer tha
     d19 <- data.frame(y = factor(c(rep("neg", 10), rep("pos", 9)), levels = c("neg", "pos")), x = c(rnorm(10), rnorm(9, 1.5)))
     r19 <- diagnostic_error_results("enhancedROC", data = d19,
         outcome = "y", predictors = "x", positiveClass = "pos")
-    expect_equal(nrow(r19$results$aucSummary$asDF), 0)
+    expect_equal(sum(is.finite(r19$results$aucSummary$asDF$auc)), 0)
     expect_match(erv_notices(r19), "Data Validation Failed", fixed = TRUE)
 })
 
@@ -345,7 +345,7 @@ test_that("C112 the positive class is chosen deliberately, not pre-filled with t
     # NULL is what jamovi sends for None; "" is what an R caller's empty Level argument sends.
     for (pc in list(NULL, "")) {
         r <- erv_run(erv_d1(), "status", "marker", pc)
-        expect_equal(r$results$aucSummary$rowCount, 0)
+        expect_true(all(is.na(r$results$aucSummary$asDF$auc)))   # the named row waits, with no number
         expect_match(erv_notices(r), "Choose the positive class", fixed = TRUE)
         expect_false(grepl("rgba(220, 38, 38, 0.10)", erv_notices(r), fixed = TRUE))   # no ERROR panel
         oc <- r$results$outcomeCoding
@@ -408,10 +408,10 @@ test_that("C68 a non-significant Hosmer-Lemeshow test is not reported as 'Good f
 
 test_that("C50 the Methods text names the cut-point criterion actually used (VAL-enhancedROC-10)", {
     r <- erv_run(erv_d1(), "status", "marker", "Malignant", comprehensive_output = TRUE, youdenOptimization = FALSE)
-    expect_false(grepl("maximizing the Youden Index", r$results$methodsExplanation$content, fixed = TRUE))
+    expect_false(grepl("maximizing Youden's index", r$results$methodsExplanation$content, fixed = TRUE))
     # and it names the criterion that ran
     expect_match(r$results$methodsExplanation$content, "top-left corner", fixed = TRUE)
-    expect_false(grepl("maximize the Youden index", r$results$methodsExplanation$content, fixed = TRUE))
+    expect_false(grepl("maximize Youden's index", r$results$methodsExplanation$content, fixed = TRUE))
 })
 
 test_that("C107/C108 the impact plots draw something at the default single cutoff (VAL-enhancedROC-11)", {
@@ -606,7 +606,7 @@ test_that("Outcome coding: a numeric 0/1 outcome defaults to 1 and the source no
 test_that("Outcome coding: a numeric outcome coded other than 0/1 waits for a choice", {
     d <- erv_d1(); d$status <- as.numeric(d$status == "Malignant") + 1
     r <- erv_run(d, "status", "marker", NULL)
-    expect_equal(r$results$aucSummary$rowCount, 0)
+    expect_true(all(is.na(r$results$aucSummary$asDF$auc)))
     expect_equal(unname(erv_roles(r)), rep("Not assigned yet", 2))
     n <- erv_tnotes(r$results$outcomeCoding)
     expect_match(n[["unset"]], "numeric with values 1, 2", fixed = TRUE)
@@ -661,13 +661,16 @@ test_that("a degenerate AUC interval is never quoted: blank bootstrap limits, 'i
     report <- erv_run(erv_perfect(), "y", "x", "pos")$results$clinicalReport$content
     expect_match(report, "(interval not estimable)", fixed = TRUE)
     expect_false(grepl("1--1", report, fixed = TRUE))
-    # A constant marker: AUC 0.5 by construction, blank limits, and no cut-point row - its ERROR
-    # says no cut-point exists (review 2026-10-11; it used to print a -Inf row explained by a note).
+    # A constant marker: AUC 0.5 by construction, blank limits, and a blank cut-point row whose footnote
+    # says no cutoff exists (it used to print a -Inf row explained by a note).
     d <- erv_d1(); d$marker <- 5
     rk <- erv_run(d, "status", "marker", "Malignant")
     expect_equal(erv_cell(rk$results$aucSummary, "marker", "auc"), 0.5)
     expect_true(is.na(erv_cell(rk$results$aucSummary, "marker", "auc_lower")))
-    expect_equal(rk$results$optimalCutoffSummary$rowCount, 0L)
+    expect_equal(rk$results$optimalCutoffSummary$rowCount, 1L)
+    cell <- rk$results$optimalCutoffSummary$getCell("optimal_cutoff", rowKey = "marker")
+    expect_identical(cell$value, "")
+    expect_match(paste(unlist(cell$footnotes), collapse = " "), "same value in every analyzed row", fixed = TRUE)
     expect_match(erv_notices(rk), "Constant Predictor: marker", fixed = TRUE)
 })
 
@@ -877,7 +880,7 @@ test_that("listwise deletion that removes a whole outcome level is named as such
     expect_match(txt, "Outcome level Disease (30 rows)", fixed = TRUE)
     expect_match(txt, "m2 (30/30)", fixed = TRUE)
     expect_false(grepl("has only one value", txt, fixed = TRUE))
-    expect_equal(r$results$aucSummary$rowCount, 0)
+    expect_true(all(is.na(r$results$aucSummary$asDF$auc)))
     expect_identical(erv_roles(r)[["Disease"]], "Positive (condition present)")   # the whole-column preview stays
 })
 
@@ -965,7 +968,7 @@ test_that("tied Youden optima are found from exact counts (pROC rebuilds the cou
     n_tied <- sum(Jn == max(Jn))
     expect_equal(n_tied, 3)
     r <- erv_run(d, "cls", "m", "Mid")
-    expect_match(erv_notices(r), sprintf("%d cutoffs for m reach the same highest Youden index (%.2f)", n_tied,
+    expect_match(erv_notices(r), sprintf("%d cutoffs for m reach the same highest value of Youden's index (%.2f)", n_tied,
                                          max(Jn) / (length(cs) * length(ct))), fixed = TRUE)
 })
 

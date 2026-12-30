@@ -99,9 +99,20 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
         },
 
-        # Drop any state left over from a previous run. Called at the top of .run() so that a
-        # run which fails or returns early leaves NO state behind: the renderers then hit their
-        # NULL guard and show an empty pane, which is correct, instead of the previous cohort.
+        # Empty what a previous run wrote and jamovi restores whatever changed: Html content and
+        # image state survive a data-only change (an edited cell, a row filter). Called when a
+        # choice is still missing, and once every input check has passed. A refusal in between
+        # leaves the previous results alone: jamovi greys them under the message.
+        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+        .clearResults = function() {
+            self$results$procedureNotes$setContent("<div></div>")
+            self$results$summaryText$setContent("<div></div>")
+            .renderNativeNotices(self, list())  # hide an earlier run's notice banners
+            private$.clearPlotStates()
+        },
+
+        # Drop any plot state left over from a previous run: the renderers then hit their NULL
+        # guard and show an empty pane instead of the previous cohort.
         .clearPlotStates = function() {
             for (nm in private$.plotImageNames()) {
                 img <- self$results[[nm]]
@@ -761,11 +772,8 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                          min = min_pct, max = max_pct),
                     .('Please adjust the threshold range in Analysis Options.')
                 )
-                private$.addNotice(type = "ERROR", title = .("Invalid Threshold Range"), content = msg)
-                private$.renderNotices()
-                # The banner replaces the pane that holds the notice above, so it has to carry
-                # the message itself -- "Validation failed" told the clinician nothing.
-                jmvcore::reject(msg)
+                # library-audit 2026-12-29 meddecide [LOW] DONE: said once, by the error itself
+                private$.fatal(.("Invalid Threshold Range"), msg)
             }
 
             if (min_thresh <= 0 || max_thresh >= 1) {
@@ -774,9 +782,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .fmt(.('Current settings: Min = {min}%, Max = {max}%; the valid range is 0.1% to 99.9%.'),
                          min = min_pct, max = max_pct)
                 )
-                private$.addNotice(type = "ERROR", title = .("Threshold Out of Bounds"), content = msg)
-                private$.renderNotices()
-                jmvcore::reject(msg)
+                private$.fatal(.("Threshold Out of Bounds"), msg)
             }
             
             # Context-neutral guidance for unusual ranges. There is no universally valid
@@ -895,11 +901,6 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             model_vars <- self$options$models
             # Aliases must not turn one source into several members of the Holm family.
             if (anyDuplicated(model_vars)) {
-                for (table in self$results$items) {
-                    if (!inherits(table, "Table")) next
-                    .deleteTableRows(table)
-                    for (key in names(table$notes)) table$setNote(key, NULL)
-                }
                 private$.fatal(
                     .("Repeated prediction variable"),
                     .("Select each prediction variable only once, even when using different model names.")
@@ -1295,24 +1296,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.plotThinning <- NULL
             private$.outcomePositive <- NULL
 
-            # Clear the previous run's NARRATIVE. jamovi persists Html result content across
-            # .run() invocations: jmvcore:::Html$fromProtoBuf restores private$.content
-            # UNCONDITIONALLY -- its clearWith block only sets .stale and breaks -- whereas
-            # Table$fromProtoBuf return()s on a clearWith hit. procedureNotes and summaryText
-            # are written only on the success path, after all eleven early returns, so without
-            # this reset a failed re-run left the PREVIOUS dataset's "Analysis Complete" and
-            # full clinical interpretation on screen next to the new error. On a data-only
-            # change (an edit or a filter) they were not even greyed. Same fix as
-            # R/survival.b.R:280-286.
-            self$results$procedureNotes$setContent("<div></div>")
-            self$results$summaryText$setContent("<div></div>")
-            .renderNativeNotices(self, list())  # hide an earlier run's notice banners
-
-            # Clear the previous run's analysis state. The five .plot* renderers read these
-            # private fields directly, so without this an early return - a bad variable, a
-            # non-probability column, an invalid threshold range - left the PREVIOUS run's
-            # curves on screen beside the new error notice, and the clinician saw a decision
-            # curve that did not come from the data they were looking at.
+            # Clear the previous run's analysis state, which the five .plot* renderers read directly.
             private$.dcaResults <- NULL
             private$.plotData <- NULL
             private$.treatAllNB <- NULL
@@ -1322,19 +1306,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Never serve a pairwise bootstrap from a previous data set or option set.
             private$.bootCompCache <- list()
 
-            # ...and the IMAGE STATE with them. Clearing only the private fields is not enough
-            # now that the renderers rehydrate from state: jamovi persists image state across
-            # run cycles (jmvcore:::Image$fromProtoBuf only drops it when a clearWith OPTION
-            # changed, and none of the five images lists `data`), so a data-only change -- a row
-            # filter, an edited cell -- that makes this run bail out early would leave the
-            # PREVIOUS cohort's state on the images, and .restoreFromState() would faithfully
-            # redraw the previous cohort's curves beside the new error notice. That is the exact
-            # failure the private-field reset above exists to prevent.
-            private$.clearPlotStates()
-
             # Show instructions if needed
             if (is.null(self$options$outcome) || is.null(self$options$models) ||
                 length(self$options$models) == 0) {
+                private$.clearResults()
 
                 instructions <- paste0(
                     "<html><head></head><body><div class='instructions'>",
@@ -1366,6 +1341,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # which is usually the non-event ("No", "0"), so this is the state every new analysis
             # starts in: unconfigured, not an error (review guide section 25). List the levels and stop.
             if (private$.levelUnset(self$options$outcomePositive)) {
+                private$.clearResults()
                 lv <- table(droplevels(as.factor(self$data[[self$options$outcome]])))
                 private$.addNotice(
                     type = "INFO",
@@ -1825,6 +1801,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 plot_data <- rbind(plot_data, model_plot_data)
             }
 
+            # The last refusal is in the loop above.
+            private$.clearResults()
+
             # Calculate net benefit for treat all strategy
             treat_all_nb <- numeric(length(thresholds))
             treat_none_nb <- numeric(length(thresholds))
@@ -2142,7 +2121,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 title = .("Net Benefit Is Not Optimism-Corrected"),
                 content = paste(
                     .("This analysis cannot tell whether the predicted risks, or a clinical rule, were developed on these same rows, and it applies no optimism correction."),
-                    .("If they were - including a cutpoint, a score, or a regression developed here - the net benefit is apparent and optimistically biased, and the model can appear to beat treat-all when it does not."),
+                    .("If they were - including a cutoff, a score, or a regression developed here - the net benefit is apparent and optimistically biased, and the model can appear to beat treat-all when it does not."),
                     .("Predictions from an external dataset or from cross-validation avoid this; report which was used.")
                 )
             )

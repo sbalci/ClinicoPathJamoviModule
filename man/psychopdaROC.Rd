@@ -104,10 +104,10 @@ mode.}
 procedure details. Input and scope notices remain visible.}
 
 \item{clinicalMode}{Selects which guidance notes are shown in the Procedure
-Notes panel. Basic explains the AUC bands and warns that a cutpoint
-searched on these data is optimistic; Advanced and Comprehensive give a
-shorter research framing. This option does not switch any analysis on or
-off - every optional analysis has its own checkbox.}
+Notes panel. Basic explains the AUC bands and warns that a cutoff searched
+on these data is optimistic; Advanced and Comprehensive give a shorter
+research framing. This option does not switch any analysis on or off -
+every optional analysis has its own checkbox.}
 
 \item{data}{The data as a data frame, with one independent observation per
 row.}
@@ -149,43 +149,43 @@ choice. Other levels are excluded.}
 \item{subGroup}{Optional grouping variable for stratified analysis. ROC
 curves will be calculated separately for each group.}
 
-\item{method}{Method for determining the optimal cutpoint. Different
-methods optimize different aspects of classifier performance.}
+\item{method}{Method for determining the optimal cutoff. Different methods
+optimize different aspects of classifier performance.}
 
-\item{metric}{Metric to optimize when determining the cutpoint.  Only
-applies to maximize/minimize methods. The legacy p_chisquared option
-identifier denotes the Pearson chi-squared statistic (without continuity
-correction), not its p-value. It is signed: negative when the cut-point's
-association runs against the Classification Direction, so a reversed
-cut-point is never selected as optimal.}
+\item{metric}{Metric to optimize when determining the cutoff.  Only applies
+to maximize/minimize methods. The legacy p_chisquared option identifier
+denotes the Pearson chi-squared statistic (without continuity correction),
+not its p-value. It is signed: negative when the cutoff's association runs
+against the Classification Direction, so a reversed cutoff is never
+selected as optimal.}
 
-\item{direction}{Direction of classification relative to the cutpoint. Use
+\item{direction}{Direction of classification relative to the cutoff. Use
 '>=' when higher test values indicate the positive class.}
 
-\item{specifyCutScore}{Specific cutpoint value to use when method is set to
-'Manual cutpoint'.}
+\item{specifyCutScore}{Specific cutoff value to use when method is set to
+'Manual cutoff'.}
 
-\item{tol_metric}{Cutpoints whose metric is within this tolerance of the
-best value are treated as equivalent and averaged together. BEHAVIOR CHANGE
+\item{tol_metric}{Cutoffs whose metric is within this tolerance of the best
+value are treated as equivalent and averaged together. BEHAVIOR CHANGE
 (1.0.4) - the default was 0.05, which is 50000 times wider than the 1e-06
 used by the underlying cutpointr package and meant the reported "optimal"
-cutpoint was usually not the one maximizing the metric. On the bundled
+cutoff was usually not the one maximizing the metric. On the bundled
 example data 39 of 200 candidate thresholds, spanning 52.1 to 67.7, fell
-within 0.05 Youden of the optimum and were averaged, giving a cutpoint with
+within 0.05 Youden of the optimum and were averaged, giving a cutoff with
 84.5 percent sensitivity in place of the 94.4 percent available at the true
 optimum. Raise it deliberately if you want that averaging as a guard
 against over-fitting one threshold.}
 
-\item{break_ties}{Method for handling ties when multiple cutpoints achieve
+\item{break_ties}{Method for handling ties when multiple cutoffs achieve
 the same metric value.}
 
 \item{allObserved}{Display performance metrics for all observed test values
-as potential cutpoints, not just the optimal cutpoint.}
+as potential cutoffs, not just the optimal cutoff.}
 
 \item{boot_runs}{Number of bootstrap resamples over which the bootstrapped
-cutpoint methods (Maximize/Minimize metric, bootstrapped) average the
-optimal cutpoint. 0 uses the cutpointr default of 50. Other cutpoint
-methods do not use this option.}
+cutoff methods (Maximize/Minimize metric, bootstrapped) average the optimal
+cutoff. 0 uses the cutpointr default of 50. Other cutoff methods do not use
+this option.}
 
 \item{seed}{Random seed for reproducibility of bootstrap and permutation
 tests.}
@@ -200,7 +200,7 @@ calculations. Only used when 'Use Prior Prevalence' is checked.}
 negatives. Values > 1 penalize false positives more heavily.}
 
 \item{sensSpecTable}{Display detailed confusion matrices at optimal
-cutpoints.}
+cutoffs.}
 
 \item{showThresholdTable}{Display detailed table with performance metrics
 at multiple thresholds.}
@@ -222,8 +222,8 @@ ROC curves in a single plot.}
 \item{cleanPlot}{Create clean ROC curves without annotations, suitable for
 publications.}
 
-\item{showOptimalPoint}{Display the selected cutpoint on the ROC curve.
-When all tied cutpoints are listed, mark the first selected cutpoint.}
+\item{showOptimalPoint}{Display the selected cutoff on the ROC curve. When
+all tied cutoffs are listed, mark the first selected cutoff.}
 
 \item{displaySE}{Display the pointwise 95\\% confidence band for the fitted
 LOESS smooth. This describes uncertainty in the visual smooth, not the
@@ -270,7 +270,7 @@ package).}
 
 \item{bootstrapCI}{Calculate bootstrap confidence intervals for full AUC
 and a separate Youden reference cutoff, sensitivity and specificity. This
-does not follow the main Cutpoint Method. Tied Youden optima use seeded
+does not follow the main Cutoff Method. Tied Youden optima use seeded
 random selection in both the original sample and stratified bootstrap
 replicates.}
 
@@ -423,8 +423,9 @@ A results object containing:
 \code{results$fixedSensSpecTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$fixedSensSpecExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$aucSummaryTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$delongAUCTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$delongComparisonTable} \tab \tab \tab \tab \tab a table \cr
-\code{results$delongTest} \tab \tab \tab \tab \tab a preformatted \cr
+\code{results$delongOverallTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$plotROC} \tab \tab \tab \tab \tab an array of images \cr
 \code{results$interactivePlot} \tab \tab \tab \tab \tab an image \cr
 \code{results$fixedSensSpecROC} \tab \tab \tab \tab \tab an array of images \cr
@@ -458,12 +459,11 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 }
 \description{
 Exploratory Receiver Operating Characteristic (ROC) curve analysis with
-optimal cutpoint determination and optional pooling of AUC across
-independent cohorts supplied via the group variable. Analyze independent
-rows or a prespecified mean or median per patient. Patient summaries
-require an ID and a consistent outcome within each patient; all
-calculations and resampling then use one summary per patient. Nominal
-coverage is not guaranteed in small or imbalanced samples. Cutpoints
-selected on these data report apparent performance and require validation
-in the intended setting.
+optimal cutoff determination and optional pooling of AUC across independent
+cohorts supplied via the group variable. Analyze independent rows or a
+prespecified mean or median per patient. Patient summaries require an ID
+and a consistent outcome within each patient; all calculations and
+resampling then use one summary per patient. Nominal coverage is not
+guaranteed in small or imbalanced samples. Cutoffs selected on these data
+report apparent performance and require validation in the intended setting.
 }

@@ -9,10 +9,7 @@
 first_line <- function(res) trimws(strsplit(res$text1$content, "\n")[[1]][1])
 # text2 is wrapped at ~78 columns at render time; compare it with line breaks collapsed
 flat <- function(x) gsub("\\s+", " ", x)
-n_from <- function(res) {
-    m <- regmatches(first_line(res), regexpr("[0-9]+", first_line(res)))
-    as.integer(m)
-}
+n_from <- function(res) as.integer(res$resultTable$asDF$n)
 
 run_kp <- function(...) {
     args <- utils::modifyList(
@@ -133,7 +130,7 @@ test_that("the study explanation wraps so it fits the results panel", {
 
 
 test_that("text1 shows the headline sentence rather than an object dump", {
-    res <- run_kp(outcome = "5", props = "0.10, 0.20, 0.20, 0.20, 0.30")
+    res <- run_kp(outcome = "5", props = "0.10, 0.20, 0.20, 0.20, 0.30", showSummary = TRUE)
     expect_match(first_line(res), "^A minimum of [0-9]+ subjects")
     # print() and summary() overlap, but text1 must not be a raw list/structure dump
     expect_false(grepl("^\\$|List of|attr\\(", res$text1$content))
@@ -212,13 +209,13 @@ test_that("sparse expected cells are lifted into the Notes panel and not repeate
     # kappaSize prints its cell-count warning once per sparse category; with five levels at
     # n = 10 that was five identical lines in text1 and five more in the summary, and nothing
     # in a place a user would look first.
-    res <- run_kp(outcome = "5", kappa0 = 0.2, kappa1 = 0.8, props = "0.02, 0.08, 0.3, 0.3, 0.3")
+    res <- run_kp(outcome = "5", kappa0 = 0.2, kappa1 = 0.8, props = "0.02, 0.08, 0.3, 0.3, 0.3", showSummary = TRUE)
     expect_match(.kappa_notes(res), "Sparse categories")
     expect_equal(sum(grepl("expected cell count", strsplit(res$text1$content, "\n")[[1]])), 1L)
     expect_equal(sum(grepl("expected cell count",
                            strsplit(res$text_summary$content, "\n")[[1]])), 1L)
     # the binary engine checks only p, never 1 - p: the rare category must still be caught
-    rare <- run_kp(kappa0 = 0.2, kappa1 = 0.8, props = "0.95, 0.05")
+    rare <- run_kp(kappa0 = 0.2, kappa1 = 0.8, props = "0.95, 0.05", showSummary = TRUE)
     expect_match(.kappa_notes(rare), "Sparse categories")
     expect_false(grepl("expected cell count", rare$text1$content))
     # and a comfortable design carries only the methodology block
@@ -236,7 +233,7 @@ test_that("sparse goodness-of-fit cells are judged on the cells of the published
     # (Altaye, Donner & Klar 2001 p.586): all absent / any disagreement / all present. Until
     # 2026-10-11 the unpooled 'exactly k of n' cells were judged, and 6 raters with a 5% finding
     # (unpooled cells 0.41, 0.016, 0.0003) was flagged although its smallest pooled count is 6.3.
-    six <- run_kp(kappa0 = 0.4, kappa1 = 0.6, props = "0.05", raters = "6")
+    six <- run_kp(kappa0 = 0.4, kappa1 = 0.6, props = "0.05", raters = "6", showSummary = TRUE)
     expect_equal(n_from(six), 316L)
     expect_false(grepl("Sparse categories", .kappa_notes(six)))
     # a genuinely sparse pooled cell is still flagged: 6 raters, 5% finding, kappa 0.2 -> 0.5,
@@ -390,7 +387,7 @@ test_that("the required sample size is its own Notes block, not the last sentenc
     # "Methodology." paragraph (six raters: 15 sentences), so a reader had to finish the method
     # statement to find the answer. Its own block sits after the warnings and before the
     # Methodology; the siblings keep their N out of the Methodology too.
-    blocks <- function(res) strsplit(res$methodology$content, "</div>", fixed = TRUE)[[1]]
+    blocks <- function(res) strsplit(res$methodology$content, "</p>", fixed = TRUE)[[1]]
     for (res in list(run_kp(),                                            # plain
                      run_kp(props = "0.05", raters = "6"))) {             # simulated N shown
         b   <- blocks(res)
@@ -409,7 +406,7 @@ test_that("the required sample size is its own Notes block, not the last sentenc
     none <- an$.__enclos_env__$private$.buildNotices(NA_real_, sparse = FALSE, outcome = 2L,
                                                      raters = 2L, kappa0 = 0.4, kappa1 = 0.6, power = 0.8)$html
     expect_false(grepl("Required sample size", none, fixed = TRUE))
-    expect_length(strsplit(none, "</div>", fixed = TRUE)[[1]], 1L)
+    expect_length(strsplit(none, "</p>", fixed = TRUE)[[1]], 1L)
 })
 
 
@@ -442,7 +439,7 @@ test_that("the two kappaSize panes say they hold the published-formula N", {
     # Both print kappaSize's "A minimum of N subjects are required", which is the published formula. When the
     # Notes give a larger simulated N (binary, 6 raters, 5% finding: 316 vs about 572), a pane titled
     # "Analysis result" read as the answer. Needs jmvtools::prepare() to reach R/kappaSizePower.h.R.
-    res <- run_kp(props = "0.05", raters = "6")
+    res <- run_kp(props = "0.05", raters = "6", showSummary = TRUE)
     expect_equal(res$text1$title, "Result by the Published Formula")
     expect_equal(res$text_summary$title, "Summary by the Published Formula")
     expect_match(res$text1$content, "A minimum of 316 subjects", fixed = TRUE)

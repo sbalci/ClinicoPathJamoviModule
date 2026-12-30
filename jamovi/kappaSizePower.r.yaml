@@ -4,6 +4,53 @@ title: Power Approach for the Number of Subjects Required
 jrs:   '1.1'
 
 items:
+    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the answer is a Table cell; text panes only explain it
+    - name:  resultTable
+      title: Required Sample Size
+      type:  Table
+      rows:  1
+      clearWith:
+          - outcome
+          - kappa0
+          - kappa1
+          - props
+          - raters
+          - alpha
+          - power
+      columns:
+          - name: outcome
+            title: Outcome levels
+            type: integer
+          - name: raters
+            title: Raters
+            type: integer
+          - name: props
+            title: Category proportions
+            type: text
+          - name: kappa0
+            title: "\u03ba\u2080"
+            type: number
+            format: zto
+          - name: kappa1
+            title: "\u03ba\u2081"
+            type: number
+            format: zto
+          - name: alpha
+            title: Alpha
+            type: number
+            format: zto
+          - name: power
+            title: Power
+            type: number
+            format: zto
+          - name: n
+            title: Required N
+            type: integer
+          - name: n_sim
+            title: Required N by simulation
+            type: integer
+            visible: false
+
     # Warnings are native jmvcore::Notice banners, inserted at run time by .renderNativeNotices();
     # they need no results item here (2026-12-19).
     # This panel keeps the answer sentence and the method text.
@@ -21,10 +68,12 @@ items:
 
     # Both engine panes print kappaSize's own sentence, "A minimum of N subjects are required", which is
     # the published-formula N. For a binary outcome the Notes can give a larger simulated N beside it, so
-    # the titles say which figure these panes hold.
+    # the titles say which figure these panes hold. The engine prints in English only, so both wait for
+    # showSummary; resultTable has the answer.
     - name:  text1
       title: Result by the Published Formula
       type:  Preformatted
+      visible: (showSummary)
       clearWith:
           - outcome
           - kappa0
@@ -37,6 +86,7 @@ items:
     - name:  text_summary
       title: Summary by the Published Formula
       type:  Preformatted
+      visible: (showSummary)
       clearWith:
           - outcome
           - kappa0

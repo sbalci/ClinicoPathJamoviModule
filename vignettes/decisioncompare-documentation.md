@@ -14,6 +14,9 @@
 
 ## 1a. Changelog
 
+- **Date**: 2026-12-30, meddecide 1.2.3
+- **Summary**: `cohortRole`, `samplingDesign` and `thresholdSource` are menus (default `unspecified`). `modelVersion`, `referenceDescription` and `targetDefinition` removed. Validation runs before any result is cleared, and the error text names the problem.
+
 - **Date**: 2026-11-07, meddecide 1.1.3
 - **Summary**: Added a `"missing"` note on `originalCrossTab` when rows with missing test or reference results are omitted from the original-data cross-tabulation. Added a `"levels"` note on `cTable1`/`cTable2`/`cTable3` naming the Reference Positive, Reference Negative, Test Positive, and Test Negative levels.
 
@@ -57,8 +60,6 @@ the unset internal option state, not optional arguments in the R wrapper.
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | `NULL` |  |
 | `referenceType` | `List` | `legacy` | Reference interpretation (`legacy` = not specified, `disease`, `consensus`, `method`) |
-| `referenceDescription` | `String` | `''` | Comparator description |
-| `targetDefinition` | `String` | `''` | Target definition |
 | `gold` | `Variable` | `NULL` | Reference / comparator |
 | `goldPositive` | `Level` | `NULL` | Reference positive level |
 | `goldNegative` | `Level` | `NULL` | Reference negative level (required) |
@@ -92,10 +93,9 @@ the unset internal option state, not optional arguments in the R wrapper.
 | `showReportSentence` | `Bool` | `FALSE` | Report sentence |
 | `showDescriptiveReport` | `Bool` | `FALSE` | Descriptive report templates |
 | `showValidationContext` | `Bool` | `FALSE` | Validation context (shows `validationContext`) |
-| `cohortRole` | `String` | `''` | Cohort role (displayed only, not validated) |
-| `samplingDesign` | `String` | `''` | Sampling design (displayed only, not validated) |
-| `thresholdSource` | `String` | `''` | Threshold source (displayed only, not validated) |
-| `modelVersion` | `String` | `''` | Model version (displayed only, not validated) |
+| `cohortRole` | `List` | `unspecified` | Cohort role (displayed only, not validated) |
+| `samplingDesign` | `List` | `unspecified` | Sampling design (displayed only, not validated) |
+| `thresholdSource` | `List` | `unspecified` | Threshold source (displayed only, not validated) |
 | `analysisUnit` | `String` | `''` | Unit of observation (displayed only, not validated) |
 
 ## 3. Results Definition (`.r.yaml`)
@@ -133,7 +133,7 @@ the unset internal option state, not optional arguments in the R wrapper.
 | `comparatorDifferences` | `Table` | `Paired agreement differences` | consensus/method with `statComp`; McNemar, Newcombe CI, Holm over pair x metric |
 | `comparatorStrata` | `Table` | `Agreement by stratum` | consensus/method with `stratify` |
 | `comparatorPlot` / `comparatorRadar` / `comparatorHeatmap` | `Image` | `Comparator agreement (...)` | consensus/method with `plot` / `radarplot` / `heatmap` |
-| `validationContext` | `Table` | `Validation context` | With `showValidationContext`: the five provenance strings plus `referenceType`/`referenceDescription`, filled by `.dvProvenance()` from `.init()`; displayed only, not validated (all modes) |
+| `validationContext` | `Table` | `Validation context` | With `showValidationContext`: the four provenance settings plus `referenceType`, filled by `.dvProvenance()` from `.init()`; displayed only, not validated (all modes) |
 
 ## 4. Architecture & Data Flow Diagram
 

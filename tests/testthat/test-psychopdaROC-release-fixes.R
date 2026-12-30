@@ -49,7 +49,7 @@ test_that("PR-02 the tie note names the shown cut's J and the maximum J", {
   r <- .rfROC_run(d)
   t <- r$resultsTable$get("x")
   expect_equal(t$asDF$cutpoint, 3)
-  expect_match(.rfROC_notes(t), "tie for the best youden (0.333): 2, 4. The cut-point shown, 3,", fixed = TRUE)
+  expect_match(.rfROC_notes(t), "tie for the best youden (0.333): 2, 4. The cutoff shown, 3,", fixed = TRUE)
   expect_match(.rfROC_notes(t), "its youden is 0.167", fixed = TRUE)
 })
 

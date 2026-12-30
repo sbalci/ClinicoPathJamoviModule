@@ -45,14 +45,6 @@ children:
     children:
       - type: ComboBox
         name: referenceType
-      - type: TextBox
-        name: referenceDescription
-        format: string
-        width: large
-      - type: TextBox
-        name: targetDefinition
-        format: string
-        width: large
   - type: CollapseBox
     label: Analysis Options
     collapsed: true
@@ -151,21 +143,14 @@ children:
     children:
     - type: CheckBox
       name: showValidationContext
-    - type: TextBox
+    - type: ComboBox
       name: cohortRole
-      format: string
       enable: (showValidationContext)
-    - type: TextBox
+    - type: ComboBox
       name: samplingDesign
-      format: string
       enable: (showValidationContext)
-    - type: TextBox
+    - type: ComboBox
       name: thresholdSource
-      format: string
-      enable: (showValidationContext)
-    - type: TextBox
-      name: modelVersion
-      format: string
       enable: (showValidationContext)
     - type: TextBox
       name: analysisUnit
