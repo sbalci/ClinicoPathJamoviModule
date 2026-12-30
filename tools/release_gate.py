@@ -952,6 +952,9 @@ assert not _conversions_compatible('%s at %.2f', '%.2f ile %s')             # re
 assert not _conversions_compatible('%1$s, %1$s', '%s, %s')                  # 1 argument, 2 slots
 
 
+_BRACED = re.compile(r'\{\w+\}')
+
+
 def check_i18n_po_formats():
     """A translated sprintf template must keep the msgid's conversions. tr.po rendered "50%%" as
     "%%%50", which leaves "%50'" - sprintf() stops with "unrecognised format specification" in
@@ -959,6 +962,11 @@ def check_i18n_po_formats():
     bad = []
     for p in sorted(glob.glob('jamovi/i18n/*.po')):
         for msgid, msgstr in _po_entries(p):
+            # a {name} the msgid lacks is never filled and prints as typed: decision's {analysed} for
+            # {analyzed}, 2026-12-30. Leaving one out can be deliberate, so only extra names count.
+            if set(_BRACED.findall(msgstr)) - set(_BRACED.findall(msgid)) and _BRACED.search(msgid):
+                bad.append('%s: %s' % (os.path.basename(p), msgid[:50]))
+                continue
             if not (_FMT.search(msgid) or '%%' in msgid):
                 continue
             strip = lambda s: re.sub('%%', '', s)
@@ -969,7 +977,7 @@ def check_i18n_po_formats():
         # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: seven reordered
         # templates threw on affected branches. The eighth swapped numeric arguments
         # in isolation and missed lookup at runtime. Keep both cases blocking.
-        FAIL.append('%d translations do not keep their sprintf conversions (may raise errors '
+        FAIL.append('%d translations do not keep their sprintf conversions or {placeholders} (may raise errors '
                     'or display wrong values when used): %s' % (len(bad), '; '.join(cap(bad, 6))))
     print('  translation format specifiers: %d mismatched' % len(bad))
 
@@ -1616,6 +1624,7 @@ def _report(key, label, hits, warn, fail=False):
     print('  %s: %d (%d shipped)' % (label, len(hits), len(ship)))
 
 
+@functools.lru_cache(maxsize=None)
 def _bodies(src):
     """{method name: body} for an R6 .b.R source with comments removed."""
     heads = list(_METHOD.finditer(src))
@@ -1623,9 +1632,15 @@ def _bodies(src):
              src.count('\n', 0, h.end()) + 1) for i, h in enumerate(heads)]
 
 
+@functools.lru_cache(maxsize=None)
+def _uncommented(path, _stamp):
+    return re.sub(r'(?m)^[ \t]*#.*$', '', open(path, encoding='utf-8', errors='replace').read())
+
+
 def _b_sources():
     for p in sorted(glob.glob('R/*.b.R')):
-        yield p, os.path.basename(p)[:-4], re.sub(r'(?m)^[ \t]*#.*$', '', open(p, encoding='utf-8', errors='replace').read())
+        st = os.stat(p)     # the cache follows the file, so a changed or replaced one is read again
+        yield p, os.path.basename(p)[:-4], _uncommented(os.path.abspath(p), (st.st_mtime_ns, st.st_size, st.st_ino))
 
 
 def _options(name):
@@ -1638,8 +1653,15 @@ _HELP_METHOD = re.compile(r'instruction|intro|welcome|guide|help|about|glossary|
 
 # A cell that splices anything but a translated literal is a computed value, whatever the method is called.
 _DATA_CELL = re.compile(r'<t[dh]\b[^>]*>\s*\\?["\']\s*,\s*(?!\s|\.\(|\.fmt\(|jmvcore::format\(|["\'])')
-_PRINTED = re.compile(r'setContent\(\s*paste0?\(\s*(?:utils::)?capture\.output\(\s*print\(')
+# Captured console text, wherever it goes next (a variable, a helper's return value). dput()/str() write
+# code or a log, and `x <- ...`, `{` and type = "message" silence a call rather than print an object.
+_PRINTED = re.compile(r'capture\.output\(\s*(?!(?:utils::)?(?:dput|str)\(|[\w.$]+\s*<-|\{|invisible\(|type\s*=|file\s*=)')
 _TOPLEVEL = re.compile(r'^(\.?[A-Za-z_][\w.]*)\s*<-\s*function\s*\(', re.M)
+
+
+def _printed_on_purpose(name, method):
+    src = open('R/%s.b.R' % name, encoding='utf-8', errors='replace').read()
+    return bool(re.search(r'#\s*printed-output:\s*%s\s+\S' % re.escape(method), src))
 
 
 def check_html_tables():
@@ -1651,7 +1673,11 @@ def check_html_tables():
     2026-11-20 jsurvival [HIGH] read 0 here against four site groups, through three blind spots:
     a method NAMED ...Guide that fills cells with computed values (now counted by its data cells),
     a file-level helper outside R/*.b.R (now scanned, shipped when a shipped analysis calls it),
-    and a printed model object in a Preformatted (capture.output(print(x)) into setContent)."""
+    and a printed model object in a Preformatted (capture.output(print(x)) into setContent).
+    2026-12-29 meddecide [HIGH]/[MEDIUM] read 0 against four analyses: the pattern wanted the print()
+    inside the setContent() call, but psychopdaROC printed in a helper and the three kappa planners
+    captured into a variable first. Any captured print counts now. Package output the user asks for,
+    beside a Table that already holds the answer, is declared in the .b.R: `# printed-output: <method> <why>`."""
     hits = []
     b_src = {name: src for p, name, src in _b_sources()}
     for name, src in b_src.items():
@@ -1661,7 +1687,7 @@ def check_html_tables():
                 k = len(_DATA_CELL.findall(body))
             if k:
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, k)))
-            if _PRINTED.search(body):
+            if _PRINTED.search(body) and not _printed_on_purpose(name, meth):
                 hits.append((_shipped(name), '%s::%s (printed)' % (name, meth)))
     for p in sorted(glob.glob('R/*.R')):
         if p.endswith(('.b.R', '.h.R')):
@@ -2508,6 +2534,221 @@ def check_control_sentencecase():
             'analyses have Title Case TextBox/ComboBox/CheckBox labels (check .a.yaml titles too; section 12)')
 
 
+# ---- 2026-12-29 meddecide (round 11): every class below read 0 or had no check when the reviewer found it.
+
+_INIT_SAFE_ITER = re.compile(r'self\$options\$\w+')
+
+
+_FOR = re.compile(r'\bfor\s*\(\s*\w+\s+in\s+')
+
+
+def _close(code, pos, pair):
+    """Index just past the bracket that closes the one opened before `pos`."""
+    d = 1
+    for m in re.compile('[%s]' % re.escape(pair)).finditer(code, pos):
+        d += 1 if m.group() == pair[0] else -1
+        if not d:
+            return m.end()
+    return len(code)
+
+
+def _reach(body, root):
+    """Methods reachable from `root` through private$.method() calls, root included."""
+    seen, todo = {root}, [root]
+    while todo:
+        for c in _CALL.findall(body.get(todo.pop(), '')):
+            if c in body and c not in seen:
+                seen.add(c)
+                todo.append(c)
+    return seen
+
+
+_DATA_ITER = re.compile(r'head\(|\bmax_|max[A-Z]|levels|cluster', re.I)   # case lists, factor levels: from the data
+
+
+def _option_iterator(expr, text):
+    """TRUE when a for() iterates over something the options alone fix: an option, a name list held for
+    the selected variables, or pairs of them."""
+    src = r'names\((?:private\$\.)?\w*(?:Results|Vars|Predictors|Markers|List)\)|combn\(|(?:ncol|names)\(ratings\w*\)|\bn_raters\b'
+    if _DATA_ITER.search(expr):
+        return False
+    if _INIT_SAFE_ITER.search(expr) or re.search(src, expr):
+        return True
+    for v in set(re.findall(r'[A-Za-z_]\w*', expr)) - {'seq_along', 'seq_len', 'length', 'nrow', 'ncol', 'names', 'unique', 'in'}:
+        for m in re.finditer(r'\b%s\s*(?:<-|=)\s*([^\n]+)' % re.escape(v), text):
+            if _INIT_SAFE_ITER.search(m.group(1)) or re.search(src, m.group(1)):
+                return True
+    return False
+
+
+def check_option_rows_in_run():
+    """One row per selected variable (or per pair) is known from the options, so it belongs in .init()
+    (section 6). check_init_row_structure sees only literal and counter keys; this one looks at the
+    loop: an addRow() outside .init()'s reach, inside a for() over an option or a per-variable list,
+    on a table .init() never touches. Named by 2026-12-29 meddecide [MEDIUM] at 26 sites.
+    ponytail: text-level; a list built through two helpers is missed. The runtime test
+    (test-zzz-init-row-structure-runtime.R) is the proof."""
+    hits = []
+    for p, name, src in _b_sources():
+        body = {m: b for m, b, _ in _bodies(src)}
+        if '.run' not in body:
+            continue
+        init = _reach(body, '.init') if '.init' in body else set()
+        init_src = '\n'.join(body.get(m, '') for m in init)
+        found = set()
+        for meth, text in body.items():
+            if meth in init or '$addRow' not in text:
+                continue
+            code = _R_TOKEN.sub(lambda t: ' ' * len(t.group()) if t.group().startswith('#')     # brackets in strings
+                                else t.group()[0] + 'x' * (len(t.group()) - 2) + t.group()[-1], text)  # do not nest
+            loops = []
+            for f in _FOR.finditer(code):
+                j = _close(code, f.end(), '()')
+                b = re.compile(r'\s*\{').match(code, j)
+                if b:
+                    loops.append((j, _close(code, b.end(), '{}'), text[f.end(): j - 1], f.start()))
+            for a in re.finditer(r'([\w.$\[\]"]+)\s*\$addRow\s*\(', code):
+                around = [(q, e) for lo, hi, e, q in loops if lo < a.start() < hi]
+                if not around:
+                    continue
+                ref = text[a.start(1): a.end(1)]
+                t = re.search(r'\$(\w+)$', ref)
+                table = t.group(1) if t else (re.findall(r'\b%s\s*<-\s*self\$results(?:\$\w+)*\$(\w+)' % re.escape(ref), text) or [ref])[-1]
+                if re.search(r'\b%s\b' % re.escape(table), init_src):
+                    continue
+                # every open loop must be fixed by the options; a literal list (`c("auc", ...)`) is
+                if all(re.match(r'\s*c\(\s*["\']', e) or _option_iterator(e, text[:q]) for q, e in around):
+                    found.add(table)
+        if found:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(sorted(found)))))
+    _report('option_rows_in_run', 'tables whose per-variable rows are added in .run()', hits,
+            'analyses add one row per selected variable in .run() instead of .init() (section 6)', fail=True)
+
+
+_WIPE = re.compile(r'\bitem\$clear\(\)|\$setState\(\s*NULL|\.deleteTableRows\(|\$deleteRows\(\)|\$setContent\(\s*["\'](?:<div>\s*</div>)?["\']\s*\)')
+_WIPER = re.compile(r'\.(?:clear|reset|blank|empty)', re.I)
+
+
+def check_cleared_before_validation():
+    """.run() that empties results and only then reaches a reject(): jamovi greys the previous results
+    under the error, so they have to be there still (section 5). check_error_presentation compares two
+    positions inside one method; this follows private$.helper() calls from .run()
+    (2026-12-29 meddecide [MEDIUM]: psychopdaROC, lassologistic, enhancedROC, decisioncompare, agreement)."""
+    hits = []
+    for p, name, src in _b_sources():
+        body = {m: b for m, b, _ in _bodies(src)}
+        run = body.get('.run')
+        if not run:
+            continue
+        wipe = {m for m, b in body.items() if _WIPER.match(m) and _WIPE.search(b)}
+        rej = {m for m, b in body.items() if re.search(r'(?<![\w.$])(?:jmvcore::)?reject\(', b)}
+        val = {m for m in body if re.search(r'valid|check', m, re.I) and _reach(body, m) & rej}
+        ev = [(m.start(), 'w') for m in re.finditer(r'\bitem\$clear\(\)|\bitem\$setState\(\s*NULL', run)]
+        for m in _CALL.finditer(run):
+            if m.group(1) in wipe:
+                ev.append((m.start(), 'w'))
+            elif m.group(1) in val:
+                ev.append((m.start(), 'v'))
+        ev += [(m.start(), 'v') for m in re.finditer(r'(?<![\w.$])(?:jmvcore::)?reject\(', run)]
+        ev.sort()
+        w = [x for x, k in ev if k == 'w']
+        near = any(_WIPE.search(b[max(0, r.start() - 700): r.start()]) and
+                   not re.search(r'\breturn\(|\belse\b|= function', b[max(0, r.start() - 700): r.start()][_WIPE.search(b[max(0, r.start() - 700): r.start()]).end():])
+                   for b in body.values() for r in re.finditer(r'(?<![\w.$])(?:jmvcore::)?reject\(', b))
+        if near or w and any(k == 'v' and x > w[0] for x, k in ev):
+            hits.append((_shipped(name), name))
+    _report('cleared_before_validation', 'results emptied in .run() before validation ends', hits,
+            'analyses empty their results before the last validation, so an error shows over a blank pane (section 5)')
+
+
+def check_generic_error_text():
+    """The message of stop()/reject() is what jamovi prints over the greyed results. "Validation failed"
+    tells the reader nothing they can act on (2026-12-29 meddecide [LOW] decisioncompare, 12 sites)."""
+    pat = re.compile(r'\b(?:stop|reject)\(\s*(?:jmvcore::)?(?:\.\(\s*)?["\'](?:(?:input |data |option )?validation (?:failed|error)|'
+                     r'(?:an? )?(?:error|failed|invalid(?: input| data)?|analysis failed))[.!]?["\']', re.I)
+    hits = []
+    for p, name, src in _b_sources():
+        n = len(pat.findall(src))
+        if n:
+            hits.append((_shipped(name), '%s (%d)' % (name, n)))
+    _report('generic_error_text', 'errors that do not say what is wrong', hits,
+            'analyses stop with a message that does not name the problem', fail=True)
+
+
+def check_untitled_tables():
+    """A Table with `title: ''` cannot be referred to once exported (2026-12-29 meddecide [LOW])."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        tl = []
+        _tables(_safe_yaml(p) or {}, tl)
+        bad = [t['name'] for t in tl if not str(t.get('title') or '').strip()]
+        if bad:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(bad))))
+    _report('untitled_tables', 'Table results with an empty title', hits, 'analyses have a Table without a title', fail=True)
+
+
+def check_answer_without_table():
+    """An analysis that prints numbers but declares neither a Table nor an Image has only text to copy
+    (2026-12-29 meddecide [MEDIUM]: the three kappa planners)."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        kinds = {d.get('type') for d in _dicts(_safe_yaml(p) or {})}
+        if kinds & {'Html', 'Preformatted', 'Text'} and not kinds & {'Table', 'Image'}:
+            hits.append((_shipped(name), name))
+    _report('answer_without_table', 'analyses whose only results are text', hits,
+            'analyses give their answer only as text; add a results Table (section 26)', fail=True)
+
+
+# One concept, one spelling per module. The first form of each row is the one we write.
+_VARIANTS = [('cutoff', r'\bcut-?points?\b|\bcut-offs?\b'), ("Youden's index", r"\bYouden[ -][Ii]ndex\b")]
+
+
+def check_term_variants():
+    """2026-12-29 meddecide [LOW]: one concept in four spellings (cutoff, cutpoint, cut-off, cut-point), and
+    "Youden index" beside "Youden's index". Reads the shipped msgids, i.e. everything a user sees."""
+    p = 'jamovi/i18n/catalog.pot'
+    if not os.path.exists(p):
+        return
+    msgs = _pot_msgids(p)
+    for keep, pat in _VARIANTS:
+        bad = [m for m in msgs if re.search(pat, m, re.I if keep == 'cutoff' else 0)]
+        if bad and any(re.search(re.escape(keep), m, re.I) for m in msgs):
+            WARN.append('%d strings spell "%s" another way in the same module (section 12): %s' % (
+                len(bad), keep, ' | '.join(repr(b[:60]) for b in cap(bad, 3)[:6])))
+        print('  strings not using "%s": %d' % (keep, len(bad)))
+
+
+def check_boxed_status():
+    """Status text in a coloured div beside native notices: say it once, as a Notice (section 13;
+    2026-12-29 meddecide [LOW]: enhancedROC, kappaSizeCI, kappaSizePower). The box style is often kept in a
+    variable or a one-line helper, so the style and the word are looked for within one method."""
+    hits = []
+    for p, name, src in _b_sources():
+        for meth, body, _ in _bodies(src):
+            if _HELP_METHOD.search(meth):
+                continue
+            if re.search(r'<div style=["\'\\]+[^>]*(?:border-left|border:)[^>]*>', body) and \
+                    re.search(r'<b>["\']?,?\s*\.\(["\'](?:Note|Warning|Caution|Important|Error)|<(?:b|strong)>(?:Note|Warning|Caution|Important|Error)\b|Not Generated|Not Available', body):
+                hits.append((_shipped(name), '%s::%s' % (name, meth)))
+    _report('boxed_status', 'status messages drawn as coloured boxes', hits,
+            'methods draw a note or warning as a styled <div> instead of a Notice (section 13)')
+
+
+def check_run_length():
+    """Over 1,000 lines nobody can see what runs before validation and what after
+    (2026-12-29 meddecide [LOW]: five analyses). Lines of code, comments and blanks left out."""
+    hits = []
+    for p, name, src in _b_sources():
+        for meth, body, _ in _bodies(src):
+            n = sum(1 for l in body.split('\n') if l.strip())
+            if meth == '.run' and n > 1000:
+                hits.append((_shipped(name), '%s (%d)' % (name, n)))
+    _report('run_length', '.run() over 1,000 lines', hits, 'analyses have a .run() of over 1,000 lines; split validate / compute / populate')
+
+
+
 if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
@@ -2524,7 +2765,9 @@ if __name__ == '__main__':
                check_setnote_errors, check_uyaml_structure, check_plot_theme_option,
                check_label_notation, check_text_number_cells, check_notice_myths,
                check_untranslated_prose, check_reject_positional, check_reject_swallowed,
-               check_render_state_and_data):
+               check_render_state_and_data, check_option_rows_in_run, check_cleared_before_validation,
+               check_generic_error_text, check_untitled_tables, check_answer_without_table, check_term_variants,
+               check_boxed_status, check_run_length):
         try:
             fn()
         except Exception as e:

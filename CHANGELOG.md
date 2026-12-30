@@ -5,6 +5,60 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-30 — library audit round 11 (meddecide): the unnamed siblings of a fixed list
+
+### A class fixed at the named sites came back at the others
+
+- **Failure mode.** Five of fifteen findings on meddecide 1.2.2 were sites that round 8 had not named: rows added
+  per marker in `.run()`, results emptied before validation, a printout beside a table, notes in coloured
+  boxes, descriptive text fields. The gate read 0 blocking.
+- **Detection signal.** The library reviewer (`2026-12-29 meddecide`, 1 HIGH, 3 MEDIUM). The guide itself said that no
+  static check could see the row class and the wording class. A crude check found 25 tables and 167 strings
+  in minutes.
+- **Prevention rule.** Before writing "no check can see this", try one on the audited build and compare it with the
+  reviewer's list. Enforced by `check_option_rows_in_run`, `check_answer_without_table`,
+  `check_generic_error_text`, `check_untitled_tables` (FAIL) and `check_cleared_before_validation`,
+  `check_term_variants`, `check_boxed_status`, `check_run_length` (WARN); guide sections 5, 6, 12, 13, 18, 26.
+
+### A mistyped setting emptied the whole pane
+
+- **Failure mode.** `.run()` cleared every result at the top and refused the setting hundreds of lines later, in
+  another method. jamovi greys the previous results under an error, but there were none left.
+- **Detection signal.** Fill the results, set one invalid option, run again, compare. Five analyses failed it.
+- **Prevention rule.** `.run()` checks everything first, then clears, then computes. Warnings raised while checking
+  are held back until the check has passed.
+
+### Text options turned into menus stop saved files that hold text
+
+- **Failure mode.** A `List` option rejects any saved value that is not one of its names, the old empty default
+  included. Every saved analysis with that option would have stopped with an error on re-run.
+- **Detection signal.** Construct the options with the old saved value and run, for `""` and for real text.
+- **Prevention rule.** When changing an option's type, map the old values before jmvcore checks them
+  (`.dvRestoreContextMenus()`), show typed text once more, and say so in `NEWS.md`.
+
+### A translation run is not finished when the catalog compiles
+
+- **Failure mode.** Changing "cutpoint" to "cutoff" orphaned 64 finished Turkish sentences in one analysis.
+- **Prevention rule.** Re-key `tr.po` with the same transformation that changed the source, then list what is still
+  untranslated and new since the last release. Do not count strings that never had a translation.
+- A `{name}` the msgid does not have is never filled. `decision`'s Turkish said `{analysed}` for `{analyzed}`, so the
+  reader saw the braces. `check_i18n_po_formats` (**FAIL**) now compares the names; it was reading `%` conversions only.
+
+### A cache in the release gate broke the gate's own test
+
+- **Failure mode.** Caching the list of source files made `tools/release_gate.py` faster, and made it keep reading a file that
+  had been removed. The module readings were right; `tools/test_release_gate.py` was not run after the change.
+- **Prevention rule.** Run `python3 tools/test_release_gate.py` after every edit to the gate. The cache now follows each file's
+  modification time, and the checks of this round have a faulty and a clean example there.
+
+### `roxygenise()` deleted 1,513 help pages through a symlink
+
+- **Failure mode.** A scratch copy of the package had `man/` symlinked to the umbrella's. roxygen removes every page it
+  did not write, so it emptied the real folder.
+- **Detection signal.** `git status` listed 1,513 deleted `.Rd` files. All were restored from git. The one page
+  with uncommitted edits (`psychopdaROC.Rd`) is generated and was regenerated.
+- **Prevention rule.** A scratch tree gets its own empty `man/`. Never symlink a folder that a generator writes to.
+
 ## 2026-12-23 — meddecide 1.2.0 second pre-release review
 
 ### A variable dropped in a refactor crashes only on the error path

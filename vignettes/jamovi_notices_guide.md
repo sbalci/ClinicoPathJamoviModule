@@ -3225,3 +3225,14 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
   not by three fixed names. A panel kept on purpose beside the table it qualifies is waived in
   the `.r.yaml` with `# notice-panel: <item name> <why>`.
 
+### Round 11 additions (2026-12-29 meddecide [LOW])
+
+- **The useful sentence belongs in the error.** `decisioncompare` put the explanation in a notice and stopped with
+  "Validation failed". jamovi prints the error text over the greyed results, so pass the whole sentence to
+  `jmvcore::reject()`: which setting is wrong, and where to change it. `check_generic_error_text` (**FAIL**).
+- **Say each status once.** A refusal that appears as a red box, a notice and a table note is one notice.
+  Boxes inside a report or method panel are easy to miss, because they are not result items:
+  `check_boxed_status` (WARN) looks for a bordered `<div>` with a bold Note or Warning.
+- **"These results are from the previous run" is a WARNING**, not a line in a settings summary.
+- **Warnings raised while checking settings** must not survive a rejection. Validate first, then clear, then warn
+  (review guide section 5).

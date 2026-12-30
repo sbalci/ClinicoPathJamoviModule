@@ -20,6 +20,7 @@ reviewer against this project's submodules, with external learning sources ident
 | `jamovi-library-audit/2026-10-23 jamovi library meddecide 1-1-2 is on its way.md` | meddecide (round 8; the first round to inspect the options panels and results, 20 findings on a build the gate called clean) | 2026-10-23 |
 | `jamovi-library-audit/2026-11-20 jsurvival.md` | jsurvival 1.1.5 (round 9; "on its way" email, six findings, one HIGH on a build whose gate read 0 for that class) | 2026-11-20 |
 | `jamovi-library-audit/2026-12-05 jjstatsplot.md` | jjstatsplot 1.1.9 (round 10; "on its way" email on `cfe895f`, eight findings: 1 HIGH, 1 MEDIUM, 6 LOW; report dated 2026-12-03) | 2026-12-03 / 2026-12-05 |
+| `jamovi-library-audit/2026-12-29 meddecide.md` | meddecide 1.2.2 (round 11; "on its way" email on `c7e89a6`, fifteen findings: 1 HIGH, 3 MEDIUM, 10 LOW, 1 INFO, on a build the gate read as 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
 | User-supplied `2026-10-03 jYS.md` and `MODIFICATIONS_REPORT_EN.md` | external jYS 1.1.5; audit plus remediation account, not our closure evidence | 2026-10-03 / 2026-10-10 |
 
 Every rule below is something the reviewer *actually raised*, on real files, with
@@ -91,8 +92,8 @@ grep -n "setVisible(FALSE)" R/*.b.R      # each hit must be option-driven
 #    the bare grep is 620 hits umbrella-wide and so is never read: most are one
 #    extra conditional row on top of an .init() skeleton, which does not blink.
 #    release_gate.py check_init_row_structure (item 9) asks the table-level
-#    question instead - 1 shipped hit across all five modules on 2026-09-23.
-python3 tools/release_gate.py --root ../<Module> | grep "fixed rows built"
+#    question instead; check_option_rows_in_run asks what the loop runs over.
+python3 tools/release_gate.py --root ../<Module> | grep -E "fixed rows built|per-variable rows"
 
 # 6. Bare warning() reaching a user-relevant condition                   [MEDIUM]
 grep -n "^\s*warning(" R/*.b.R
@@ -315,6 +316,13 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 37 | `paste()` / single-word `ifelse()` splicing `.()` fragments without interior padding | JJ 7 sites → 0 post-implement, CPD 2, OP/MD/JS 0; `check_i18n_splices` WARN | LOW |
 | 38 | R-formatted numbers pushed into `type: text` table columns | R2 JJ, R8 MD, R10 JJ (`linechart`, `lollipop`, plus indirect `list()` in `jjsegmentedtotalbar::detailed_stats`) → 0 shipped across all five siblings since 2026-12-05 (2 unshipped debt); `check_text_number_cells` **FAIL** | LOW |
 | 39 | Non-3-part semver `minApp` (YAML float `28.0` crashes `jamovi-compiler`) or CRAN-snapshot dependency floor exceeding `minApp` (`ggforce >= 0.5.0` vs jamovi 2.7's `0.4.2`) | JJ 1.1.9 maintainer build feedback (2026-12-05) → `minApp: 28.0.0`, 0 across all six trees; `check_min_app` **FAIL** | HIGH (build break) |
+| 40 | One row per selected variable (or per pair) added in `.run()` under a computed key | MD 25 tables in `enhancedROC`, `psychopdaROC` and `agreement` (round 11; the §6 class for the fifth round in this module) → 0 shipped in all five modules; `check_option_rows_in_run` **FAIL** | MEDIUM |
+| 41 | Results emptied in `.run()` before the last validation | MD 5 (round 11) → 0; still open elsewhere: CPD 9, JJ 9, OP 4, JS 2; `check_cleared_before_validation` WARN | MEDIUM |
+| 42 | An analysis whose answer exists only as text | MD 3 (kappa planners, round 11) → 0 everywhere; `check_answer_without_table` **FAIL** | MEDIUM |
+| 43 | An error whose text names no problem ("Validation failed") | MD 1 analysis, 12 sites (round 11) → 0 everywhere; `check_generic_error_text` **FAIL** | LOW |
+| 44 | `title: ''` on a Table | MD 7 tables (round 11) → 0 everywhere; `check_untitled_tables` **FAIL** | LOW |
+| 45 | One concept in several spellings (cutoff, cutpoint, cut-off, cut-point; Youden index) | MD 132 and 35 strings (round 11) → 0; JS 170, CPD 31, OP 10, JJ 3; `check_term_variants` WARN | LOW |
+| 46 | A note or refusal drawn as a coloured box beside native notices | MD 4 methods (round 11) → 0; OP 2, CPD 2, JJ 2, JS 1; `check_boxed_status` WARN | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -642,6 +650,39 @@ audited meddecide build: 6 hits = the reviewer's
 undoes looks like an onboarding panel to any static rule, so checklist item 4 still needs a
 reader for each `setVisible(FALSE)` (21 in meddecide).
 
+### Round 11: emptied at the top, refused at the bottom (2026-12-29 meddecide [MEDIUM])
+
+Round 8 fixed the analyses that blanked a panel in the line before `reject()`. The same thing
+survived in five analyses at a distance: a loop over `self$results$items` at the start of `.run()`
+cleared every table and plot, and the first `reject()` came a few hundred lines or two helpers later.
+The user mistypes one setting and the whole pane collapses, then rebuilds once the setting is right.
+
+**The rule:** `.run()` has three parts in this order.
+
+```r
+.run = function() {
+    checked <- private$.checkSettings()   # every reject() lives here; touches no result
+    if (is.null(checked)) return()        # not configured yet: say what to choose
+    private$.startRun()                   # the only place that clears
+    private$.computeAndFill(checked)
+}
+```
+
+Two things to know when splitting an existing method:
+
+- A validator that raises warnings on its way must not show them if it then rejects. `psychopdaROC`
+  holds them back while `private$.checking` is TRUE.
+- Checks that need prepared data (a class with one case, a subgroup level with none) belong in the
+  first part too. Prepare the data there and hand it over; do not prepare it twice.
+
+**Enforce it:** `check_cleared_before_validation` (WARN) follows calls out of `.run()` and compares the first
+clearing with the last validation. On the audited build it finds `agreement`, `lassologistic` and
+`psychopdaROC`; it misses `enhancedROC` (clears through a named list of panels) and `decisioncompare`
+(clears inside a helper called for another reason). The proof is a run-time test: fill the results, set one
+invalid option, run again, and require the results to be identical (meddecide audit test, "a refused
+... run leaves the previous results untouched"). Open in shipped analyses of other modules on
+2026-12-30: ClinicoPathDescriptives 9, jjstatsplot 9, OncoPath 4, jsurvival 2.
+
 ---
 
 ## 6. Rule: row structure that isn't result-dependent belongs in `.init()`
@@ -750,6 +791,21 @@ This is also the likelier source of the "blink" the same report attributes to mi
 (*inferred* from `Table$fromProtoBuf`, not observed in the client): cells are restored only for
 rows that exist after `.init()`, so a `rows: 0` table refilled by `addRow()` in `.run()` starts
 empty on **every** re-run, display toggle or not.
+
+**Round 11 (2026-12-29 meddecide [MEDIUM]), the fifth round for this module.** The reviewer listed 26 more
+`addRow()` sites in `enhancedROC`, `psychopdaROC` and `agreement`, and wrote that they should have listed them
+in round 8. So should we: round 8 fixed eight named tables and wrote that a static rule cannot see the
+rest. It can see most of them. `check_option_rows_in_run` (**FAIL**) asks what the loop around the
+`addRow()` runs over: an option, a list held per selected variable, or pairs of them. On the audited build it
+finds 25 tables. Lists drawn from the data (factor levels, thresholds, cases) are left alone. What the
+conversion taught:
+
+- **A row that cannot be computed stays.** Give it `""` in every value cell and a footnote on its label
+  with the reason, instead of leaving it out and raising a banner. A reader then sees which marker failed.
+- **Subgroups come from the factor's levels, not from the rows.** A level nobody has keeps its row with
+  "no analyzed observations".
+- **Use one function for the keys**, called from `.init()` and again wherever the run clears its tables.
+- **An order that depends on the result** (a ranking by kappa) stays in `.run()`.
 
 ### Related: don't push numbers through a text column
 
@@ -1398,6 +1454,21 @@ Three label gaps surfaced on `jjstatsplot` 1.1.9 (`cfe895f`):
   manual sweep), ClinicoPathDescriptives 26 (now includes `alluvial.a.yaml:216` `easyalluvial`),
   jsurvival 2, OncoPath 1 (`pathagreement.b.R:6105`), meddecide 0.
 
+### Round 11: one concept, one word (2026-12-29 meddecide [LOW])
+
+Four analyses wrote "cutoff", "cutpoint", "cut-off" and "cut-point" for the same thing, and two of them mixed
+several. The project writes **cutoff** and **Youden's index**. Other points from the same finding:
+
+- A Table needs a title, also when it is the only one under a heading: exported, it has no heading.
+- A level given as a proportion beside levels given as percentages states its unit in the label. Changing
+  the scale of a saved option would change the meaning of saved files, so change the label.
+- A group heading and the control under it do not share a label.
+- Relabelling orphans translations: re-key `tr.po` with the same transformation, then run
+  `tools/i18n_carry_translations.py`.
+
+**Enforce it:** `check_untitled_tables` (**FAIL**) and `check_term_variants` (WARN, reads the msgids of the
+catalog). The unit and repeated-label points need a reader.
+
 ### Native controls for the value's shape (2026-10-23 meddecide [MEDIUM]/[LOW])
 
 The panel is part of the analysis. The reviewer's stance, stated once in the report: if the native
@@ -1700,6 +1771,16 @@ saves each converted analysis through every warning and stop. A panel that belon
 that the user opens with an option, is not a notice channel: record the decision in the `.r.yaml`
 as `# notice-panel: <item name> <why>` and the check stops counting it. Known ceiling: a warning
 panel whose name and title are both neutral (`tableone`'s `assumptions`) is still not seen.
+
+**Round 11 (2026-12-29 meddecide [LOW]).** A module that read "native 15, 0 dual" still drew a red "Not Generated"
+box and three blue "Note:" boxes, because the check looks at result items and these sat inside a report or a
+method panel. `check_boxed_status` (WARN) looks for a bordered `<div>` and a bold Note/Warning word in one
+method. Say each status once. If the same reason appears in a notice, a panel and a table note, keep the
+notice. "These results are from the previous run" is a WARNING, never a plain line in a summary.
+
+The same report found the opposite split in `decisioncompare`: the notice held the useful sentence and the
+error said "Validation failed". jamovi prints the error text over the greyed results, so the sentence belongs in
+`jmvcore::reject()` and the notice goes. `check_generic_error_text` (**FAIL**).
 
 **Empirical `jmvcore::Group` hazards when updating native notices across reruns (2026-12-05):**
 - `jmvcore::Group$remove(name)` has an off-by-one bug (`after <- private$.items[index:length(private$.items)]` retains the target item instead of removing it). Do **not** call `$remove()` to clear stale `.notice*` slots on rerun; instead update existing slots in place via `Notice$set()` / `$setContent()` / `$setVisible(TRUE)` and hide unused slots via `$setVisible(FALSE)`.
@@ -2859,6 +2940,39 @@ schema validity, arithmetic, row identity, cache transitions and desktop lifecyc
 the others. See the [external learning guide](jamovi_external_audit_learning_guide.md) for all
 35 findings, concrete test recipes, existing detector limits and remedies not adopted verbatim.
 
+### Round 11 (2026-12-29 meddecide, release 1.2.2)
+
+Fifteen findings on a build the gate read as 0 blocking.
+
+| Finding | Class | Why it was there |
+|---|---|---|
+| 1. DeLong printout beside a table [HIGH] | RECURRED / NO-CHECK | Round 8 fixed four other sites. The detector matched one code shape. |
+| 2. Kappa planners answer only in text [MEDIUM] | NEW / NO-RULE | §26 spoke of tables drawn as text, not of a single number. |
+| 3. Per-variable rows added in `.run()` [MEDIUM] | RECURRED / INSTANCE | Round 8 fixed the eight tables named. The guide declared the rest undetectable. |
+| 4. Results emptied before validation [MEDIUM] | RECURRED / INSTANCE | Round 8 read one method at a time. The clearing and the `reject()` were in different ones. |
+| 5. "Validation failed" [LOW] | NEW / NO-RULE | The real sentence was in a notice, so tests that read notices passed. |
+| 6. Controls that do nothing yet [LOW] | RECURRED / NO-CHECK | Found one box at a time since round 8. Which output reads an option is not visible to a text scan. |
+| 7. 36 guide checkboxes [LOW] | REJECTED | The author keeps them; the reason is in a comment at the options. |
+| 8. Status in coloured boxes [LOW] | RECURRED / INSTANCE | The notice check looks at items, not inside a panel. |
+| 9. Validation details as free text [LOW] | RECURRED / INSTANCE | Round 8 changed `enhancedROC` only. |
+| 10. Typed positive category [LOW] | Standing | jamovi has no control that picks one level from several variables. |
+| 11. Plot theme option [LOW] | NO-CHANNEL, now REJECTED | The author's decision of 2026-12-18 was not written at the option. |
+| 12. Titles, spelling, units [LOW] | RECURRED / NO-CHECK | Round 8 listed them as "needs a reader", and nobody read. |
+| 13. Clause spliced into a sentence [LOW] | RECURRED / OUR-FIX | The comment beside it called it a splicing defect. The splice check sees direct arguments, not a variable holding a translated clause. |
+| 14. Very long `.run()` [LOW] | Standing, now DONE | Splitting it made finding 4 visible, so length was not only a matter of taste. |
+| 15. `NEWS.md` two versions behind [INFO] | RECURRED / WARN-SKIMMED | `check_news` warned for both releases. |
+
+Three lessons:
+
+1. **"No static check can see this" was wrong twice** (findings 3 and 12). Before writing that in this guide, try
+   the crude check on the audited build and compare it with the reviewer's list. Both took minutes.
+2. **After fixing a named list, ask who else does it.** Five of the fifteen (1, 3, 4, 8 and 9) are the unnamed
+   siblings of sites fixed in round 8.
+3. **A decision nobody can see will be questioned again.** Findings 7 and 11 are the author's choices. The reviewer
+   reads the code, so the reason has to be there.
+
+---
+
 ## 19. Rule: a bare symbol must be importable from the submodule's own namespace
 
 ### Why
@@ -3483,6 +3597,24 @@ audited commit `cfe895f`, `check_html_tables` flagged all three methods (`raincl
 spot remained. On 2026-12-05, three modules are at 0 (`OncoPath`, `meddecide`, `jsurvival`),
 leaving `jjstatsplot` (3) and `ClinicoPathDescriptives` (11). Treat any shipped `check_html_tables`
 WARN as release-blocking: the reviewer has rated this class HIGH in three consecutive modules.
+
+### Round 11: the printout beside the table, and the answer without one (2026-12-29 meddecide [HIGH], [MEDIUM])
+
+`psychopdaROC` had a native DeLong table and, under it, a `Preformatted` block printing the same
+comparisons again, with two figures no table had. The three kappa planners printed the required sample size
+only as a sentence. The gate read 0 for both: `check_html_tables` wanted `print()` inside the `setContent()`
+call, and here the captured text went through a variable or a helper first. Any captured print counts now.
+
+- Before deleting a printout, list what it says that no table says, and give each item a cell or a note.
+- Check that two figures belong to the same sample before putting them in one table. The DeLong standard
+  errors come from the cases complete for all markers, the AUC table uses each marker's own cases, so they
+  went into a small table of their own instead of the column the reviewer suggested.
+- A planner has one answer. `rows: 1`, the inputs and the computed value as columns.
+- A package's own printout is English in every language. If it is worth keeping, it goes behind a checkbox
+  that is off by default.
+
+**Enforce it:** `check_html_tables`, and `check_answer_without_table` (**FAIL**): an analysis that declares
+text results and neither a Table nor an Image.
 
 ### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits
 

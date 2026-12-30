@@ -1064,3 +1064,72 @@ with tempfile.TemporaryDirectory() as m:
     assert 'module mixes 2 notice presentations across shipped analyses (html 3, native 6)' in warns, warns
     assert rg.UNSHIPPED['notice_dual_channel'] == 1, rg.UNSHIPPED
 print('notice panels found by name or title: ok')
+
+# library-audit 2026-12-29 meddecide: one analysis with every fault of that round, one without any.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/0000.yaml', 'name: fake\n')
+    for name in ('bad', 'good', 'textonly'):
+        write(m, 'jamovi/%s.a.yaml' % name, 'name: %s\nmenuGroup: Fake\noptions:\n  - name: vars\n    type: Variables\n' % name)
+    write(m, 'jamovi/bad.r.yaml', "items:\n  - name: tab\n    title: ''\n    type: Table\n    columns: []\n")
+    write(m, 'jamovi/good.r.yaml', "items:\n  - name: tab\n    title: Results\n    type: Table\n    columns: []\n")
+    write(m, 'jamovi/textonly.r.yaml', "items:\n  - name: answer\n    title: Answer\n    type: Html\n")
+    write(m, 'R/bad.b.R', '''badClass <- R6::R6Class("badClass", private = list(
+    .init = function() {
+    },
+    .run = function() {
+        private$.clearAll()
+        private$.validate()
+        for (v in self$options$vars) {
+            self$results$tab$addRow(rowKey = v, values = list(var = v))
+        }
+        html <- "<div style='border: 1px solid red;'><b>Note:</b> text</div>"
+    },
+    .clearAll = function() {
+        for (item in self$results$items) item$setState(NULL)
+    },
+    .validate = function() {
+        if (length(self$options$vars) < 2) jmvcore::reject("Validation failed")
+    }
+))
+''')
+    write(m, 'R/good.b.R', '''goodClass <- R6::R6Class("goodClass", private = list(
+    .init = function() {
+        for (v in self$options$vars) self$results$tab$addRow(rowKey = v, values = list(var = v))
+    },
+    .run = function() {
+        private$.validate()
+        private$.clearAll()
+        for (v in self$options$vars) self$results$tab$setRow(rowKey = v, values = list(n = 1))
+    },
+    .clearAll = function() {
+        for (item in self$results$items) item$setState(NULL)
+    },
+    .validate = function() {
+        if (length(self$options$vars) < 2) jmvcore::reject("Choose at least two variables.")
+    }
+))
+''')
+    write(m, 'jamovi/i18n/catalog.pot', 'msgid "Best cutoff"\nmsgstr ""\n\nmsgid "Best cut-point"\nmsgstr ""\n\n'
+          'msgid "Youden index"\nmsgstr ""\n\nmsgid "Youden\'s index"\nmsgstr ""\n')
+    write(m, 'jamovi/i18n/tr.po', 'msgid "{analyzed} of {total} cases"\nmsgstr "{total} olgudan {analysed}"\n\n'
+          'msgid "{a} data {b}"\nmsgstr "{b} verisi"\n')      # leaving a name out can be deliberate
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    for check, said, where in (
+            (rg.check_option_rows_in_run, 'one row per selected variable', 'bad (tab)'),
+            (rg.check_untitled_tables, 'Table without a title', 'bad (tab)'),
+            (rg.check_generic_error_text, 'does not name the problem', 'bad (1)'),
+            (rg.check_answer_without_table, 'only as text', 'textonly'),
+            (rg.check_i18n_po_formats, '1 translations do not keep', '{analyzed} of {total}'),
+            (rg.check_cleared_before_validation, 'before the last validation', 'bad'),
+            (rg.check_boxed_status, 'styled <div>', 'bad::.run')):
+        rg.WARN.clear(); rg.FAIL.clear()
+        check()
+        text = '\n'.join(rg.FAIL + rg.WARN)
+        assert said in text and where in text and 'good' not in text, (check.__name__, text)
+    rg.WARN.clear()
+    rg.check_term_variants()
+    assert len(rg.WARN) == 2 and '1 strings spell "cutoff"' in rg.WARN[0], rg.WARN
+print('round-11 meddecide checks: ok')

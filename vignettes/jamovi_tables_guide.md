@@ -94,6 +94,9 @@ name: 1stTable              # Bad - starts with number
 ```
 
 #### `title` (Required)
+
+Never `''`, also when the table is the only item under a heading. An exported or copied table carries no
+heading, only its title (`check_untitled_tables`, **FAIL**).
 - **Type**: String
 - **Purpose**: Display title shown above the table
 - **Features**: Supports dynamic content using `${}` syntax
@@ -505,6 +508,39 @@ over a result whose length is always the same. That is the exact shape the 2026-
 meddecide audit found in `decision.b.R` (an `epiR::epi.tests()` table that is always
 LR+, LR-, DOR, Youden, NNDx). When you write a loop like that, answer the question in
 the table above yourself; the check will not do it for you.
+
+#### One row per selected variable: `check_option_rows_in_run`
+
+The commonest leftover is a loop over an option, or over the list of selected markers or their pairs, with
+`addRow()` inside a compute function. Round 11 (2026-12-29 meddecide [MEDIUM]) found 26 such sites, the fifth
+round to raise the class. The gate now fails on them. Lay the rows once, and fill them in place:
+
+```r
+.markers = function() self$options$dependentVars      # one place decides the keys
+
+.init = function() {
+    for (v in private$.markers())
+        self$results$aucTable$addRow(rowKey = v, values = list(marker = v))
+},
+
+.run = function() {
+    ...
+    for (v in private$.markers()) {
+        fit <- fits[[v]]
+        if (is.null(fit)) {                            # the row stays and says why
+            self$results$aucTable$setRow(rowKey = v, values = list(auc = "", lower = "", upper = ""))
+            self$results$aucTable$addFootnote(rowKey = v, "marker", .("Not computed: every value is the same."))
+        } else
+            self$results$aucTable$setRow(rowKey = v, values = fit)
+    }
+}
+```
+
+- A blank cell is `""`. `NA_real_` prints as `NaN`.
+- Subgroup rows come from `levels()` of the grouping variable, so an empty level keeps its row too.
+- If `.run()` can be called again on the same object (R users, tests), clear with the same helper that lays the
+  rows, so the two never disagree.
+- Rows ordered by a computed value (a ranking) belong in `.run()`.
 
 #### `deleteRows()` at the top of a population method is a tell
 

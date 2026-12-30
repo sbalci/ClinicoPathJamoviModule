@@ -446,6 +446,10 @@ $ARGUMENTSClass <- R6::R6Class(
     inherit = $ARGUMENTSBase,
     private = list(
         .init = function() {
+            # Rows that follow from the options (one per selected variable, a fixed set) are laid here
+            # and filled in place by .run() (jamovi_library_review_guide.md section 6).
+            private$.layRows()   # adapt the option and table names
+
             # Initialize TODO and explanatory content
             private$.initializeTodo()
             
@@ -458,12 +462,19 @@ $ARGUMENTSClass <- R6::R6Class(
             # Main analysis logic. Let jmvcore::reject() propagate: jamovi then
             # shows the message and keeps the results in place. Wrap only
             # third-party calls in tryCatch (jamovi_library_review_guide.md §16).
+            # Order: every reject() first, then clearing, then computing (§5). A refused run must leave
+            # the previous results as they are.
             data <- private$.prepareData()
-            private$.validateData(data)   # jmvcore::reject(.("..."), code = "...")
+            private$.validateData(data)   # jmvcore::reject(.("<what is wrong and where to change it>"), code = "...")
             results <- private$.performAnalysis(data)
             private$.populateResults(results)
         },
         
+        .layRows = function() {
+            for (v in self$options$vars)
+                self$results$mainTable$addRow(rowKey = v, values = list(variable = v))
+        },
+
         .prepareData = function() {
             # Data preparation with validation
             # Return cleaned data
@@ -480,7 +491,8 @@ $ARGUMENTSClass <- R6::R6Class(
         },
         
         .populateResults = function(results) {
-            # Populate all output tables/plots
+            # Fill the rows laid in .init() with setRow(rowKey = ...). A row that cannot be computed
+            # stays: "" in its value cells and a footnote with the reason.
         },
         
         .initializeTodo = function() {

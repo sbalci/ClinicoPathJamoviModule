@@ -788,7 +788,8 @@ In ClinicoPathDescriptives `19ee212`, seven of eight flags produced errors on sp
 The eighth template swapped power and alpha in isolation. Its key contained a literal
 `\u{3B1}`, so the running analysis requested α and got English. Check lookup first, then
 formatting, then the output of the requested branch. `check_i18n_po_formats` blocks
-incompatible conversions. The sibling's typed-argument test skips empty translations,
+incompatible conversions, and a `{name}` in the translation that the msgid does not have (meddecide
+`decision`, `{analysed}` for `{analyzed}`: never filled, so the braces were printed). The sibling's typed-argument test skips empty translations,
 numbered English source templates and sources its sample arguments cannot format.
 
 **Keep each `.()` literal on one line, or know that the line breaks are part of the msgid.**
