@@ -104,7 +104,20 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # choice is still missing, and once every input check has passed. A refusal in between
         # leaves the previous results alone: jamovi greys them under the message.
         # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
-        .clearResults = function() {
+        .clearResults = function(clear_tables = FALSE) {
+            # A pending selection returns normally: reused R analysis objects must not
+            # retain the previous cohort's computed tables under the pending message.
+            # Keep success-path scaffolding and refused-run error presentation intact.
+            if (clear_tables) {
+                for (name in c("resultsTable", "benefitRangeTable", "weightedAUCTable",
+                               "clinicalImpactTable", "decisionConsequencesTable",
+                               "resourceUtilizationTable", "costBenefitTable",
+                               "comparisonTable", "modelComparisonEnhanced")) {
+                    table <- self$results[[name]]
+                    .deleteTableRows(table)
+                    for (key in names(table$notes)) table$setNote(key, NULL)
+                }
+            }
             self$results$procedureNotes$setContent("<div></div>")
             self$results$summaryText$setContent("<div></div>")
             .renderNativeNotices(self, list())  # hide an earlier run's notice banners
@@ -1309,7 +1322,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Show instructions if needed
             if (is.null(self$options$outcome) || is.null(self$options$models) ||
                 length(self$options$models) == 0) {
-                private$.clearResults()
+                private$.clearResults(clear_tables = TRUE)
 
                 instructions <- paste0(
                     "<html><head></head><body><div class='instructions'>",
@@ -1341,7 +1354,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # which is usually the non-event ("No", "0"), so this is the state every new analysis
             # starts in: unconfigured, not an error (review guide section 25). List the levels and stop.
             if (private$.levelUnset(self$options$outcomePositive)) {
-                private$.clearResults()
+                private$.clearResults(clear_tables = TRUE)
                 lv <- table(droplevels(as.factor(self$data[[self$options$outcome]])))
                 private$.addNotice(
                     type = "INFO",
