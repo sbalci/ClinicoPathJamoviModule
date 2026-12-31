@@ -1536,12 +1536,12 @@ analyses:
     menuSubtitle: Advanced ROC analysis with statistical comparisons and effect sizes
     description: >
       Exploratory Receiver Operating Characteristic (ROC) curve analysis with
-      optimal cutpoint determination and optional pooling of AUC across
+      optimal cutoff determination and optional pooling of AUC across
       independent cohorts supplied via the group variable. Analyze independent
       rows or a prespecified mean or median per patient. Patient summaries
       require an ID and a consistent outcome within each patient; all
       calculations and resampling then use one summary per patient. Nominal
-      coverage is not guaranteed in small or imbalanced samples. Cutpoints
+      coverage is not guaranteed in small or imbalanced samples. Cutoffs
       selected on these data report apparent performance and require validation
       in the intended setting.
   - title: Combine Medical Decision Tests
@@ -4656,7 +4656,7 @@ analyses:
     menuSubtitle: Clinical ROC analysis with diagnostic metrics and optimal cutoffs
     description: >
       Clinical ROC analysis toolkit for comprehensive diagnostic performance
-      evaluation. Includes ROC curve analysis, Youden Index optimization,
+      evaluation. Includes ROC curve analysis, Youden's index optimization,
       sensitivity/specificity analysis, optimal cutoff determination, and
       comparative ROC analysis. Essential for biomarker validation, diagnostic
       test evaluation, and clinical decision support in medical research.

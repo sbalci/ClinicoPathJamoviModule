@@ -114,13 +114,15 @@ items:
           - outcome
 
     # === NOMOGRAM ANALYSIS ===
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it
     - name: plot_nomogram
       title: Prediction Nomogram
       type: Image
       width: 800
       height: 600
       renderFun: .plot_nomogram
-      visible: (showNomogram && !usePenalized)
+      visible: (showNomogram && !usePenalized && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)
       clearWith:
           - explanatory
           - outcome
@@ -134,7 +136,7 @@ items:
       type: Table
       rows: 0
       columns: []
-      visible: (showNomogram)
+      visible: (showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)
       clearWith:
           - explanatory
           - outcome

@@ -2977,7 +2977,7 @@ def check_hidden_plots():
         if found:
             hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(sorted(found)))))
     _report('hidden_plots', 'plots or tables hidden from code', hits,
-            'analyses hide a plot or table with setVisible(FALSE); declare visible: in the .r.yaml (section 5)')
+            'analyses hide a plot or table with setVisible(FALSE); declare visible: in the .r.yaml (section 5)', fail=True)
 
 
 def _choices(o):
@@ -3004,7 +3004,7 @@ def check_raw_choices():
             if raw:
                 hits.append((_shipped(name), '%s.%s (%s)' % (name, o.get('name'), ', '.join(raw[:3]))))
     _report('raw_choices', 'lists whose items are R argument values', hits,
-            'lists show R argument values instead of choices in words (section 12)')
+            'lists show R argument values instead of choices in words (section 12)', fail=True)
 
 
 def check_divider_choices():
@@ -3030,7 +3030,8 @@ def _words(s):
 
 def check_label_repeats_control():
     """A Label around one control that says its name again: "Hull Transparency" above "Hull transparency" makes the
-    panel twice as long ([LOW], ten in hullplot). A Label is a heading for several controls."""
+    panel twice as long ([LOW], ten in hullplot). A Label is a heading for several controls (an Output control
+    counts), or a sentence of guidance, which ends with a period."""
     hits = []
     for p in sorted(glob.glob('jamovi/*.u.yaml')):
         name = os.path.basename(p)[:-7]
@@ -3039,13 +3040,13 @@ def check_label_repeats_control():
         for d, _ in _u_walk((_safe_yaml(p) or {}).get('children') or []):
             if d.get('type') != 'Label':
                 continue
-            inside = [c for c, _ in _u_walk(d.get('children') or []) if c.get('type') in _CONTROL]
-            if len(inside) == 1 and _words(d.get('label')) & _words(inside[0].get('label') or titles.get(inside[0].get('name'))):
+            inside = [c for c, _ in _u_walk(d.get('children') or []) if c.get('type') in _CONTROL | {'Output'}]
+            if len(inside) == 1 and not str(d.get('label')).rstrip().endswith('.') and _words(d.get('label')) & _words(inside[0].get('label') or titles.get(inside[0].get('name'))):
                 n += 1
         if n:
             hits.append((_shipped(name), '%s (%d)' % (name, n)))
     _report('label_repeats_control', 'panels with a label that repeats its only control', hits,
-            'panels wrap a control in a label that repeats its name (section 12)')
+            'panels wrap a control in a label that repeats its name (section 12)', fail=True)
 
 
 _UNBOUNDED = re.compile(r'\b(?:means?|sds?|std|deviation|medians?|min|max|minimum|maximum|q[13]|iqr|statistic|chi|chisq|hazard|odds|ratio|hr|or|aic|bic|'
@@ -3056,10 +3057,13 @@ _CI_COL = re.compile(r'\b(?:ci|lower|upper|low|high|lcl|ucl)\b', re.I)
 
 def check_zto_unbounded():
     """zto is for a value between 0 and 1: it fixes the decimals, so a mean of 0.0004 prints as 0.000
-    ([LOW], jjridges mean, SD, statistic). 2026-12-31: the first sweep removed only dp:/sf: and left eleven `zto`."""
+    ([LOW], jjridges mean, SD, statistic). 2026-12-31: the first sweep removed only dp:/sf: and left eleven `zto`.
+    A quantity that does stay between 0 and 1 (the SE of an AUC) is declared in the .r.yaml:
+    `# zto-bounded: <table>.<column> <why>`."""
     hits = []
     for p in sorted(glob.glob('jamovi/*.r.yaml')):
         name = os.path.basename(p)[:-7]
+        said = set(re.findall(r'#\s*zto-bounded:\s*(\w+\.\w+)\s+\S', open(p, encoding='utf-8', errors='replace').read()))
         tl = []
         _tables(_safe_yaml(p) or {}, tl)
         for t in tl:
@@ -3070,10 +3074,10 @@ def check_zto_unbounded():
                 f = str(c.get('format') or '').split(',')
                 if not _CI_COL.search(text):
                     estimate = bool(_UNBOUNDED.search(text)) and not _BOUNDED.search(text)
-                if estimate and 'zto' in f and 'pvalue' not in f:
+                if estimate and 'zto' in f and 'pvalue' not in f and '%s.%s' % (t['name'], c.get('name')) not in said:
                     hits.append((_shipped(name), '%s::%s.%s' % (name, t['name'], c.get('name'))))
     _report('zto_unbounded', 'zto on columns that are not between 0 and 1', hits,
-            'columns use zto for a quantity that can exceed 1 (section 21)')
+            'columns use zto for a quantity that can exceed 1 (section 21)', fail=True)
 
 
 # One item per group: the label itself is computed ("<li><strong>", htmlEscape(group), ":</strong> ", n). And one item per
@@ -3100,7 +3104,7 @@ def check_html_number_lists():
             if li or len(lab) >= 3:
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, li + len(lab))))
     _report('html_number_lists', 'numbers listed in HTML instead of a Table', hits,
-            'methods list computed numbers in HTML instead of a Table (section 26)')
+            'methods list computed numbers in HTML instead of a Table (section 26)', fail=True)
 
 
 _LEVEL_ITER = re.compile(r'levels\(|unique\(|\bsplit\(|combn\(|names\(\w*(?:groups|by_group|splits)\w*\)|\blvls\b|groups?\b|nrow\((?:res|tab|stats|summary|data|stats_df|rows)\w*\)')
@@ -3135,7 +3139,7 @@ def check_level_rows_in_run():
         if found:
             hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(sorted(found)))))
     _report('level_rows_in_run', 'tables whose rows per group are added in .run()', hits,
-            'analyses add one row per group in .run() instead of .init() (section 6)')
+            'analyses add one row per group in .run() instead of .init() (section 6)', fail=True)
 
 
 # The amber and red fills the theme-safe palette gave to warning boxes (tools/theme_safe_html.py), and their hex forms.
@@ -3155,7 +3159,7 @@ def check_warning_boxes():
             if n and not _HELP_METHOD.search(meth):
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
     _report('warning_boxes', 'warnings drawn as amber or red panels', hits,
-            'methods draw a warning as a coloured panel beside the native notices (section 13)')
+            'methods draw a warning as a coloured panel beside the native notices (section 13)', fail=True)
 
 
 def check_shared_option_titles():
@@ -3185,7 +3189,7 @@ def check_method_length():
             n = sum(1 for l in body.split('\n') if l.strip())
             if n > 350:
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
-    _report('method_length', 'methods over 350 lines', hits, 'methods are over 350 lines of code; split along their phases (section 18, round 13)')
+    _report('method_length', 'methods over 350 lines', hits, 'methods are over 350 lines of code; split along their phases (section 18, round 13)', fail=True)
 
 
 if __name__ == '__main__':

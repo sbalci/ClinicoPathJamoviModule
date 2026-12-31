@@ -112,8 +112,7 @@ test_that("selecting the same variable for elapsed time and outcome is rejected"
     time = 1:6,
     status = c(1L, 0L, 1L, 0L, 1L, 0L)
   )
-  # The refusal is a jmvcore::reject() now, so the wrapper returns nothing; run the instance to
-  # read the error panel that is filled before the rejection.
+  # The refusal is a jmvcore::reject(), so the wrapper returns nothing: run the instance.
   namespace <- environment(singlearm)
   options <- get("singlearmOptions", envir = namespace)$new(
     elapsedtime = "time",
@@ -127,7 +126,8 @@ test_that("selecting the same variable for elapsed time and outcome is rejected"
   analysis <- get("singlearmClass", envir = namespace)$new(options = options, data = d)
 
   expect_error(analysis$run(), "Elapsed time and outcome must be different variables", fixed = TRUE)
-  expect_match(analysis$results$errors$content, "Elapsed time and outcome must be different variables")
+  # The error message says it; the panel of the previous run is left alone.
+  expect_false(nzchar(analysis$results$errors$content))
   expect_equal(analysis$results$medianTable$rowCount, 0)
 })
 

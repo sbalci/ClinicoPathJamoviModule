@@ -168,7 +168,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo2",
                 title="Method Note (Clinical summary)",
-                visible="(sty:finalfit)",
+                visible="(length(vars) > 0 && length(group) > 0 && sty:finalfit)",
                 clearWith=list(
                     "vars",
                     "group",
@@ -185,7 +185,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "cont",
                     "pcat",
                     "excl"),
-                visible="(sty:arsenal)",
+                visible="(length(vars) > 0 && length(group) > 0 && sty:arsenal)",
                 refs="arsenal"))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -199,7 +199,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "pcat",
                     "sty",
                     "excl"),
-                visible="(sty:finalfit)",
+                visible="(length(vars) > 0 && length(group) > 0 && sty:finalfit)",
                 refs="finalfit",
                 columns=list(
                     list(
@@ -231,7 +231,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "pcat",
                     "p_adjust",
                     "excl"),
-                visible="(sty:gtsummary)",
+                visible="(length(vars) > 0 && length(group) > 0 && sty:gtsummary)",
                 refs="gtsummary"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -242,13 +242,13 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "group",
                     "sty",
                     "excl"),
-                visible="(sty:nejm || sty:lancet || sty:hmisc)",
+                visible="(length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc))",
                 refs="tangram"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
                 title="Summary",
-                visible="(showSummary)",
+                visible="(length(vars) > 0 && length(group) > 0 && showSummary)",
                 clearWith=list(
                     "vars",
                     "group",
@@ -273,7 +273,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="smdTable",
                 title="Standardized Mean Differences (Balance)",
-                visible="(showSMD)",
+                visible="(length(vars) > 0 && length(group) > 0 && showSMD)",
                 refs="MASS",
                 clearWith=list(
                     "vars",

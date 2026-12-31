@@ -1628,6 +1628,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         resultsTable$setNote("unit_costs", unitCostNote, init = FALSE)
 
         # Add rows for each threshold to display
+        # rows-in-run: resultsTable one row per selected cutoff: the ROC curve decides which, and how many tie
         for (row_index in seq_along(resultsToDisplay)) {
           threshold <- resultsToDisplay[row_index]
           idx <- ruleIdx(threshold)
@@ -1657,6 +1658,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           sensSpecTable$getColumn("pos")$setTitle(.rocLabel(classLabels[["positive"]], note = FALSE))
           sensSpecTable$getColumn("neg")$setTitle(.rocLabel(classLabels[["negative"]], note = FALSE))
 
+          # rows-in-run: sensSpecTable one matrix per selected cutoff; .init() lays the first
           # One matrix per reported cut-point, read with the Results rows' rule. 'All tied
           # cutpoints' makes optimal_cutpoint a list column (a Results row per tie), and the
           # arithmetic on its [1] aborted the whole analysis.
@@ -2093,6 +2095,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         private$.initSensSpecTables()
         private$.initDelongTables()
         private$.initResultRows()
+        private$.initOutcomeCoding()
 
         # .init() re-runs on EVERY option change (jmvcore's optionsChangedHandler sets
         # status to "none" and Analysis$run() then calls init() again) on the same object,
@@ -2112,6 +2115,16 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         private$.updateMetaAnalysisVisibility()
       },
 
+      # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the levels of the outcome are rows here;
+      #   .resolveOutcomeClasses() gives each its count and role, and only then are unused levels and (missing) known.
+      .initOutcomeCoding = function() {
+        x <- if (length(self$options$classVar)) self$data[[private$.escapeVar(self$options$classVar)]]
+        lv <- if (is.factor(x)) levels(x)
+        lv <- lv[!is.na(lv) & nzchar(lv)]
+        .layoutRows(self$results$outcomeCoding, paste0("lvl:", lv, recycle0 = TRUE),
+          lapply(lv, function(l) list(level = .rocLabel(l, note = FALSE))))
+      },
+
       # Resolve both classes once, before computing anything; show every exclusion explicitly.
       .resolveOutcomeClasses = function(classVar) {
         coding <- .psychopdaClassCoding(classVar, self$options$positiveClass,
@@ -2125,7 +2138,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             else if (level == coding$positive) .("Positive (condition present)")
             else if (level == coding$negative) .("Negative (condition absent)")
             else .("Excluded: unselected outcome level")
-          table$addRow(rowKey = paste0("level_", i), values = list(
+          table$addRow(rowKey = paste0("lvl:", level), values = list(
             level = .rocLabel(level, note = FALSE), n = coding$counts[i], role = role))
         }
         if (coding$n_missing > 0)
@@ -3733,6 +3746,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               which.max(rocData$youden[finite_rows]), self$options$maxThresholds)]
 
             # Add rows to threshold table
+            # rows-in-run: thresholdTable the cutoffs are observed values, sampled along the ROC curve
             for (i in indices) {
               # Calculate likelihood ratios
               plr <- rocData$sensitivity[i] / (1 - rocData$specificity[i])
@@ -4442,22 +4456,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         list(lower = pmax(0, centre - half), upper = pmin(1, centre + half))
       },
 
-      .plotROC = function(image, ggtheme, theme = NULL, ...) {
-        state <- image$state
-        # Cached overlays are fitted in .run(); repainting only draws their saved coordinates.
-        # list(curve, counts, quantiles, smooth, loess). A bare data frame is
-        # the curve-only state of older saved analyses: it draws without overlays.
-        overlay <- if (is.data.frame(state)) list() else state
-        plotData <- data.frame(if (is.data.frame(state) || is.null(state$curve)) state else state$curve)
-
-        if (nrow(plotData) == 0) {
-          return(FALSE)
-        }
-
-        marker_levels <- sort(unique(as.character(plotData$var)))
-        marker_colours <- stats::setNames(jmvcore::colorPalette(length(marker_levels),
-          if (is.null(theme$palette)) "jmv" else theme$palette, "color"), marker_levels)
-
+      # The ROC panel of .plotROC(): curves, chance line and axes. The .addRoc*() layers go on top of it.
+      .rocBasePlot = function(plotData, marker_colours) {
         # Determine if we're creating a combined or individual plot
         if (self$options$combinePlots == TRUE && length(unique(plotData$var)) > 1) {
           # Multiple variables in one plot
@@ -4495,12 +4495,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
 
         # Add common elements
-        has_fill <- FALSE
         plot <- plot +
           ggplot2::xlab(.("1 - Specificity (False Positive Rate)")) +
           ggplot2::ylab(.("Sensitivity (True Positive Rate)")) +
           ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1))
+      },
 
+      .styleRocPlot = function(plot, plotData, ggtheme) {
         # ggtheme is jamovi's global theme and REPLACES every earlier theme(), so
         # theme_minimal() on the clean-plot path discarded it entirely - under a dark
         # jamovi theme a clean-mode ROC plot rendered as a light panel with a black border
@@ -4569,73 +4570,390 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             }
           }
         }
+        plot
+      },
 
-        # Smoothed curves for the markers on this panel, from the image state
-        smoothed_data <- if (is.null(overlay$smooth)) data.frame() else as.data.frame(overlay$smooth)
+      # Smoothed curves for the markers on this panel, from the image state
+      .addRocSmooth = function(plot, smoothed_data, marker_colours) {
+        # Add smoothed curves
+        if (self$options$combinePlots && length(unique(smoothed_data$var)) > 1) {
+          # For combined plot
+          plot <- plot +
+            ggplot2::geom_line(
+              data = smoothed_data,
+              ggplot2::aes(
+                x = 1 - specificity,
+                y = sensitivity,
+                color = var
+              ),
+              linetype = "solid",
+              linewidth = 1.5,
+              alpha = 0.8
+            )
+        } else {
+          # For individual plot
+          plot <- plot +
+            ggplot2::geom_line(
+              data = smoothed_data,
+              ggplot2::aes(
+                x = 1 - specificity,
+                y = sensitivity
+              ),
+              linetype = "solid",
+              linewidth = 1.5,
+              color = unname(marker_colours[1]),
+              alpha = 0.8
+            )
+        }
 
-        if (nrow(smoothed_data) > 0 && self$options$rocSmoothingMethod != "none") {
-          if (nrow(smoothed_data) > 0) {
-            # Add smoothed curves
-            if (self$options$combinePlots && length(unique(smoothed_data$var)) > 1) {
-              # For combined plot
+        # Add annotation about smoothing
+        plot <- plot +
+          ggplot2::annotate(
+            "text",
+            x = 0.25,
+            y = 0.1,
+            label = paste("Smoothing:", self$options$rocSmoothingMethod),
+            hjust = 0,
+            alpha = 0.7
+          )
+        plot
+      },
+
+      # Reuse the fitted overlay; changing a display option cannot start another fit.
+      .addRocLoess = function(plot, loess_data, marker_colours) {
+        combined <- length(marker_colours) > 1L
+        if (isTRUE(self$options$displaySE) &&
+            all(c("ymin", "ymax") %in% names(loess_data))) {
+          loess_data$ymin <- pmax(0, pmin(1, loess_data$ymin))
+          loess_data$ymax <- pmax(0, pmin(1, loess_data$ymax))
+          plot <- plot + ggplot2::geom_ribbon(data = loess_data,
+            ggplot2::aes(x = x, ymin = ymin, ymax = ymax, fill = var, group = var),
+            inherit.aes = FALSE, alpha = 0.4, show.legend = combined)
+        }
+        plot <- plot + ggplot2::geom_line(data = loess_data,
+          ggplot2::aes(x = x, y = y, colour = var, group = var),
+          inherit.aes = FALSE, linewidth = 1, show.legend = combined)
+        if (!combined) plot <- plot + ggplot2::scale_colour_manual(values = marker_colours)
+        plot
+      },
+
+      .addRocOptimum = function(plot, plotData) {
+        if (self$options$combinePlots == TRUE && length(unique(plotData$var)) > 1) {
+          # For combined plot, find optimal points for each variable
+          optimal_points <- data.frame()
+          for (var_name in unique(plotData$var)) {
+            var_data <- plotData[plotData$var == var_name, ]
+            j_max_idx <- unique(var_data$j_max_idx)
+            if (length(j_max_idx) == 1L && !is.na(j_max_idx)) {
+              optimal_points <- rbind(optimal_points, var_data[j_max_idx, ])
+            }
+          }
+
+          if (nrow(optimal_points) > 0) {
+            plot <- plot +
+              ggplot2::geom_point(
+                data = optimal_points,
+                ggplot2::aes(
+                  x = 1 - specificity,
+                  y = sensitivity,
+                  color = var
+                ),
+                size = 3, shape = 18
+              )
+          }
+        } else {
+          # For single variable plot
+          if ("j_max_idx" %in% names(plotData)) {
+            j_max_idx <- unique(plotData$j_max_idx)
+            if (length(j_max_idx) == 1 && !is.na(j_max_idx)) {
+              # Add optimal point
               plot <- plot +
-                ggplot2::geom_line(
-                  data = smoothed_data,
-                  ggplot2::aes(
-                    x = 1 - specificity,
-                    y = sensitivity,
-                    color = var
-                  ),
-                  linetype = "solid",
-                  linewidth = 1.5,
-                  alpha = 0.8
-                )
-            } else {
-              # For individual plot
-              plot <- plot +
-                ggplot2::geom_line(
-                  data = smoothed_data,
+                ggplot2::geom_point(
+                  data = plotData[j_max_idx, ],
                   ggplot2::aes(
                     x = 1 - specificity,
                     y = sensitivity
                   ),
-                  linetype = "solid",
-                  linewidth = 1.5,
-                  color = unname(marker_colours[1]),
-                  alpha = 0.8
+                  size = 3, shape = 18, color = "red"
                 )
-            }
 
-            # Add annotation about smoothing
-            plot <- plot +
-              ggplot2::annotate(
-                "text",
-                x = 0.25,
-                y = 0.1,
-                label = paste("Smoothing:", self$options$rocSmoothingMethod),
-                hjust = 0,
-                alpha = 0.7
-              )
+              # Add annotation if not clean plot
+              if (!self$options$cleanPlot) {
+                plot <- plot +
+                  ggplot2::annotate(
+                    "text",
+                    x = 1 - plotData$specificity[j_max_idx] + 0.05,
+                    y = plotData$sensitivity[j_max_idx],
+                    label = paste("J =", round(plotData$youden[j_max_idx], 3)),
+                    hjust = 0
+                  )
+              }
+            }
+          }
+        }
+        plot
+      },
+
+      .addRocAuc = function(plot, plotData) {
+        if (self$options$combinePlots && length(unique(plotData$var)) > 1) {
+          # Multiple AUC annotations for combined plot
+          auc_data <- aggregate(AUC ~ var, data = plotData, FUN = function(x) x[1])
+          auc_data$AUC_formatted <- sprintf("AUC = %.3f", auc_data$AUC)
+          auc_data$x <- 0.75 # Position for annotations
+          auc_data$y <- seq(0.3, 0.1, length.out = nrow(auc_data))
+
+          plot <- plot +
+            ggplot2::geom_text(
+              data = auc_data,
+              ggplot2::aes(x = x, y = y, label = AUC_formatted, color = var),
+              hjust = 0, show.legend = FALSE
+            )
+        } else {
+          # Single AUC annotation for individual plot
+          if (nrow(plotData) > 0) {
+            auc_value <- unique(plotData$AUC)[1]
+            plot <- plot + ggplot2::annotate(
+              "text",
+              x = 0.75,
+              y = 0.25,
+              label = sprintf("AUC = %.3f", auc_value)
+            )
+          }
+        }
+        plot
+      },
+
+      .addRocLabels = function(plot, plotData) {
+        # Get unique variables and their optimal points
+        unique_vars <- unique(plotData$var)
+        label_points <- data.frame()
+
+        for (var_name in unique_vars) {
+          var_data <- plotData[plotData$var == var_name, ]
+          j_max_idx <- unique(var_data$j_max_idx)
+          if (length(j_max_idx) == 1L && !is.na(j_max_idx)) {
+            label_points <- rbind(label_points, var_data[j_max_idx, ])
           }
         }
 
-        # Reuse the fitted overlay; changing a display option cannot start another fit.
+        # Add text labels directly to curves
+        if (nrow(label_points) > 0) plot <- plot +
+          ggplot2::geom_text(
+            data = label_points,
+            ggplot2::aes(
+              x = 1 - specificity,
+              y = sensitivity,
+              label = var
+            ),
+            hjust = -0.1,
+            vjust = 1.1
+          )
+        plot
+      },
+
+      .addRocBands = function(plot, plotData, counts, width) {
+        # Bands are now drawn for EVERY curve on the panel, not only for a
+        # single-marker plot. Previously the whole block was skipped whenever
+        # combinePlots was on with 2+ markers -- which is the DEFAULT -- so
+        # ticking "Confidence bands" changed nothing at all for most users.
+        # One ribbon per marker, filled to match that marker's curve colour.
+        bands_data <- do.call(rbind, lapply(unique(plotData$var), function(var_name) {
+          if (is.null(counts)) return(NULL)
+          cnt <- counts[counts$var == var_name, , drop = FALSE]
+          vd <- plotData[plotData$var == var_name, , drop = FALSE]
+          if (nrow(cnt) == 0 || nrow(vd) == 0) return(NULL)
+          n_pos <- cnt$n_pos[1]
+          n_neg <- cnt$n_neg[1]
+          if (n_pos < 1 || n_neg < 1) return(NULL)
+          # Pointwise Wilson score interval on sensitivity (see .wilsonCI). The Wald
+          # band this replaces had zero width at sensitivity 0 and 1, i.e. at both ends
+          # of every curve, which read as certainty where there is none.
+          sens_ci <- private$.wilsonCI(vd$sensitivity, n_pos)
+          data.frame(
+            x = 1 - vd$specificity,
+            ymin = sens_ci$lower,
+            ymax = sens_ci$upper,
+            var = var_name,
+            stringsAsFactors = FALSE
+          )
+        }))
+
+        if (!is.null(bands_data) && nrow(bands_data) > 0) {
+          plot <- plot +
+            ggplot2::geom_ribbon(
+              data = bands_data,
+              ggplot2::aes(x = x, ymin = ymin, ymax = ymax, fill = var),
+              alpha = 0.15, inherit.aes = FALSE, show.legend = FALSE
+            )
+          # Match the curve palette so a band is unambiguously "its" marker's.
+          plot <- plot + ggplot2::labs(
+            # The method named here must be the method computed above. This said
+            # "normal-approximation" after the band was switched to Wilson -- a caption
+            # that names the wrong interval is a mislabelled statistic, not a typo.
+            caption = paste(strwrap(.("Shaded bands are pointwise 95% Wilson score intervals for sensitivity; they are not a simultaneous confidence region for the whole curve."),
+              width = max(25L, floor(width / 9))), collapse = "\n")
+          ) + ggplot2::theme(plot.caption.position = "plot",
+            plot.caption = ggplot2::element_text(hjust = 0))
+        }
+        plot
+      },
+
+      # The operating point of each predictor quantile of one marker, with its Wilson intervals.
+      .rocQuantilePoints = function(var_data, qs, cnt, var_name) {
+        n_pos <- cnt$n_pos[1]
+        n_neg <- cnt$n_neg[1]
+        pred_quantiles <- qs$value
+        quantiles_vec <- qs$prob
+
+        # Create a data frame for quantile points
+        quantile_points <- data.frame()
+
+        # For each quantile, use its classification rule.
+        for (q_idx in seq_along(pred_quantiles)) {
+          q <- pred_quantiles[q_idx]
+          q_prob <- quantiles_vec[q_idx]
+
+          # Exact decision rule, independent of numerical distance to an observed value.
+          idx <- private$.thresholdIndex(var_data$cutpoint, q)
+
+          if (length(idx) > 0) {
+            # Get coordinates
+            x <- 1 - var_data$specificity[idx]
+            y <- var_data$sensitivity[idx]
+
+            # Wilson score intervals, not Wald: at a quantile that sits near either
+            # ROC endpoint the Wald bar collapsed to a point (see .wilsonCI).
+            sens_ci <- private$.wilsonCI(y, n_pos)
+            sens_ci_lower <- sens_ci$lower
+            sens_ci_upper <- sens_ci$upper
+
+            spec <- var_data$specificity[idx]
+            spec_ci <- private$.wilsonCI(spec, n_neg)
+            spec_ci_lower <- spec_ci$lower
+            spec_ci_upper <- spec_ci$upper
+
+            # Add to data frame
+            quantile_points <- rbind(quantile_points, data.frame(
+              x = x,
+              y = y,
+              ymin = sens_ci_lower,
+              ymax = sens_ci_upper,
+              xmin = 1 - spec_ci_upper,
+              xmax = 1 - spec_ci_lower,
+              var = var_name,
+              q_label = sprintf("q=%.2f", q_prob)
+            ))
+          }
+        }
+        quantile_points
+      },
+
+      .addRocQuantiles = function(plot, plotData, overlay) {
+        # For each variable in the plot
+        for (var_name in unique(plotData$var)) {
+          var_data <- plotData[plotData$var == var_name, ]
+
+          # Predictor quantiles and class counts for this marker, from the image state
+          qs <- if (is.null(overlay$quantiles)) NULL else
+            overlay$quantiles[overlay$quantiles$var == var_name, , drop = FALSE]
+          cnt <- if (is.null(overlay$counts)) NULL else
+            overlay$counts[overlay$counts$var == var_name, , drop = FALSE]
+          if (!is.null(qs) && nrow(qs) > 0 && !is.null(cnt) && nrow(cnt) > 0) {
+            quantile_points <- private$.rocQuantilePoints(var_data, qs, cnt, var_name)
+
+            # Add quantile points and CIs to plot
+            if (nrow(quantile_points) > 0) {
+              if (self$options$combinePlots && length(unique(plotData$var)) > 1) {
+                # For combined plot with multiple variables
+                plot <- plot +
+                  # Horizontal error bars
+                  ggplot2::geom_errorbarh(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, xmin = xmin, xmax = xmax, color = var),
+                    height = 0.02
+                  ) +
+                  # Vertical error bars
+                  ggplot2::geom_errorbar(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, ymin = ymin, ymax = ymax, color = var),
+                    width = 0.02
+                  ) +
+                  # Points
+                  ggplot2::geom_point(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, color = var),
+                    size = 3, shape = 4
+                  ) +
+                  # Labels
+                  ggplot2::geom_text(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, label = q_label, color = var),
+                    hjust = -0.2, vjust = -0.5, size = 3
+                  )
+              } else {
+                # For single variable plot
+                plot <- plot +
+                  # Horizontal error bars
+                  ggplot2::geom_errorbarh(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, xmin = xmin, xmax = xmax),
+                    height = 0.02, color = "blue"
+                  ) +
+                  # Vertical error bars
+                  ggplot2::geom_errorbar(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, ymin = ymin, ymax = ymax),
+                    width = 0.02, color = "blue"
+                  ) +
+                  # Points
+                  ggplot2::geom_point(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y),
+                    size = 3, shape = 4, color = "blue"
+                  ) +
+                  # Labels
+                  ggplot2::geom_text(
+                    data = quantile_points,
+                    ggplot2::aes(x = x, y = y, label = q_label),
+                    hjust = -0.2, vjust = -0.5, size = 3, color = "blue"
+                  )
+              }
+            }
+          }
+        }
+        plot
+      },
+
+      .plotROC = function(image, ggtheme, theme = NULL, ...) {
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this renderer only orders the layers;
+        #   each one is a method that takes the plot and returns it with its layer.
+        state <- image$state
+        # Cached overlays are fitted in .run(); repainting only draws their saved coordinates.
+        # list(curve, counts, quantiles, smooth, loess). A bare data frame is
+        # the curve-only state of older saved analyses: it draws without overlays.
+        overlay <- if (is.data.frame(state)) list() else state
+        plotData <- data.frame(if (is.data.frame(state) || is.null(state$curve)) state else state$curve)
+
+        if (nrow(plotData) == 0) {
+          return(FALSE)
+        }
+
+        marker_levels <- sort(unique(as.character(plotData$var)))
+        marker_colours <- stats::setNames(jmvcore::colorPalette(length(marker_levels),
+          if (is.null(theme$palette)) "jmv" else theme$palette, "color"), marker_levels)
+
+        plot <- private$.rocBasePlot(plotData, marker_colours)
+        plot <- private$.styleRocPlot(plot, plotData, ggtheme)
+
+        smoothed_data <- if (is.null(overlay$smooth)) data.frame() else as.data.frame(overlay$smooth)
+
+        if (nrow(smoothed_data) > 0 && self$options$rocSmoothingMethod != "none") {
+          plot <- private$.addRocSmooth(plot, smoothed_data, marker_colours)
+        }
+
         loess_data <- overlay$loess
         if (isTRUE(self$options$smoothing) && !is.null(loess_data) && nrow(loess_data) > 0) {
-          combined <- length(marker_levels) > 1L
-          if (isTRUE(self$options$displaySE) &&
-              all(c("ymin", "ymax") %in% names(loess_data))) {
-            loess_data$ymin <- pmax(0, pmin(1, loess_data$ymin))
-            loess_data$ymax <- pmax(0, pmin(1, loess_data$ymax))
-            plot <- plot + ggplot2::geom_ribbon(data = loess_data,
-              ggplot2::aes(x = x, ymin = ymin, ymax = ymax, fill = var, group = var),
-              inherit.aes = FALSE, alpha = 0.4, show.legend = combined)
-            has_fill <- TRUE
-          }
-          plot <- plot + ggplot2::geom_line(data = loess_data,
-            ggplot2::aes(x = x, y = y, colour = var, group = var),
-            inherit.aes = FALSE, linewidth = 1, show.legend = combined)
-          if (!combined) plot <- plot + ggplot2::scale_colour_manual(values = marker_colours)
+          plot <- private$.addRocLoess(plot, loess_data, marker_colours)
         }
 
         # Mark optimal points if not clean plot or if specifically requested
@@ -4643,289 +4961,32 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # FALSE the first clause was always TRUE, so unticking "Show optimal point"
         # did nothing at all. The checkbox is the control; honour it.
         if (self$options$showOptimalPoint) {
-          if (self$options$combinePlots == TRUE && length(unique(plotData$var)) > 1) {
-            # For combined plot, find optimal points for each variable
-            optimal_points <- data.frame()
-            for (var_name in unique(plotData$var)) {
-              var_data <- plotData[plotData$var == var_name, ]
-              j_max_idx <- unique(var_data$j_max_idx)
-              if (length(j_max_idx) == 1L && !is.na(j_max_idx)) {
-                optimal_points <- rbind(optimal_points, var_data[j_max_idx, ])
-              }
-            }
-
-            if (nrow(optimal_points) > 0) {
-              plot <- plot +
-                ggplot2::geom_point(
-                  data = optimal_points,
-                  ggplot2::aes(
-                    x = 1 - specificity,
-                    y = sensitivity,
-                    color = var
-                  ),
-                  size = 3, shape = 18
-                )
-            }
-          } else {
-            # For single variable plot
-            if ("j_max_idx" %in% names(plotData)) {
-              j_max_idx <- unique(plotData$j_max_idx)
-              if (length(j_max_idx) == 1 && !is.na(j_max_idx)) {
-                # Add optimal point
-                plot <- plot +
-                  ggplot2::geom_point(
-                    data = plotData[j_max_idx, ],
-                    ggplot2::aes(
-                      x = 1 - specificity,
-                      y = sensitivity
-                    ),
-                    size = 3, shape = 18, color = "red"
-                  )
-
-                # Add annotation if not clean plot
-                if (!self$options$cleanPlot) {
-                  plot <- plot +
-                    ggplot2::annotate(
-                      "text",
-                      x = 1 - plotData$specificity[j_max_idx] + 0.05,
-                      y = plotData$sensitivity[j_max_idx],
-                      label = paste("J =", round(plotData$youden[j_max_idx], 3)),
-                      hjust = 0
-                    )
-                }
-              }
-            }
-          }
+          plot <- private$.addRocOptimum(plot, plotData)
         }
 
         # Add AUC annotations if not in clean plot mode
         if (!self$options$cleanPlot) {
-          if (self$options$combinePlots && length(unique(plotData$var)) > 1) {
-            # Multiple AUC annotations for combined plot
-            auc_data <- aggregate(AUC ~ var, data = plotData, FUN = function(x) x[1])
-            auc_data$AUC_formatted <- sprintf("AUC = %.3f", auc_data$AUC)
-            auc_data$x <- 0.75 # Position for annotations
-            auc_data$y <- seq(0.3, 0.1, length.out = nrow(auc_data))
-
-            plot <- plot +
-              ggplot2::geom_text(
-                data = auc_data,
-                ggplot2::aes(x = x, y = y, label = AUC_formatted, color = var),
-                hjust = 0, show.legend = FALSE
-              )
-          } else {
-            # Single AUC annotation for individual plot
-            if (nrow(plotData) > 0) {
-              auc_value <- unique(plotData$AUC)[1]
-              plot <- plot + ggplot2::annotate(
-                "text",
-                x = 0.75,
-                y = 0.25,
-                label = sprintf("AUC = %.3f", auc_value)
-              )
-            }
-          }
+          plot <- private$.addRocAuc(plot, plotData)
         }
 
         # Add direct labels if requested
         if (self$options$directLabel && self$options$combinePlots) {
-          # Get unique variables and their optimal points
-          unique_vars <- unique(plotData$var)
-          label_points <- data.frame()
-
-          for (var_name in unique_vars) {
-            var_data <- plotData[plotData$var == var_name, ]
-            j_max_idx <- unique(var_data$j_max_idx)
-            if (length(j_max_idx) == 1L && !is.na(j_max_idx)) {
-              label_points <- rbind(label_points, var_data[j_max_idx, ])
-            }
-          }
-
-          # Add text labels directly to curves
-          if (nrow(label_points) > 0) plot <- plot +
-            ggplot2::geom_text(
-              data = label_points,
-              ggplot2::aes(
-                x = 1 - specificity,
-                y = sensitivity,
-                label = var
-              ),
-              hjust = -0.1,
-              vjust = 1.1
-            )
+          plot <- private$.addRocLabels(plot, plotData)
         }
 
         # Add confidence bands if requested
         if (self$options$showConfidenceBands && !self$options$cleanPlot) {
-          # Bands are now drawn for EVERY curve on the panel, not only for a
-          # single-marker plot. Previously the whole block was skipped whenever
-          # combinePlots was on with 2+ markers -- which is the DEFAULT -- so
-          # ticking "Confidence bands" changed nothing at all for most users.
-          # One ribbon per marker, filled to match that marker's curve colour.
-          bands_data <- do.call(rbind, lapply(unique(plotData$var), function(var_name) {
-            if (is.null(overlay$counts)) return(NULL)
-            cnt <- overlay$counts[overlay$counts$var == var_name, , drop = FALSE]
-            vd <- plotData[plotData$var == var_name, , drop = FALSE]
-            if (nrow(cnt) == 0 || nrow(vd) == 0) return(NULL)
-            n_pos <- cnt$n_pos[1]
-            n_neg <- cnt$n_neg[1]
-            if (n_pos < 1 || n_neg < 1) return(NULL)
-            # Pointwise Wilson score interval on sensitivity (see .wilsonCI). The Wald
-            # band this replaces had zero width at sensitivity 0 and 1, i.e. at both ends
-            # of every curve, which read as certainty where there is none.
-            sens_ci <- private$.wilsonCI(vd$sensitivity, n_pos)
-            data.frame(
-              x = 1 - vd$specificity,
-              ymin = sens_ci$lower,
-              ymax = sens_ci$upper,
-              var = var_name,
-              stringsAsFactors = FALSE
-            )
-          }))
-
-          if (!is.null(bands_data) && nrow(bands_data) > 0) {
-            plot <- plot +
-              ggplot2::geom_ribbon(
-                data = bands_data,
-                ggplot2::aes(x = x, ymin = ymin, ymax = ymax, fill = var),
-                alpha = 0.15, inherit.aes = FALSE, show.legend = FALSE
-              )
-            has_fill <- TRUE
-            # Match the curve palette so a band is unambiguously "its" marker's.
-            plot <- plot + ggplot2::labs(
-              # The method named here must be the method computed above. This said
-              # "normal-approximation" after the band was switched to Wilson -- a caption
-              # that names the wrong interval is a mislabelled statistic, not a typo.
-              caption = paste(strwrap(.("Shaded bands are pointwise 95% Wilson score intervals for sensitivity; they are not a simultaneous confidence region for the whole curve."),
-                width = max(25L, floor(image$width / 9))), collapse = "\n")
-            ) + ggplot2::theme(plot.caption.position = "plot",
-              plot.caption = ggplot2::element_text(hjust = 0))
-          }
+          plot <- private$.addRocBands(plot, plotData, overlay$counts, image$width)
         }
 
         # Handle quantile CIs if requested
-        if (self$options$quantileCIs && !self$options$cleanPlot) {
-          if (!is.null(overlay$quantiles) && nrow(overlay$quantiles) > 0L) {
-            # For each variable in the plot
-            for (var_name in unique(plotData$var)) {
-              var_data <- plotData[plotData$var == var_name, ]
-
-              # Predictor quantiles and class counts for this marker, from the image state
-              qs <- if (is.null(overlay$quantiles)) NULL else
-                overlay$quantiles[overlay$quantiles$var == var_name, , drop = FALSE]
-              cnt <- if (is.null(overlay$counts)) NULL else
-                overlay$counts[overlay$counts$var == var_name, , drop = FALSE]
-              if (!is.null(qs) && nrow(qs) > 0 && !is.null(cnt) && nrow(cnt) > 0) {
-                n_pos <- cnt$n_pos[1]
-                n_neg <- cnt$n_neg[1]
-                pred_quantiles <- qs$value
-                quantiles_vec <- qs$prob
-
-                # Create a data frame for quantile points
-                quantile_points <- data.frame()
-
-                # For each quantile, use its classification rule.
-                for (q_idx in seq_along(pred_quantiles)) {
-                  q <- pred_quantiles[q_idx]
-                  q_prob <- quantiles_vec[q_idx]
-
-                  # Exact decision rule, independent of numerical distance to an observed value.
-                  idx <- private$.thresholdIndex(var_data$cutpoint, q)
-
-                  if (length(idx) > 0) {
-                    # Get coordinates
-                    x <- 1 - var_data$specificity[idx]
-                    y <- var_data$sensitivity[idx]
-
-                    # Wilson score intervals, not Wald: at a quantile that sits near either
-                    # ROC endpoint the Wald bar collapsed to a point (see .wilsonCI).
-                    sens_ci <- private$.wilsonCI(y, n_pos)
-                    sens_ci_lower <- sens_ci$lower
-                    sens_ci_upper <- sens_ci$upper
-
-                    spec <- var_data$specificity[idx]
-                    spec_ci <- private$.wilsonCI(spec, n_neg)
-                    spec_ci_lower <- spec_ci$lower
-                    spec_ci_upper <- spec_ci$upper
-
-                    # Add to data frame
-                    quantile_points <- rbind(quantile_points, data.frame(
-                      x = x,
-                      y = y,
-                      ymin = sens_ci_lower,
-                      ymax = sens_ci_upper,
-                      xmin = 1 - spec_ci_upper,
-                      xmax = 1 - spec_ci_lower,
-                      var = var_name,
-                      q_label = sprintf("q=%.2f", q_prob)
-                    ))
-                  }
-                }
-
-                # Add quantile points and CIs to plot
-                if (nrow(quantile_points) > 0) {
-                  if (self$options$combinePlots && length(unique(plotData$var)) > 1) {
-                    # For combined plot with multiple variables
-                    plot <- plot +
-                      # Horizontal error bars
-                      ggplot2::geom_errorbarh(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, xmin = xmin, xmax = xmax, color = var),
-                        height = 0.02
-                      ) +
-                      # Vertical error bars
-                      ggplot2::geom_errorbar(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, ymin = ymin, ymax = ymax, color = var),
-                        width = 0.02
-                      ) +
-                      # Points
-                      ggplot2::geom_point(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, color = var),
-                        size = 3, shape = 4
-                      ) +
-                      # Labels
-                      ggplot2::geom_text(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, label = q_label, color = var),
-                        hjust = -0.2, vjust = -0.5, size = 3
-                      )
-                  } else {
-                    # For single variable plot
-                    plot <- plot +
-                      # Horizontal error bars
-                      ggplot2::geom_errorbarh(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, xmin = xmin, xmax = xmax),
-                        height = 0.02, color = "blue"
-                      ) +
-                      # Vertical error bars
-                      ggplot2::geom_errorbar(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, ymin = ymin, ymax = ymax),
-                        width = 0.02, color = "blue"
-                      ) +
-                      # Points
-                      ggplot2::geom_point(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y),
-                        size = 3, shape = 4, color = "blue"
-                      ) +
-                      # Labels
-                      ggplot2::geom_text(
-                        data = quantile_points,
-                        ggplot2::aes(x = x, y = y, label = q_label),
-                        hjust = -0.2, vjust = -0.5, size = 3, color = "blue"
-                      )
-                  }
-                }
-              }
-            }
-          }
+        if (self$options$quantileCIs && !self$options$cleanPlot &&
+            !is.null(overlay$quantiles) && nrow(overlay$quantiles) > 0L) {
+          plot <- private$.addRocQuantiles(plot, plotData, overlay)
         }
 
-        if (has_fill) {
+        # The two ribbons, LOESS and Wilson bands, are the only filled layers.
+        if (any(vapply(plot$layers, function(l) inherits(l$geom, "GeomRibbon"), logical(1)))) {
           plot <- plot + ggplot2::scale_fill_manual(values = marker_colours)
         }
 

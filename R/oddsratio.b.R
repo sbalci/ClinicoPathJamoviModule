@@ -96,6 +96,10 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private = list(
 
         .nom_object = NULL,
+        # TRUE until .startOddsResults(): messages are held back, because a refused run must not
+        # show its warnings over the previous results.
+        .checking = FALSE,
+        .heldMessages = list(),
 
         # Syntax-mode code generation (Category G1 hardening) ----
         # Serialize an arbitrary R value (scalar, vector, named/unnamed list)
@@ -176,6 +180,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .addHtmlMessage = function(type, title, message) {
+            # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
+            if (private$.checking) {
+                private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
+                return(invisible(NULL))
+            }
             output_name <- switch(type,
                 "error" = "errors",
                 "strongWarning" = "strongWarnings",
@@ -483,15 +492,45 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(self$options$outcome) || !length(self$options$explanatory) ||
                 is.null(self$options$outcomeLevel) || is.null(self$options$outcomeNegativeLevel)) {
                 .clearIncompleteHtml(self$results)
-                private$.hideOddsResults()
             }
+            # Static text: the panels are not empty headings while the variables are still being
+            # selected or after a refusal.
+            if (isTRUE(self$options$showExplanations)) private$.addExplanations()
         },
 
-        # Empty dynamic tables can retain previous cells in the desktop preview.
-        # Reveal each result only when the current fit provides its replacement.
-        .hideOddsResults = function() {
-            for (key in c("fittedTable", "plot", "diagnosticContingency", "plot_nomogram"))
-                self$results[[key]]$setVisible(FALSE)
+        # The only place that empties the results, called once every check has passed or when the
+        # inputs are incomplete. A nonempty Html update erases the saved report in the client.
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): visible: in the .r.yaml
+        #   shows or hides tables and plots; a refused run leaves the previous results in place.
+        .startOddsResults = function() {
+            private$.checking <- FALSE
+            for (name in c("text", "text2", "diagnosticMetrics", "nomogram", "todo")) {
+                self$results[[name]]$setContent("<div></div>")
+                self$results[[name]]$setVisible(FALSE)
+            }
+            self$results$plot$setState(NULL)
+            self$results$plot_nomogram$setState(NULL)
+            .populateSurvivalTable(self$results$fittedTable, data.frame())
+            .populateSurvivalTable(self$results$diagnosticContingency, data.frame())
+            if (isTRUE(self$options$showNomogram))
+                private$.blankDiagnosticTable(
+                    .("Select the Diagnostic Predictor and its positive and negative levels to fill this table."))
+            if (isTRUE(self$options$showExplanations)) private$.addExplanations()
+            private$.resetNotices()
+            for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+            private$.heldMessages <- list()
+            invisible(NULL)
+        },
+
+        # The 2x2 table without counts, and the reason. Blank rows, not no rows: the desktop client
+        # can keep the previous cells of a table that comes back empty.
+        .blankDiagnosticTable = function(note) {
+            level <- function(x) if (length(x) == 1L && !is.na(x)) as.character(x) else ""
+            private$.fillDiagnosticTable(
+                c(level(self$options$outcomeLevel), level(self$options$outcomeNegativeLevel)),
+                c(level(self$options$predictorLevel), level(self$options$predictorNegativeLevel)),
+                rep("", 2L), rep("", 2L))
+            self$results$diagnosticContingency$setNote("pending", .rocLabel(note))
         },
 
         .setOddsPanel = function(name, content) {
@@ -502,34 +541,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Main execution function that orchestrates the entire odds ratio analysis
         # Handles data preprocessing, model fitting, and result generation
         .prepareOddsRun = function() {
-            # This also runs before missing levels return or validation rejects.
-            # A nonempty Html update erases the saved report in the client.
-            for (name in c("text", "text2", "diagnosticMetrics", "nomogram", "todo")) {
-                self$results[[name]]$setContent("<div></div>")
-                self$results[[name]]$setVisible(FALSE)
-            }
-            private$.hideOddsResults()
-            self$results$plot$setState(NULL)
-            for (name in c("fittedTable", "diagnosticContingency"))
-                .populateSurvivalTable(self$results[[name]], data.frame())
-            # Keep the pending note for API readers until a comparison is available.
-            if (isTRUE(self$options$showNomogram))
-                self$results$diagnosticContingency$setNote("pending",
-                    .("Select the Diagnostic Predictor and its positive and negative levels to fill this table."))
-            # Static text, written first, so the panels are not empty headings while the
-            # variables are still being selected or after a refusal.
-            if (isTRUE(self$options$showExplanations)) private$.addExplanations()
-
-            # Reset notices and cached state at start of each run
-            private$.resetNotices()
+            private$.checking <- TRUE
+            private$.heldMessages <- list()
             private$.nom_object <- NULL
-            self$results$plot_nomogram$setState(NULL)
-
-
-
-
-
-
 
             # Initial Message ----
 
@@ -539,6 +553,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (is.null(self$options$explanatory) || is.null(self$options$outcome))
             {
+                private$.startOddsResults()
 
                 todo <- paste0(
                     "<br>", .("Welcome to ClinicoPath"),
@@ -555,7 +570,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             } else if (is_empty_level(self$options$outcomeLevel) ||
                        is_empty_level(self$options$outcomeNegativeLevel)) {
-                
+                private$.startOddsResults()
+
                 obs_levels_str <- ""
                 if (!is.null(self$data) && nrow(self$data) > 0 &&
                     self$options$outcome %in% names(self$data)) {
@@ -665,9 +681,6 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     critical_message <- .fmt(
                         .("Critical validation errors detected: {errors}. Ensure distinct positive and negative outcome levels are selected, explanatory variables have sufficient variation, and consider removing rows with missing data."),
                         errors = validation_error)
-                    # Surface the critical error in the dedicated 'errors' Html output
-                    # before aborting, so the previously-empty item is populated.
-                    private$.addNotice(jmvcore::NoticeType$ERROR, critical_message)
                     jmvcore::reject(critical_message)
                 }
 
@@ -1232,7 +1245,6 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 .("Standard logistic regression could not be fitted: {message}. Review outcome coding, predictor variation, sparse categories, and separation; consider Firth penalized regression when appropriate."),
                                 message = conditionMessage(e)
                             )
-                            private$.addNotice(jmvcore::NoticeType$ERROR, message)
                             jmvcore::reject(message)
                         }
                     )
@@ -1266,7 +1278,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     tOdds <- fit_standard_model()
                 }
-                
+                private$.startOddsResults()   # the last reject() is in the two fits above
+
                 # Restore original variable names in the finalfit output table
                 if (!is.null(tOdds[[1]]) && nrow(tOdds[[1]]) > 0) {
                     tOdds[[1]] <- private$.restoreOriginalNamesInTable(tOdds[[1]], all_labels)
@@ -1352,7 +1365,6 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.setOddsPanel("text2", text2)
 
                 .populateSurvivalTable(self$results$fittedTable, tOdds[[1]])
-                self$results$fittedTable$setVisible(self$results$fittedTable$rowCount > 0L)
                 private$.setOddsPanel("text", paste0(
                     "<p><small>", htmltools::htmlEscape(ci_note), "</small></p>"))
 
@@ -1381,454 +1393,482 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # ponytail: this fits the penalized model once more than strictly
                 # necessary (the renderer refits it to draw); cache the grob if the
                 # second fit ever shows up in a profile.
-            private$.publishOddsDiagnostics(is_empty_level, mydata, all_labels, dependent_variable_name_from_label, warn_msg, explanatory_variable_names, v, diagnostic_source, formulaDependent, formulaExplanatory, separated, message, nonest, plotData)
+            private$.publishOddsDiagnostics(is_empty_level, mydata, all_labels, dependent_variable_name_from_label, explanatory_variable_names, diagnostic_source, formulaDependent, formulaExplanatory, nonest, plotData)
         },
 
-        .publishOddsDiagnostics = function(is_empty_level, mydata, all_labels, dependent_variable_name_from_label, warn_msg, explanatory_variable_names, v, diagnostic_source, formulaDependent, formulaExplanatory, separated, message, nonest, plotData) {
-                if (isTRUE(self$options$usePenalized) &&
-                    requireNamespace("logistf", quietly = TRUE)) {
-                    private$.checkpoint()
-                    firth_plot <- private$.firthOrPlot(
-                            .data         = mydata,
-                            dependent     = formulaDependent,
-                            explanatory   = formulaExplanatory,
-                            outcome_label = self$options$outcome,
-                            all_labels    = all_labels)
-                    # A failure is not a statement about the data: say it failed, and why.
-                    if (inherits(firth_plot, "error")) {
-                        private$.addNotice(jmvcore::NoticeType$WARNING, .fmt(
-                            .("The penalized (Firth) forest plot could not be drawn: {message}"),
-                            message = conditionMessage(firth_plot)))
-                    } else if (is.null(firth_plot)) {
-                        private$.addNotice(jmvcore::NoticeType$WARNING,
-                            .("The penalized (Firth) forest plot has no finite, printable odds ratios to display and is withheld. Check the odds ratio table and convergence warnings above."))
-                    }
-                }
-
-                # library-audit 2026-11-20 jsurvival [LOW] REJECTED: this state holds names and labels
-                #   only (stateVersion 2); the rows were removed on 2026-10-30 (guide section 17)
-                image <- self$results$plot
-                image$setState(plotData)
-                image$setVisible(TRUE)
-
-
-
-
-                if (self$options$showNomogram) {
-                    private$.checkpoint()
-
-                    # A failed diagnostic comparison supersedes the initial
-                    # selection prompt in both the table and the text panel.
-                    diagnostic_failure <- function(msg) {
-                        self$results$diagnosticContingency$setNote("pending", .rocLabel(msg))
-                        private$.setOddsPanel("diagnosticMetrics",
-                            paste0("<p>", htmltools::htmlEscape(msg), "</p>"))
-                    }
-
-                    # Select predictor for diagnostic metrics
-                    diagnostic_predictor <- NULL
-                    diagnostic_predictor_original_name <- NULL
-                    diagnostics_ok <- TRUE
-
-                    # Check if user explicitly selected a diagnostic predictor
-                    if (!is.null(self$options$diagnosticPredictor)) {
-                        diagnostic_predictor <- names(all_labels)[match(self$options$diagnosticPredictor, all_labels)]
-                        diagnostic_predictor_original_name <- self$options$diagnosticPredictor
-
-                        if (length(diagnostic_predictor) > 1) {
-                            warn_msg <- .fmt(
-                                .("Diagnostic predictor label matches multiple variables; using '{variable}'."),
-                                variable = diagnostic_predictor_original_name)
-                            private$.addNotice(jmvcore::NoticeType$WARNING, warn_msg)
-                            diagnostic_predictor <- diagnostic_predictor[1]
-                        }
-
-                        # Check if selected predictor is in explanatory variables
-                        if (identical(diagnostic_predictor_original_name, self$options$outcome)) {
-                            # A comparison against itself can look perfect or inverted
-                            # depending on level order. Keep the independent model.
-                            msg <- .("Choose a diagnostic predictor different from the outcome. Diagnostic accuracy cannot be assessed by comparing a variable with itself.")
-                            private$.addNotice(jmvcore::NoticeType$WARNING, msg)
-                            diagnostic_failure(msg)
-                            diagnostics_ok <- FALSE
-                        } else if (diagnostic_predictor_original_name %in% self$options$explanatory) {
-                            private$.addNotice(jmvcore::NoticeType$INFO,
-                                .fmt(
-                                    .("Using '{variable}' (from model) for diagnostic metrics (sensitivity, specificity, likelihood ratios)."),
-                                    variable = diagnostic_predictor_original_name))
-                        } else {
-                            private$.addNotice(jmvcore::NoticeType$INFO,
-                                .fmt(
-                                    .("Using '{variable}' for diagnostic metrics. Note: This variable is NOT in the logistic regression model. Diagnostic metrics are calculated independently of the odds ratio model."),
-                                    variable = diagnostic_predictor_original_name))
-                        }
-                    }
-
-                    # Default to first explanatory variable if not specified
-                    if (is.null(diagnostic_predictor) && length(explanatory_variable_names) > 0) {
-                        diagnostic_predictor <- explanatory_variable_names[1]
-                        # Not self$options$explanatory[1]: entries that failed to map
-                        # are dropped from explanatory_variable_names above without
-                        # being dropped from self$options$explanatory, so position 1
-                        # is not guaranteed to be the same variable in both.
-                        diagnostic_predictor_original_name <- private$.originalNames(
-                            diagnostic_predictor, all_labels)
-
-                        if (length(explanatory_variable_names) > 1) {
-                            private$.addNotice(jmvcore::NoticeType$INFO,
-                                .fmt(
-                                    .("Using '{variable}' (first explanatory variable) for diagnostic metrics. To use a different variable, specify it in the 'Diagnostic Predictor' box."),
-                                    variable = diagnostic_predictor_original_name))
-                        } else {
-                            private$.addNotice(jmvcore::NoticeType$INFO,
-                                .fmt(
-                                    .("Using '{variable}' for diagnostic metrics (sensitivity, specificity, likelihood ratios)."),
-                                    variable = diagnostic_predictor_original_name))
-                        }
-                    }
-
-                    # Ensure diagnostic predictor is available
-                    if (is.null(diagnostic_predictor) ||
-                        !(diagnostic_predictor %in% names(diagnostic_source))) {
-                        private$.addNotice(jmvcore::NoticeType$WARNING,
-                            .("No diagnostic predictor is available. Diagnostic metrics were skipped; the prediction nomogram can still be generated from the regression model."))
-                        diagnostic_failure(.("Diagnostic metrics were not calculated because no diagnostic predictor was available."))
-                        diagnostics_ok <- FALSE
-                    }
-
-                    if (diagnostics_ok) {
-                        # A numeric with two distinct values (0/1 marker) is a
-                        # binary test, not a continuous one; factor() below
-                        # turns it into a two-level 2x2 margin.
-                        .dp_vals <- diagnostic_source[[diagnostic_predictor]]
-                        pred_is_continuous <- is.numeric(.dp_vals) &&
-                            length(unique(.dp_vals[!is.na(.dp_vals)])) > 2L
-                        diagnostic_data <- diagnostic_source[, c(
-                            dependent_variable_name_from_label,
-                            diagnostic_predictor
-                        ), drop = FALSE]
-                        diagnostic_data <- jmvcore::naOmit(diagnostic_data)
-
-                        diagnostic_data[[dependent_variable_name_from_label]] <- droplevels(factor(
-                            diagnostic_data[[dependent_variable_name_from_label]]
-                        ))
-                        diagnostic_data[[diagnostic_predictor]] <- droplevels(factor(
-                            diagnostic_data[[diagnostic_predictor]]
-                        ))
-
-                        diagnostic_levels <- nlevels(diagnostic_data[[diagnostic_predictor]])
-                        outcome_levels_n <- nlevels(diagnostic_data[[dependent_variable_name_from_label]])
-                        if (nrow(diagnostic_data) == 0 || pred_is_continuous ||
-                            diagnostic_levels < 2 || outcome_levels_n != 2) {
-                            private$.addNotice(jmvcore::NoticeType$WARNING,
-                                .fmt(
-                                    .("Diagnostic metrics for '{variable}' require paired complete observations with at least two observed categorical predictor levels and two observed outcome levels. The prediction nomogram is unaffected."),
-                                    variable = diagnostic_predictor_original_name))
-                            diagnostic_failure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
-                            diagnostics_ok <- FALSE
-                        }
-                    }
-
-                    # Both the positive and negative predictor levels must be explicitly
-                    # selected: a wrong guess swaps sensitivity with 1 - specificity or
-                    # pools unselected categories into negative. An empty box (allowNone
-                    # sends NULL) leaves the diagnostic metrics waiting while the model
-                    # and nomogram still run.
-                    predictor_level <- self$options$predictorLevel
-                    predictor_neg_level <- self$options$predictorNegativeLevel
-                    if (diagnostics_ok &&
-                        (is_empty_level(predictor_level) || is_empty_level(predictor_neg_level))) {
-                        level_counts <- table(diagnostic_data[[diagnostic_predictor]])
-                        pending_msg <- .fmt(
-                            .("Diagnostic metrics are waiting for the Predictor Positive Level and Predictor Negative Level. Choose which levels of '{variable}' represent the positive and negative test results. Observed levels: {levels}. The logistic model, odds ratios, forest plot and nomogram are not affected."),
-                            variable = diagnostic_predictor_original_name,
-                            levels = paste(sprintf("%s (n = %d)", names(level_counts), as.integer(level_counts)), collapse = ", "))
-                        # The LevelSelector is bound to the Diagnostic Predictor
-                        # box, so it lists no levels until that box is filled.
-                        if (is.null(self$options$diagnosticPredictor)) {
-                            pending_msg <- paste(pending_msg, .fmt(
-                                .("To choose a level, first put '{variable}' in the Diagnostic Predictor box."),
-                                variable = diagnostic_predictor_original_name))
-                        }
-                        private$.addNotice(jmvcore::NoticeType$INFO, pending_msg)
-                        private$.setOddsPanel("diagnosticMetrics", paste0(
-                            "<p>", htmltools::htmlEscape(pending_msg), "</p>"
-                        ))
-                        diagnostics_ok <- FALSE
-                    }
-
-                    if (diagnostics_ok) {
-                        obs_pred_levels <- levels(diagnostic_data[[diagnostic_predictor]])
-                        if (!(predictor_level %in% obs_pred_levels)) {
-                            err_msg <- .fmt(
-                                .("The selected positive predictor level '{level}' is not present among paired complete observations. Available levels: {levels}."),
-                                level = predictor_level,
-                                levels = paste(obs_pred_levels, collapse = ", ")
-                            )
-                            private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            diagnostic_failure(err_msg)
-                            diagnostics_ok <- FALSE
-                        } else if (!(predictor_neg_level %in% obs_pred_levels)) {
-                            err_msg <- .fmt(
-                                .("The selected negative predictor level '{level}' is not present among paired complete observations. Available levels: {levels}."),
-                                level = predictor_neg_level,
-                                levels = paste(obs_pred_levels, collapse = ", ")
-                            )
-                            private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            diagnostic_failure(err_msg)
-                            diagnostics_ok <- FALSE
-                        } else if (identical(as.character(predictor_level), as.character(predictor_neg_level))) {
-                            err_msg <- .fmt(
-                                .("Predictor positive and negative levels for '{variable}' must be different (both set to '{level}')."),
-                                variable = diagnostic_predictor_original_name,
-                                level = predictor_level
-                            )
-                            private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
-                            diagnostic_failure(err_msg)
-                            diagnostics_ok <- FALSE
-                        } else {
-                            extra_pred_levels <- setdiff(obs_pred_levels, c(predictor_level, predictor_neg_level))
-                            if (length(extra_pred_levels) > 0) {
-                                keep_pred <- as.character(diagnostic_data[[diagnostic_predictor]]) %in%
-                                    c(predictor_level, predictor_neg_level)
-                                n_excl_pred <- sum(!keep_pred)
-                                diagnostic_data <- diagnostic_data[keep_pred, , drop = FALSE]
-                                private$.addNotice(jmvcore::NoticeType$WARNING,
-                                    .fmt(
-                                        .("Diagnostic predictor '{variable}' has {n} observed levels ({allLevels}). Excluded {nExcl} observation(s) with unselected predictor level(s) ({excluded}) from the 2x2 diagnostic table so only '{pos}' (+) vs '{neg}' (-) are compared."),
-                                        variable = diagnostic_predictor_original_name,
-                                        n = length(obs_pred_levels),
-                                        allLevels = paste(obs_pred_levels, collapse = ", "),
-                                        nExcl = n_excl_pred,
-                                        excluded = paste(extra_pred_levels, collapse = ", "),
-                                        pos = predictor_level,
-                                        neg = predictor_neg_level
-                                    ))
-                            }
-                            diagnostic_data[[diagnostic_predictor]] <- factor(
-                                as.character(diagnostic_data[[diagnostic_predictor]]),
-                                levels = c(predictor_neg_level, predictor_level)
-                            )
-                            diagnostic_data[[dependent_variable_name_from_label]] <- droplevels(factor(
-                                diagnostic_data[[dependent_variable_name_from_label]]
-                            ))
-                            if (nrow(diagnostic_data) == 0 ||
-                                nlevels(diagnostic_data[[dependent_variable_name_from_label]]) != 2) {
-                                private$.addNotice(jmvcore::NoticeType$WARNING,
-                                    .fmt(
-                                        .("Diagnostic metrics for '{variable}' require both outcome levels to be present among the selected positive and negative predictor levels. The prediction nomogram is unaffected."),
-                                        variable = diagnostic_predictor_original_name))
-                                diagnostic_failure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
-                                diagnostics_ok <- FALSE
-                            }
-                        }
-                    }
-
-                    if (diagnostics_ok) {
-                        # Calculate likelihood ratios with support for specified predictor levels
-                        lr_results <- private$.calculateLikelihoodRatios(
-                            diagnostic_data,
-                            dependent_variable_name_from_label,
-                            diagnostic_predictor,
-                            self$options$outcomeLevel,
-                            self$options$predictorLevel,
-                            self$options$outcomeNegativeLevel,
-                            self$options$predictorNegativeLevel
-                        )
-                    
-                        # A diagnostic configuration error should not discard a
-                        # successfully fitted regression model or prediction nomogram.
-                        if (!is.null(lr_results$error) && lr_results$error) {
-                            private$.addNotice(jmvcore::NoticeType$WARNING, lr_results$message)
-                            diagnostic_failure(lr_results$message)
-                            diagnostics_ok <- FALSE
-                        }
-                    }
-
-                    if (diagnostics_ok) {
-                    # Create diagnostic metrics text with explanatory information
-                    # Using paste0() for reliability (glue had template issues)
-
-                    # Get predictor level warning if present
-                    predictor_warning <- if (!is.null(lr_results$predictor_level_warning)) lr_results$predictor_level_warning else ""
-
-                    # Get statistical warnings and recommendations if present
-                    statistical_warnings <- if (!is.null(lr_results$statistical_warnings) && lr_results$statistical_warnings != "") lr_results$statistical_warnings else ""
-                    statistical_recommendations <- if (!is.null(lr_results$statistical_recommendations) && lr_results$statistical_recommendations != "") lr_results$statistical_recommendations else ""
-
-                    # Get contingency table details
-                    cont_table <- lr_results$contingency_table
-                    predictor_levels <- rownames(cont_table)
-                    outcome_levels <- colnames(cont_table)
-
-                    # Format diagnostic metrics, rendering undefined (NA) values
-                    # explicitly rather than as a misleading 0% or numeric. LRs
-                    # derived from an undefined metric are also shown as undefined.
-                    # A point estimate on its own overstates what a small 2x2
-                    # supports, so each metric carries its interval; when the
-                    # interval is not computable the text says so rather than
-                    # leaving a blank that reads as certainty.
-                    lr_ci <- lr_results$ci
-                    ci_pct <- function(key) {
-                        v <- if (is.null(lr_ci)) NULL else lr_ci[[key]]
-                        if (is.null(v) || length(v) != 2 || anyNA(v)) return("")
-                        sprintf(" (95%% CI %.1f-%.1f%%)", v[1] * 100, v[2] * 100)
-                    }
-                    ci_num <- function(key) {
-                        v <- if (is.null(lr_ci)) NULL else lr_ci[[key]]
-                        if (length(v) != 2L || any(!is.finite(v)))
-                            return(paste0(" (", .("95% CI not estimable"), ")"))
-                        sprintf(" (95%% CI %.2f-%.2f)", v[1], v[2])
-                    }
-
-                    sens_txt <- if (is.na(lr_results$sensitivity)) .("undefined (no positive cases)") else paste0(sprintf("%.1f%%", lr_results$sensitivity * 100), ci_pct("sensitivity"))
-                    spec_txt <- if (is.na(lr_results$specificity)) .("undefined (no negative cases)") else paste0(sprintf("%.1f%%", lr_results$specificity * 100), ci_pct("specificity"))
-                    # Inf is a real (diverging) value, not a missing one, so it
-                    # needs its own wording -- previously only is.na was caught
-                    # and "Inf" was printed verbatim.
-                    fmt_lr <- function(v, infinite_txt) {
-                        if (is.null(v) || length(v) == 0 || is.na(v)) .("undefined (no informative cells)")
-                        else if (is.infinite(v)) infinite_txt
-                        else sprintf("%.2f", v)
-                    }
-                    plr_txt  <- paste0(fmt_lr(lr_results$positive_lr, .("infinite (no false positives)")), ci_num("positive_lr"))
-                    nlr_txt  <- paste0(fmt_lr(lr_results$negative_lr, .("infinite (no true negatives)")), ci_num("negative_lr"))
-
-                    # Build full metrics text with all features
-                    metrics_text <- paste0(
-                        "<br>",
-                        predictor_warning,
-
-                        "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>",
-                        "<b>", .("Diagnostic Metrics:"), "</b><br>",
-                        .fmt(.("Sensitivity: {value}"), value = sens_txt), "<br>",
-                        .fmt(.("Specificity: {value}"), value = spec_txt), "<br>",
-                        .fmt(.("Positive LR: {value}"), value = plr_txt), "<br>",
-                        .fmt(.("Negative LR: {value}"), value = nlr_txt), "<br>",
-                        "<small style='opacity: 0.75; color: inherit;'>", .("Unadjusted 2\u00d72 estimates. Clopper-Pearson exact intervals for sensitivity and specificity; log method (Simel et al. 1991) for the likelihood ratios. Computed as in epiR::epi.tests() with its default settings."), "</small>",
-                        "</div>",
-
-                        statistical_warnings,
-                        statistical_recommendations,
-
-                        "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>",
-                        "<b> ", .("Important: Please Verify These Interpretations"), "</b><br>",
-                        "<small>",
-                        "<b>", .("Positive outcome level:"), "</b> '", htmltools::htmlEscape(lr_results$positive_outcome_used), "' ",
-                        "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$outcome_determination_method), ")</span><br>",
-                        "<b>", .("Negative outcome level:"), "</b> '", htmltools::htmlEscape(lr_results$negative_outcome_used), "' ",
-                        "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$outcome_determination_method), ")</span><br>",
-                        "<b>", .("Positive predictor level:"), "</b> '", htmltools::htmlEscape(lr_results$positive_predictor_used), "' ",
-                        "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$predictor_determination_method), ")</span><br>",
-                        "<b>", .("Negative predictor level:"), "</b> '", htmltools::htmlEscape(lr_results$negative_predictor_used), "' ",
-                        "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$predictor_determination_method), ")</span><br><br>",
-
-                        "<b> ", .("Contingency Table:"), "</b><br>",
-                        private$.formatContingencyGuide(outcome_levels, predictor_levels, cont_table),
-                        .fmt(
-                            .("TP: {tp}, FP: {fp}, FN: {fn}, TN: {tn}"),
-                            tp = lr_results$tp, fp = lr_results$fp,
-                            fn = lr_results$fn, tn = lr_results$tn), "<br>",
-                        "<span style='opacity: 0.75; color: inherit;'>",
-                        .fmt(
-                            .("Based on {n} observations with both the outcome and this predictor recorded; the regression model above uses {nmodel} rows. The two sets need not be the same patients."),
-                            n = sum(cont_table), nmodel = nrow(mydata)),
-                        "</span><br><br>",
-
-                        "<b> ", .("How to Use:"), "</b><br>",
-                        "1. ", .("Check that the positive and negative outcome and predictor levels are correct for your study"), "<br>",
-                        "2. ", .("If incorrect, use the 'Positive Level', 'Negative Level', 'Predictor Positive Level', and 'Predictor Negative Level' dropdowns to specify the correct levels"), "<br>",
-                        "3. ", .("These unadjusted diagnostic metrics depend on these interpretations being correct"), "<br>",
-                        "4. ", .("Different languages/coding may require manual specification"),
-                        "</small>",
-                        "</div>",
-                        "<br>"
-                    )
-
-                        private$.setOddsPanel("diagnosticMetrics", metrics_text)
-                    }
-
-                    private$.checkpoint()
-
-                    # rms::nomogram represents an ordinary maximum-likelihood
-                    # lrm model. Do not display it beside Firth estimates because
-                    # that would silently present two different fitted models, and
-                    # do not display it when standard MLE estimates are flagged as
-                    # non-estimable due to complete or quasi-complete separation.
-                    if (isTRUE(self$options$usePenalized)) {
-                        private$.setOddsPanel("nomogram",
-                            paste0(
-                                "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
-                                .("The odds-ratio model uses Firth penalized likelihood, whereas the available nomogram implementation uses ordinary maximum-likelihood logistic regression."),
-                                "</p>"
-                            )
-                        )
-                        private$.addNotice(jmvcore::NoticeType$WARNING,
-                            .("The prediction nomogram was not generated because Firth penalized regression is selected. Diagnostic metrics, when available, remain unadjusted 2x2 estimates."))
-                    } else if (length(nonest$flagged) > 0) {
-                        private$.setOddsPanel("nomogram",
-                            paste0(
-                                "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
-                                .fmt(
-                                    .("Maximum-likelihood odds ratios could not be estimated due to separation for: {variables}. Enable Firth penalized regression or combine sparse categories before interpreting model-based predictions."),
-                                    variables = htmltools::htmlEscape(paste(nonest$flagged, collapse = ", "))
-                                ),
-                                "</p>"
-                            )
-                        )
-                        private$.addNotice(jmvcore::NoticeType$WARNING,
-                            .fmt(
-                                .("Prediction nomogram was not generated because maximum-likelihood estimates could not be identified for separated predictor(s): {variables}."),
-                                variables = paste(nonest$flagged, collapse = ", ")
-                            ))
-                    } else {
-                        # Prepare data for the prediction nomogram.
-                        nom_results <- private$.prepareRmsNomogram(
-                            mydata,
-                            dependent_variable_name_from_label,
-                            explanatory_variable_names
-                        )
-
-                        if (!is.null(nom_results$fit)) {
-                            private$.createNomogram(nom_results$fit, nom_results$dd, all_labels)
-                            if (!is.null(private$.nom_object)) {
-                                # library-audit 2026-09-15 jsurvival [LOW] DONE: state is the drawn
-                                #   rms::nomogram object (axis scales, ~4 KB, no rows, no fit), not patient data
-                                self$results$plot_nomogram$setState(list(nom = private$.nom_object))
-                                self$results$plot_nomogram$setVisible(TRUE)
-                            } else {
-                                self$results$plot_nomogram$setState(NULL)
-                            }
-                        } else {
-                            self$results$plot_nomogram$setState(NULL)
-                            # Notices are single-line, so the multi-line
-                            # troubleshooting detail returned by
-                            # .prepareRmsNomogram() goes to the nomogram Html
-                            # output and the notice points at it.
-                            private$.addNotice(jmvcore::NoticeType$WARNING,
-                                .("Prediction nomogram could not be generated due to model fitting issues; see the Nomogram panel for details. The odds ratio analysis completed successfully, and the nomogram is an unvalidated visualization whose failure does not alter the fitted odds-ratio table."))
-                            nomogram_detail <- ""
-                            if (!is.null(nom_results$error) && nzchar(nom_results$error)) {
-                                nomogram_detail <- paste0(
-                                    "<pre style='white-space: pre-wrap; margin: 0; color: inherit;'>",
-                                    htmltools::htmlEscape(nom_results$error),
-                                    "</pre>"
-                                )
-                            }
-                            private$.setOddsPanel("nomogram", paste0(
-                                "<div style='padding: 10px; border-left: 4px solid #f0ad4e; background-color: rgba(138, 155, 172, 0.06); color: inherit;'>",
-                                paste0(
-                                    "<p><strong>",
-                                    .("Prediction nomogram not generated."),
-                                    "</strong></p>"),
-                                nomogram_detail,
-                                "</div>"
-                            ))
-                        }
-                    }
-                }
-                # Educational Explanations ----
+        # Everything below the odds ratio table: the forest plot, the 2x2 diagnostic metrics and the
+        # nomogram.
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): one helper per phase.
+        .publishOddsDiagnostics = function(is_empty_level, mydata, all_labels, dependent, explanatory, diagnostic_source, formulaDependent, formulaExplanatory, nonest, plotData) {
+            private$.publishForestPlot(mydata, all_labels, formulaDependent, formulaExplanatory, plotData)
+            if (self$options$showNomogram) {
+                private$.checkpoint()
+                private$.publishDiagnosticMetrics(is_empty_level, diagnostic_source, all_labels,
+                                                  dependent, explanatory, n_model = nrow(mydata))
+                private$.checkpoint()
+                private$.publishNomogram(mydata, all_labels, dependent, explanatory, nonest)
+            }
+            # Educational Explanations ----
             private$.finishOddsRun()
+        },
+
+        .publishForestPlot = function(mydata, all_labels, formulaDependent, formulaExplanatory, plotData) {
+            if (isTRUE(self$options$usePenalized) &&
+                requireNamespace("logistf", quietly = TRUE)) {
+                private$.checkpoint()
+                firth_plot <- private$.firthOrPlot(
+                        .data         = mydata,
+                        dependent     = formulaDependent,
+                        explanatory   = formulaExplanatory,
+                        outcome_label = self$options$outcome,
+                        all_labels    = all_labels)
+                # A failure is not a statement about the data: say it failed, and why.
+                if (inherits(firth_plot, "error")) {
+                    private$.addNotice(jmvcore::NoticeType$WARNING, .fmt(
+                        .("The penalized (Firth) forest plot could not be drawn: {message}"),
+                        message = conditionMessage(firth_plot)))
+                } else if (is.null(firth_plot)) {
+                    private$.addNotice(jmvcore::NoticeType$WARNING,
+                        .("The penalized (Firth) forest plot has no finite, printable odds ratios to display and is withheld. Check the odds ratio table and convergence warnings above."))
+                }
+            }
+
+            # library-audit 2026-11-20 jsurvival [LOW] REJECTED: this state holds names and labels
+            #   only (stateVersion 2); the rows were removed on 2026-10-30 (guide section 17)
+            image <- self$results$plot
+            image$setState(plotData)
+        },
+
+        # Sensitivity, specificity and likelihood ratios of one predictor. Every step that cannot go
+        # on has already said why in a message and in the table note, and returns NULL.
+        .publishDiagnosticMetrics = function(is_empty_level, diagnostic_source, all_labels, dependent, explanatory, n_model) {
+            predictor <- private$.chooseDiagnosticPredictor(diagnostic_source, all_labels, explanatory)
+            if (is.null(predictor)) return(invisible(NULL))
+            diagnostic_data <- private$.diagnosticComparison(diagnostic_source, dependent, predictor$name, predictor$label)
+            if (is.null(diagnostic_data)) return(invisible(NULL))
+            diagnostic_data <- private$.selectDiagnosticLevels(is_empty_level, diagnostic_data, dependent, predictor$name, predictor$label)
+            if (is.null(diagnostic_data)) return(invisible(NULL))
+
+            # Calculate likelihood ratios with support for specified predictor levels
+            lr_results <- private$.calculateLikelihoodRatios(
+                diagnostic_data,
+                dependent,
+                predictor$name,
+                self$options$outcomeLevel,
+                self$options$predictorLevel,
+                self$options$outcomeNegativeLevel,
+                self$options$predictorNegativeLevel
+            )
+
+            # A diagnostic configuration error should not discard a
+            # successfully fitted regression model or prediction nomogram.
+            if (!is.null(lr_results$error) && lr_results$error) {
+                private$.addNotice(jmvcore::NoticeType$WARNING, lr_results$message)
+                private$.diagnosticFailure(lr_results$message)
+                return(invisible(NULL))
+            }
+
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a message
+            #   in the Warnings panel, not an amber box inside the metrics.
+            for (msg in lr_results$statistical_warnings)
+                private$.addNotice(jmvcore::NoticeType$WARNING, msg)
+            private$.setOddsPanel("diagnosticMetrics", private$.diagnosticMetricsHtml(lr_results, n_model))
+        },
+
+        # A failed diagnostic comparison supersedes the initial
+        # selection prompt in both the table and the text panel.
+        .diagnosticFailure = function(msg) {
+            private$.blankDiagnosticTable(msg)
+            private$.setOddsPanel("diagnosticMetrics",
+                paste0("<p>", htmltools::htmlEscape(msg), "</p>"))
+        },
+
+        # The predictor to assess: the selected one, or the first explanatory variable.
+        .chooseDiagnosticPredictor = function(diagnostic_source, all_labels, explanatory) {
+            # Select predictor for diagnostic metrics
+            diagnostic_predictor <- NULL
+            diagnostic_predictor_original_name <- NULL
+
+            # Check if user explicitly selected a diagnostic predictor
+            if (!is.null(self$options$diagnosticPredictor)) {
+                diagnostic_predictor <- names(all_labels)[match(self$options$diagnosticPredictor, all_labels)]
+                diagnostic_predictor_original_name <- self$options$diagnosticPredictor
+
+                if (length(diagnostic_predictor) > 1) {
+                    warn_msg <- .fmt(
+                        .("Diagnostic predictor label matches multiple variables; using '{variable}'."),
+                        variable = diagnostic_predictor_original_name)
+                    private$.addNotice(jmvcore::NoticeType$WARNING, warn_msg)
+                    diagnostic_predictor <- diagnostic_predictor[1]
+                }
+
+                # Check if selected predictor is in explanatory variables
+                if (identical(diagnostic_predictor_original_name, self$options$outcome)) {
+                    # A comparison against itself can look perfect or inverted
+                    # depending on level order. Keep the independent model.
+                    msg <- .("Choose a diagnostic predictor different from the outcome. Diagnostic accuracy cannot be assessed by comparing a variable with itself.")
+                    private$.addNotice(jmvcore::NoticeType$WARNING, msg)
+                    private$.diagnosticFailure(msg)
+                    return(NULL)
+                } else if (diagnostic_predictor_original_name %in% self$options$explanatory) {
+                    private$.addNotice(jmvcore::NoticeType$INFO,
+                        .fmt(
+                            .("Using '{variable}' (from model) for diagnostic metrics (sensitivity, specificity, likelihood ratios)."),
+                            variable = diagnostic_predictor_original_name))
+                } else {
+                    private$.addNotice(jmvcore::NoticeType$INFO,
+                        .fmt(
+                            .("Using '{variable}' for diagnostic metrics. Note: This variable is NOT in the logistic regression model. Diagnostic metrics are calculated independently of the odds ratio model."),
+                            variable = diagnostic_predictor_original_name))
+                }
+            }
+
+            # Default to first explanatory variable if not specified
+            if (is.null(diagnostic_predictor) && length(explanatory) > 0) {
+                diagnostic_predictor <- explanatory[1]
+                # Not self$options$explanatory[1]: entries that failed to map
+                # are dropped from explanatory above without
+                # being dropped from self$options$explanatory, so position 1
+                # is not guaranteed to be the same variable in both.
+                diagnostic_predictor_original_name <- private$.originalNames(
+                    diagnostic_predictor, all_labels)
+
+                if (length(explanatory) > 1) {
+                    private$.addNotice(jmvcore::NoticeType$INFO,
+                        .fmt(
+                            .("Using '{variable}' (first explanatory variable) for diagnostic metrics. To use a different variable, specify it in the 'Diagnostic Predictor' box."),
+                            variable = diagnostic_predictor_original_name))
+                } else {
+                    private$.addNotice(jmvcore::NoticeType$INFO,
+                        .fmt(
+                            .("Using '{variable}' for diagnostic metrics (sensitivity, specificity, likelihood ratios)."),
+                            variable = diagnostic_predictor_original_name))
+                }
+            }
+
+            # Ensure diagnostic predictor is available
+            if (is.null(diagnostic_predictor) ||
+                !(diagnostic_predictor %in% names(diagnostic_source))) {
+                private$.addNotice(jmvcore::NoticeType$WARNING,
+                    .("No diagnostic predictor is available. Diagnostic metrics were skipped; the prediction nomogram can still be generated from the regression model."))
+                private$.diagnosticFailure(.("Diagnostic metrics were not calculated because no diagnostic predictor was available."))
+                return(NULL)
+            }
+            list(name = diagnostic_predictor, label = diagnostic_predictor_original_name)
+        },
+
+        # Paired complete cases of the outcome and the predictor, as two-sided factors.
+        .diagnosticComparison = function(diagnostic_source, dependent, diagnostic_predictor, diagnostic_predictor_original_name) {
+            # A numeric with two distinct values (0/1 marker) is a
+            # binary test, not a continuous one; factor() below
+            # turns it into a two-level 2x2 margin.
+            .dp_vals <- diagnostic_source[[diagnostic_predictor]]
+            pred_is_continuous <- is.numeric(.dp_vals) &&
+                length(unique(.dp_vals[!is.na(.dp_vals)])) > 2L
+            diagnostic_data <- diagnostic_source[, c(
+                dependent,
+                diagnostic_predictor
+            ), drop = FALSE]
+            diagnostic_data <- jmvcore::naOmit(diagnostic_data)
+
+            diagnostic_data[[dependent]] <- droplevels(factor(
+                diagnostic_data[[dependent]]
+            ))
+            diagnostic_data[[diagnostic_predictor]] <- droplevels(factor(
+                diagnostic_data[[diagnostic_predictor]]
+            ))
+
+            diagnostic_levels <- nlevels(diagnostic_data[[diagnostic_predictor]])
+            outcome_levels_n <- nlevels(diagnostic_data[[dependent]])
+            if (nrow(diagnostic_data) == 0 || pred_is_continuous ||
+                diagnostic_levels < 2 || outcome_levels_n != 2) {
+                private$.addNotice(jmvcore::NoticeType$WARNING,
+                    .fmt(
+                        .("Diagnostic metrics for '{variable}' require paired complete observations with at least two observed categorical predictor levels and two observed outcome levels. The prediction nomogram is unaffected."),
+                        variable = diagnostic_predictor_original_name))
+                private$.diagnosticFailure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
+                return(NULL)
+            }
+            diagnostic_data
+        },
+
+        # Only the two chosen predictor levels, negative first.
+        .selectDiagnosticLevels = function(is_empty_level, diagnostic_data, dependent, diagnostic_predictor, diagnostic_predictor_original_name) {
+            # Both the positive and negative predictor levels must be explicitly
+            # selected: a wrong guess swaps sensitivity with 1 - specificity or
+            # pools unselected categories into negative. An empty box (allowNone
+            # sends NULL) leaves the diagnostic metrics waiting while the model
+            # and nomogram still run.
+            predictor_level <- self$options$predictorLevel
+            predictor_neg_level <- self$options$predictorNegativeLevel
+            if (is_empty_level(predictor_level) || is_empty_level(predictor_neg_level)) {
+                level_counts <- table(diagnostic_data[[diagnostic_predictor]])
+                pending_msg <- .fmt(
+                    .("Diagnostic metrics are waiting for the Predictor Positive Level and Predictor Negative Level. Choose which levels of '{variable}' represent the positive and negative test results. Observed levels: {levels}. The logistic model, odds ratios, forest plot and nomogram are not affected."),
+                    variable = diagnostic_predictor_original_name,
+                    levels = paste(sprintf("%s (n = %d)", names(level_counts), as.integer(level_counts)), collapse = ", "))
+                # The LevelSelector is bound to the Diagnostic Predictor
+                # box, so it lists no levels until that box is filled.
+                if (is.null(self$options$diagnosticPredictor)) {
+                    pending_msg <- paste(pending_msg, .fmt(
+                        .("To choose a level, first put '{variable}' in the Diagnostic Predictor box."),
+                        variable = diagnostic_predictor_original_name))
+                }
+                private$.addNotice(jmvcore::NoticeType$INFO, pending_msg)
+                private$.setOddsPanel("diagnosticMetrics", paste0(
+                    "<p>", htmltools::htmlEscape(pending_msg), "</p>"
+                ))
+                return(NULL)
+            }
+
+            obs_pred_levels <- levels(diagnostic_data[[diagnostic_predictor]])
+            if (!(predictor_level %in% obs_pred_levels)) {
+                err_msg <- .fmt(
+                    .("The selected positive predictor level '{level}' is not present among paired complete observations. Available levels: {levels}."),
+                    level = predictor_level,
+                    levels = paste(obs_pred_levels, collapse = ", ")
+                )
+                private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
+                private$.diagnosticFailure(err_msg)
+                return(NULL)
+            } else if (!(predictor_neg_level %in% obs_pred_levels)) {
+                err_msg <- .fmt(
+                    .("The selected negative predictor level '{level}' is not present among paired complete observations. Available levels: {levels}."),
+                    level = predictor_neg_level,
+                    levels = paste(obs_pred_levels, collapse = ", ")
+                )
+                private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
+                private$.diagnosticFailure(err_msg)
+                return(NULL)
+            } else if (identical(as.character(predictor_level), as.character(predictor_neg_level))) {
+                err_msg <- .fmt(
+                    .("Predictor positive and negative levels for '{variable}' must be different (both set to '{level}')."),
+                    variable = diagnostic_predictor_original_name,
+                    level = predictor_level
+                )
+                private$.addNotice(jmvcore::NoticeType$WARNING, err_msg)
+                private$.diagnosticFailure(err_msg)
+                return(NULL)
+            } else {
+                extra_pred_levels <- setdiff(obs_pred_levels, c(predictor_level, predictor_neg_level))
+                if (length(extra_pred_levels) > 0) {
+                    keep_pred <- as.character(diagnostic_data[[diagnostic_predictor]]) %in%
+                        c(predictor_level, predictor_neg_level)
+                    n_excl_pred <- sum(!keep_pred)
+                    diagnostic_data <- diagnostic_data[keep_pred, , drop = FALSE]
+                    private$.addNotice(jmvcore::NoticeType$WARNING,
+                        .fmt(
+                            .("Diagnostic predictor '{variable}' has {n} observed levels ({allLevels}). Excluded {nExcl} observation(s) with unselected predictor level(s) ({excluded}) from the 2x2 diagnostic table so only '{pos}' (+) vs '{neg}' (-) are compared."),
+                            variable = diagnostic_predictor_original_name,
+                            n = length(obs_pred_levels),
+                            allLevels = paste(obs_pred_levels, collapse = ", "),
+                            nExcl = n_excl_pred,
+                            excluded = paste(extra_pred_levels, collapse = ", "),
+                            pos = predictor_level,
+                            neg = predictor_neg_level
+                        ))
+                }
+                diagnostic_data[[diagnostic_predictor]] <- factor(
+                    as.character(diagnostic_data[[diagnostic_predictor]]),
+                    levels = c(predictor_neg_level, predictor_level)
+                )
+                diagnostic_data[[dependent]] <- droplevels(factor(
+                    diagnostic_data[[dependent]]
+                ))
+                if (nrow(diagnostic_data) == 0 ||
+                    nlevels(diagnostic_data[[dependent]]) != 2) {
+                    private$.addNotice(jmvcore::NoticeType$WARNING,
+                        .fmt(
+                            .("Diagnostic metrics for '{variable}' require both outcome levels to be present among the selected positive and negative predictor levels. The prediction nomogram is unaffected."),
+                            variable = diagnostic_predictor_original_name))
+                    private$.diagnosticFailure(.("Diagnostic metrics were not calculated because a valid paired 2\u00d72 table could not be formed."))
+                    return(NULL)
+                }
+            }
+            diagnostic_data
+        },
+
+        .diagnosticMetricTexts = function(lr_results) {
+            # Format diagnostic metrics, rendering undefined (NA) values
+            # explicitly rather than as a misleading 0% or numeric. LRs
+            # derived from an undefined metric are also shown as undefined.
+            # A point estimate on its own overstates what a small 2x2
+            # supports, so each metric carries its interval; when the
+            # interval is not computable the text says so rather than
+            # leaving a blank that reads as certainty.
+            lr_ci <- lr_results$ci
+            ci_pct <- function(key) {
+                v <- if (is.null(lr_ci)) NULL else lr_ci[[key]]
+                if (is.null(v) || length(v) != 2 || anyNA(v)) return("")
+                sprintf(" (95%% CI %.1f-%.1f%%)", v[1] * 100, v[2] * 100)
+            }
+            ci_num <- function(key) {
+                v <- if (is.null(lr_ci)) NULL else lr_ci[[key]]
+                if (length(v) != 2L || any(!is.finite(v)))
+                    return(paste0(" (", .("95% CI not estimable"), ")"))
+                sprintf(" (95%% CI %.2f-%.2f)", v[1], v[2])
+            }
+
+            sens_txt <- if (is.na(lr_results$sensitivity)) .("undefined (no positive cases)") else paste0(sprintf("%.1f%%", lr_results$sensitivity * 100), ci_pct("sensitivity"))
+            spec_txt <- if (is.na(lr_results$specificity)) .("undefined (no negative cases)") else paste0(sprintf("%.1f%%", lr_results$specificity * 100), ci_pct("specificity"))
+            # Inf is a real (diverging) value, not a missing one, so it
+            # needs its own wording -- previously only is.na was caught
+            # and "Inf" was printed verbatim.
+            fmt_lr <- function(v, infinite_txt) {
+                if (is.null(v) || length(v) == 0 || is.na(v)) .("undefined (no informative cells)")
+                else if (is.infinite(v)) infinite_txt
+                else sprintf("%.2f", v)
+            }
+            plr_txt  <- paste0(fmt_lr(lr_results$positive_lr, .("infinite (no false positives)")), ci_num("positive_lr"))
+            nlr_txt  <- paste0(fmt_lr(lr_results$negative_lr, .("infinite (no true negatives)")), ci_num("negative_lr"))
+            list(sensitivity = sens_txt, specificity = spec_txt, positive_lr = plr_txt, negative_lr = nlr_txt)
+        },
+
+        # Also fills the 2x2 table, through .formatContingencyGuide().
+        .diagnosticMetricsHtml = function(lr_results, n_model) {
+            # Create diagnostic metrics text with explanatory information
+            # Using paste0() for reliability (glue had template issues)
+
+            # Get predictor level warning if present
+            predictor_warning <- if (!is.null(lr_results$predictor_level_warning)) lr_results$predictor_level_warning else ""
+
+            # Get recommendations if present
+            statistical_recommendations <- if (!is.null(lr_results$statistical_recommendations) && lr_results$statistical_recommendations != "") lr_results$statistical_recommendations else ""
+
+            # Get contingency table details
+            cont_table <- lr_results$contingency_table
+            predictor_levels <- rownames(cont_table)
+            outcome_levels <- colnames(cont_table)
+
+            metric_text <- private$.diagnosticMetricTexts(lr_results)
+
+            # Build full metrics text with all features
+            paste0(
+                "<br>",
+                predictor_warning,
+
+                "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>",
+                "<b>", .("Diagnostic Metrics:"), "</b><br>",
+                .fmt(.("Sensitivity: {value}"), value = metric_text$sensitivity), "<br>",
+                .fmt(.("Specificity: {value}"), value = metric_text$specificity), "<br>",
+                .fmt(.("Positive LR: {value}"), value = metric_text$positive_lr), "<br>",
+                .fmt(.("Negative LR: {value}"), value = metric_text$negative_lr), "<br>",
+                "<small style='opacity: 0.75; color: inherit;'>", .("Unadjusted 2\u00d72 estimates. Clopper-Pearson exact intervals for sensitivity and specificity; log method (Simel et al. 1991) for the likelihood ratios. Computed as in epiR::epi.tests() with its default settings."), "</small>",
+                "</div>",
+
+                statistical_recommendations,
+
+                "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>",
+                "<b> ", .("Important: Please Verify These Interpretations"), "</b><br>",
+                "<small>",
+                "<b>", .("Positive outcome level:"), "</b> '", htmltools::htmlEscape(lr_results$positive_outcome_used), "' ",
+                "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$outcome_determination_method), ")</span><br>",
+                "<b>", .("Negative outcome level:"), "</b> '", htmltools::htmlEscape(lr_results$negative_outcome_used), "' ",
+                "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$outcome_determination_method), ")</span><br>",
+                "<b>", .("Positive predictor level:"), "</b> '", htmltools::htmlEscape(lr_results$positive_predictor_used), "' ",
+                "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$predictor_determination_method), ")</span><br>",
+                "<b>", .("Negative predictor level:"), "</b> '", htmltools::htmlEscape(lr_results$negative_predictor_used), "' ",
+                "<span style='opacity: 0.75; color: inherit;'>(", htmltools::htmlEscape(lr_results$predictor_determination_method), ")</span><br><br>",
+
+                "<b> ", .("Contingency Table:"), "</b><br>",
+                private$.formatContingencyGuide(outcome_levels, predictor_levels, cont_table),
+                .fmt(
+                    .("TP: {tp}, FP: {fp}, FN: {fn}, TN: {tn}"),
+                    tp = lr_results$tp, fp = lr_results$fp,
+                    fn = lr_results$fn, tn = lr_results$tn), "<br>",
+                "<span style='opacity: 0.75; color: inherit;'>",
+                .fmt(
+                    .("Based on {n} observations with both the outcome and this predictor recorded; the regression model above uses {nmodel} rows. The two sets need not be the same patients."),
+                    n = sum(cont_table), nmodel = n_model),
+                "</span><br><br>",
+
+                "<b> ", .("How to Use:"), "</b><br>",
+                "1. ", .("Check that the positive and negative outcome and predictor levels are correct for your study"), "<br>",
+                "2. ", .("If incorrect, use the 'Positive Level', 'Negative Level', 'Predictor Positive Level', and 'Predictor Negative Level' dropdowns to specify the correct levels"), "<br>",
+                "3. ", .("These unadjusted diagnostic metrics depend on these interpretations being correct"), "<br>",
+                "4. ", .("Different languages/coding may require manual specification"),
+                "</small>",
+                "</div>",
+                "<br>"
+            )
+        },
+
+        .publishNomogram = function(mydata, all_labels, dependent, explanatory, nonest) {
+            # rms::nomogram represents an ordinary maximum-likelihood
+            # lrm model. Do not display it beside Firth estimates because
+            # that would silently present two different fitted models, and
+            # do not display it when standard MLE estimates are flagged as
+            # non-estimable due to complete or quasi-complete separation.
+            if (isTRUE(self$options$usePenalized)) {
+                private$.setOddsPanel("nomogram",
+                    paste0(
+                        "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
+                        .("The odds-ratio model uses Firth penalized likelihood, whereas the available nomogram implementation uses ordinary maximum-likelihood logistic regression."),
+                        "</p>"
+                    )
+                )
+                private$.addNotice(jmvcore::NoticeType$WARNING,
+                    .("The prediction nomogram was not generated because Firth penalized regression is selected. Diagnostic metrics, when available, remain unadjusted 2x2 estimates."))
+            } else if (length(nonest$flagged) > 0) {
+                private$.setOddsPanel("nomogram",
+                    paste0(
+                        "<p><strong>", .("Prediction nomogram not generated."), "</strong> ",
+                        .fmt(
+                            .("Maximum-likelihood odds ratios could not be estimated due to separation for: {variables}. Enable Firth penalized regression or combine sparse categories before interpreting model-based predictions."),
+                            variables = htmltools::htmlEscape(paste(nonest$flagged, collapse = ", "))
+                        ),
+                        "</p>"
+                    )
+                )
+                private$.addNotice(jmvcore::NoticeType$WARNING,
+                    .fmt(
+                        .("Prediction nomogram was not generated because maximum-likelihood estimates could not be identified for separated predictor(s): {variables}."),
+                        variables = paste(nonest$flagged, collapse = ", ")
+                    ))
+            } else {
+                # Prepare data for the prediction nomogram.
+                nom_results <- private$.prepareRmsNomogram(
+                    mydata,
+                    dependent,
+                    explanatory
+                )
+
+                if (!is.null(nom_results$fit)) {
+                    private$.createNomogram(nom_results$fit, nom_results$dd, all_labels)
+                    if (!is.null(private$.nom_object)) {
+                        # library-audit 2026-09-15 jsurvival [LOW] DONE: state is the drawn
+                        #   rms::nomogram object (axis scales, ~4 KB, no rows, no fit), not patient data
+                        self$results$plot_nomogram$setState(list(nom = private$.nom_object))
+                    } else {
+                        self$results$plot_nomogram$setState(NULL)
+                    }
+                } else {
+                    self$results$plot_nomogram$setState(NULL)
+                    # Notices are single-line, so the multi-line
+                    # troubleshooting detail returned by
+                    # .prepareRmsNomogram() goes to the nomogram Html
+                    # output and the notice points at it.
+                    private$.addNotice(jmvcore::NoticeType$WARNING,
+                        .("Prediction nomogram could not be generated due to model fitting issues; see the Nomogram panel for details. The odds ratio analysis completed successfully, and the nomogram is an unvalidated visualization whose failure does not alter the fitted odds-ratio table."))
+                    nomogram_detail <- ""
+                    if (!is.null(nom_results$error) && nzchar(nom_results$error)) {
+                        nomogram_detail <- paste0(
+                            "<pre style='white-space: pre-wrap; margin: 0; color: inherit;'>",
+                            htmltools::htmlEscape(nom_results$error),
+                            "</pre>"
+                        )
+                    }
+                    private$.setOddsPanel("nomogram", paste0(
+                        "<div style='padding: 10px; border-left: 4px solid #f0ad4e; background-color: rgba(138, 155, 172, 0.06); color: inherit;'>",
+                        paste0(
+                            "<p><strong>",
+                            .("Prediction nomogram not generated."),
+                            "</strong></p>"),
+                        nomogram_detail,
+                        "</div>"
+                    ))
+                }
+            }
         },
 
         .finishOddsRun = function() {
@@ -1847,6 +1887,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Tables and separately rendered forests compare levels to the first
             # level. Sum contrasts can silently match the wrong numeric labels.
             withr::local_options(contrasts = c("contr.treatment", "contr.poly"))
+            on.exit(private$.checking <- FALSE, add = TRUE)   # refused: a later redraw must not hold messages
             private$.prepareOddsRun()
         }
 
@@ -2092,17 +2133,6 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Check statistical assumptions and provide recommendations
             assumption_check <- private$.checkStatisticalAssumptions(cont_table)
             
-            # Add assumption warnings to diagnostic info if present
-            diagnostic_warnings <- ""
-            if (length(assumption_check$warnings) > 0) {
-                diagnostic_warnings <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 5px; margin: 10px 0; color: inherit;'>",
-                    "<b>", .("Statistical Assumptions Check:"), "</b><br>",
-                    paste(assumption_check$warnings, collapse = "<br>"),
-                    "</div>"
-                )
-            }
-            
             # Add recommendations if any
             recommendation_text <- ""
             if (length(assumption_check$recommendations) > 0) {
@@ -2202,7 +2232,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 specificity = specificity,
                 diagnostic_info = diagnostic_info,
                 predictor_level_warning = predictor_level_warning,  # Add warning to return value
-                statistical_warnings = diagnostic_warnings,  # Add statistical warnings
+                statistical_warnings = as.character(unlist(assumption_check$warnings)),
                 statistical_recommendations = recommendation_text,  # Add recommendations
                 ci = ci,
                 positive_outcome_used = positive_outcome_level,
@@ -3461,14 +3491,17 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .formatContingencyGuide = function(outcome_levels, predictor_levels, cont_table) {
-            values <- data.frame(predictor = predictor_levels,
-                positive = as.numeric(cont_table[, 1]), negative = as.numeric(cont_table[, 2]))
+            private$.fillDiagnosticTable(outcome_levels, predictor_levels,
+                as.numeric(cont_table[, 1]), as.numeric(cont_table[, 2]))
+            ""
+        },
+
+        .fillDiagnosticTable = function(outcome_levels, predictor_levels, positive, negative) {
+            values <- data.frame(predictor = predictor_levels, positive = positive, negative = negative)
             names(values) <- c(.("Predictor level"), paste0(outcome_levels[1], " (+)"),
                 paste0(outcome_levels[2], " (\u2212)"))
             .populateSurvivalTable(self$results$diagnosticContingency, values,
                 c("", "dp:0", "dp:0"))
-            self$results$diagnosticContingency$setVisible(TRUE)
-            ""
         }
 
         )

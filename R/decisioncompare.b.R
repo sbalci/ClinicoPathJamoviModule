@@ -37,8 +37,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
             # Cache for test results to avoid redundant calculations
             .cached_test_results = NULL,
-            # originalCrossTab columns added by the previous run (jmvcore has no removeColumn)
-            .odColumns = character(0),
             # Cache for processed data (needed by heatmap)
             .cached_processed_data = NULL,
 
@@ -533,6 +531,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 # Initialize table rows for dynamic population
                 private$.initializeTables()
                 private$.scaffoldComparisonRows()
+                private$.scaffoldOriginalData()
                 # Option-only tables get their rows here so they never render as an empty
                 # header that then restructures; .run()/.validateMappings() refill the same keys.
                 .dvProvenance(self$results$validationContext, self$options, private$.dvText())
@@ -870,9 +869,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         epitable$setRow(rowKey = key,
                             values = list(est = "", lower = "", upper = ""))
                 }
-                .deleteTableRows(self$results$goldFrequency)
-                .deleteTableRows(self$results$originalCrossTab)
-                self$results$originalCrossTab$setNote("missing", NULL)
+                private$.scaffoldOriginalData()
                 for (plot_name in c("plot1", "plotRadar", "plotHeatmap"))
                     self$results[[plot_name]]$setState(NULL)
                 for (html_name in c("summaryReport", "reportSentence", "explanationsContent",
@@ -1248,18 +1245,74 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
             },
 
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the rows (test x level) and reference
+            #   columns of the original-data tables follow from the factor levels, so .init() lays them
+            #   out. Without rows here when a variable is not a factor: its levels are its values.
+            .scaffoldOriginalData = function() {
+                .deleteTableRows(self$results$goldFrequency)
+                .deleteTableRows(self$results$originalCrossTab)
+                self$results$originalCrossTab$setNote("missing", NULL)
+                if (!isTRUE(self$options$od) || !private$.hasRequiredVars() ||
+                    .diagReferenceMode(self$options$referenceType)$comparator) return(invisible())
+                vars <- c(self$options$gold, private$.getTestVariables())
+                if (!all(vars %in% names(self$data)) ||
+                    !all(vapply(vars, function(v) is.factor(self$data[[v]]), logical(1)))) return(invisible())
+                lv <- private$.originalLevels(self$data, vars[1], vars[-1])
+                if (!is.null(lv)) private$.layoutOriginalData(lv)
+            },
+
+            # Levels of the reference and of each test, or NULL when a cross-tabulation would exceed
+            # 10,000 cells (bounded before table() allocates it).
+            .originalLevels = function(data, gold, tests) {
+                lv <- lapply(c(gold, tests), function(v) {
+                    l <- levels(as.factor(data[[v]]))
+                    l[!is.na(l)]
+                })
+                if (any(as.double(length(lv[[1]])) * lengths(lv[-1]) > 10000)) return(NULL)
+                list(gold = lv[[1]], tests = stats::setNames(lv[-1], tests))
+            },
+
+            .layoutOriginalData = function(lv) {
+                cell <- function(x) .rocLabel(x, note = FALSE)
+                .layoutRows(self$results$goldFrequency, seq_along(lv$gold),
+                            lapply(lv$gold, function(l) list(level = cell(l))))
+
+                # jmvcore has no removeColumn: a column of an earlier run's levels is hidden.
+                cross <- self$results$originalCrossTab
+                have <- grep("^gold_", names(cross$columns), value = TRUE)
+                cols <- paste0("gold_", seq_along(lv$gold))
+                for (nm in setdiff(have, cols)) cross$getColumn(nm)$setVisible(FALSE)
+                for (k in seq_along(cols)) {
+                    if (cols[k] %in% have) {
+                        column <- cross$getColumn(cols[k])
+                        column$setTitle(cell(lv$gold[k]))
+                        column$setSuperTitle(cell(self$options$gold))
+                        column$setVisible(TRUE)
+                    } else {
+                        cross$addColumn(name = cols[k], title = cell(lv$gold[k]),
+                            superTitle = cell(self$options$gold), type = "integer")
+                    }
+                }
+                keys <- character(0)
+                labels <- list()
+                for (t in seq_along(lv$tests)) for (r in seq_along(lv$tests[[t]])) {
+                    keys <- c(keys, paste0(t, "_", r))
+                    labels[[length(labels) + 1L]] <- list(test = cell(names(lv$tests)[t]),
+                                                          level = cell(lv$tests[[t]][r]))
+                }
+                .layoutRows(cross, keys, labels)
+            },
+
             # Display original data tables
             .displayOriginalData = function(processed_data) {
-                # Bound the original level cross-product before table() allocates it.
-                # Dropping unused levels here affects display only, not diagnostic recoding.
-                mydata <- droplevels(processed_data$data)
+                mydata <- processed_data$data
                 goldVariable <- processed_data$goldVariable
                 test_vars <- private$.getTestVariables()
-                n_gold <- nlevels(as.factor(mydata[[goldVariable]]))
-                n_test <- vapply(test_vars, function(v) {
-                    nlevels(as.factor(mydata[[v]]))
-                }, integer(1))
-                if (any(as.double(n_gold) * n_test > 10000)) {
+                # A level without rows keeps its row and column of zeros, unless only the levels in
+                # use fit the cell limit.
+                lv <- private$.originalLevels(mydata, goldVariable, test_vars) %||%
+                    private$.originalLevels(droplevels(mydata), goldVariable, test_vars)
+                if (is.null(lv)) {
                     private$.addNotice(
                         type = "WARNING",
                         title = jmvcore::.("Original Data Display Omitted"),
@@ -1267,36 +1320,27 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     )
                     return(invisible(NULL))
                 }
+                private$.layoutOriginalData(lv)
 
                 # library-audit 2026-10-23 meddecide [HIGH] DONE: Tables, not table() in a Preformatted and
-                #   kable(format = "html"). Levels are data, so rows and the reference-level columns are
-                #   built here; a column from an earlier run's levels is hidden (no removeColumn).
-                gold_levels <- levels(as.factor(mydata[[goldVariable]]))
-                gold <- factor(mydata[[goldVariable]], levels = gold_levels)
+                #   kable(format = "html").
+                gold <- factor(mydata[[goldVariable]], levels = lv$gold)
                 freq <- table(gold)
-                for (k in seq_along(gold_levels))
-                    self$results$goldFrequency$addRow(rowKey = k, values = list(
-                        level = .rocLabel(gold_levels[k], note = FALSE), n = as.integer(freq[[k]])))
+                for (k in seq_along(lv$gold))
+                    self$results$goldFrequency$setRow(rowKey = k, values = list(n = as.integer(freq[[k]])))
 
                 cross <- self$results$originalCrossTab
-                for (nm in private$.odColumns) cross$getColumn(nm)$setVisible(FALSE)
-                private$.odColumns <- paste0("gold_", seq_along(gold_levels))
-                for (k in seq_along(gold_levels))
-                    cross$addColumn(name = private$.odColumns[k],
-                        title = .rocLabel(gold_levels[k], note = FALSE),
-                        superTitle = .rocLabel(goldVariable, note = FALSE), type = "integer")
+                cols <- paste0("gold_", seq_along(lv$gold))
                 missing_parts <- character(0)
                 for (t in seq_along(test_vars)) {
-                    tv <- as.factor(mydata[[test_vars[t]]])
+                    tv <- factor(mydata[[test_vars[t]]], levels = lv$tests[[t]])
                     n_miss <- sum(is.na(tv) | is.na(gold))
                     if (n_miss > 0L)
                         missing_parts <- c(missing_parts, sprintf("%s: %d", .rocLabel(test_vars[t]), n_miss))
                     tab <- table(tv, gold)
                     for (r in seq_len(nrow(tab)))
-                        cross$addRow(rowKey = paste0(t, "_", r), values = c(
-                            list(test = .rocLabel(test_vars[t], note = FALSE),
-                                 level = .rocLabel(rownames(tab)[r], note = FALSE)),
-                            stats::setNames(as.list(as.integer(tab[r, ])), private$.odColumns)))
+                        cross$setRow(rowKey = paste0(t, "_", r),
+                                     values = stats::setNames(as.list(as.integer(tab[r, ])), cols))
                 }
                 if (length(missing_parts) > 0L) {
                     cross$setNote("missing", .fmt(
@@ -3561,7 +3605,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 best_test_safe <- private$.safeHtmlOutput(best_test)
                 ranked <- isTRUE(private$.best_test_ranked)
 
-                recommendations <- '<div style="background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 8px; color: inherit;">'
+                recommendations <- '<div style="background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 8px; color: inherit;">'
 
                 # t1: a tie names every tied test, as the Results lead does.
                 tied <- private$.tiedBest()
@@ -3608,40 +3652,36 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): cautions are native notices, the panel
+                #   only describes the measured performance
                 # IR-decisioncompare-01: the paragraph above names the balanced-accuracy leader. When a
-                # significant comparison found it LESS accurate overall, say so here as well.
+                # significant comparison found it LESS accurate overall, say so as well.
                 conflict <- if (ranked) private$.rankingConflictSentence(best_test, exploratory_note = TRUE) else ""
                 if (nzchar(conflict))
-                    recommendations <- paste0(
-                        recommendations,
-                        '<p style="background-color: rgba(216, 33, 50, 0.18); padding: 10px; border-radius: 4px; color: inherit;"><strong>',
-                        jmvcore::.("Caution:"), "</strong> ", conflict, "</p>")
+                    private$.addNotice(type = "WARNING",
+                        title = jmvcore::.("Ranking and Overall Accuracy Disagree"), content = conflict)
 
                 # The panel above names one test. Say so plainly when the analysis could
                 # not actually separate it from the others -- otherwise a ranking driven
                 # by sampling noise reads as a finding.
-                # Both caution paragraphs say the test "had the highest observed balanced
+                # Both cautions say the test "had the highest observed balanced
                 # accuracy"; with nothing ranked the measured-performance paragraph above already
                 # says why this test is named (VAL-decisioncompare-08).
                 if (ranked && length(test_results) >= 2 && self$options$statComp &&
                     isFALSE(private$.any_significant_comparison) && !isTRUE(private$.mcnemar_uninformative)) {
-                    recommendations <- paste0(
-                        recommendations,
-                        '<p style="background-color: rgba(216, 33, 50, 0.18); padding: 10px; border-radius: 4px; color: inherit;">',
-                        sprintf(jmvcore::.("<strong>Caution:</strong> No statistically significant difference in overall accuracy was detected between the tests compared. %s is named here only because it had the highest observed balanced accuracy in this sample; the data neither establish that it outperforms the others nor establish that the tests are equivalent, since a non-significant result may simply reflect limited power. The confidence intervals above show how large a real difference remains compatible with these data.</p>"),
-                            best_test_safe)
-                    )
+                    private$.addNotice(type = "WARNING",
+                        title = jmvcore::.("Tests Not Shown to Differ"),
+                        content = .fmt(jmvcore::.("No statistically significant difference in overall accuracy was detected between the tests compared. {test} is named in the Performance Summary only because it had the highest observed balanced accuracy in this sample; the data neither establish that it outperforms the others nor establish that the tests are equivalent, since a non-significant result may simply reflect limited power. The confidence intervals show how large a real difference remains compatible with these data."),
+                            test = best_test))
                 } else if (ranked && length(test_results) >= 2 && self$options$statComp &&
                     identical(private$.any_significant_comparison, NA)) {
                     # No comparison was computable. Silence here would leave the panel
                     # naming a single test with nothing to say that it was never tested
                     # against the others.
-                    recommendations <- paste0(
-                        recommendations,
-                        '<p style="background-color: rgba(216, 33, 50, 0.18); padding: 10px; border-radius: 4px; color: inherit;">',
-                        sprintf(jmvcore::.("<strong>Caution:</strong> No statistical comparison between the tests could be computed for these data, so no test of one test against another was performed; the reason is given in the notices above the results. %s is named here only because it had the highest observed balanced accuracy in this sample, and these data say nothing about whether the tests differ.</p>"),
-                            best_test_safe)
-                    )
+                    private$.addNotice(type = "WARNING",
+                        title = jmvcore::.("Tests Not Compared"),
+                        content = .fmt(jmvcore::.("No statistical comparison between the tests could be computed for these data, so no test of one test against another was performed; the reason is given in the other notices. {test} is named in the Performance Summary only because it had the highest observed balanced accuracy in this sample, and these data say nothing about whether the tests differ."),
+                            test = best_test))
                 }
 
                 # Which prevalence PPV/NPV were computed at depends on the pp option --
@@ -3691,7 +3731,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     "</div>",
 
                     # How to Use
-                    '<div style="background-color: rgba(255, 169, 33, 0.14); border: 1px solid #ff9800; padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;">',
+                    '<div style="background-color: rgba(138, 155, 172, 0.06); border: 1px solid rgba(138, 155, 172, 0.85); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;">',
                     paste0("<h3 style=\"color: inherit; margin-top: 0;\"> ", jmvcore::.("How to Use This Analysis"), "</h3>"),
                     '<ol style="line-height: 1.8; color: inherit;">',
                     jmvcore::.("<li><strong>Select Gold Standard:</strong> Choose your most reliable reference test (e.g., biopsy, expert consensus)</li>"),
@@ -3740,7 +3780,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     "</div>",
 
                     # Assumptions and Limitations
-                    '<div style="background-color: rgba(255, 203, 33, 0.14); border: 1px solid #ffc107; padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;">',
+                    '<div style="background-color: rgba(138, 155, 172, 0.06); border: 1px solid rgba(138, 155, 172, 0.85); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;">',
                     paste0("<h3 style=\"color: inherit; margin-top: 0;\"> ", jmvcore::.("Important Assumptions & Limitations"), "</h3>"),
                     '<ul style="line-height: 1.6; color: inherit;">',
                     jmvcore::.("<li><strong>Gold Standard:</strong> Assumes your reference test is truly accurate</li>"),

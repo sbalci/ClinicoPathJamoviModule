@@ -2554,8 +2554,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # scaffolds the rows and .run() fills them with setRow()
         # Four follow-up rows whenever person-time analysis is on, plus ORR and DCR
         # when a response variable is analysed (left blank when the data cannot
-        # support them). summaryData is not converted: its per-category response
-        # rows depend on the levels present in the data.
+        # support them).
         .medianFollowUpLabel = function(method) {
             switch(
                 method %||% "observed",
@@ -2698,13 +2697,52 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         clinical_interpretation = NA_character_)))
         },
 
+        # The response categories that have rows: the levels of the response variable under their
+        # RECIST names, in clinical order (CR, PR, SD, PD, NE, then the others). "" and a written
+        # "NA" are missing responses.
+        .responseCategories = function() {
+            var <- self$options$responseVar
+            if (!isTRUE(self$options$responseAnalysis) || is.null(var) || !(var %in% names(self$data)))
+                return(character(0))
+            lv <- levels(as.factor(self$data[[var]]))
+            lv <- lv[!is.na(lv) & !(tolower(trimws(lv)) %in% c("", "na", "n/a"))]
+            lab <- unique(private$.normalizeResponses(lv))
+            known <- c("CR", "PR", "SD", "PD", "NE")
+            c(known[known %in% lab], sort(setdiff(lab, known)))
+        },
+
+        # Patients per category of .responseCategories(), 0 for one that is nobody's best response.
+        .responseCategoryCounts = function(stats) {
+            categories <- private$.responseCategories()
+            counts <- stats$response_counts[categories]
+            if (is.null(counts)) counts <- numeric(length(categories))
+            counts[is.na(counts)] <- 0
+            stats::setNames(as.numeric(counts), categories)
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the metrics and one row (in the export two)
+        #   per response category follow from the options and the levels, so .init() lays them out and .run() fills them.
+        # rows-in-run: summaryData the no-recorded-response pair (one row in summary): only the data show whether
+        #   any patient lacks a response.
+        .layoutSummaryRows = function() {
+            metrics <- private$.summaryMetricLabels()
+            categories <- private$.responseCategories()
+            .layoutRows(self$results$summary,
+                        c(as.list(seq_along(metrics)), as.list(sprintf("response_%s", categories))),
+                        lapply(c(metrics, .rocLabel(categories, note = FALSE)), function(label) list(metric = label)))
+            if (self$options$exportSummary) {
+                keys <- c("n_patients", "n_observations", "median_duration", "mean_duration", "total_person_time",
+                          as.vector(rbind(sprintf("%s_count", categories), sprintf("%s_percent", categories))))
+                .layoutRows(self$results$summaryData, as.list(seq_along(keys)),
+                            lapply(.rocLabel(keys, note = FALSE), function(key) list(metric = key)))
+            }
+        },
+
         .resetSummaryTable = function() {
-            tbl <- self$results$summary
-            labs <- private$.summaryMetricLabels()
-            .deleteTableRows(tbl)
-            private$.clearTableNotes(tbl, c("response_denominator"))
-            for (i in seq_along(labs))
-                tbl$addRow(rowKey = i, values = private$.tableValues(list(metric = labs[i], value = NA_real_)))
+            .deleteTableRows(self$results$summary)
+            .deleteTableRows(self$results$summaryData)
+            private$.clearTableNotes(self$results$summary, c("response_denominator"))
+            private$.layoutSummaryRows()
         },
 
         .init = function() {
@@ -2713,14 +2751,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # its top and then re-creates both verbatim, and jamovi always calls
             # .run() after .init(), so that copy could never reach the user.)
 
-            # Only the values are computed in .run(), which fills them with
-            # setRow(); the response-rate rows that follow depend on the levels
-            # actually present and are managed by .updateSummaryTable().
-            summary_metrics <- private$.summaryMetricLabels()
-            if (self$results$summary$rowCount == 0)
-                for (i in seq_along(summary_metrics))
-                    self$results$summary$addRow(
-                        rowKey = i, values = private$.tableValues(list(metric = summary_metrics[i])))
+            private$.layoutSummaryRows()
 
             # Unlike the summary block above, this row set is NOT fixed:
             # .advancedMetricLabels() returns 0, 2, 4 or 6 keys depending on
@@ -2768,7 +2799,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Clear every repopulated output too: a run with a variable box emptied
             # fills none of them, and clearWith does not cover an edited cell.
             for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
-                          "groupComparisonTest", "timelineData", "summaryData"))
+                          "groupComparisonTest", "timelineData"))
                 .deleteTableRows(self$results[[tbl]])
             private$.clearTableNotes(self$results$personTimeTable, c("empty", "excluded", "density", "guarantee_time"))
             private$.clearTableNotes(self$results$milestoneTable, c("empty"))
@@ -2782,8 +2813,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             self$results$copyReadyReport$setContent('<div></div>')
             self$results$exportInfo$setContent('<div></div>')
 
-            # summary keeps its five scaffolded rows (setRow rejects a missing key)
-            # but must not keep their values, nor any response row from last time.
+            # summary and summaryData keep the rows laid out in .init() (setRow
+            # rejects a missing key) but must not keep their values.
             private$.resetSummaryTable()
 
             # advancedMetrics rows are scaffolded in .init(), and jamovi can restore
@@ -3089,7 +3120,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # box, with nothing saying those numbers come from a run that did
                 # not finish. Same reset the top of .run() performs.
                 for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
-                              "groupComparisonTest", "timelineData", "summaryData"))
+                              "groupComparisonTest", "timelineData"))
                     try(.deleteTableRows(self$results[[tbl]]), silent = TRUE)
                 try(self$results$interpretation$setContent('<div></div>'), silent = TRUE)
                 try(self$results$copyReadyReport$setContent('<div></div>'), silent = TRUE)
@@ -3129,7 +3160,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # The five metric rows and their labels are created in .init(); only
             # the values are computed here. deleteRows() would take those rows
             # with it, and a subsequent setRow() on a missing key aborts the
-            # analysis, so the response rows below are cleared selectively.
+            # analysis.
             summary_table$setRow(rowKey = 1L, values = private$.tableValues(list(value = stats$n_patients)))
             summary_table$setRow(rowKey = 2L, values = private$.tableValues(list(value = stats$n_observations)))
             summary_table$setRow(rowKey = 3L, values = private$.tableValues(list(value = private$.timeValue(stats$median_duration))))
@@ -3146,52 +3177,32 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 .("Durations and person-time are in {unit}; rate rows are percentages. Mean Duration spans each patient's first start to last end, so it includes any gaps between episodes, while Total Person-Time is the union of the episodes themselves and excludes them - the two therefore differ whenever a patient has a treatment gap."),
                 unit = private$.timeUnitWord()))
 
-            # Response rows are appended fresh each run: .resetSummaryTable(), called
-            # at the top of .run(), leaves only the five fixed rows, so a category
-            # that disappeared from the data cannot survive into this run. (It used
-            # to: the rows were appended once and thereafter setRow()'d with nothing
-            # ever removing one, so deleting the last SD patient left a stale "SD
-            # Rate (2/8)" row and the rates summed to 125%, contradicting the
-            # footnote below that promises the counts add to the denominator.)
+            # The response rows are laid out too, one per level of the response variable;
+            # .resetSummaryTable(), called at the top of .run(), blanks them, so a category
+            # that disappeared from the data cannot keep last run's numbers.
+            counts <- private$.responseCategoryCounts(stats)
+            n_total <- stats$response_denominator %||% stats$n_patients
+            for (response in names(counts))
+                summary_table$setRow(rowKey = paste0("response_", response), values = private$.tableValues(list(
+                    # cells parse HTML: a "<LOD" level would render blank
+                    metric = .fmt(.("{response} Rate ({n}/{N})"),
+                                  response = .rocLabel(response, note = FALSE),
+                                  n = counts[[response]],
+                                  N = n_total),
+                    value = counts[[response]] / n_total * 100)))
 
-            # Add response statistics if available. These rows are appended, so
-            # re-set a key a previous run already created rather than adding it
-            # twice; a changed responseVar clears the table via clearWith.
+            # Every rate above divides by all patients, so the patients with
+            # no recorded response are the remainder. Showing them is what
+            # lets a reader add the rows to 100% and see the denominator.
+            # The key is NOT "response_<x>": a response level literally spelled
+            # "missing" would produce it.
+            n_missing <- n_total - sum(counts)
+            if (length(counts) > 0 && n_missing > 0)
+                .fillRow(summary_table, "no_recorded_response", private$.tableValues(list(
+                    metric = .fmt(.("No recorded response ({n}/{N})"), n = n_missing, N = n_total),
+                    value = n_missing / n_total * 100)))
+
             if (!is.null(stats$response_counts)) {
-                for (response in names(stats$response_counts)) {
-                    row_key <- paste0("response_", response)
-                    row_values <- list(
-                        # cells parse HTML: a "<LOD" level would render blank
-                        metric = .fmt(.("{response} Rate ({n}/{N})"),
-                                      response = .rocLabel(response, note = FALSE),
-                                      n = stats$response_counts[[response]],
-                                      N = stats$response_denominator),
-                        value = stats$response_percentages[[response]]
-                    )
-                    if (any(vapply(summary_table$rowKeys, identical, logical(1), row_key)))
-                        summary_table$setRow(rowKey = row_key, values = private$.tableValues(row_values))
-                    else
-                        summary_table$addRow(rowKey = row_key, values = private$.tableValues(row_values))
-                }
-
-                # Every rate above divides by all patients, so the patients with
-                # no recorded response are the remainder. Showing them is what
-                # lets a reader add the rows to 100% and see the denominator.
-                if (isTRUE(stats$n_response_missing > 0)) {
-                    miss_values <- list(
-                        metric = .fmt(.("No recorded response ({n}/{N})"),
-                                      n = stats$n_response_missing,
-                                      N = stats$response_denominator),
-                        value = stats$n_response_missing / stats$response_denominator * 100)
-                    # NOT "response_<x>": a response level literally spelled
-                    # "missing" produces exactly that key, and this row then
-                    # overwrote the category's own row.
-                    if (any(vapply(summary_table$rowKeys, identical, logical(1), "no_recorded_response")))
-                        summary_table$setRow(rowKey = "no_recorded_response", values = private$.tableValues(miss_values))
-                    else
-                        summary_table$addRow(rowKey = "no_recorded_response", values = private$.tableValues(miss_values))
-                }
-
                 # Name the denominator once, beside the rows that use it. When
                 # ORR/DCR are withheld the rows are plain category counts, and
                 # the note must not describe rates that are not there.
@@ -3992,40 +4003,29 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 )
                 
                 # Add response statistics if available
-                if (!is.null(stats$response_counts)) {
-                    for (response in names(stats$response_counts)) {
-                        summary_export <- rbind(summary_export, data.frame(
-                            metric = .rocLabel(paste0(response, "_count"), note = FALSE),
-                            value = stats$response_counts[[response]],
-                            stringsAsFactors = FALSE
-                        ))
-                        summary_export <- rbind(summary_export, data.frame(
-                            metric = .rocLabel(paste0(response, "_percent"), note = FALSE),
-                            value = stats$response_percentages[[response]],
-                            stringsAsFactors = FALSE
-                        ))
-                    }
-                    n_missing_resp <- (stats$response_denominator %||% stats$n_patients) - sum(stats$response_counts)
-                    if (is.finite(n_missing_resp) && n_missing_resp > 0) {
-                        denom <- stats$response_denominator %||% stats$n_patients
-                        summary_export <- rbind(summary_export, data.frame(
-                            metric = c("no_recorded_response_count", "no_recorded_response_percent"),
-                            value = c(n_missing_resp, n_missing_resp / denom * 100),
-                            stringsAsFactors = FALSE
-                        ))
-                    }
-                }
+                counts <- private$.responseCategoryCounts(stats)
+                denom <- stats$response_denominator %||% stats$n_patients
+                for (response in names(counts))
+                    summary_export <- rbind(summary_export, data.frame(
+                        metric = .rocLabel(paste0(response, c("_count", "_percent")), note = FALSE),
+                        value = c(counts[[response]], counts[[response]] / denom * 100),
+                        stringsAsFactors = FALSE
+                    ))
+                n_missing_resp <- denom - sum(counts)
+                if (length(counts) > 0 && n_missing_resp > 0)
+                    summary_export <- rbind(summary_export, data.frame(
+                        metric = c("no_recorded_response_count", "no_recorded_response_percent"),
+                        value = c(n_missing_resp, n_missing_resp / denom * 100),
+                        stringsAsFactors = FALSE
+                    ))
 
-                tbl <- self$results$summaryData
-                .deleteTableRows(tbl)
-                for (i in seq_len(nrow(summary_export))) {
-                    tbl$addRow(rowKey = i, values = private$.tableValues(list(
+                for (i in seq_len(nrow(summary_export)))
+                    .fillRow(self$results$summaryData, i, private$.tableValues(list(
                         metric = as.character(summary_export$metric[i]),
                         value  = suppressWarnings(as.numeric(summary_export$value[i]))
                     )))
-                }
             }
-            
+
             # Update export information panel
             if (self$options$exportTimeline || self$options$exportSummary) {
                 export_info <- paste0(

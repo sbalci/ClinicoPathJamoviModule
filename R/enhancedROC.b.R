@@ -194,6 +194,7 @@ enhancedROCClass <- R6::R6Class(
 
             # Initialize ROC objects list
             private$.rocObjects <- list()
+            private$.multiClassOutcome <- NULL
 
             # Apply the user-selected pixel size to every image. The 600x600 declared in
             # enhancedROC.r.yaml is only a default; without setSize() the plotWidth/plotHeight
@@ -218,12 +219,25 @@ enhancedROCClass <- R6::R6Class(
                 .fmt(.("Specificity {pct}% CI"), pct = conf_pct))
 
             private$.layRows()
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the levels of the outcome are rows here;
+            #   .fillOutcomeCoding() gives each its count and role, and only then are values and (missing) known.
+            lv <- private$.outcomeLevels()
+            .layoutRows(self$results$results$outcomeCoding, paste0("lvl:", lv, recycle0 = TRUE),
+                        lapply(lv, function(l) list(level = .rocLabel(l, note = FALSE))))
+        },
+
+        # The declared levels of a factor outcome; the observed ones of any other, once .prepareData() has them.
+        .outcomeLevels = function() {
+            x <- if (length(private$.outcome)) self$data[[private$.outcome]]
+            lv <- if (is.factor(x)) levels(x) else levels(private$.multiClassOutcome)
+            as.character(lv[!is.na(lv) & nzchar(lv)])
         },
 
         # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every row that follows from the options is laid
         #   here with its label, from .init() and again once .run() has validated; .run() fills it with
         #   .fillRow(), and one it cannot compute stays, blank and footnoted (.explainBlankRows()).
-        # Rows that depend on the data (outcome levels, sampled cutoffs, sites) are added in .run().
+        # rows-in-run: cutoffAnalysis the sampled cutoffs are thresholds of the empirical ROC curve
+        # rows-in-run: frozenMetrics the per-site rows follow the order in which the sites appear in the data
         .layRows = function() {
             o <- self$options
             preds <- unique(private$.predictors)
@@ -234,7 +248,7 @@ enhancedROCClass <- R6::R6Class(
             lay <- function(name, rows) {
                 table <- self$results$results$get(name)
                 .deleteTableRows(table)
-                if (!isTRUE(table$visible) || !(private$.binaryEnabled || name == "multiClassAverage")) return(invisible())
+                if (!isTRUE(table$visible) || !(private$.binaryEnabled || name %in% c("multiClassAUC", "multiClassAverage"))) return(invisible())
                 for (key in names(rows)) table$addRow(rowKey = key, values = rows[[key]])
             }
             per_pred <- function(...) stats::setNames(
@@ -248,6 +262,7 @@ enhancedROCClass <- R6::R6Class(
             lay("comprehensiveAnalysisSummary", private$.comprehensiveRows())
             lay("multiClassAverage", stats::setNames(lapply(labels, function(l)
                 list(averaging_method = private$.averagingLabel(l))), keys))
+            lay("multiClassAUC", private$.multiClassRows())
 
             pairs <- private$.predictorPairs()
             pair_rows <- function(suffixes, values) {
@@ -300,6 +315,24 @@ enhancedROCClass <- R6::R6Class(
             }
             rows
         },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per class, or pair of classes, of
+        #   each predictor, from the outcome's levels: laid by .layRows(), filled by .populateMultiClassROC().
+        #   A level without an analyzed case keeps its row. Below three levels there is nothing to lay.
+        .multiClassRows = function() {
+            lv <- private$.outcomeLevels()
+            if (length(lv) < 3L) return(list())
+            ovr <- identical(self$options$multiClassStrategy, "ovr")
+            preds <- private$.predictors
+            rows <- list()
+            for (p in preds) for (classes in if (ovr) as.list(lv) else utils::combn(lv, 2L, simplify = FALSE))
+                rows[[private$.multiClassKey(p, classes)]] <- list(
+                    # The table has no predictor column, so with several predictors the class names its own.
+                    class = .rocLabel(paste0(if (length(preds) > 1L) paste0(p, ": "), paste(classes, collapse = " vs ")), note = FALSE),
+                    strategy = if (ovr) .("One-vs-Rest") else .("One-vs-One"))
+            rows
+        },
+        .multiClassKey = function(predictor, classes) paste(private$.escapeVar(c(predictor, classes)), collapse = "_"),
 
         # Pairs of selected predictors, in the order every comparison table lists them.
         .predictorPairs = function() {
@@ -551,17 +584,8 @@ enhancedROCClass <- R6::R6Class(
             }
             FALSE
         },
-        .run = function() {
-            # Reset notice list, instructions, summary, and preset config at start of every run
-            private$.noticeList <- list()
-            # Notices are rendered on EVERY exit path: the early returns below, normal
-            # completion, and any stop() raised after the last .addNotice() - a throw inside
-            # private$.publishPlotStates(), say. Such a run used to skip the tail call entirely
-            # and leave the PREVIOUS run's panel on screen above tables it did not produce.
-            # Same idiom as R/stagemigration.b.R.
-            on.exit(private$.renderNotices(), add = TRUE)
-            # Table notes are opt-in (Table notes); stripped on every exit path, like the notices.
-            on.exit(private$.applyTableNotesOption(), add = TRUE)
+        # The state one run leaves in this reused object.
+        .resetRunState = function() {
             private$.instructionsHtml <- private$.getInstructions()
             private$.presetConfig <- NULL
             private$.presetNoticeShown <- FALSE
@@ -590,6 +614,386 @@ enhancedROCClass <- R6::R6Class(
             private$.rocObjects <- list()
             private$.rocSmoothed <- list()
             private$.failedWhy <- character(0)
+        },
+        # The frozen-model validation report: the validation* tables only, no ROC analysis.
+        .runFrozenReport = function() {
+            # Translate the helper's input error, then reject outside the catch so
+            # jamovi records a failed analysis and retains the explanatory notice.
+            # The helper calls no jmvcore::reject() or .checkpoint().
+            report <- tryCatch(.enhancedROCValidation(self$data, self$options), error = function(e) e)
+            if (inherits(report, "error")) {
+                private$.addNotice(type = "ERROR", title = .("Frozen-Model Evaluation Not Run"),
+                                   content = private$.frozenError(conditionMessage(report)))
+                .diagRejectInputErrors(private$.noticeList)
+                return()
+            }
+            private$.clearPrevious()
+            if (report$partitions > 1L) {
+                private$.addNotice(type = "WARNING", title = .("Partitions pooled"),
+                    content = .fmt(.("Results pool rows from {n} partitions. The partition check detects patient overlap but does not select a validation set. Filter to the intended held-out partition before interpreting validation performance."),
+                        n = report$partitions))
+            }
+            single_class <- report$positives == 0L || report$negatives == 0L
+            workload_notes <- private$.undefinedRatioNotes()
+            if (single_class) {
+                reason <- if (report$negatives == 0L)
+                    .("No negative reference cases remain. The data cannot estimate specificity, PPV, NPV or projections requiring specificity.")
+                else
+                    .("No positive reference cases remain. The data cannot estimate sensitivity, PPV, NPV or projections requiring sensitivity.")
+                private$.addNotice(type = "WARNING",
+                    title = .("Only one reference class remains"),
+                    content = .fmt(.("{positive} positive and {negative} negative cases have complete scores. {reason}"),
+                        positive = report$positives, negative = report$negatives, reason = reason))
+                # Never explain a missing rate as zero positive or negative calls.
+                workload_notes$ppv <- workload_notes$npv <- reason
+            }
+            for (pair in list(c("validationContext", "context"), c("denominatorLedger", "ledger"),
+                              c("frozenMetrics", "metrics"), c("screeningWorkload", "workload"))) {
+                table <- self$results$results$get(pair[1])
+                frame <- report[[pair[2]]]
+                # NA would print as "NaN"; frozenMetrics' status column already says why a cell is empty
+                is_workload <- identical(pair[1], "screeningWorkload")
+                for (i in seq_len(nrow(frame))) {
+                    values <- private$.frozenRow(pair[1], as.list(frame[i, ]))   # display labels
+                    reasons <- if (is_workload) workload_notes else list()
+                    if (is_workload && single_class && (!is.finite(values$tp) || values$tp > 0)) {
+                        # A known zero TP still gives the usual no-detections footnote.
+                        reasons$flags_per_detected <- reasons$tests_per_detected <- reason
+                    }
+                    .fillRow(table, as.character(i), values)
+                    private$.blankUndefined(table, as.character(i), values, reasons)
+                }
+            }
+            # F-09: surface tolerant prevalenceScenarios warnings (matching .populateClinicalImpact)
+            if (!is.null(report$prevalence_warning)) {
+                if (isTRUE(report$prevalence_warning$invalid)) {
+                    private$.addNotice(type = "WARNING", title = .("Additional Prevalences Not Read"),
+                        content = sprintf(.("Additional target prevalences ('%s') contained entries that are not proportions between 0 and 1 (separated by commas, for example 0.05, 0.2). Unreadable entries were ignored."),
+                            report$prevalence_warning$raw))
+                }
+                if (isTRUE(report$prevalence_warning$capped)) {
+                    private$.addNotice(type = "WARNING", title = .("Additional Prevalences Truncated"),
+                        content = .("At most 100 additional target prevalences are allowed; only the first 100 valid entries were used."))
+                }
+            }
+            # F-09: the frozen panel evaluates the same fixed cutoffs (direction is explicit here).
+            # The all/none cutoff messages give both class-conditional rates.
+            if (!single_class) {
+                scores <- as.list(report$scores)
+                private$.warnDegenerateCutoffs(scores, .dvNumbers(self$options$impactCutoffs),
+                    stats::setNames(rep(identical(self$options$direction, "higher"), length(scores)), names(scores)))
+            }
+            # F-47: the metrics weight every analysed row equally, whatever unit the user
+            # declared; "weighted by slides" contradicted 'Unit of observation: patient'.
+            unit <- trimws(self$options$analysisUnit %||% "")
+            if (!nzchar(unit)) unit <- "row"
+            self$results$results$frozenMetrics$setNote("scope", sprintf(.("Percentile intervals resample whole patients when an ID is supplied, jointly across models and within fixed sites. These approximate intervals can under-cover, especially with rare outcomes or unequal cluster sizes. Counts and metrics weight every analyzed row equally (unit of observation: %s). Undefined or degenerate intervals are unavailable. Calibration logits require probabilities strictly between 0 and 1 and a converged nonseparated fit. Positive-only cohorts cannot estimate specificity or discrimination. No model is refitted and no cutoff is optimized."), .rocLabel(unit)))
+            self$results$results$frozenMetrics$setNote("seed", if (isTRUE(self$options$validationBootstrap))
+                .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
+        },
+        # Every panel below treats a row as an independent patient (row-level DeLong, row
+        # bootstrap, Clopper-Pearson, paired roc.test). With four slides per patient at ICC 0.5
+        # a 95% DeLong interval covered 78.5% (independent review 2026-10-09, F-02; Obuchowski
+        # 1997, PMID 9192452), and the analysis holds the IDs that show the rows repeat. So a
+        # repeat is a WARNING naming the assumption and its consequence, counted on the
+        # analysed rows (matched by row name: naOmit() and the outcome filter keep them).
+        # ponytail: no patient-cluster interval on the main path; .dvBootstrap() needs one
+        # outcome per patient, so lesion-level designs would need Obuchowski's variance.
+        .notePatientRows = function(analysisData) {
+            pid_name <- self$options$patientID
+            if (!is.null(pid_name) && nzchar(pid_name)) {
+                pid <- self$data[[pid_name]][match(rownames(analysisData), rownames(self$data))]
+                if (is.factor(pid)) pid <- as.character(pid)
+                present <- !is.na(pid)
+                if (is.character(pid)) present <- present & nzchar(pid)
+                pid <- pid[present]
+                if (anyDuplicated(pid) > 0L) {
+                    private$.addNotice(type = "WARNING", title = .("Several Rows per Patient"),
+                        content = sprintf(.("The %1$s analyzed rows that carry a patient identifier (%2$s) come from %3$s patients, so some patients contribute more than one row (slides, cores or lesions). Every panel except the Frozen-model validation report assumes that each row is an independent patient. Rows from one patient are correlated, so the AUC confidence intervals, the tests comparing markers and the confidence intervals for sensitivity and specificity are too narrow, and p-values too small. \u2022 Analyze one row per patient (for example a patient-level score), or \u2022 for a fixed model with a prespecified cutoff, enable the Frozen-model validation report, whose intervals resample whole patients (every row of a patient must then share one outcome)."),
+                            length(pid), pid_name, length(unique(pid))))
+                } else {
+                    private$.addNotice(type = "INFO", title = .("Patient clustering is inactive"),
+                        content = .("Enable Frozen-model validation report to use patient-cluster intervals. Other ROC panels use their ordinary independent-row methods."))
+                }
+            }
+        },
+        .warnOnDeLong = function() {
+            # DeLong's interval is a large-sample interval (VAL-26), and its under-coverage grows
+            # as the AUC nears 1 (or 0): binormal simulation, 95% nominal, coverage tracks
+            # m = n_min * (1 - AUC) - 0.92 at m = 4, 0.92-0.94 at m = 6, 0.93-0.94 at m = 8 for
+            # AUC 0.90 / 0.95 / 0.97 (R = 4000 per cell, unbalanced designs alike). Warned once
+            # per run, naming every predictor whose DeLong interval is shown and at risk; the AUC
+            # is taken as displayed (3 dp) and compared in integers, so "fewer than 60 at an AUC
+            # of 0.90" is exact at the edge.
+            n_class <- table(private$.binaryData)
+            n_min <- min(n_class)
+            delong_auc <- unlist(lapply(private$.rocResults, function(r)
+                if (is.null(r$ci_issue) && !identical(attr(r$roc$ci, "method"), "bootstrap")) as.numeric(r$roc$auc)))
+            k <- round(1000 * pmax(delong_auc, 1 - delong_auc))
+            at_risk <- delong_auc[n_min < 30 | n_min * (1000 - k) < 6000]
+            if (length(at_risk) > 0) {
+                private$.delongWarned <- TRUE
+                # Feng et al. report diverging interval methods, not which way DeLong errs. F-22/F-38:
+                # the quoted coverages are design-level averages for equal-variance binormal data; case
+                # SD 2 or 0.5 and exponential data gave 0.902-0.907, 0.838-0.843 and 0.915-0.918
+                # (review AUD-F, R = 20,000). A conditional (warned-only) coverage is not quoted:
+                # conditioning on a high observed AUC lowers any interval's coverage.
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("DeLong confidence intervals may be too narrow"),
+                    content = sprintf(.("The smaller outcome group has %1$s patients (%2$s positive, %3$s negative); affected: %4$s. DeLong's interval is a large-sample approximation: for a single AUC it covers the true value less often than its stated level when the smaller group is small, and more so the closer the AUC is to 1 or 0 (Obuchowski & Lieber 1998: more than 200 patients for high-accuracy areas). Feng, Cortese & Baumgartner (2017) found that interval methods for the AUC disagree most when the AUC is high and the sample small. In this module's validation simulation, which drew equal-variance binormal data, a 95%% DeLong interval covered a true AUC of 0.80 in 91%% of datasets with 15 positive and 15 negative cases, and a true AUC of 0.95 in 87%% with 30 and 30 and in 93%% with 100 and 100; these are averages over all datasets of each size, and with unequal variances or skewed data they were about 90%%, 84%% and 92%%. Coverage followed the smaller group's size times the distance of the AUC from 1 (from 0 for an AUC below 0.5): it was about 93%% wherever that product was 6, so this warning appears when the smaller group has fewer than 30 patients or that product is below 6 (fewer than 60 patients at an AUC of 0.90, fewer than 120 at 0.95); the cutoff is a heuristic. \u2022 Read the interval as approximate and probably too narrow. \u2022 Bootstrap confidence intervals are an alternative, but no method is exact at this size, and no bootstrap interval can be formed when the groups are perfectly separated."),
+                        n_min, n_class[[2]], n_class[[1]],
+                        paste(sprintf("%s (AUC %.3f)", names(at_risk), at_risk), collapse = ", "))
+                )
+            }
+        },
+        # Settings that do not reach the numbers, and custom cutoffs that could not be read.
+        .noteIgnoredSettings = function() {
+            # Smoothing changes the drawn curve only. Say so once, rather than letting a reader
+            # assume the cut-points and confidence intervals came from the smooth curve they see.
+            if (self$options$smoothMethod != "none" && length(private$.rocSmoothed) > 0) {
+                private$.addNotice(
+                    type = "INFO",
+                    title = .("Smoothing Applies to the Curve Only"),
+                    content = sprintf(.("The displayed ROC curve is smoothed (%s), but every reported statistic \u2014 AUC, confidence intervals, optimal cutoffs and all sensitivity/specificity values \u2014 is computed from the empirical curve. A smoothed curve carries no thresholds, so it cannot produce a cutoff."), if (self$options$smoothMethod == "binormal") "binormal" else "kernel density")
+                )
+            }
+
+            # F-10: with Youden optimisation off the cut-point is the closest-to-corner one over
+            # every threshold (.calculateOptimalCutoff); the minimums belong to the Youden search
+            # and were dropped with no word on the page, so a screening user who asked for
+            # sensitivity >= 0.90 got 0.60. Announced, not applied: the documented criterion stays.
+            sens_min <- self$options$sensitivityThreshold %||% 0
+            spec_min <- self$options$specificityThreshold %||% 0
+            corner <- vapply(private$.rocResults, function(r) identical(r$optimal_cutoff$method, "closest_topleft"), logical(1))
+            if (any(corner) && (sens_min > 0 || spec_min > 0)) {
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Minimum Sensitivity and Specificity Not Applied"),
+                    content = sprintf(.("Youden's index optimization is off, so each reported cutoff is the one closest to the top-left corner of the ROC curve, searched over all thresholds. The minimum sensitivity (%1$s) and minimum specificity (%2$s) you set apply only to Youden's index optimization and were not used, so a reported cutoff may fall below them. Turn Youden's index optimization on to restrict the search to cutoffs that meet these minimums."), sens_min, spec_min)
+                )
+            }
+
+            # F-29: .evaluateCustomCutoffs() drops an entry that is not a number ('abc', '0.5%').
+            # Name what was dropped. '0,5' is not dropped: it is the two cutoffs 0 and 5.
+            cc_text <- self$options$customCutoffs
+            if (!is.null(cc_text) && nzchar(trimws(cc_text))) {
+                tokens <- trimws(strsplit(cc_text, ",", fixed = TRUE)[[1]])
+                dropped <- tokens[nzchar(tokens) & is.na(suppressWarnings(as.numeric(tokens)))]
+                if (length(dropped) > 0) {
+                    private$.addNotice(
+                        type = "WARNING",
+                        title = .("Custom Cutoffs Not Read"),
+                        content = sprintf(.("These entries under Custom cutoffs are not numbers and were ignored: %s. Separate cutoffs with commas and use a point as the decimal mark (0,5 is read as the two cutoffs 0 and 5); leave out units and percent signs."),
+                            paste0("'", dropped, "'", collapse = ", "))
+                    )
+                }
+            }
+        },
+        .fillComparisonTables = function() {
+            # All three comparison outputs require analysisType == "comparative". The UI offers
+            # them as plain checkboxes with no dependency on Analysis Type, so ticking one while
+            # Analysis Type is left at its default produced no output and no explanation.
+            # The checkbox and Analysis Type labels as the options panel shows them (.a.yaml titles).
+            comparison_opts <- c(isTRUE(self$options$pairwiseComparisons),
+                                 isTRUE(self$options$showMetricsDiff),
+                                 isTRUE(self$options$statisticalComparison))
+            names(comparison_opts) <- c(.("Pairwise comparisons"), .("Metrics differences"), .("Statistical model comparison"))
+            if (any(comparison_opts) && self$options$analysisType != "comparative") {
+                type_label <- switch(self$options$analysisType,
+                    single = .("Single ROC Analysis"),
+                    comprehensive = .("Comprehensive Diagnostic Performance"),
+                    self$options$analysisType)
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Comparison Options Need Comparative Analysis"),
+                    content = sprintf(.("%1$s produced no output because Analysis Type is set to \"%2$s\". Set Analysis Type to \"Comparative ROC Analysis\" to compare predictors."), paste(names(comparison_opts)[comparison_opts], collapse = ", "), type_label)
+                )
+            }
+
+            if (any(comparison_opts) && self$options$analysisType == "comparative" && length(private$.rocResults) < 2) {
+                private$.addNotice(
+                    type = "WARNING", title = .("Insufficient Predictors"),
+                    content = sprintf(.("ROC comparisons need at least 2 predictors with ROC results; %s predictor has ROC results, so the comparison tables are empty. A selected predictor whose ROC analysis failed is named in its own warning."), length(private$.rocResults))
+                )
+            }
+
+            if (self$options$pairwiseComparisons && self$options$analysisType == "comparative") {
+                private$.checkpoint()
+                private$.populateROCComparisons()
+            }
+
+            if (self$options$showMetricsDiff && self$options$analysisType == "comparative") {
+                private$.checkpoint()
+                private$.populateDetailedComparison()
+            }
+
+            if (self$options$statisticalComparison && self$options$analysisType == "comparative") {
+                private$.checkpoint()
+                private$.populateStatisticalSummary()
+            }
+        },
+        # The ROC analysis of every predictor against the positive class, and the tables that read it.
+        .runBinaryAnalysis = function(analysisData) {
+            # Run ROC analysis for each predictor
+            n_notices <- length(private$.noticeList)
+            private$.runROCAnalysis(analysisData)
+            # Each failure is a WARNING naming its predictor; when none is left nothing below
+            # has a result, so the analysis is rejected (outside the per-predictor tryCatch,
+            # which would swallow reject()) with those reasons in its message.
+            if (length(private$.rocResults) == 0) {
+                reasons <- vapply(private$.noticeList[seq_along(private$.noticeList) > n_notices],
+                                  function(n) paste(n$title, n$content, sep = ": "), character(1))
+                private$.addNotice(type = "ERROR", title = .("No Predictor Could Be Analyzed"),
+                    content = paste(c(.("ROC analysis failed for every selected predictor, so there are no results."), reasons), collapse = " "))
+                .diagRejectInputErrors(private$.noticeList)
+                return()
+            }
+            private$.clearPrevious()
+            # The Outcome coding table also says which way each marker was read.
+            private$.noteDirection(self$results$results$outcomeCoding, private$.rocObjects, "reading")
+
+            private$.warnOnDeLong()
+            private$.noteIgnoredSettings()
+
+            # Check for class imbalance. Detection is unconditional: a display checkbox may
+            # decide whether a panel is SHOWN, never whether a condition that invalidates the
+            # AUC is LOOKED FOR. detectImbalance and showImbalanceWarning both default to false,
+            # so a 20:1 outcome used to produce an AUC, a confidence interval and an optimal
+            # cut-point with no caution anywhere on the page. The metrics table this fills is
+            # still `visible: (detectImbalance)`, so nothing new appears unless asked for -
+            # only the notice is now guaranteed. The precision-recall panel stays opt-in: it is
+            # extra computation for an extra table, not a safety check.
+            private$.checkClassImbalance(analysisData)
+            if (self$options$detectImbalance) {
+                private$.populatePrecisionRecall(analysisData)
+            }
+
+            # Checkpoint after ROC analysis, before populating tables
+            private$.checkpoint()
+
+            # Populate results tables
+            if (self$options$aucTable) {
+                private$.populateAUCSummary()
+            }
+
+            if (self$options$optimalCutoffs) {
+                private$.checkpoint()
+                private$.populateOptimalCutoffs()
+            }
+
+            if (self$options$cutoffTable) {
+                private$.checkpoint()
+                private$.populateCutoffAnalysis()
+            }
+
+            if (self$options$diagnosticMetrics) {
+                private$.checkpoint()
+                private$.populateDiagnosticPerformance()
+            }
+
+            if (self$options$clinicalMetrics) {
+                private$.checkpoint()
+                private$.populateClinicalMetrics()
+            }
+
+            private$.fillComparisonTables()
+
+            if (self$options$partialAuc) {
+                private$.checkpoint()
+                private$.populatePartialAUC()
+            }
+
+            if (self$options$crocAnalysis) {
+                private$.checkpoint()
+                private$.populateCROCAnalysis()
+            }
+
+            if (self$options$convexHull) {
+                private$.checkpoint()
+                private$.populateConvexHull()
+            }
+
+            if (self$options$comprehensive_output) {
+                private$.checkpoint()
+                private$.populateComprehensiveAnalysis()
+            }
+
+            if (self$options$clinical_interpretation) {
+                private$.checkpoint()
+                private$.populateClinicalInterpretation()
+            }
+
+            # Everything that reads a predicted risk (see .riskProbabilities()): its notices
+            # once per run, then the tables and the plot-ready frames.
+            private$.riskNotices()
+            if (self$options$calibrationAnalysis) {
+                private$.checkpoint()
+                private$.populateCalibrationAnalysis()
+            }
+            private$.computeDecisionCurves()
+            # After the decision curves: the reference list includes what their subtitle cites.
+            if (self$options$comprehensive_output) private$.populateMethodsExplanation()
+        },
+        .noteCompletion = function() {
+            n_predictors <- length(private$.rocResults)
+            n_obs <- nrow(private$.analysisData)
+
+            # Get best AUC (from -Inf: an AUC of 0 is still a result, a marker read backwards)
+            best_auc <- -Inf
+            best_predictor <- ""
+            for (pred in names(private$.rocResults)) {
+                auc_val <- as.numeric(private$.rocObjects[[pred]]$auc)
+                if (auc_val > best_auc) {
+                    best_auc <- auc_val
+                    best_predictor <- pred
+                }
+            }
+
+            predictor_text <- if (n_predictors == 1) {
+                sprintf(.("1 predictor (%1$s, AUC=%2$s)"), best_predictor, round(best_auc, 3))
+            } else {
+                sprintf(.("%1$s predictors (best: %2$s, AUC=%3$s)"), n_predictors, best_predictor, round(best_auc, 3))
+            }
+
+            # F-07: no 'completed successfully' beside an ERROR (e.g. Low Per-Class Count) that
+            # calls these same results unreliable.
+            types <- vapply(private$.noticeList, function(n) n$type, character(1))
+            if ("ERROR" %in% types) {
+                private$.addNotice(
+                    type = "INFO",
+                    title = .("Analysis Finished with Errors"),
+                    content = sprintf(.("ROC analysis finished, but at least one error is reported above. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Read the errors and warnings above before using the AUC values, confidence intervals and cutoffs in the tables below."), predictor_text, n_obs)
+                )
+            } else if ("STRONG_WARNING" %in% types) {
+                # Not "completed successfully" beside a strong warning that qualifies these results.
+                private$.addNotice(
+                    type = "INFO",
+                    title = .("Analysis Finished with Warnings"),
+                    content = sprintf(.("ROC analysis finished with at least one important warning above. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Read the warnings above before using the AUC values, confidence intervals and cutoffs in the tables below."), predictor_text, n_obs)
+                )
+            } else {
+                private$.addNotice(
+                    type = "INFO",
+                    title = .("Analysis Complete"),
+                    content = sprintf(.("ROC analysis completed successfully. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Review AUC values, confidence intervals, and optimal cutoffs in results tables below. \u2022 Check any warnings or recommendations above for data quality concerns."), predictor_text, n_obs)
+                )
+            }
+        },
+        .run = function() {
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
+            #   analysis; each one is a method of its own, with what it needs as arguments.
+            # Reset notice list, instructions, summary, and preset config at start of every run
+            private$.noticeList <- list()
+            # Notices are rendered on EVERY exit path: the early returns below, normal
+            # completion, and any stop() raised after the last .addNotice() - a throw inside
+            # private$.publishPlotStates(), say. Such a run used to skip the tail call entirely
+            # and leave the PREVIOUS run's panel on screen above tables it did not produce.
+            # Same idiom as R/stagemigration.b.R.
+            on.exit(private$.renderNotices(), add = TRUE)
+            # Table notes are opt-in (Table notes); stripped on every exit path, like the notices.
+            on.exit(private$.applyTableNotesOption(), add = TRUE)
+            private$.resetRunState()
 
             # Every resampling call (bootstrap intervals and bands, comparison tests, internal
             # validation) starts from this seed through .withSeed(), so a result does not depend
@@ -630,79 +1034,7 @@ enhancedROCClass <- R6::R6Class(
                 return()
             }
             if (isTRUE(self$options$validationPanel)) {
-                # Translate the helper's input error, then reject outside the catch so
-                # jamovi records a failed analysis and retains the explanatory notice.
-                # The helper calls no jmvcore::reject() or .checkpoint().
-                report <- tryCatch(.enhancedROCValidation(self$data, self$options), error = function(e) e)
-                if (inherits(report, "error")) {
-                    private$.addNotice(type = "ERROR", title = .("Frozen-Model Evaluation Not Run"),
-                                       content = private$.frozenError(conditionMessage(report)))
-                    .diagRejectInputErrors(private$.noticeList)
-                    return()
-                }
-                private$.clearPrevious()
-                if (report$partitions > 1L) {
-                    private$.addNotice(type = "WARNING", title = .("Partitions pooled"),
-                        content = .fmt(.("Results pool rows from {n} partitions. The partition check detects patient overlap but does not select a validation set. Filter to the intended held-out partition before interpreting validation performance."),
-                            n = report$partitions))
-                }
-                single_class <- report$positives == 0L || report$negatives == 0L
-                workload_notes <- private$.undefinedRatioNotes()
-                if (single_class) {
-                    reason <- if (report$negatives == 0L)
-                        .("No negative reference cases remain. The data cannot estimate specificity, PPV, NPV or projections requiring specificity.")
-                    else
-                        .("No positive reference cases remain. The data cannot estimate sensitivity, PPV, NPV or projections requiring sensitivity.")
-                    private$.addNotice(type = "WARNING",
-                        title = .("Only one reference class remains"),
-                        content = .fmt(.("{positive} positive and {negative} negative cases have complete scores. {reason}"),
-                            positive = report$positives, negative = report$negatives, reason = reason))
-                    # Never explain a missing rate as zero positive or negative calls.
-                    workload_notes$ppv <- workload_notes$npv <- reason
-                }
-                for (pair in list(c("validationContext", "context"), c("denominatorLedger", "ledger"),
-                                  c("frozenMetrics", "metrics"), c("screeningWorkload", "workload"))) {
-                    table <- self$results$results$get(pair[1])
-                    frame <- report[[pair[2]]]
-                    # NA would print as "NaN"; frozenMetrics' status column already says why a cell is empty
-                    is_workload <- identical(pair[1], "screeningWorkload")
-                    for (i in seq_len(nrow(frame))) {
-                        values <- private$.frozenRow(pair[1], as.list(frame[i, ]))   # display labels
-                        reasons <- if (is_workload) workload_notes else list()
-                        if (is_workload && single_class && (!is.finite(values$tp) || values$tp > 0)) {
-                            # A known zero TP still gives the usual no-detections footnote.
-                            reasons$flags_per_detected <- reasons$tests_per_detected <- reason
-                        }
-                        .fillRow(table, as.character(i), values)
-                        private$.blankUndefined(table, as.character(i), values, reasons)
-                    }
-                }
-                # F-09: surface tolerant prevalenceScenarios warnings (matching .populateClinicalImpact)
-                if (!is.null(report$prevalence_warning)) {
-                    if (isTRUE(report$prevalence_warning$invalid)) {
-                        private$.addNotice(type = "WARNING", title = .("Additional Prevalences Not Read"),
-                            content = sprintf(.("Additional target prevalences ('%s') contained entries that are not proportions between 0 and 1 (separated by commas, for example 0.05, 0.2). Unreadable entries were ignored."),
-                                report$prevalence_warning$raw))
-                    }
-                    if (isTRUE(report$prevalence_warning$capped)) {
-                        private$.addNotice(type = "WARNING", title = .("Additional Prevalences Truncated"),
-                            content = .("At most 100 additional target prevalences are allowed; only the first 100 valid entries were used."))
-                    }
-                }
-                # F-09: the frozen panel evaluates the same fixed cutoffs (direction is explicit here).
-                # The all/none cutoff messages give both class-conditional rates.
-                if (!single_class) {
-                    scores <- as.list(report$scores)
-                    private$.warnDegenerateCutoffs(scores, .dvNumbers(self$options$impactCutoffs),
-                        stats::setNames(rep(identical(self$options$direction, "higher"), length(scores)), names(scores)))
-                }
-                # F-47: the metrics weight every analysed row equally, whatever unit the user
-                # declared; "weighted by slides" contradicted 'Unit of observation: patient'.
-                unit <- trimws(self$options$analysisUnit %||% "")
-                if (!nzchar(unit)) unit <- "row"
-                self$results$results$frozenMetrics$setNote("scope", sprintf(.("Percentile intervals resample whole patients when an ID is supplied, jointly across models and within fixed sites. These approximate intervals can under-cover, especially with rare outcomes or unequal cluster sizes. Counts and metrics weight every analyzed row equally (unit of observation: %s). Undefined or degenerate intervals are unavailable. Calibration logits require probabilities strictly between 0 and 1 and a converged nonseparated fit. Positive-only cohorts cannot estimate specificity or discrimination. No model is refitted and no cutoff is optimized."), .rocLabel(unit)))
-                self$results$results$frozenMetrics$setNote("seed", if (isTRUE(self$options$validationBootstrap))
-                    .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
+                private$.runFrozenReport()
                 return()
             }
 
@@ -717,30 +1049,7 @@ enhancedROCClass <- R6::R6Class(
                 return()
             }
 
-            # Every panel below treats a row as an independent patient (row-level DeLong, row
-            # bootstrap, Clopper-Pearson, paired roc.test). With four slides per patient at ICC 0.5
-            # a 95% DeLong interval covered 78.5% (independent review 2026-10-09, F-02; Obuchowski
-            # 1997, PMID 9192452), and the analysis holds the IDs that show the rows repeat. So a
-            # repeat is a WARNING naming the assumption and its consequence, counted on the
-            # analysed rows (matched by row name: naOmit() and the outcome filter keep them).
-            # ponytail: no patient-cluster interval on the main path; .dvBootstrap() needs one
-            # outcome per patient, so lesion-level designs would need Obuchowski's variance.
-            pid_name <- self$options$patientID
-            if (!is.null(pid_name) && nzchar(pid_name)) {
-                pid <- self$data[[pid_name]][match(rownames(analysisData), rownames(self$data))]
-                if (is.factor(pid)) pid <- as.character(pid)
-                present <- !is.na(pid)
-                if (is.character(pid)) present <- present & nzchar(pid)
-                pid <- pid[present]
-                if (anyDuplicated(pid) > 0L) {
-                    private$.addNotice(type = "WARNING", title = .("Several Rows per Patient"),
-                        content = sprintf(.("The %1$s analyzed rows that carry a patient identifier (%2$s) come from %3$s patients, so some patients contribute more than one row (slides, cores or lesions). Every panel except the Frozen-model validation report assumes that each row is an independent patient. Rows from one patient are correlated, so the AUC confidence intervals, the tests comparing markers and the confidence intervals for sensitivity and specificity are too narrow, and p-values too small. \u2022 Analyze one row per patient (for example a patient-level score), or \u2022 for a fixed model with a prespecified cutoff, enable the Frozen-model validation report, whose intervals resample whole patients (every row of a patient must then share one outcome)."),
-                            length(pid), pid_name, length(unique(pid))))
-                } else {
-                    private$.addNotice(type = "INFO", title = .("Patient clustering is inactive"),
-                        content = .("Enable Frozen-model validation report to use patient-cluster intervals. Other ROC panels use their ordinary independent-row methods."))
-                }
-            }
+            private$.notePatientRows(analysisData)
 
             # CRITICAL FIX: Store cleaned data in private$.analysisData
             # This ensures all downstream confusion matrix and metric calculations
@@ -754,212 +1063,7 @@ enhancedROCClass <- R6::R6Class(
             # Multi-class mode without a positive class runs the multi-class tables only:
             # every binary table, plot and summary needs a positive class (E1b).
             if (private$.binaryEnabled) {
-                # Run ROC analysis for each predictor
-                n_notices <- length(private$.noticeList)
-                private$.runROCAnalysis(analysisData)
-                # Each failure is a WARNING naming its predictor; when none is left nothing below
-                # has a result, so the analysis is rejected (outside the per-predictor tryCatch,
-                # which would swallow reject()) with those reasons in its message.
-                if (length(private$.rocResults) == 0) {
-                    reasons <- vapply(private$.noticeList[seq_along(private$.noticeList) > n_notices],
-                                      function(n) paste(n$title, n$content, sep = ": "), character(1))
-                    private$.addNotice(type = "ERROR", title = .("No Predictor Could Be Analyzed"),
-                        content = paste(c(.("ROC analysis failed for every selected predictor, so there are no results."), reasons), collapse = " "))
-                    .diagRejectInputErrors(private$.noticeList)
-                    return()
-                }
-                private$.clearPrevious()
-                # The Outcome coding table also says which way each marker was read.
-                private$.noteDirection(self$results$results$outcomeCoding, private$.rocObjects, "reading")
-
-                # DeLong's interval is a large-sample interval (VAL-26), and its under-coverage grows
-                # as the AUC nears 1 (or 0): binormal simulation, 95% nominal, coverage tracks
-                # m = n_min * (1 - AUC) - 0.92 at m = 4, 0.92-0.94 at m = 6, 0.93-0.94 at m = 8 for
-                # AUC 0.90 / 0.95 / 0.97 (R = 4000 per cell, unbalanced designs alike). Warned once
-                # per run, naming every predictor whose DeLong interval is shown and at risk; the AUC
-                # is taken as displayed (3 dp) and compared in integers, so "fewer than 60 at an AUC
-                # of 0.90" is exact at the edge.
-                n_class <- table(private$.binaryData)
-                n_min <- min(n_class)
-                delong_auc <- unlist(lapply(private$.rocResults, function(r)
-                    if (is.null(r$ci_issue) && !identical(attr(r$roc$ci, "method"), "bootstrap")) as.numeric(r$roc$auc)))
-                k <- round(1000 * pmax(delong_auc, 1 - delong_auc))
-                at_risk <- delong_auc[n_min < 30 | n_min * (1000 - k) < 6000]
-                if (length(at_risk) > 0) {
-                    private$.delongWarned <- TRUE
-                    # Feng et al. report diverging interval methods, not which way DeLong errs. F-22/F-38:
-                # the quoted coverages are design-level averages for equal-variance binormal data; case
-                # SD 2 or 0.5 and exponential data gave 0.902-0.907, 0.838-0.843 and 0.915-0.918
-                # (review AUD-F, R = 20,000). A conditional (warned-only) coverage is not quoted:
-                # conditioning on a high observed AUC lowers any interval's coverage.
-                    private$.addNotice(
-                        type = "WARNING",
-                        title = .("DeLong confidence intervals may be too narrow"),
-                        content = sprintf(.("The smaller outcome group has %1$s patients (%2$s positive, %3$s negative); affected: %4$s. DeLong's interval is a large-sample approximation: for a single AUC it covers the true value less often than its stated level when the smaller group is small, and more so the closer the AUC is to 1 or 0 (Obuchowski & Lieber 1998: more than 200 patients for high-accuracy areas). Feng, Cortese & Baumgartner (2017) found that interval methods for the AUC disagree most when the AUC is high and the sample small. In this module's validation simulation, which drew equal-variance binormal data, a 95%% DeLong interval covered a true AUC of 0.80 in 91%% of datasets with 15 positive and 15 negative cases, and a true AUC of 0.95 in 87%% with 30 and 30 and in 93%% with 100 and 100; these are averages over all datasets of each size, and with unequal variances or skewed data they were about 90%%, 84%% and 92%%. Coverage followed the smaller group's size times the distance of the AUC from 1 (from 0 for an AUC below 0.5): it was about 93%% wherever that product was 6, so this warning appears when the smaller group has fewer than 30 patients or that product is below 6 (fewer than 60 patients at an AUC of 0.90, fewer than 120 at 0.95); the cutoff is a heuristic. \u2022 Read the interval as approximate and probably too narrow. \u2022 Bootstrap confidence intervals are an alternative, but no method is exact at this size, and no bootstrap interval can be formed when the groups are perfectly separated."),
-                            n_min, n_class[[2]], n_class[[1]],
-                            paste(sprintf("%s (AUC %.3f)", names(at_risk), at_risk), collapse = ", "))
-                    )
-                }
-
-                # Smoothing changes the drawn curve only. Say so once, rather than letting a reader
-                # assume the cut-points and confidence intervals came from the smooth curve they see.
-                if (self$options$smoothMethod != "none" && length(private$.rocSmoothed) > 0) {
-                    private$.addNotice(
-                        type = "INFO",
-                        title = .("Smoothing Applies to the Curve Only"),
-                        content = sprintf(.("The displayed ROC curve is smoothed (%s), but every reported statistic \u2014 AUC, confidence intervals, optimal cutoffs and all sensitivity/specificity values \u2014 is computed from the empirical curve. A smoothed curve carries no thresholds, so it cannot produce a cutoff."), if (self$options$smoothMethod == "binormal") "binormal" else "kernel density")
-                    )
-                }
-
-                # F-10: with Youden optimisation off the cut-point is the closest-to-corner one over
-                # every threshold (.calculateOptimalCutoff); the minimums belong to the Youden search
-                # and were dropped with no word on the page, so a screening user who asked for
-                # sensitivity >= 0.90 got 0.60. Announced, not applied: the documented criterion stays.
-                sens_min <- self$options$sensitivityThreshold %||% 0
-                spec_min <- self$options$specificityThreshold %||% 0
-                corner <- vapply(private$.rocResults, function(r) identical(r$optimal_cutoff$method, "closest_topleft"), logical(1))
-                if (any(corner) && (sens_min > 0 || spec_min > 0)) {
-                    private$.addNotice(
-                        type = "WARNING",
-                        title = .("Minimum Sensitivity and Specificity Not Applied"),
-                        content = sprintf(.("Youden's index optimization is off, so each reported cutoff is the one closest to the top-left corner of the ROC curve, searched over all thresholds. The minimum sensitivity (%1$s) and minimum specificity (%2$s) you set apply only to Youden's index optimization and were not used, so a reported cutoff may fall below them. Turn Youden's index optimization on to restrict the search to cutoffs that meet these minimums."), sens_min, spec_min)
-                    )
-                }
-
-                # F-29: .evaluateCustomCutoffs() drops an entry that is not a number ('abc', '0.5%').
-                # Name what was dropped. '0,5' is not dropped: it is the two cutoffs 0 and 5.
-                cc_text <- self$options$customCutoffs
-                if (!is.null(cc_text) && nzchar(trimws(cc_text))) {
-                    tokens <- trimws(strsplit(cc_text, ",", fixed = TRUE)[[1]])
-                    dropped <- tokens[nzchar(tokens) & is.na(suppressWarnings(as.numeric(tokens)))]
-                    if (length(dropped) > 0) {
-                        private$.addNotice(
-                            type = "WARNING",
-                            title = .("Custom Cutoffs Not Read"),
-                            content = sprintf(.("These entries under Custom cutoffs are not numbers and were ignored: %s. Separate cutoffs with commas and use a point as the decimal mark (0,5 is read as the two cutoffs 0 and 5); leave out units and percent signs."),
-                                paste0("'", dropped, "'", collapse = ", "))
-                        )
-                    }
-                }
-
-                # Check for class imbalance. Detection is unconditional: a display checkbox may
-                # decide whether a panel is SHOWN, never whether a condition that invalidates the
-                # AUC is LOOKED FOR. detectImbalance and showImbalanceWarning both default to false,
-                # so a 20:1 outcome used to produce an AUC, a confidence interval and an optimal
-                # cut-point with no caution anywhere on the page. The metrics table this fills is
-                # still `visible: (detectImbalance)`, so nothing new appears unless asked for -
-                # only the notice is now guaranteed. The precision-recall panel stays opt-in: it is
-                # extra computation for an extra table, not a safety check.
-                private$.checkClassImbalance(analysisData)
-                if (self$options$detectImbalance) {
-                    private$.populatePrecisionRecall(analysisData)
-                }
-
-                # Checkpoint after ROC analysis, before populating tables
-                private$.checkpoint()
-
-                # Populate results tables
-                if (self$options$aucTable) {
-                    private$.populateAUCSummary()
-                }
-
-                if (self$options$optimalCutoffs) {
-                    private$.checkpoint()
-                    private$.populateOptimalCutoffs()
-                }
-
-                if (self$options$cutoffTable) {
-                    private$.checkpoint()
-                    private$.populateCutoffAnalysis()
-                }
-
-                if (self$options$diagnosticMetrics) {
-                    private$.checkpoint()
-                    private$.populateDiagnosticPerformance()
-                }
-
-                if (self$options$clinicalMetrics) {
-                    private$.checkpoint()
-                    private$.populateClinicalMetrics()
-                }
-
-                # All three comparison outputs require analysisType == "comparative". The UI offers
-                # them as plain checkboxes with no dependency on Analysis Type, so ticking one while
-                # Analysis Type is left at its default produced no output and no explanation.
-                # The checkbox and Analysis Type labels as the options panel shows them (.a.yaml titles).
-                comparison_opts <- c(isTRUE(self$options$pairwiseComparisons),
-                                     isTRUE(self$options$showMetricsDiff),
-                                     isTRUE(self$options$statisticalComparison))
-                names(comparison_opts) <- c(.("Pairwise comparisons"), .("Metrics differences"), .("Statistical model comparison"))
-                if (any(comparison_opts) && self$options$analysisType != "comparative") {
-                    type_label <- switch(self$options$analysisType,
-                        single = .("Single ROC Analysis"),
-                        comprehensive = .("Comprehensive Diagnostic Performance"),
-                        self$options$analysisType)
-                    private$.addNotice(
-                        type = "WARNING",
-                        title = .("Comparison Options Need Comparative Analysis"),
-                        content = sprintf(.("%1$s produced no output because Analysis Type is set to \"%2$s\". Set Analysis Type to \"Comparative ROC Analysis\" to compare predictors."), paste(names(comparison_opts)[comparison_opts], collapse = ", "), type_label)
-                    )
-                }
-
-                if (any(comparison_opts) && self$options$analysisType == "comparative" && length(private$.rocResults) < 2) {
-                    private$.addNotice(
-                        type = "WARNING", title = .("Insufficient Predictors"),
-                        content = sprintf(.("ROC comparisons need at least 2 predictors with ROC results; %s predictor has ROC results, so the comparison tables are empty. A selected predictor whose ROC analysis failed is named in its own warning."), length(private$.rocResults))
-                    )
-                }
-
-                if (self$options$pairwiseComparisons && self$options$analysisType == "comparative") {
-                    private$.checkpoint()
-                    private$.populateROCComparisons()
-                }
-
-                if (self$options$showMetricsDiff && self$options$analysisType == "comparative") {
-                    private$.checkpoint()
-                    private$.populateDetailedComparison()
-                }
-
-                if (self$options$statisticalComparison && self$options$analysisType == "comparative") {
-                    private$.checkpoint()
-                    private$.populateStatisticalSummary()
-                }
-
-                if (self$options$partialAuc) {
-                    private$.checkpoint()
-                    private$.populatePartialAUC()
-                }
-
-                if (self$options$crocAnalysis) {
-                    private$.checkpoint()
-                    private$.populateCROCAnalysis()
-                }
-
-                if (self$options$convexHull) {
-                    private$.checkpoint()
-                    private$.populateConvexHull()
-                }
-
-                if (self$options$comprehensive_output) {
-                    private$.checkpoint()
-                    private$.populateComprehensiveAnalysis()
-                }
-
-                if (self$options$clinical_interpretation) {
-                    private$.checkpoint()
-                    private$.populateClinicalInterpretation()
-                }
-
-                # Everything that reads a predicted risk (see .riskProbabilities()): its notices
-                # once per run, then the tables and the plot-ready frames.
-                private$.riskNotices()
-                if (self$options$calibrationAnalysis) {
-                    private$.checkpoint()
-                    private$.populateCalibrationAnalysis()
-                }
-                private$.computeDecisionCurves()
-                # After the decision curves: the reference list includes what their subtitle cites.
-                if (self$options$comprehensive_output) private$.populateMethodsExplanation()
+                private$.runBinaryAnalysis(analysisData)
             } else private$.clearPrevious()
 
             if (self$options$multiClassROC) {
@@ -1001,49 +1105,7 @@ enhancedROCClass <- R6::R6Class(
 
             # Success completion notice
             if (length(private$.rocResults) > 0) {
-                n_predictors <- length(private$.rocResults)
-                n_obs <- nrow(private$.analysisData)
-
-                # Get best AUC (from -Inf: an AUC of 0 is still a result, a marker read backwards)
-                best_auc <- -Inf
-                best_predictor <- ""
-                for (pred in names(private$.rocResults)) {
-                    auc_val <- as.numeric(private$.rocObjects[[pred]]$auc)
-                    if (auc_val > best_auc) {
-                        best_auc <- auc_val
-                        best_predictor <- pred
-                    }
-                }
-
-                predictor_text <- if (n_predictors == 1) {
-                    sprintf(.("1 predictor (%1$s, AUC=%2$s)"), best_predictor, round(best_auc, 3))
-                } else {
-                    sprintf(.("%1$s predictors (best: %2$s, AUC=%3$s)"), n_predictors, best_predictor, round(best_auc, 3))
-                }
-
-                # F-07: no 'completed successfully' beside an ERROR (e.g. Low Per-Class Count) that
-                # calls these same results unreliable.
-                types <- vapply(private$.noticeList, function(n) n$type, character(1))
-                if ("ERROR" %in% types) {
-                    private$.addNotice(
-                        type = "INFO",
-                        title = .("Analysis Finished with Errors"),
-                        content = sprintf(.("ROC analysis finished, but at least one error is reported above. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Read the errors and warnings above before using the AUC values, confidence intervals and cutoffs in the tables below."), predictor_text, n_obs)
-                    )
-                } else if ("STRONG_WARNING" %in% types) {
-                    # Not "completed successfully" beside a strong warning that qualifies these results.
-                    private$.addNotice(
-                        type = "INFO",
-                        title = .("Analysis Finished with Warnings"),
-                        content = sprintf(.("ROC analysis finished with at least one important warning above. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Read the warnings above before using the AUC values, confidence intervals and cutoffs in the tables below."), predictor_text, n_obs)
-                    )
-                } else {
-                    private$.addNotice(
-                        type = "INFO",
-                        title = .("Analysis Complete"),
-                        content = sprintf(.("ROC analysis completed successfully. \u2022 Analyzed %1$s with n=%2$s observations. \u2022 Review AUC values, confidence intervals, and optimal cutoffs in results tables below. \u2022 Check any warnings or recommendations above for data quality concerns."), predictor_text, n_obs)
-                    )
-                }
+                private$.noteCompletion()
             }
 
             # Disclosed once per run: the interval on screen is not the one the user asked for.
@@ -6341,9 +6403,8 @@ enhancedROCClass <- R6::R6Class(
                         if (isTRUE(self$options$useBootstrap)) .("Bootstrap confidence intervals apply to the one-vs-rest strategy only.")),
                       collapse = " ")
             })
-            # This table still builds its rows in .run(): the row count is not knowable in
-            # advance, so deleteRows() is required or every run would stack duplicates.
-            .deleteTableRows(aucTable)
+            rows <- private$.multiClassRows()
+            .layoutRows(aucTable, names(rows), rows)
             avgTable <- self$results$results$multiClassAverage
             avgTable$setNote(
                 "weighted",
@@ -6377,6 +6438,7 @@ enhancedROCClass <- R6::R6Class(
                     content = sprintf(.("Multi-class ROC analysis was requested, but the outcome variable has %s levels. \u2022 The Multi-Class ROC Summary, Multi-Class Average AUC and Multi-Class ROC Curves panels are therefore empty. \u2022 For a two-level outcome the standard ROC results above already give the complete analysis. \u2022 Clear \"Multi-class ROC analysis\" to remove the empty panels, or choose an outcome with 3 or more levels."), nlevels(outcome))
                 )
                 private$.explainBlankRows(avgTable, .("Not computed: a multi-class average needs an outcome with 3 or more levels."))
+                private$.explainBlankRows(aucTable, .("Not computed: a multi-class AUC needs an outcome with 3 or more levels."))
                 return()
             }
             why <- character(0)
@@ -6415,21 +6477,16 @@ enhancedROCClass <- R6::R6Class(
                                 # Bootstrap limits when asked for, DeLong otherwise (VAL-20: the
                                 # cells used to be empty with no note); computed once per row.
                                 class_ci <- private$.multiClassCi(roc_obj, boot)
-                                key <- paste0(private$.escapeVar(predictor), "_", private$.escapeVar(lvl))
+                                key <- private$.multiClassKey(predictor, lvl)
 
-                                row <- list(
-                                    # No predictor column exists in this table, so with more than
-                                    # one predictor the rows were indistinguishable - six rows
-                                    # showing three class labels twice over. Name it here.
-                                    class = .rocLabel(if (length(private$.predictors) > 1) paste0(predictor, ": ", lvl) else lvl, note = FALSE),
-                                    strategy = .("One-vs-Rest"),
+                                row <- c(rows[[key]], list(
                                     auc = ovr_aucs[j],
                                     auc_lower = if (is.character(class_ci)) NA else class_ci[1],
                                     auc_upper = if (is.character(class_ci)) NA else class_ci[2],
                                     n_positive = sum(outcome == lvl),
                                     n_negative = sum(outcome != lvl)
-                                )
-                                aucTable$addRow(rowKey = key, values = row)
+                                ))
+                                .fillRow(aucTable, key, row)
                                 if (is.character(class_ci)) private$.blankCells(aucTable, key, c("auc_lower", "auc_upper"), class_ci)
                                 if (!is.null(attr(class_ci, "method_note"))) {
                                     for (col in c("auc_lower", "auc_upper"))
@@ -6509,20 +6566,16 @@ enhancedROCClass <- R6::R6Class(
                                 class2 <- pairs[2, i]
                                 # DeLong for every pair, Bootstrap or not (see the "ci" note)
                                 pair_ci <- private$.multiClassCi(pair_rocs[[i]], FALSE)
-                                key <- paste0(private$.escapeVar(predictor), "_", private$.escapeVar(class1), "_", private$.escapeVar(class2))
+                                key <- private$.multiClassKey(predictor, c(class1, class2))
 
-                                row <- list(
-                                    class = .rocLabel(if (length(private$.predictors) > 1)
-                                        paste0(predictor, ": ", class1, " vs ", class2)
-                                    else paste(class1, "vs", class2), note = FALSE),
-                                    strategy = .("One-vs-One"),
+                                row <- c(rows[[key]], list(
                                     auc = pair_aucs[i],
                                     auc_lower = if (is.character(pair_ci)) NA else pair_ci[1],
                                     auc_upper = if (is.character(pair_ci)) NA else pair_ci[2],
                                     n_positive = sum(outcome == class2), # class2, the later level, is the case
                                     n_negative = sum(outcome == class1)
-                                )
-                                aucTable$addRow(rowKey = key, values = row)
+                                ))
+                                .fillRow(aucTable, key, row)
                                 if (is.character(pair_ci)) private$.blankCells(aucTable, key, c("auc_lower", "auc_upper"), pair_ci)
                             }
 
@@ -6549,6 +6602,11 @@ enhancedROCClass <- R6::R6Class(
                 )
             }
             private$.explainBlankRows(avgTable, why)
+            # Rows left over: a class without an analyzed case, or a predictor that failed.
+            why_rows <- stats::setNames(
+                rep(.("Not computed: one of the classes compared has no analyzed cases."), length(rows)), names(rows))
+            for (p in names(why)) why_rows[startsWith(names(rows), paste0(p, "_"))] <- why[[p]]
+            private$.explainBlankRows(aucTable, why_rows)
 
             # One note for the whole table, written after every predictor has resolved its
             # direction. Two markers can resolve differently under Direction = auto, so the

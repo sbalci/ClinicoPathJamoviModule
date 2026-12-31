@@ -1306,3 +1306,519 @@ test_that("an entirely missing time column is reported as missing data", {
   }
   audit_skip_unloaded(wanted)
 })
+
+# Shared by the survival blocks below: one analysis object that is run again with other options or data, as in jamovi.
+survival_audit_object <- function(data, ...) {
+  ns <- jsurvival_test_ns()
+  args <- utils::modifyList(list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = "arm"),
+                            list(...), keep.null = TRUE)
+  a <- get("survivalClass", ns, inherits = FALSE)$new(data = data,
+    options = do.call(get("survivalOptions", ns, inherits = FALSE)$new, args))
+  a$init()
+  a
+}
+survival_audit_run <- function(a, data = NULL, ...) {
+  p <- a$.__enclos_env__$private
+  if (!is.null(data)) p$.data <- data
+  vals <- list(...); env <- a$options$.__enclos_env__$private$.env
+  old <- stats::setNames(lapply(names(vals), function(n) env[[n]]), names(vals))
+  set <- function(v) for (n in names(v)) { opt <- a$options$option(n); opt$value <- v[[n]]; assign(n, v[[n]], envir = env) }
+  on.exit(set(old))
+  set(vals)
+  utils::capture.output(suppressWarnings(suppressMessages(p$.run())))
+  invisible(a)
+}
+# What a reader sees of a result: visibility, cells, notes, text and plot state.
+survival_audit_seen <- function(a) lapply(a$results$items, function(x) {
+  if (inherits(x, "Table")) list(x$visible, x$rowKeys, lapply(x$notes, function(n) n$note),
+    lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
+  else if (inherits(x, "Image")) list(x$visible, x$state)
+  else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
+})
+survival_audit_data <- function(n = 160) {
+  set.seed(5)
+  arm <- factor(rep(c("A", "B", "C", "D"), length.out = n)); time <- stats::rexp(n, .03 * exp(.3 * as.integer(arm)))
+  data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")), arm = arm,
+             age = round(stats::runif(n, 35, 85)))
+}
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): every reject() comes before the first write
+test_that("a refused survival run leaves the previous tables and plots in place", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  a <- survival_audit_object(d, sc = TRUE, ph_cox = TRUE, person_time = TRUE, showSummaries = TRUE, uselandmark = FALSE)
+  survival_audit_run(a, d)
+  before <- survival_audit_seen(a)
+  expect_equal(a$results$medianTable$rowCount, 4)
+  expect_false(is.null(a$results$plot$state))
+  refused <- function(message, data = d, ...) {
+    expect_error(survival_audit_run(a, data, ...), message)
+    expect_identical(survival_audit_seen(a), before, info = message)
+  }
+  refused("must use a different variable", elapsedtime = "status")
+  refused("negative survival times", transform(d, time = replace(time, 3, -5)))
+  refused("beyond all observed follow-up", uselandmark = TRUE, landmark = 500)
+  refused("No complete records", transform(d, arm = replace(arm, TRUE, NA)))                  # the last check
+  # The messages of a refused run are dropped, those of a good one are shown.
+  survival_audit_run(a, transform(d, time = replace(time, 1:3, NA)))
+  expect_match(a$results$warnings$content, "3 with missing time", fixed = TRUE)
+  survival_audit_run(a, d)
+  expect_identical(survival_audit_seen(a), before)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): visible: decides from the options; code follows only
+#   an outcome that arrives in the data with competing risks, and shows the table again when it changes back
+test_that("survival never hides the cumulative incidence table on a refused run", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  d$end <- factor(rep(c("DOD", "DOOC", "AWD", "AWOD", "DOD"), length.out = nrow(d)))
+  a <- survival_audit_object(d, outcome = "end", outcomeLevel = NULL, multievent = TRUE, analysistype = "compete",
+                             dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD", cif_all_causes = TRUE)
+  expect_true(a$results$cifTable$visible)                                # before .run(), so also after a refusal
+  expect_false(a$results$survTable$visible)
+  expect_error(survival_audit_run(a, transform(d, time = -time)), "negative survival times")
+  expect_true(a$results$cifTable$visible)
+
+  # Competing risks in the data: Censored / Event / Competing, with no multiple-event option set.
+  hand <- transform(d, status = factor(rep(c("Censored", "Event", "Competing"), length.out = nrow(d)),
+                                       levels = c("Censored", "Event", "Competing")))
+  plain <- transform(hand, status = factor(ifelse(status == "Event", "Event", "Censored")))
+  b <- survival_audit_object(hand[0, ], outcomeLevel = "Event", cif_all_causes = TRUE)
+  shown <- function() c(cif = b$results$cifTable$visible, km = b$results$survTable$visible)
+  expect_identical(shown(), c(cif = TRUE, km = FALSE))                   # known from the levels, before .run()
+  survival_audit_run(b, hand)
+  expect_identical(shown(), c(cif = TRUE, km = FALSE))
+  rows <- b$results$cifTable$rowCount
+  expect_gt(rows, 0)
+  expect_error(survival_audit_run(b, transform(plain, time = -time)), "negative survival times")
+  expect_identical(shown(), c(cif = TRUE, km = FALSE))
+  expect_equal(b$results$cifTable$rowCount, rows)
+  survival_audit_run(b, plain)
+  expect_identical(shown(), c(cif = FALSE, km = TRUE))
+  expect_gt(b$results$survTable$rowCount, 0)
+  survival_audit_run(b, hand)
+  expect_identical(shown(), c(cif = TRUE, km = FALSE))
+  expect_equal(b$results$cifTable$rowCount, rows)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows known from the options and the factor levels are
+#   laid out in .init(); a group without patients keeps its row, blank with a footnote
+test_that("survival lays out its group, interval, risk group and parameter rows before .run()", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  args <- list(person_time = TRUE, time_intervals = "10, 20", age_adjustment = TRUE, age_variable = "age",
+               age_standardization = TRUE, calibration_curves = TRUE, use_parametric = TRUE,
+               parametric_distribution = "weibull", parametric_covariates = TRUE)
+  tables <- c("personTimeTable", "ageStandardizationTable", "calibrationGroupTable", "parametricModelSummary")
+  keys <- function(a) lapply(stats::setNames(tables, tables), function(t) as.character(unlist(a$results[[t]]$rowKeys)))
+  a <- do.call(survival_audit_object, c(list(d[0, ]), args))             # jamovi: no rows in .init(), only levels
+  laid_out <- keys(a)
+  expect_length(laid_out$personTimeTable, 1 + 4 + 3)
+  expect_identical(laid_out$ageStandardizationTable, LETTERS[1:4])
+  expect_identical(laid_out$calibrationGroupTable, paste0("Q", 1:5))
+  expect_length(laid_out$parametricModelSummary, 2 + 3)
+  survival_audit_run(a, d)
+  expect_identical(keys(a), laid_out)
+  cell <- function(t, key, col) a$results[[t]]$getCell(rowKey = key, col = col)
+  expect_equal(cell("ageStandardizationTable", "C", "observed")$value, sum(d$status == "Dead" & d$arm == "C"))
+  expect_equal(sum(a$results$calibrationGroupTable$asDF$n), nrow(d))
+
+  # No patient left in B: the rows stay, B's cells are blank (never NA) and say why; no row is doubled.
+  survival_audit_run(a, transform(d, arm = replace(arm, arm == "B", NA)))
+  expect_identical(keys(a), laid_out)
+  for (at in list(c("personTimeTable", "group:B", "events"), c("ageStandardizationTable", "B", "observed"),
+                  c("parametricModelSummary", ".grpB", "estimate"))) {
+    expect_identical(cell(at[1], at[2], at[3])$value, "", info = at[1])
+    expect_match(cell(at[1], at[2], at[3])$footnotes, "No patients remain", fixed = TRUE, info = at[1])
+  }
+  # A model that cannot be fitted leaves blank rows with the reason under the table.
+  few <- d; few$status[which(few$status == "Dead")[-(1:6)]] <- "Alive"
+  survival_audit_run(a, few)
+  expect_identical(keys(a), laid_out)
+  for (t in c("calibrationGroupTable", "parametricModelSummary")) {
+    expect_true(all(is.na(a$results[[t]]$asDF[-1])), info = t)
+    expect_true("lowevents" %in% names(a$results[[t]]$notes), info = t)
+  }
+  # A risk group of 3 patients shows its counts, not an estimate.
+  small <- transform(d, arm = factor(c(rep("A", 3), rep(c("B", "C", "D"), length.out = nrow(d) - 3)), levels = levels(arm)))
+  survival_audit_run(a, small, age_adjustment = FALSE)
+  counts <- a$results$calibrationGroupTable$asDF$n
+  expect_true(3 %in% counts)
+  tiny <- paste0("Q", which(counts == 3))
+  expect_identical(cell("calibrationGroupTable", tiny, "predicted")$value, "")
+  expect_match(cell("calibrationGroupTable", tiny, "predicted")$footnotes, "Fewer than 5 patients", fixed = TRUE)
+  # A bound beyond the longest follow-up gives no interval.
+  survival_audit_run(a, d, time_intervals = "10, 900")
+  expect_identical(utils::tail(as.character(a$results$personTimeTable$asDF$interval), 2),
+                   c("0-10", paste0("10-", max(d$time))))
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): long methods are split along their phases
+test_that("the survival Cox and explanation methods stay short enough to check", {
+  audit_skip_unloaded("survival")
+  methods <- get("survivalClass", envir = jsurvival_test_ns(), inherits = FALSE)$private_methods
+  size <- vapply(methods[c(".cox", ".populateExplanations", grep("Explanation$|Cox(Input|Table|Rows|Metrics|Convergence|Summary|Diagnostics|Narrative)$|^\\.publish(PhTest|Residuals)$",
+    names(methods), value = TRUE))], function(f) length(deparse(body(f), width.cutoff = 100L)), 0L)
+  expect_gt(length(size), 15)
+  expect_lte(max(size), 150L)
+})
+# Shared by the blocks below for oddsratio, multisurvival, singlearm and outcomeorganizer: one
+# analysis object that is run again with other options or data, as in jamovi.
+rerun_audit_object <- function(name, data, ...) {
+  ns <- jsurvival_test_ns()
+  a <- get(paste0(name, "Class"), ns, inherits = FALSE)$new(data = data,
+    options = get(paste0(name, "Options"), ns, inherits = FALSE)$new(...))
+  a$init()
+  a
+}
+rerun_audit_run <- function(a, data, ...) {
+  p <- a$.__enclos_env__$private
+  p$.data <- data
+  vals <- list(...); env <- a$options$.__enclos_env__$private$.env
+  old <- stats::setNames(lapply(names(vals), function(n) env[[n]]), names(vals))
+  set <- function(v) for (n in names(v)) { opt <- a$options$option(n); opt$value <- v[[n]]; assign(n, v[[n]], envir = env) }
+  on.exit(set(old))
+  set(vals)
+  utils::capture.output(suppressWarnings(suppressMessages(p$.run())))
+  invisible(a)
+}
+# What a reader sees: visibility, cells, notes, text and plot state.
+rerun_audit_seen <- function(a) lapply(stats::setNames(a$results$items, vapply(a$results$items, function(x) x$name, "")), function(x) {
+  if (inherits(x, "Table")) list(x$visible, x$rowKeys, lapply(x$notes, function(n) n$note),
+    lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
+  else if (inherits(x, "Image")) list(x$visible, x$state)
+  else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
+})
+rerun_audit_refused <- function(a, message, data, ...) {
+  before <- rerun_audit_seen(a)
+  expect_error(rerun_audit_run(a, data, ...), message)
+  expect_identical(rerun_audit_seen(a), before, info = message)
+}
+# Visibility from the .r.yaml alone, before any code of the analysis has run.
+rerun_audit_declared <- function(a, name, item) {
+  results <- get(paste0(name, "Results"), jsurvival_test_ns(), inherits = FALSE)$new(options = a$options)
+  results$.update()
+  results[[item]]$visible
+}
+rerun_audit_cell <- function(table, key, col) table$getCell(rowKey = key, col = col)$value
+rerun_audit_data <- function(n = 200) {
+  set.seed(9)
+  arm <- factor(rep(c("A", "B"), length.out = n))
+  time <- stats::rexp(n, .03 * exp(.6 * (arm == "B")))
+  data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")), arm = arm,
+             site = factor(sample(c("N", "S", "W"), n, TRUE)), age = round(stats::runif(n, 35, 85)),
+             code = factor(sample(0:2, n, TRUE), 0:2, c("Censored", "Event", "Competing")))
+}
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): results are emptied after the last input check
+test_that("a refused odds-ratio run leaves the previous tables and plots in place", {
+  audit_skip_unloaded("oddsratio")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+    explanatory = c("arm", "age"), showNomogram = TRUE, diagnosticPredictor = "arm", predictorLevel = "B",
+    predictorNegativeLevel = "A", showExplanations = TRUE)
+  rerun_audit_run(a, d)
+  r <- a$results
+  expect_gt(r$fittedTable$rowCount, 1)
+  for (name in c("fittedTable", "plot", "plot_nomogram", "diagnosticContingency", "diagnosticMetrics"))
+    expect_true(r[[name]]$visible, info = name)
+  expect_false(is.null(r$plot$state)); expect_false(is.null(r$plot_nomogram$state))
+  rerun_audit_refused(a, ".", d, outcomeNegativeLevel = "Dead")
+  rerun_audit_refused(a, ".", d[0, ])
+  # An incomplete request is not refused: it empties the results, and a complete one brings them back.
+  before <- rerun_audit_seen(a)
+  rerun_audit_run(a, d, outcomeLevel = NULL)
+  expect_equal(r$fittedTable$rowCount, 0); expect_null(r$plot$state)
+  rerun_audit_run(a, d)
+  expect_identical(rerun_audit_seen(a), before)
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): a table that cannot be filled stays, blank, with the reason
+test_that("the odds-ratio 2x2 table stays, blank and explained, when it cannot be formed", {
+  audit_skip_unloaded("oddsratio")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+    explanatory = c("arm", "age"), showNomogram = TRUE, diagnosticPredictor = "arm", predictorLevel = "B",
+    predictorNegativeLevel = "A")
+  rerun_audit_run(a, d)
+  tbl <- a$results$diagnosticContingency
+  counts <- function() c(rerun_audit_cell(tbl, "1", "column2"), rerun_audit_cell(tbl, "2", "column3"))
+  observed <- c(sum(d$arm == "B" & d$status == "Dead"), sum(d$arm == "A" & d$status == "Alive"))
+  expect_equal(as.numeric(counts()), observed)
+  expect_length(Filter(Negate(is.null), tbl$notes), 0)
+  rerun_audit_run(a, d, diagnosticPredictor = "age")
+  expect_true(tbl$visible); expect_equal(tbl$rowCount, 2)
+  expect_identical(counts(), c("", ""))
+  expect_match(paste(vapply(tbl$notes, function(x) x$note, ""), collapse = " "), "valid paired")
+  rerun_audit_run(a, d)
+  expect_true(tbl$visible); expect_equal(as.numeric(counts()), observed); expect_equal(tbl$rowCount, 2)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a message, not an amber box in a result
+test_that("a sparse 2x2 table is reported in the odds-ratio Warnings panel only", {
+  audit_skip_unloaded("oddsratio")
+  d <- rerun_audit_data()
+  d$test <- factor(ifelse(d$status == "Dead", "pos", "neg"))
+  a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+    explanatory = "age", showNomogram = TRUE, diagnosticPredictor = "test", predictorLevel = "pos", predictorNegativeLevel = "neg")
+  for (i in 1:2) {
+    rerun_audit_run(a, d)
+    expect_length(gregexpr("Zero cells detected", a$results$warnings$content)[[1]], 1)
+    expect_match(a$results$warnings$content, "Zero cells detected")
+    expect_true(a$results$warnings$visible)
+    expect_no_match(a$results$diagnosticMetrics$content, "Zero cells detected")
+    expect_match(a$results$diagnosticMetrics$content, "Sensitivity: 100.0%", fixed = TRUE)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a long method is split along its phases
+test_that("no method of the four analyses is longer than 350 lines", {
+  wanted <- c("oddsratio", "multisurvival", "singlearm", "outcomeorganizer")
+  for (name in audit_loaded(wanted)) {
+    methods <- get(paste0(name, "Class"), jsurvival_test_ns(), inherits = FALSE)$private_methods
+    lines <- vapply(methods, function(f) {
+      ref <- utils::getSrcref(f)
+      if (is.null(ref)) length(deparse(f)) else sum(nzchar(trimws(sub("^\\s*#.*$", "", as.character(ref)))))
+    }, 1)
+    expect_identical(names(lines)[lines > 350], character(0), info = name)
+    if (name == "oddsratio") expect_lte(lines[[".publishOddsDiagnostics"]], 150)
+  }
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): results are emptied after the last input check
+test_that("a refused single-arm run leaves the previous tables and plots in place", {
+  audit_skip_unloaded("singlearm")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("singlearm", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", sc = TRUE, ce = TRUE,
+    person_time = TRUE, baseline_hazard = TRUE, showExplanations = TRUE, showSummaries = TRUE, cutp = "6, 12")
+  rerun_audit_run(a, d)
+  r <- a$results
+  for (name in c("medianTable", "survTable", "eventRecodeTable", "baselineHazardTable")) {
+    expect_true(r[[name]]$visible, info = name); expect_gt(r[[name]]$rowCount, 0)
+  }
+  expect_true(r$plot$visible); expect_false(is.null(r$plot$state)); expect_true(r$info$visible)
+  rerun_audit_refused(a, "must be different variables", d, elapsedtime = "status")
+  rerun_audit_refused(a, "infinite", transform(d, time = replace(time, 3, Inf)))
+  rerun_audit_refused(a, "only missing values", transform(d, status = factor(NA, levels = c("Alive", "Dead"))))
+  rerun_audit_refused(a, "No subjects remain after the landmark", d, uselandmark = TRUE, landmark = 100)
+  before <- rerun_audit_seen(a)
+  rerun_audit_run(a, d, outcome = NULL)                      # incomplete: nothing old may stay
+  expect_equal(r$medianTable$rowCount, 0); expect_null(r$plot$state); expect_true(r$todo$visible)
+  for (name in c("plot", "plot_cif", "cifTable", "eventRecodeTable")) expect_false(r[[name]]$visible, info = name)
+  rerun_audit_run(a, d)
+  expect_identical(rerun_audit_seen(a), before)
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): only the data decide between the curves, both ways
+test_that("the single-arm curves and hazard section follow the outcome values in both directions", {
+  audit_skip_unloaded("singlearm")
+  d <- rerun_audit_data()
+  km <- c("plot", "plot2", "plot3", "plot6", "baselineHazardTable", "baselineHazardPlot", "smoothedHazardPlot")
+  cif <- c("plot_cif", "cifTable")
+  binary <- transform(d, code = factor(ifelse(code == "Event", "Event", "Censored")))
+  a <- rerun_audit_object("singlearm", binary, elapsedtime = "time", outcome = "code", outcomeLevel = "Event", sc = TRUE, ce = TRUE,
+    ch = TRUE, kmunicate = TRUE, baseline_hazard = TRUE, hazard_smoothing = TRUE, cif_all_causes = TRUE)
+  shown <- function(names) vapply(names, function(n) a$results[[n]]$visible, NA)
+  rerun_audit_run(a, binary)
+  expect_true(all(shown(km))); expect_false(any(shown(cif)))
+  rerun_audit_run(a, d)                                      # as handed over by outcomeorganizer, multievent off
+  expect_false(any(shown(km))); expect_true(all(shown(cif)))
+  expect_gt(a$results$cifTable$rowCount, 0); expect_false(is.null(a$results$plot_cif$state))
+  rerun_audit_refused(a, "infinite", transform(d, time = replace(time, 3, Inf)))
+  rerun_audit_run(a, binary)
+  expect_true(all(shown(km))); expect_false(any(shown(cif)))
+  expect_false(is.null(a$results$plot$state)); expect_gt(a$results$baselineHazardTable$rowCount, 0)
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options hide the recode table, no code does
+test_that("the outcome recode table follows the analysis type before and after a run", {
+  audit_skip_unloaded("outcomeorganizer")
+  set.seed(2)
+  d <- data.frame(cause = factor(sample(c("AWOD", "DOD", "DOOC", "AWD"), 80, TRUE)))
+  make <- function(type) rerun_audit_object("outcomeorganizer", d, outcome = "cause", multievent = TRUE, analysistype = type,
+    dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD")
+  for (type in c("compete", "multistate")) {
+    a <- make(type)
+    expect_identical(rerun_audit_declared(a, "outcomeorganizer", "eventRecodeTable"), type == "compete")
+    expect_identical(a$results$eventRecodeTable$visible, type == "compete")
+    rerun_audit_run(a, d)
+    expect_identical(a$results$eventRecodeTable$visible, type == "compete")
+  }
+  a <- make("compete")
+  rerun_audit_run(a, d)
+  expect_equal(sum(as.numeric(unlist(a$results$eventRecodeTable$asDF$n)), na.rm = TRUE), 80)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per level laid out in .init()
+test_that("the person-time table of the Cox model has its group rows before the run", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  d$site <- factor(as.character(d$site), levels = c("S", "none", "N", "W"))
+  a <- rerun_audit_object("multisurvival", d[0, ], elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+    explanatory = c("arm", "site"), contexpl = "age", person_time = TRUE, time_intervals = "12, 24")
+  tbl <- a$results$personTimeTable
+  labels <- function() vapply(tbl$rowKeys, function(k) rerun_audit_cell(tbl, k, "interval"), "")
+  laid_out <- labels(); keys <- unlist(tbl$rowKeys)
+  expect_identical(laid_out[-1], c("arm: A", "arm: B", "site: S", "site: none", "site: N", "site: W"))
+  rerun_audit_run(a, d)
+  expect_identical(labels()[seq_along(laid_out)], laid_out)
+  expect_identical(unlist(tbl$rowKeys), c(keys, "int_2", "int_3", "int_4"))
+  for (key in c("grp_2", "grp_4", "grp_6")) {
+    group <- strsplit(rerun_audit_cell(tbl, key, "interval"), ": ")[[1]]
+    rows <- d[[group[1]]] == group[2]
+    expect_equal(rerun_audit_cell(tbl, key, "events"), sum(d$status[rows] == "Dead"))
+    expect_equal(rerun_audit_cell(tbl, key, "person_time"), round(sum(d$time[rows]), 2))
+    expect_equal(rerun_audit_cell(tbl, key, "rate"), 100 * sum(d$status[rows] == "Dead") / sum(d$time[rows]), tolerance = 1e-10)
+  }
+  # A level without patients keeps its row: blank, never "NaN", with a footnote.
+  for (col in c("events", "person_time", "rate", "rate_ci_lower", "rate_ci_upper"))
+    expect_identical(rerun_audit_cell(tbl, "grp_5", col), "", info = col)
+  expect_match(unlist(tbl$getCell(rowKey = "grp_5", col = "events")$footnotes), "No patients remain in this group")
+  first <- rerun_audit_seen(a)$personTimeTable
+  rerun_audit_run(a, d)
+  expect_identical(rerun_audit_seen(a)$personTimeTable, first)   # no second set of rows or notes
+  rerun_audit_run(a, transform(d, status = factor("Alive", levels = c("Alive", "Dead"))))   # no model
+  expect_identical(labels(), laid_out)
+  expect_identical(rerun_audit_cell(tbl, "grp_2", "events"), "")
+  expect_match(tbl$notes[["unavailable"]]$note, "unavailable")
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options hide the stratified-model outputs, no code does
+test_that("a stratified Cox model hides its pooled plots by option and shows them again", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  pooled <- c("survMetricsPlot", "survMetricsSummary", "plot_nomogram", "nomogram_display", "nomogramExplanation",
+              "nomogramPoints", "nomogramRisk")
+  make <- function(strat) rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+    explanatory = "arm", contexpl = "age", use_stratify = strat, stratvar = "site", show_survmetrics = TRUE,
+    survmetrics_show_plots = TRUE, showNomogram = TRUE, showSummaries = TRUE, showExplanations = TRUE)
+  for (strat in c(TRUE, FALSE)) {
+    a <- make(strat)
+    before <- vapply(pooled, function(n) a$results[[n]]$visible, NA)
+    expect_identical(unname(before), rep(!strat, length(pooled)))       # already decided before the run
+    rerun_audit_run(a, d)
+    expect_identical(vapply(pooled, function(n) a$results[[n]]$visible, NA), before)
+    for (n in pooled) expect_identical(rerun_audit_declared(a, "multisurvival", n), !strat, info = n)
+    expect_identical(is.null(a$results$survMetricsPlot$state), strat)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): an adjusted table that cannot be filled stays, blank, with the reason
+test_that("adjusted tables stay, blank and explained, and come back filled", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = "arm",
+    contexpl = "age", ac = TRUE, adjexplanatory = "arm", ac_summary = TRUE, ph_cox = TRUE, cutp = "6, 12")
+  tables <- c("adjustedSurvTable", "adjustedMedianTable", "adjustedCoxTable", "adjustedCoxPHTable")
+  rerun_audit_run(a, d)
+  filled <- rerun_audit_seen(a)
+  for (n in tables) { expect_true(a$results[[n]]$visible, info = n); expect_gt(a$results[[n]]$rowCount, 1) }
+  expect_false(is.null(a$results$plot_adj$state$curves)); expect_false(a$results$adjustedCoxPH$visible)
+  rerun_audit_refused(a, "must be different variables", d, elapsedtime = "status")
+  blank <- function(why) for (n in tables) {
+    tbl <- a$results[[n]]
+    expect_true(tbl$visible, info = n); expect_equal(tbl$rowCount, 1, info = n)
+    expect_true(all(vapply(tbl$columns, function(k) identical(k$cells[[1]]$value, ""), NA)), info = n)
+    expect_match(tbl$notes[["unavailable"]]$note, why, info = n)
+  }
+  rerun_audit_run(a, d, adjexplanatory = "site")
+  blank("not in the model"); expect_true(a$results$plot_adj$visible)
+  rerun_audit_run(a, transform(d, status = factor("Alive", levels = c("Alive", "Dead"))))
+  blank("unavailable")
+  rerun_audit_run(a, d)
+  expect_identical(rerun_audit_seen(a), filled)
+  incomplete <- rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+    explanatory = "arm", ac = TRUE, ac_summary = TRUE)
+  for (n in c(tables, "plot_adj")) expect_false(incomplete$results[[n]]$visible, info = n)   # no grouping variable
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a list shows choices in words; the value R
+#   receives stays in `name:`
+test_that("the survival option lists show choices, not R argument values", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  values <- list(timetypedata = c("ymdhms", "ymd", "ydm", "mdy", "myd", "dmy", "dym"),
+                 timetypeoutput = c("days", "weeks", "months", "years"), medianline = c("none", "h", "v", "hv"),
+                 padjustmethod = c("holm", "hochberg", "hommel", "bonferroni", "BH", "BY", "fdr", "none"))
+  for (name in c("singlearm", "survival", "survivalcont", "multisurvival")) {
+    file <- file.path(dir, paste0(name, ".a.yaml"))
+    if (!file.exists(file)) next
+    for (o in yaml::read_yaml(file)$options) if (o$name %in% names(values)) {
+      expect_identical(vapply(o$options, function(x) x$name, ""), values[[o$name]], info = paste(name, o$name))
+      titles <- vapply(o$options, function(x) x$title, "")
+      expect_false(any(titles %in% values[[o$name]]), info = paste(name, o$name))
+      expect_match(titles, "^[A-Z]", info = paste(name, o$name))
+    }
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): zto is for a quantity between 0 and 1; it fixes the
+#   decimals, so a small or a large value of anything else is shown badly
+test_that("quantities that can exceed 1 do not use the zto format", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  free <- list(
+    lassocox = c("coefficients.coefficient", "coefficients.hazardRatio", "coefficients.importance",
+      "variableImportance.importance_score", "modelComparison.aic", "modelComparison.log_likelihood"),
+    multisurvival = c("personTimeTable.person_time", "cox_phTable.chisq", "adjustedCoxPHTable.chisq"),
+    singlearm = c("cifTable.time", "survTable.time", "personTimeTable.person_time", "baselineHazardTable.time"),
+    survival = c("cifTable.time", "ageInteractionTable.coef", "ageInteractionTable.hr", "ageInteractionTable.se",
+      "ageInteractionTable.z", "ageTimeScaleTable.hr", "ageTimeScaleTable.ci_lower",
+      "ageTimeScaleTable.ci_upper", "ageStandardizationTable.expected", "cox_phTable.chisq",
+      "personTimeTable.person_time", "rmstTable.rmst", "rmstTable.se", "rmstTable.ci_lower",
+      "rmstTable.ci_upper", "rmstTable.tau", "residualsTable.lp", "residualsTable.martingale",
+      "residualsTable.deviance", "residualsTable.score", "parametricModelComparison.aic",
+      "parametricModelComparison.bic", "parametricModelComparison.loglik"),
+    survivalcont = c("stratifiedCoxTable.hr", "stratifiedCoxTable.ci_lower", "stratifiedCoxTable.ci_upper",
+      "personTimeTable.person_time", "personTimeTable.rate_ci_lower", "personTimeTable.rate_ci_upper",
+      "rmstTable.rmst", "rmstTable.se", "rmstTable.ci_lower", "rmstTable.ci_upper", "rmstTable.tau",
+      "residualsTable.martingale", "residualsTable.deviance", "residualsTable.score",
+      "schoenfeldResidualsTable.event_time", "schoenfeldResidualsTable.residual", "survTable.time",
+      "multipleSurvTable.time_point"))
+  for (name in names(free)) {
+    file <- file.path(dir, paste0(name, ".r.yaml"))
+    if (!file.exists(file)) next
+    formats <- list()
+    visit <- function(item) {
+      for (col in item$columns) formats[[paste(item$name, col$name, sep = ".")]] <<- paste0("", col$format)
+      if (!is.null(item$template)) visit(item$template)
+      if (is.null(names(item$items))) for (child in item$items) if (is.list(child)) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+    expect_true(all(free[[name]] %in% names(formats)), info = name)
+    expect_false(any(grepl("zto", unlist(formats[free[[name]]]))), info = name)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a Label heads a group of controls; it never repeats
+#   a single one. A Label that ends with a period is a sentence of guidance.
+test_that("no panel label repeats its only control", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  words <- function(x) setdiff(sub("s$", "", regmatches(tolower(x), gregexpr("[a-z]+", tolower(x)))[[1]]),
+                               c("a", "add", "an", "and", "by", "for", "in", "of", "option", "or", "plot", "selection", "setting", "show", "the", "to", "type"))
+  for (name in c("datetimeconverter", "lassocox", "multisurvival", "singlearm", "survival", "survivalcont")) {
+    file <- file.path(dir, paste0(name, ".u.yaml"))
+    if (!file.exists(file)) next
+    options <- yaml::read_yaml(sub(".u.yaml", ".a.yaml", file, fixed = TRUE))$options
+    titles <- stats::setNames(lapply(options, function(o) o$title), vapply(options, function(o) o$name, ""))
+    controls <- function(node) c(
+      if (isTRUE(node$type %in% c("CheckBox", "TextBox", "ComboBox", "RadioButton", "LevelSelector", "Output"))) list(node),
+      unlist(lapply(node$children, controls), recursive = FALSE))
+    visit <- function(node) {
+      inside <- controls(node)
+      if (identical(node$type, "Label") && length(inside) == 1L && !grepl("[.]$", node$label)) {
+        shown <- inside[[1]]$label
+        if (is.null(shown)) shown <- titles[[inside[[1]]$name]]
+        expect_length(intersect(words(node$label), words(paste0("", shown))), 0L)
+      }
+      for (child in node$children) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+  }
+  succeed()
+})

@@ -112,14 +112,14 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         },
 
         .run = function() {
-        # Reset per-run state (the R6 instance persists across runs).
-        private$.shapiroCache <- list()
-        private$.noticeList <- list()
-        # Check if variables have been selected. If not, display a welcoming message with instructions.
-        if (length(self$options$vars) == 0) {
-            private$.showWelcome()
-            return()
-        } else {
+            # Reset per-run state (the R6 instance persists across runs).
+            private$.shapiroCache <- list()
+            private$.noticeList <- list()
+            # Check if variables have been selected. If not, display a welcoming message with instructions.
+            if (length(self$options$vars) == 0) {
+                private$.showWelcome()
+                return()
+            }
             # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
             #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             private$.checking <- TRUE
@@ -152,10 +152,85 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             
             vars <- self$options$vars
 
-            # A whole-number column that jamovi holds as Nominal or Ordinal
-            # arrives as a factor carrying its recorded values; toNumeric()
-            # returns those values (never the level codes). A plain factor or
-            # text column has no values attribute and is still excluded below.
+            run_data <- private$.numericInput(vars)
+            vars_to_remove <- private$.excludeUnusable(vars, run_data)
+            vars <- setdiff(vars, vars_to_remove)
+
+            if (length(vars) == 0L) {
+                jmvcore::reject(
+                    .("No usable numeric variables remain. Every selected variable is nonnumeric or entirely missing. Check the selection and active filters."),
+                    code = "no_usable_variables")
+            }
+
+            private$.startRun()
+            # Clear any introductory message if variables are selected.
+            self$results$todo$setContent("<div></div>")
+
+            private$.noteThinVariables(vars, run_data)
+
+            # Retrieve the data and construct the list of variables.
+            dataset <- run_data
+            # Use the filtered variable names directly as data[[]] keys. Round-tripping
+            # through constructFormula/decomposeFormula can mangle names containing
+            # spaces or special characters, breaking downstream dataset[[var]] lookups.
+            var_list <- vars
+            # lapply(), not purrr::map(): purrr re-wraps an error from the summary
+            # and drops its code, so a checkpoint restart would read as a failure.
+            results <- lapply(var_list, private$.summarizeVariable, dataset = dataset)
+            # Count only the tests reported above, excluding skipped or failed tests.
+            if (self$options$distr &&
+                sum(vapply(private$.shapiroCache, function(x) !is.null(x$value), logical(1))) > 1L) {
+                private$.addNotice(
+                    "INFO",
+                    .("Multiple distribution diagnostics"),
+                    .("Shapiro-Wilk tests are reported for eligible variables without multiplicity adjustment. Treat these as exploratory distribution checks, not confirmatory hypothesis tests, and interpret them with the visual summaries.")
+                )
+            }
+            # Collapse the per-variable summary strings into a single HTML string.
+            # setContent() on an Html result item writes to a non-repeated protobuf
+            # field, so a length > 1 vector (multiple variables) triggers a
+            # serialization error. Each element already ends with <br><br>.
+            results <- paste(unlist(results), collapse = "")
+            self$results$text$setContent(results)
+
+            self$results$text1$setContent(private$.visualSummary(dataset, var_list))
+            
+            # Educational material is optional so routine descriptive output stays
+            # compact. One switch controls the three related guidance panels.
+            if (self$options$show_guidance) {
+                self$results$clinicalInterpretation$setContent(
+                    private$.generateClinicalInterpretation(
+                        var_list, dataset, n_excluded = length(vars_to_remove)))
+                self$results$aboutAnalysis$setContent(private$.generateAboutContent())
+                self$results$glossary$setContent(private$.generateGlossary())
+            } else {
+                self$results$clinicalInterpretation$setContent("<div></div>")
+                self$results$aboutAnalysis$setContent("<div></div>")
+                self$results$glossary$setContent("<div></div>")
+            }
+            
+            # Generate outlier detection report if enabled
+            if (self$options$outliers) {
+                outlier_report <- private$.generateOutlierReport(var_list, dataset)
+                self$results$outlierReport$setContent(outlier_report)
+            } else {
+                self$results$outlierReport$setContent("<div></div>")
+            }
+            
+            # Generate report sentences if enabled
+            if (self$options$report_sentences) {
+                report_sentences <- private$.generateReportSentences(var_list, dataset)
+                self$results$reportSentences$setContent(report_sentences)
+            } else {
+                self$results$reportSentences$setContent("<div></div>")
+            }
+        },
+
+        # A whole-number column that jamovi holds as Nominal or Ordinal
+        # arrives as a factor carrying its recorded values; toNumeric()
+        # returns those values (never the level codes). A plain factor or
+        # text column has no values attribute and is still excluded below.
+        .numericInput = function(vars) {
             run_data <- self$data
             for (var in vars) {
                 if (!is.null(attr(run_data[[var]], "values", exact = TRUE))) {
@@ -163,8 +238,11 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     if (is.numeric(converted)) run_data[[var]] <- converted
                 }
             }
+            run_data
+        },
 
-            # Remove non-numeric variables and variables with all NAs
+        # Names of the variables that are not numeric or hold no value, each named in a notice.
+        .excludeUnusable = function(vars, run_data) {
             vars_to_remove <- c()
             # Everything downstream of this loop assumes var_list holds numeric
             # columns with at least one non-missing value. Do not relax it.
@@ -183,22 +261,13 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             var, escape = FALSE))
                 }
             }
+            vars_to_remove
+        },
 
-            vars <- setdiff(vars, vars_to_remove)
-
-            if (length(vars) == 0L) {
-                jmvcore::reject(
-                    .("No usable numeric variables remain. Every selected variable is nonnumeric or entirely missing. Check the selection and active filters."),
-                    code = "no_usable_variables")
-            }
-
-            private$.startRun()
-            # Clear any introductory message if variables are selected.
-            self$results$todo$setContent("<div></div>")
-
-            # Summaries use each variable's own non-missing observations rather
-            # than a common complete-case subset. Surface conditions that make
-            # those variable-specific estimates especially easy to overinterpret.
+        # Summaries use each variable's own non-missing observations rather
+        # than a common complete-case subset. Surface conditions that make
+        # those variable-specific estimates especially easy to overinterpret.
+        .noteThinVariables = function(vars, run_data) {
             for (var in vars) {
                 n_total <- length(run_data[[var]])
                 n_valid <- sum(!is.na(run_data[[var]]))
@@ -252,290 +321,277 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     )
                 }
             }
+        },
 
-            # Retrieve the data and construct the list of variables.
-            dataset <- run_data
-            # Use the filtered variable names directly as data[[]] keys. Round-tripping
-            # through constructFormula/decomposeFormula can mangle names containing
-            # spaces or special characters, breaking downstream dataset[[var]] lookups.
-            var_list <- vars
-            # mysummary function with optimized calculations
-            mysummary <- function(myvar) {
-                # Shapiro-Wilk runs per variable at up to n = 5000; yield here so
-                # jamovi can process option changes and cancellations.
-                private$.checkpoint(flush = FALSE)
-                # var_list is numeric-only by construction (the is.numeric filter
-                # above). jmvcore::toNumeric() is a no-op on character and factor
-                # input, so it never was the guard it looked like; as.numeric()
-                # matches what .gtExtras_style_fallback() and
-                # .generateReportSentences() already do with the same columns.
-                numeric_data <- as.numeric(dataset[[myvar]])
+        # One row of the statistics table, and the same summary as a sentence with its diagnostics.
+        .summarizeVariable = function(myvar, dataset) {
+            # Shapiro-Wilk runs per variable at up to n = 5000; yield here so
+            # jamovi can process option changes and cancellations.
+            private$.checkpoint(flush = FALSE)
+            # var_list is numeric-only by construction (the is.numeric filter
+            # above). jmvcore::toNumeric() is a no-op on character and factor
+            # input, so it never was the guard it looked like; as.numeric()
+            # matches what .gtExtras_style_fallback() and
+            # .generateReportSentences() already do with the same columns.
+            numeric_data <- as.numeric(dataset[[myvar]])
 
-                # Sample size and missingness first, so the wording below can key
-                # off the actual observation count rather than off a formatted NA.
-                n_x <- sum(!is.na(numeric_data))
-                missing_x <- sum(is.na(numeric_data))
+            # Sample size and missingness first, so the wording below can key
+            # off the actual observation count rather than off a formatted NA.
+            n_x <- sum(!is.na(numeric_data))
+            missing_x <- sum(is.na(numeric_data))
 
-                # Calculate all statistics at once with specified decimal places
-                decimal_places <- self$options$decimal_places
+            # Calculate all statistics at once with specified decimal places
+            decimal_places <- self$options$decimal_places
                 
-                center <- mean(numeric_data, na.rm = TRUE)
-                spread <- private$.safeSd(numeric_data)
-                qs <- unname(stats::quantile(numeric_data, probs = c(0, .25, .5, .75, 1),
-                                             na.rm = TRUE, type = 7))
-                self$results$statistics$addRow(
-                    rowKey = myvar, values = list(
-                        variable = .descriptivesCellText(myvar), n = n_x, missing = missing_x,
-                        mean = center, sd = if (is.finite(spread)) spread else "",
-                        minimum = qs[1], q1 = qs[2], median = qs[3], q3 = qs[4], maximum = qs[5]))
-                num_scale <- suppressWarnings(max(abs(numeric_data), na.rm = TRUE))
-                mean_x <- private$.fmtNum(center, decimal_places, scale = num_scale)
-                # SD is a spread. A large measurement origin must not suppress it.
-                sd_x <- private$.fmtNum(spread, decimal_places, scale = spread)
-                median_x <- private$.fmtNum(qs[3], decimal_places, scale = num_scale)
-                q1_x <- private$.fmtNum(qs[2], decimal_places, scale = num_scale)
-                q3_x <- private$.fmtNum(qs[4], decimal_places, scale = num_scale)
-                min_x <- private$.fmtNum(qs[1], decimal_places, scale = num_scale)
-                max_x <- private$.fmtNum(qs[5], decimal_places, scale = num_scale)
-                dist_text <- ""
-                # If the distribution diagnostics option is enabled, add additional tests.
-                if (self$options$distr) {
-                    # Shapiro-Wilk test (only valid if 3 <= sample size <= 5000)
-                    # Use already cached numeric_data
-                    valid_data <- na.omit(numeric_data)
-
-                    # Initialize variables
-                    p_val <- NA
-                    w_val <- NA_character_
-                    distribution_assessment <- NULL
-
-                    # Check if data has variance (not all values identical)
-                    n_unique <- length(unique(valid_data))
-
-                    # n < 3 is a sample-size problem, not "constant data": with a
-                    # single observation the n-range message below is the one
-                    # that names the actual cause.
-                    if (n_unique == 1 && length(valid_data) >= 3) {
-                        # All values are identical - no variance
-                        distribution_assessment <- .("The data are constant and have no variance.")
-                    } else {
-                        # Shapiro-Wilk test (cached per run, shared with report sentences).
-                        # Returns NULL when n is outside the valid 3-5000 range.
-                        sw_test <- private$.shapiroResult(valid_data, key = myvar)
-                        if (!is.null(sw_test)) {
-                            # Keep the exact p for the verdict; round only to display.
-                            p_val <- sw_test$p.value
-                            w_val <- formatC(unname(sw_test$statistic), format = "f", digits = 3)
-                            verdict <- private$.normalityVerdict(p_val)
-                            distribution_assessment <- verdict$long
-
-                            # Rounding ties substantially inflate Shapiro-Wilk false-positive
-                            # rejection rates (e.g. discretized clinical scores). Use exact
-                            # integer comparisons for the 20% and 50% cutoffs so IEEE-754
-                            # roundoff (e.g. 100*(1 - 16/20) = 19.999999999999996) does not
-                            # miss exact boundary counts, and use alphanumeric `{percent}`
-                            # because jmvcore::format() ignores underscored placeholders.
-                            n_valid_sw <- length(valid_data)
-                            n_tied <- n_valid_sw - n_unique
-                            tie_pct <- 100 * n_tied / n_valid_sw
-                            if (n_valid_sw >= 20L && 5L * n_tied >= n_valid_sw) {
-                                notice_type <- if (n_valid_sw >= 30L && 2L * n_tied >= n_valid_sw) "WARNING" else "INFO"
-                                private$.addNotice(
-                                    notice_type,
-                                    .("Shapiro-Wilk sensitivity to ties"),
-                                    private$.fmtVar(
-                                        .("{variable} has {percent}% repeated observations beyond the first occurrence of each value ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
-                                        myvar,
-                                        percent = formatC(tie_pct, format = "f", digits = 1),
-                                        unique = n_unique,
-                                        n = n_valid_sw,
-                                        escape = FALSE
-                                    )
-                                )
-                            }
-                        }
-                    }
-
-                    if (is.null(distribution_assessment)) {
-                        # .shapiroResult() returns NULL for two different reasons:
-                        # n outside the valid 3-5000 range, or the test itself
-                        # erroring. Blaming the sample size when n is in range
-                        # sends the user hunting for the wrong problem, so name
-                        # only the cause that actually applies.
-                        n_valid <- length(valid_data)
-                        distribution_assessment <- if (n_valid < 3 || n_valid > 5000)
-                            .fmt(
-                                .("Normality was not assessed: the Shapiro-Wilk test needs between 3 and 5000 non-missing observations, and this variable has {n}. Inspect the distribution visually instead."),
-                                n = n_valid)
-                        else
-                            .("Normality was not assessed: the Shapiro-Wilk test could not be computed for this variable. Inspect the distribution visually instead.")
-                    }
-
-                    # Normalize centered deviations to [-1, 1] before calling
-                    # moments::skewness()/kurtosis(). Both statistics are location-
-                    # and scale-invariant, so rescaling yields the exact same Type-1
-                    # values while preventing x^4 overflow/underflow to NaN at
-                    # extreme scales (e.g., 1e+/-100).
-                    skew_num <- NA_real_
-                    kurt_num <- NA_real_
-                    if (length(valid_data) >= 3 && n_unique > 1) {
-                        scaled_data <- private$.scaledDifferences(valid_data)$x
-                        centered <- scaled_data - mean(scaled_data)
-                        dev_scale <- max(abs(centered))
-                        moments_x <- if (is.finite(dev_scale) && dev_scale > 0) centered / dev_scale else centered
-                        skew_num <- moments::skewness(moments_x)
-                        kurt_num <- moments::kurtosis(moments_x)
-                    }
-                    skew_val <- private$.fmtNum(skew_num, max(2L, decimal_places))
-                    kurt_val <- private$.fmtNum(kurt_num, max(2L, decimal_places))
-                    skew_available <- length(valid_data) >= 3 && n_unique > 1 && is.finite(skew_num)
-                    # For n = 3, unadjusted Pearson kurtosis b2 is algebraically
-                    # identical to 1.5 for every non-constant 3-point sample;
-                    # require n >= 4 before displaying kurtosis.
-                    kurt_available <- length(valid_data) >= 4 && n_unique > 1 && is.finite(kurt_num)
-
-                    if (is.na(p_val)) {
-                        # Shapiro-Wilk eligibility is independent of whether the
-                        # descriptive moments can be computed. For n > 5000, retain
-                        # skewness and kurtosis while explaining why Shapiro-Wilk is
-                        # unavailable. Suppress only genuinely undefined moments.
-                        if (skew_available && kurt_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
-                                myvar,
-                                skewness = skew_val,
-                                kurtosis = kurt_val,
-                                assessment = distribution_assessment
-                            )
-                        } else if (skew_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
-                                myvar,
-                                skewness = skew_val,
-                                assessment = distribution_assessment
-                            )
-                        } else {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> {assessment}"),
-                                myvar,
-                                assessment = distribution_assessment
-                            )
-                        }
-                    } else if (p_val < 0.001) {
-                        # .fmtP() carries the relation for a p below the reporting
-                        # bound, so a template that also supplies "=" rendered
-                        # "p-value = < 0.001". Below the bound the relation belongs
-                        # in the sentence, not in the value.
-                        if (skew_available && kurt_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
-                                myvar,
-                                w = w_val,
-                                skewness = skew_val,
-                                kurtosis = kurt_val,
-                                assessment = distribution_assessment
-                            )
-                        } else if (skew_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
-                                myvar,
-                                w = w_val,
-                                skewness = skew_val,
-                                assessment = distribution_assessment
-                            )
-                        } else {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}). {assessment}"),
-                                myvar,
-                                w = w_val,
-                                assessment = distribution_assessment
-                            )
-                        }
-                    } else {
-                        if (skew_available && kurt_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
-                                myvar,
-                                p = private$.fmtP(p_val),
-                                w = w_val,
-                                skewness = skew_val,
-                                kurtosis = kurt_val,
-                                assessment = distribution_assessment
-                            )
-                        } else if (skew_available) {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
-                                myvar,
-                                p = private$.fmtP(p_val),
-                                w = w_val,
-                                skewness = skew_val,
-                                assessment = distribution_assessment
-                            )
-                        } else {
-                            dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}). {assessment}"),
-                                myvar,
-                                p = private$.fmtP(p_val),
-                                w = w_val,
-                                assessment = distribution_assessment
-                            )
-                        }
-                    }
-                }
-                # A single observation has no standard deviation; printing
-                # "Mean 5.00 \u{00B1} NA" reads as a broken calculation rather than
-                # as an undefined quantity. Branch on the observation count, never
-                # on the formatted SD: .fmtNum() maps every non-finite value to NA,
-                # so an SD of NaN would be read back as "exactly one observation".
-                # (jmvcore's OptionVariables rejects columns holding Inf before
-                # .run() is reached, so today only n = 1 gets here - but the count
-                # is the thing actually being asserted, so test the count.)
-                if (n_x < 2) {
-                    summary_text <- private$.fmtVar(
-                        .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD not defined for a single observation). Median: {median} (minimum: {minimum}; maximum: {maximum})."),
-                        myvar,
-                        n = n_x, missing = missing_x, mean = mean_x,
-                        median = median_x, minimum = min_x, maximum = max_x)
-                    return(paste0(summary_text, dist_text, "<br><br>"))
-                }
-                # A bare "+/-" is ambiguous between SD and SEM, which differ by
-                # sqrt(n); the single-observation branch above already names SD, so
-                # the two branches also disagreed with each other.
+            center <- mean(numeric_data, na.rm = TRUE)
+            spread <- private$.safeSd(numeric_data)
+            qs <- unname(stats::quantile(numeric_data, probs = c(0, .25, .5, .75, 1),
+                                         na.rm = TRUE, type = 7))
+            self$results$statistics$addRow(
+                rowKey = myvar, values = list(
+                    variable = .descriptivesCellText(myvar), n = n_x, missing = missing_x,
+                    mean = center, sd = if (is.finite(spread)) spread else "",
+                    minimum = qs[1], q1 = qs[2], median = qs[3], q3 = qs[4], maximum = qs[5]))
+            num_scale <- suppressWarnings(max(abs(numeric_data), na.rm = TRUE))
+            mean_x <- private$.fmtNum(center, decimal_places, scale = num_scale)
+            # SD is a spread. A large measurement origin must not suppress it.
+            sd_x <- private$.fmtNum(spread, decimal_places, scale = spread)
+            median_x <- private$.fmtNum(qs[3], decimal_places, scale = num_scale)
+            q1_x <- private$.fmtNum(qs[2], decimal_places, scale = num_scale)
+            q3_x <- private$.fmtNum(qs[4], decimal_places, scale = num_scale)
+            min_x <- private$.fmtNum(qs[1], decimal_places, scale = num_scale)
+            max_x <- private$.fmtNum(qs[5], decimal_places, scale = num_scale)
+            dist_text <- ""
+            # If the distribution diagnostics option is enabled, add additional tests.
+            if (self$options$distr)
+                dist_text <- private$.distributionText(myvar, na.omit(numeric_data), decimal_places)
+            # A single observation has no standard deviation; printing
+            # "Mean 5.00 \u{00B1} NA" reads as a broken calculation rather than
+            # as an undefined quantity. Branch on the observation count, never
+            # on the formatted SD: .fmtNum() maps every non-finite value to NA,
+            # so an SD of NaN would be read back as "exactly one observation".
+            # (jmvcore's OptionVariables rejects columns holding Inf before
+            # .run() is reached, so today only n = 1 gets here - but the count
+            # is the thing actually being asserted, so test the count.)
+            if (n_x < 2) {
                 summary_text <- private$.fmtVar(
-                    .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD {sd}). Median: {median} (IQR: {q1} to {q3}; minimum: {minimum}; maximum: {maximum})."),
+                    .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD not defined for a single observation). Median: {median} (minimum: {minimum}; maximum: {maximum})."),
                     myvar,
-                    n = n_x,
-                    missing = missing_x,
-                    mean = mean_x,
-                    sd = sd_x,
-                    median = median_x,
-                    q1 = q1_x,
-                    q3 = q3_x,
-                    minimum = min_x,
-                    maximum = max_x
-                )
-                paste0(summary_text, dist_text, "<br><br>")
+                    n = n_x, missing = missing_x, mean = mean_x,
+                    median = median_x, minimum = min_x, maximum = max_x)
+                return(paste0(summary_text, dist_text, "<br><br>"))
             }
-            # lapply(), not purrr::map(): purrr re-wraps an error from mysummary()
-            # and drops its code, so a checkpoint restart would read as a failure.
-            results <- lapply(var_list, mysummary)
-            # Count only the tests reported above, excluding skipped or failed tests.
-            if (self$options$distr &&
-                sum(vapply(private$.shapiroCache, function(x) !is.null(x$value), logical(1))) > 1L) {
-                private$.addNotice(
-                    "INFO",
-                    .("Multiple distribution diagnostics"),
-                    .("Shapiro-Wilk tests are reported for eligible variables without multiplicity adjustment. Treat these as exploratory distribution checks, not confirmatory hypothesis tests, and interpret them with the visual summaries.")
-                )
+            # A bare "+/-" is ambiguous between SD and SEM, which differ by
+            # sqrt(n); the single-observation branch above already names SD, so
+            # the two branches also disagreed with each other.
+            summary_text <- private$.fmtVar(
+                .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD {sd}). Median: {median} (IQR: {q1} to {q3}; minimum: {minimum}; maximum: {maximum})."),
+                myvar,
+                n = n_x,
+                missing = missing_x,
+                mean = mean_x,
+                sd = sd_x,
+                median = median_x,
+                q1 = q1_x,
+                q3 = q3_x,
+                minimum = min_x,
+                maximum = max_x
+            )
+            paste0(summary_text, dist_text, "<br><br>")
+        },
+
+        # Shapiro-Wilk result of one variable: exact p, formatted W and the verdict sentence.
+        # p stays NA, and the sentence says why, when the test did not run.
+        .assessNormality = function(myvar, valid_data, n_unique) {
+            p_val <- NA
+            w_val <- NA_character_
+            distribution_assessment <- NULL
+
+            # n < 3 is a sample-size problem, not "constant data": with a
+            # single observation the n-range message below is the one
+            # that names the actual cause.
+            if (n_unique == 1 && length(valid_data) >= 3) {
+                # All values are identical - no variance
+                distribution_assessment <- .("The data are constant and have no variance.")
+            } else {
+                # Shapiro-Wilk test (cached per run, shared with report sentences).
+                # Returns NULL when n is outside the valid 3-5000 range.
+                sw_test <- private$.shapiroResult(valid_data, key = myvar)
+                if (!is.null(sw_test)) {
+                    # Keep the exact p for the verdict; round only to display.
+                    p_val <- sw_test$p.value
+                    w_val <- formatC(unname(sw_test$statistic), format = "f", digits = 3)
+                    verdict <- private$.normalityVerdict(p_val)
+                    distribution_assessment <- verdict$long
+
+                    # Rounding ties substantially inflate Shapiro-Wilk false-positive
+                    # rejection rates (e.g. discretized clinical scores). Use exact
+                    # integer comparisons for the 20% and 50% cutoffs so IEEE-754
+                    # roundoff (e.g. 100*(1 - 16/20) = 19.999999999999996) does not
+                    # miss exact boundary counts, and use alphanumeric `{percent}`
+                    # because jmvcore::format() ignores underscored placeholders.
+                    n_valid_sw <- length(valid_data)
+                    n_tied <- n_valid_sw - n_unique
+                    tie_pct <- 100 * n_tied / n_valid_sw
+                    if (n_valid_sw >= 20L && 5L * n_tied >= n_valid_sw) {
+                        notice_type <- if (n_valid_sw >= 30L && 2L * n_tied >= n_valid_sw) "WARNING" else "INFO"
+                        private$.addNotice(
+                            notice_type,
+                            .("Shapiro-Wilk sensitivity to ties"),
+                            private$.fmtVar(
+                                .("{variable} has {percent}% repeated observations beyond the first occurrence of each value ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
+                                myvar,
+                                percent = formatC(tie_pct, format = "f", digits = 1),
+                                unique = n_unique,
+                                n = n_valid_sw,
+                                escape = FALSE
+                            )
+                        )
+                    }
+                }
             }
-            # Collapse the per-variable summary strings into a single HTML string.
-            # setContent() on an Html result item writes to a non-repeated protobuf
-            # field, so a length > 1 vector (multiple variables) triggers a
-            # serialization error. Each element already ends with <br><br>.
-            results <- paste(unlist(results), collapse = "")
-            self$results$text$setContent(results)
-            # Conditions under which gt_plt_summary() cannot give a usable visual
-            # table. Each is named in a notice and the numeric table is shown.
+
+            if (is.null(distribution_assessment)) {
+                # .shapiroResult() returns NULL for two different reasons:
+                # n outside the valid 3-5000 range, or the test itself
+                # erroring. Blaming the sample size when n is in range
+                # sends the user hunting for the wrong problem, so name
+                # only the cause that actually applies.
+                n_valid <- length(valid_data)
+                distribution_assessment <- if (n_valid < 3 || n_valid > 5000)
+                    .fmt(
+                        .("Normality was not assessed: the Shapiro-Wilk test needs between 3 and 5000 non-missing observations, and this variable has {n}. Inspect the distribution visually instead."),
+                        n = n_valid)
+                else
+                    .("Normality was not assessed: the Shapiro-Wilk test could not be computed for this variable. Inspect the distribution visually instead.")
+            }
+            list(p = p_val, w = w_val, text = distribution_assessment)
+        },
+
+        # Shapiro-Wilk, skewness and kurtosis of one variable as one sentence.
+        .distributionText = function(myvar, valid_data, decimal_places) {
+            # Check if data has variance (not all values identical)
+            n_unique <- length(unique(valid_data))
+            normality <- private$.assessNormality(myvar, valid_data, n_unique)
+            p_val <- normality$p
+            w_val <- normality$w
+            distribution_assessment <- normality$text
+
+            # Normalize centered deviations to [-1, 1] before calling
+            # moments::skewness()/kurtosis(). Both statistics are location-
+            # and scale-invariant, so rescaling yields the exact same Type-1
+            # values while preventing x^4 overflow/underflow to NaN at
+            # extreme scales (e.g., 1e+/-100).
+            skew_num <- NA_real_
+            kurt_num <- NA_real_
+            if (length(valid_data) >= 3 && n_unique > 1) {
+                scaled_data <- private$.scaledDifferences(valid_data)$x
+                centered <- scaled_data - mean(scaled_data)
+                dev_scale <- max(abs(centered))
+                moments_x <- if (is.finite(dev_scale) && dev_scale > 0) centered / dev_scale else centered
+                skew_num <- moments::skewness(moments_x)
+                kurt_num <- moments::kurtosis(moments_x)
+            }
+            skew_val <- private$.fmtNum(skew_num, max(2L, decimal_places))
+            kurt_val <- private$.fmtNum(kurt_num, max(2L, decimal_places))
+            skew_available <- length(valid_data) >= 3 && n_unique > 1 && is.finite(skew_num)
+            # For n = 3, unadjusted Pearson kurtosis b2 is algebraically
+            # identical to 1.5 for every non-constant 3-point sample;
+            # require n >= 4 before displaying kurtosis.
+            kurt_available <- length(valid_data) >= 4 && n_unique > 1 && is.finite(kurt_num)
+
+            if (is.na(p_val)) {
+                # Shapiro-Wilk eligibility is independent of whether the
+                # descriptive moments can be computed. For n > 5000, retain
+                # skewness and kurtosis while explaining why Shapiro-Wilk is
+                # unavailable. Suppress only genuinely undefined moments.
+                if (skew_available && kurt_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
+                        myvar,
+                        skewness = skew_val,
+                        kurtosis = kurt_val,
+                        assessment = distribution_assessment
+                    )
+                } else if (skew_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
+                        myvar,
+                        skewness = skew_val,
+                        assessment = distribution_assessment
+                    )
+                } else {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> {assessment}"),
+                        myvar,
+                        assessment = distribution_assessment
+                    )
+                }
+            } else if (p_val < 0.001) {
+                # .fmtP() carries the relation for a p below the reporting
+                # bound, so a template that also supplies "=" rendered
+                # "p-value = < 0.001". Below the bound the relation belongs
+                # in the sentence, not in the value.
+                if (skew_available && kurt_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
+                        myvar,
+                        w = w_val,
+                        skewness = skew_val,
+                        kurtosis = kurt_val,
+                        assessment = distribution_assessment
+                    )
+                } else if (skew_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
+                        myvar,
+                        w = w_val,
+                        skewness = skew_val,
+                        assessment = distribution_assessment
+                    )
+                } else {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}). {assessment}"),
+                        myvar,
+                        w = w_val,
+                        assessment = distribution_assessment
+                    )
+                }
+            } else {
+                if (skew_available && kurt_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
+                        myvar,
+                        p = private$.fmtP(p_val),
+                        w = w_val,
+                        skewness = skew_val,
+                        kurtosis = kurt_val,
+                        assessment = distribution_assessment
+                    )
+                } else if (skew_available) {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
+                        myvar,
+                        p = private$.fmtP(p_val),
+                        w = w_val,
+                        skewness = skew_val,
+                        assessment = distribution_assessment
+                    )
+                } else {
+                    private$.fmtVar(
+                        .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}). {assessment}"),
+                        myvar,
+                        p = private$.fmtP(p_val),
+                        w = w_val,
+                        assessment = distribution_assessment
+                    )
+                }
+            }
+        },
+
+        # Conditions under which gt_plt_summary() cannot give a usable visual
+        # table. Each is named in a notice and the numeric table is shown.
+        .visualFallbackReasons = function(dataset, var_list) {
             fallback_reasons <- character()
             # gtExtras saves each inline plot through svglite, which it only suggests.
             if (!requireNamespace("svglite", quietly = TRUE))
@@ -575,13 +631,19 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     .("{variable} have values far from the bulk of their data, so their inline histograms would need more than 200 bars each; a numeric summary table is shown instead. Check these variables for sentinel codes such as 999 before analysis."),
                     paste(wide_vars, collapse = ", "), escape = FALSE))
             }
+            fallback_reasons
+        },
 
-            # CORRECT IMPLEMENTATION: Use gtExtras as intended by the package
-            plot_dataset <- if (length(fallback_reasons) > 0L) {
+        # The gtExtras table with inline plots, or the plain numeric table when it cannot be drawn.
+        .visualSummary = function(dataset, var_list) {
+            fallback_reasons <- private$.visualFallbackReasons(dataset, var_list)
+            if (length(fallback_reasons) > 0L) {
                 for (reason in fallback_reasons)
                     private$.addNotice("WARNING", .("Visual summary simplified"), reason)
-                private$.gtExtras_style_fallback(dataset, var_list)
-            } else tryCatch({
+                return(private$.gtExtras_style_fallback(dataset, var_list))
+            }
+            # CORRECT IMPLEMENTATION: Use gtExtras as intended by the package
+            tryCatch({
                 # var_list is already numeric-only and non-empty (filtered above),
                 # so the old `numeric_vars <- var_list[sapply(..., is.numeric)]`
                 # re-filter and its empty branch could never do anything.
@@ -689,40 +751,6 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     .("The inline distribution plots could not be rendered, so a numeric summary table is shown instead. The descriptive estimates remain available; review the text summary for the same values."))
                 private$.gtExtras_style_fallback(dataset, var_list)
             })
-            
-            
-            self$results$text1$setContent(plot_dataset)
-            
-            # Educational material is optional so routine descriptive output stays
-            # compact. One switch controls the three related guidance panels.
-            if (self$options$show_guidance) {
-                self$results$clinicalInterpretation$setContent(
-                    private$.generateClinicalInterpretation(
-                        var_list, dataset, n_excluded = length(vars_to_remove)))
-                self$results$aboutAnalysis$setContent(private$.generateAboutContent())
-                self$results$glossary$setContent(private$.generateGlossary())
-            } else {
-                self$results$clinicalInterpretation$setContent("<div></div>")
-                self$results$aboutAnalysis$setContent("<div></div>")
-                self$results$glossary$setContent("<div></div>")
-            }
-            
-            # Generate outlier detection report if enabled
-            if (self$options$outliers) {
-                outlier_report <- private$.generateOutlierReport(var_list, dataset)
-                self$results$outlierReport$setContent(outlier_report)
-            } else {
-                self$results$outlierReport$setContent("<div></div>")
-            }
-            
-            # Generate report sentences if enabled
-            if (self$options$report_sentences) {
-                report_sentences <- private$.generateReportSentences(var_list, dataset)
-                self$results$reportSentences$setContent(report_sentences)
-            } else {
-                self$results$reportSentences$setContent("<div></div>")
-            }
-        }
         },
         # Remove a common offset before scaling to preserve small representable
         # differences. Anchor at zero across signs to avoid subtraction overflow.
@@ -1285,13 +1313,15 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         },
         
         # Generate outlier detection report
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): alarm colours are for native
+        #   notices, which report the zero-IQR and tied variables; this panel only lists results.
         .generateOutlierReport = function(variables, dataset) {
             if (length(variables) == 0) return("")
             
             outlier_results <- private$.detectOutliers(dataset, variables)
             
             report_html <- paste0(
-                "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; margin: 10px 0; border-radius: 4px; color: inherit;'>",
+                "<div style='padding: 15px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #8a9bac; margin: 10px 0; border-radius: 4px; color: inherit;'>",
                 "<h4 style='margin-top: 0; color: inherit;'>", .("Outlier Detection Results"), "</h4>",
                 # The multiplication sign travels as a placeholder: a "\u{D7}"
                 # escape inside .() is keyed in the catalog as the literal escape
@@ -1368,7 +1398,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             }
             
             report_html <- paste0(report_html,
-                "<p style='margin-top: 15px; padding-top: 10px; border-top: 1px solid #ffc107; font-size: 0.9em;'>",
+                "<p style='margin-top: 15px; padding-top: 10px; border-top: 1px solid rgba(138, 155, 172, 0.5); font-size: 0.9em;'>",
                 "<strong>", .("Clinical Note"), ":</strong> ", 
                 .fmt(.("Outliers may indicate data entry errors, measurement issues, or genuine extreme values. For right-skewed distributions (such as many clinical biomarkers), symmetric 1.5{times}IQR fences routinely flag genuine upper-tail observations. Review outliers in clinical context before exclusion."), times = "\u{D7}"),
                 "</p></div>"

@@ -178,10 +178,6 @@ children:
               row: 0
             stretchFactor: 1
             children:
-              - type: Label
-                label: Flow Options
-                fitToGrid: true
-                children:
-                  - type: ComboBox
-                    name: flowDirection
-                    enable: (engine:ggalluvial || !marg)
+              - type: ComboBox
+                name: flowDirection
+                enable: (engine:ggalluvial || !marg)

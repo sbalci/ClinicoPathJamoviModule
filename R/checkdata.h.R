@@ -176,6 +176,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="qualityText",
                 title="Quality Assessment Summary",
+                visible="(var)",
                 clearWith=list(
                     "var",
                     "showOutliers",
@@ -190,6 +191,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="missingVals",
                 title="Missing Data Analysis",
+                visible="(var)",
                 clearWith=list(
                     "var"),
                 rows=0,
@@ -210,7 +212,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="noOutliers",
                 title="Outlier Detection (Consensus: >=2 methods)",
-                visible="(showOutliers)",
+                visible="(length(var) > 0 && showOutliers)",
                 clearWith=list(
                     "var",
                     "showOutliers",
@@ -219,7 +221,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="outliers",
                 title="Outlier Detection (Consensus: >=2 methods)",
-                visible="(showOutliers)",
+                visible="(length(var) > 0 && showOutliers)",
                 clearWith=list(
                     "var",
                     "showOutliers",
@@ -261,7 +263,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="outlierMethodSummary",
                 title="Outlier Detection Method Summary (Heuristic)",
-                visible="(showOutliers)",
+                visible="(length(var) > 0 && showOutliers)",
                 clearWith=list(
                     "var",
                     "showOutliers",
@@ -288,7 +290,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="distribution",
                 title="Distribution Analysis",
-                visible="(showDistribution)",
+                visible="(length(var) > 0 && showDistribution)",
                 clearWith=list(
                     "var",
                     "showDistribution",
@@ -312,7 +314,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="duplicates",
                 title="Duplicate Values",
-                visible="(showDuplicates)",
+                visible="(length(var) > 0 && showDuplicates)",
                 clearWith=list(
                     "var",
                     "showDuplicates"),
@@ -335,7 +337,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="patterns",
                 title="Data Patterns",
-                visible="(showPatterns)",
+                visible="(length(var) > 0 && showPatterns)",
                 clearWith=list(
                     "var",
                     "showPatterns",
@@ -362,7 +364,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="naturalSummary",
                 title="Natural-Language Summary",
-                visible="(showSummary)",
+                visible="(length(var) > 0 && showSummary)",
                 clearWith=list(
                     "var",
                     "showSummary",
@@ -374,7 +376,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="aboutAnalysis",
                 title="About This Analysis",
-                visible="(showAbout)",
+                visible="(length(var) > 0 && showAbout)",
                 clearWith=list(
                     "var",
                     "showAbout")))
@@ -382,7 +384,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="caveatsAssumptions",
                 title="Caveats & Assumptions",
-                visible="(showCaveats)",
+                visible="(length(var) > 0 && showCaveats)",
                 clearWith=list(
                     "var",
                     "showCaveats")))}))

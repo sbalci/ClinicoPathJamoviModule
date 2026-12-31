@@ -99,7 +99,7 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale resu
       var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL,
       var7 = NULL, var7true = NULL,
       show_ggVennDiagram = TRUE, show_upsetR = TRUE, show_complexUpset = TRUE,
-      showSetCalculations = TRUE, clinicalSummary = TRUE, reportSentences = TRUE,
+      showSetCalculations = TRUE, calculateUnite = TRUE, clinicalSummary = TRUE, reportSentences = TRUE,
       showMembershipTable = TRUE),
     data = d)
   a$init()

@@ -293,7 +293,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="interpretation",
                 title="Clinical Interpretation and Analysis Summary",
-                visible="(showInterpretation)",
+                visible="(showInterpretation && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "showInterpretation",
                     "wholesection",
@@ -314,7 +314,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="report_sentences",
                 title="Copy-Ready Report Sentences",
-                visible="(showReportSentences)",
+                visible="(showReportSentences && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "showReportSentences",
                     "wholesection",
@@ -332,7 +332,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="assumptions",
                 title="Methodology & Assumptions",
-                visible="(showAssumptions)",
+                visible="(showAssumptions && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "showAssumptions",
                     "variance_components",
@@ -352,7 +352,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="summary",
                 title="Summary (Plain-Language)",
-                visible="(showSummary)",
+                visible="(showSummary && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "showSummary",
                     "showInterpretation",
@@ -376,6 +376,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="reproducibilitytable",
                 title="Reproducibility Assessment",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "wholesection",
                     "biopsy1",
@@ -415,6 +416,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="samplingbiastable",
                 title="Sampling Bias Analysis",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "wholesection",
                     "biopsy1",
@@ -437,56 +439,47 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="mean_diff", 
                         `title`="Mean Difference (Region - Reference)", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_lower", 
                         `title`="Lower", 
                         `superTitle`="95% Limits of Agreement", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_upper", 
                         `title`="Upper", 
                         `superTitle`="95% Limits of Agreement", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_lower_lcl", 
                         `title`="Lower", 
                         `superTitle`="95% CI of Lower Limit", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_lower_ucl", 
                         `title`="Upper", 
                         `superTitle`="95% CI of Lower Limit", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_upper_lcl", 
                         `title`="Lower", 
                         `superTitle`="95% CI of Upper Limit", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="loa_upper_ucl", 
                         `title`="Upper", 
                         `superTitle`="95% CI of Upper Limit", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
@@ -495,14 +488,12 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="effect_size", 
                         `title`="Hedges' g (paired)", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="slope", 
                         `title`="Slope", 
                         `superTitle`="Proportional Bias", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="slope_p", 
                         `title`="p-value", 
@@ -517,7 +508,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="variancetable",
                 title="Variance Component Analysis",
-                visible="(variance_components || analysis_type:variability || analysis_type:comprehensive)",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (variance_components || analysis_type:variability || analysis_type:comprehensive))",
                 clearWith=list(
                     "variance_components",
                     "wholesection",
@@ -536,8 +527,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="variance", 
                         `title`="Variance", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="percentage", 
                         `title`="Percentage", 
@@ -551,7 +541,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="samplesizetable",
                 title="Sample Size for ICC Precision",
-                visible="(sample_size_planning || analysis_type:comprehensive)",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (sample_size_planning || analysis_type:comprehensive))",
                 clearWith=list(
                     "sample_size_planning",
                     "wholesection",
@@ -591,7 +581,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="spatialanalysistable",
                 title="Spatial Heterogeneity Analysis",
-                visible="(length(spatial_id) > 0)",
+                visible="(length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "wholesection",
                     "biopsy1",
@@ -618,8 +608,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="mean_value", 
                         `title`="Mean Value", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="cv_percent", 
                         `title`="CV", 
@@ -633,7 +622,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="compartmentComparison",
                 title="Compartment Heterogeneity Comparison",
-                visible="(compareCompartments && length(spatial_id) > 0)",
+                visible="(compareCompartments && length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "compareCompartments",
                     "wholesection",
@@ -657,18 +646,15 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="comparison", 
                         `title`="Comparison to Other Compartments", 
@@ -677,7 +663,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="compartmentTests",
                 title="Statistical Tests for Compartment Differences",
-                visible="(compartmentTests && length(spatial_id) > 0)",
+                visible="(compartmentTests && length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "compartmentTests",
                     "wholesection",
@@ -696,8 +682,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="statistic", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="df1", 
                         `title`="df1", 
@@ -721,7 +706,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Regional Measurements Comparison",
                 width=700,
                 height=500,
-                visible="(show_variability_plots || analysis_type:variability || analysis_type:comprehensive)",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))",
                 clearWith=list(
                     "show_variability_plots",
                     "wholesection",
@@ -739,7 +724,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Sampling Variability Analysis",
                 width=600,
                 height=400,
-                visible="(show_variability_plots || analysis_type:variability || analysis_type:comprehensive)",
+                visible="(length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))",
                 clearWith=list(
                     "show_variability_plots",
                     "wholesection",
@@ -758,7 +743,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Spatial Heterogeneity Visualization",
                 width=600,
                 height=400,
-                visible="(length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))",
+                visible="(length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive) && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)",
                 clearWith=list(
                     "show_variability_plots",
                     "wholesection",

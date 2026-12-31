@@ -469,7 +469,6 @@ items:
         - name: importance_score
           title: "Importance Score"
           type: number
-          format: zto
         - name: selection_frequency
           title: "Path Inclusion Proportion"
           type: number

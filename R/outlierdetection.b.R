@@ -273,9 +273,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # Helper function to create consistent HTML sections
             styles <- list(
                 info = "background-color: rgba(33, 152, 239, 0.13); color: inherit;",
-                warning = "background-color: rgba(255, 169, 33, 0.14); color: inherit;",
-                error = "background-color: rgba(255, 33, 67, 0.09); color: inherit;",
-                success = "background-color: rgba(33, 159, 43, 0.1); color: inherit;",
                 neutral = "background-color: rgba(88, 88, 88, 0.06); color: inherit;"
             )
 
@@ -291,10 +288,23 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
         # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows for exclusion_summary in .init() (guide Section 6, Section 26)
         .init = function() {
-            es <- self$results$exclusion_summary
-            es$addRow(rowKey = "complete", values = list(metric = .("Complete Cases")))
-            es$addRow(rowKey = "outliers", values = list(metric = .("Outliers Detected")))
-            es$addRow(rowKey = "retained", values = list(metric = .("Observations Retained")))
+            rows <- private$.exclusionRows()
+            .layoutRows(self$results$exclusion_summary, names(rows), rows)
+        },
+
+        # Rows of the exclusion summary. The rate expected by chance has one only when the method has such a rate.
+        .exclusionRows = function() {
+            has_benchmark <- !is.null(private$.expected_flag_rate(length(unique(self$options$vars)))) ||
+                private$.isClassicalMahalanobis()
+            c(list(complete = list(metric = .("Complete Cases")),
+                   outliers = list(metric = .("Outliers Detected")),
+                   retained = list(metric = .("Observations Retained"))),
+              if (has_benchmark) list(expected = list(metric = .("Expected by Chance (large normal sample)"))))
+        },
+
+        .isClassicalMahalanobis = function() {
+            self$options$method_category == "multivariate" &&
+                self$options$multivariate_methods == "mahalanobis"
         },
 
         .clearResultOutputs = function() {
@@ -743,7 +753,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # as an error. A catch-all tryCatch here turned every specific message into a generic
             # "Outlier Detection Error" panel on an analysis marked complete, and swallowed
             # .checkpoint() restarts too. Only the performance::check_outliers() call is wrapped,
-            # in .perform_outlier_detection().
+            # in .computeFlags().
             outlier_results <- private$.perform_outlier_detection(analysis_data)
             private$.noteMultivariateOnly(outlier_results)
 
@@ -1012,10 +1022,48 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (is.finite(magnitude) && magnitude > 0) shifted / magnitude else shifted
         },
 
+        # Validate the rows, choose the methods that can run on them, flag the rows, and report
+        # which methods classified nothing. Every reject() here ends the run before a result is written.
         .perform_outlier_detection = function(data) {
-            
-            method_category <- self$options$method_category
-            
+            private$.rejectUnusableColumns(data)
+
+            # Use a bounded calculation copy for standard Z only. Preserve the
+            # original values for the row labels, other methods and saved columns.
+            if (self$options$method_category == "univariate" && self$options$univariate_methods == "zscore")
+                data[] <- lapply(data, private$.standardZInput)
+            private$.rejectOverflow(data)
+
+            selected <- private$.selectMethods(data)
+            threshold <- selected$threshold
+            usable <- private$.dropDegenerateMethods(data, selected$method)
+            method <- usable$method
+            dropped_methods <- usable$dropped
+            private$.checkDistanceMethods(data, method)
+
+            if (length(method) == 0L) {
+                jmvcore::reject(
+                    .("No applicable outlier detection method remained after excluding the methods that cannot be used when more than half of the values of a variable are tied. Choose Standard Z-score or inspect the variable distribution with clinical cut-offs."),
+                    code = "no_applicable_methods")
+            }
+
+            flagged <- private$.computeFlags(data, method, threshold)
+            if ("iqr" %in% method)
+                flagged <- private$.reclassifyIqr(flagged, data, threshold)
+            failed_methods <- private$.unclassifiedMethods(flagged$data, nrow(data))
+
+            # `outlier_data` is NULL when an older performance package returns no detailed scores.
+            list(
+                outlier_logical = as.logical(flagged$result),
+                outlier_data = if (is.data.frame(flagged$data)) flagged$data,
+                method = method,
+                dropped_methods = dropped_methods,
+                failed_methods = failed_methods,
+                threshold = threshold,
+                n_obs = nrow(data)
+            )
+        },
+
+        .rejectUnusableColumns = function(data) {
             # Check data validity before proceeding
             if (is.null(data) || nrow(data) == 0) {
                 jmvcore::reject(.("No data available for outlier detection"))
@@ -1044,12 +1092,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 jmvcore::reject(.("Variables with constant values (no variation): {}"), code = NULL,
                                 paste(names(data)[constant_vars], collapse = ", "))
             }
+        },
 
-            # Use a bounded calculation copy for standard Z only. Preserve the
-            # original values for the row labels, other methods and saved columns.
-            if (method_category == "univariate" && self$options$univariate_methods == "zscore")
-                data[] <- lapply(data, private$.standardZInput)
-
+        .rejectOverflow = function(data) {
             # Check for extreme numerical magnitudes that overflow double-precision
             # variance/SD calculations (e.g. |x| >= 1e155 -> sd() == Inf -> |z| == 0,
             # silently returning 0 outliers even when extreme outliers exist).
@@ -1065,90 +1110,16 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         vars = paste(overflow_vars, collapse = ", ")),
                     code = "numerical_overflow")
             }
-            
+        },
+
+        # The detection methods of the chosen category, with their thresholds.
+        .selectMethods = function(data) {
+            method_category <- self$options$method_category
             # Set up method and threshold based on category
             if (method_category == "univariate") {
                 method <- self$options$univariate_methods
                 threshold <- private$.get_univariate_threshold(method)
-
-                # HDI is estimated by bayestestR:::.hdi using window_size = ceiling(ci * n)
-                # and nCIs = n - window_size. The resulting interval [x_(min_i), x_(min_i + window_size)]
-                # leaves exactly (nCIs - 1) = n - 1 - ceiling(ci * n) observations strictly outside it.
-                # Thus:
-                #   - when nCIs < 1 (n < 1/(1-ci)), bayestestR returns NA for every row;
-                #   - when nCIs == 1 (e.g., n = 1000..1999 at ci = 0.999), the interval spans
-                #     [min(x), max(x)] and flags 0 observations no matter how extreme the data.
-                # Require n - ceiling(ci * n) >= 2 (i.e. >= 1 observation can fall outside).
-                if (method == "hdi") {
-                    ci <- self$options$confidence_level
-                    n_obs <- nrow(data)
-                    n_flaggable <- n_obs - 1L - as.integer(ceiling(ci * n_obs))
-                    if (n_flaggable < 1L) {
-                        # Exact smallest integer n satisfying n - ceiling(ci * n) >= 2
-                        # (immune to IEEE-754 rounding such as 1 / (1 - 0.90) = 10.000000000000002).
-                        n_needed <- max(3L, as.integer(ceiling(round(2 / (1 - ci), 9))))
-                        while (n_needed - as.integer(ceiling(ci * n_needed)) < 2L)
-                            n_needed <- n_needed + 1L
-                        while (n_needed > 3L && (n_needed - 1L) - as.integer(ceiling(ci * (n_needed - 1L))) >= 2L)
-                            n_needed <- n_needed - 1L
-                        max_ci <- floor((1 - 2 / n_obs) * 1000) / 1000
-                        ci_advice <- if (max_ci >= 0.90) {
-                            .fmt(
-                                .("Lower the confidence level to at most {maxci} for this sample size, or choose the Robust Z-score or IQR method, which work at this sample size."),
-                                maxci = base::format(max_ci))
-                        } else {
-                            .("Choose the Robust Z-score or IQR method, which work at this sample size.")
-                        }
-                        jmvcore::reject(
-                            .fmt(
-                                .("The highest density interval cannot flag any observation at a confidence level of {ci} from {n} complete cases: that level needs at least {needed} observations to leave at least one observation outside the interval bounds (below {needed}, HDI either returns NA or spans the full observed range and reports zero outliers regardless of extreme values). {advice}"),
-                                ci = base::format(ci),
-                                n = n_obs,
-                                needed = n_needed,
-                                advice = ci_advice),
-                            code = "hdi_ci_too_wide")
-                    }
-                }
-
-                # Both interval methods place their bounds on the OBSERVED quantiles,
-                # so the number of flags they can produce is a property of n and the
-                # confidence level, not of how extreme the values are.
-                # ETI max flaggable: 2 * ceiling((1 - ci) / 2 * (n - 1)) (rounded to 9 dp against FP noise).
-                # HDI max flaggable: n - 1 - ceiling(ci * n).
-                if (method %in% c("eti", "hdi")) {
-                    ci <- self$options$confidence_level
-                    cap <- if (method == "eti") {
-                        as.integer(2 * ceiling(round((1 - ci) / 2 * (nrow(data) - 1), 9)))
-                    } else {
-                        max(0L, as.integer(nrow(data) - 1L - ceiling(ci * nrow(data))))
-                    }
-                    # When (1 - ci) / 2 * (n - 1) <= 1 the type-7 quantiles sit between the
-                    # two smallest and the two largest order statistics (n <= 2001 at the
-                    # default 0.999), so the flags are the minimum and maximum of every
-                    # variable whatever the data are. HDI is rejected in the matching
-                    # regime because it flags nothing; here the flags exist but carry no
-                    # information, and that is stated as a strong warning.
-                    interval_msg <- if (method == "eti" && cap <= 2L) {
-                        .fmt(
-                            .("<strong>Flags are the minimum and maximum by construction:</strong> at a confidence level of {ci} with {n} observations the bounds of the equal-tailed interval fall between the two smallest and between the two largest values of each variable. The method therefore flags the lowest and the highest value of every variable (unless that value is tied), whatever the data contain, and the flags say nothing about whether those values are extreme. Another value can be flagged only from {needed} observations at this confidence level. Use Robust Z-score or IQR for a rule that responds to how far out the values are."),
-                            ci = base::format(ci), n = nrow(data),
-                            needed = as.integer(floor(round(2 / (1 - ci), 9))) + 2L
-                        )
-                    } else if (method == "eti") {
-                        .fmt(
-                            .("<strong>How many values this method can flag:</strong> the equal-tailed interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
-                            ci = base::format(ci), n = nrow(data), cap = cap
-                        )
-                    } else {
-                        .fmt(
-                            if (cap == 1L) .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} value per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are.") else .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
-                            ci = base::format(ci), n = nrow(data), cap = cap
-                        )
-                    }
-                    private$.accumulateMessage(
-                        interval_msg,
-                        type = if (method == "eti" && cap <= 2L) "STRONG_WARNING" else "WARNING")
-                }
+                private$.checkIntervalMethod(data, method)
 
             } else if (method_category == "multivariate") {
                 # Check if multivariate methods are applicable
@@ -1217,13 +1188,100 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         base::format(ci), nrow(data), cap_ci))
                 }
             }
-            
-            # Guard against degenerate robust scales (MAD == 0 or IQR == 0), common in
-            # zero-inflated or below-LOD pathology measurements (e.g. PD-L1 TPS, mitotic
-            # counts). Dividing by MAD = 0 yields Inf for every non-median row and NaN
-            # for median rows, falsely flagging every positive observation; IQR = 0
-            # collapses Tukey fences onto [Q1, Q1] and flags every differing observation
-            # with blank/infinite distance.
+            list(method = method, threshold = threshold)
+        },
+
+        # The interval methods (ETI, HDI) flag a number of rows set by n and the confidence level:
+        # refuse an HDI that cannot flag any, and state the cap otherwise.
+        .checkIntervalMethod = function(data, method) {
+            # HDI is estimated by bayestestR:::.hdi using window_size = ceiling(ci * n)
+            # and nCIs = n - window_size. The resulting interval [x_(min_i), x_(min_i + window_size)]
+            # leaves exactly (nCIs - 1) = n - 1 - ceiling(ci * n) observations strictly outside it.
+            # Thus:
+            #   - when nCIs < 1 (n < 1/(1-ci)), bayestestR returns NA for every row;
+            #   - when nCIs == 1 (e.g., n = 1000..1999 at ci = 0.999), the interval spans
+            #     [min(x), max(x)] and flags 0 observations no matter how extreme the data.
+            # Require n - ceiling(ci * n) >= 2 (i.e. >= 1 observation can fall outside).
+            if (method == "hdi") {
+                ci <- self$options$confidence_level
+                n_obs <- nrow(data)
+                n_flaggable <- n_obs - 1L - as.integer(ceiling(ci * n_obs))
+                if (n_flaggable < 1L) {
+                    # Exact smallest integer n satisfying n - ceiling(ci * n) >= 2
+                    # (immune to IEEE-754 rounding such as 1 / (1 - 0.90) = 10.000000000000002).
+                    n_needed <- max(3L, as.integer(ceiling(round(2 / (1 - ci), 9))))
+                    while (n_needed - as.integer(ceiling(ci * n_needed)) < 2L)
+                        n_needed <- n_needed + 1L
+                    while (n_needed > 3L && (n_needed - 1L) - as.integer(ceiling(ci * (n_needed - 1L))) >= 2L)
+                        n_needed <- n_needed - 1L
+                    max_ci <- floor((1 - 2 / n_obs) * 1000) / 1000
+                    ci_advice <- if (max_ci >= 0.90) {
+                        .fmt(
+                            .("Lower the confidence level to at most {maxci} for this sample size, or choose the Robust Z-score or IQR method, which work at this sample size."),
+                            maxci = base::format(max_ci))
+                    } else {
+                        .("Choose the Robust Z-score or IQR method, which work at this sample size.")
+                    }
+                    jmvcore::reject(
+                        .fmt(
+                            .("The highest density interval cannot flag any observation at a confidence level of {ci} from {n} complete cases: that level needs at least {needed} observations to leave at least one observation outside the interval bounds (below {needed}, HDI either returns NA or spans the full observed range and reports zero outliers regardless of extreme values). {advice}"),
+                            ci = base::format(ci),
+                            n = n_obs,
+                            needed = n_needed,
+                            advice = ci_advice),
+                        code = "hdi_ci_too_wide")
+                }
+            }
+
+            # Both interval methods place their bounds on the OBSERVED quantiles,
+            # so the number of flags they can produce is a property of n and the
+            # confidence level, not of how extreme the values are.
+            # ETI max flaggable: 2 * ceiling((1 - ci) / 2 * (n - 1)) (rounded to 9 dp against FP noise).
+            # HDI max flaggable: n - 1 - ceiling(ci * n).
+            if (method %in% c("eti", "hdi")) {
+                ci <- self$options$confidence_level
+                cap <- if (method == "eti") {
+                    as.integer(2 * ceiling(round((1 - ci) / 2 * (nrow(data) - 1), 9)))
+                } else {
+                    max(0L, as.integer(nrow(data) - 1L - ceiling(ci * nrow(data))))
+                }
+                # When (1 - ci) / 2 * (n - 1) <= 1 the type-7 quantiles sit between the
+                # two smallest and the two largest order statistics (n <= 2001 at the
+                # default 0.999), so the flags are the minimum and maximum of every
+                # variable whatever the data are. HDI is rejected in the matching
+                # regime because it flags nothing; here the flags exist but carry no
+                # information, and that is stated as a strong warning.
+                interval_msg <- if (method == "eti" && cap <= 2L) {
+                    .fmt(
+                        .("<strong>Flags are the minimum and maximum by construction:</strong> at a confidence level of {ci} with {n} observations the bounds of the equal-tailed interval fall between the two smallest and between the two largest values of each variable. The method therefore flags the lowest and the highest value of every variable (unless that value is tied), whatever the data contain, and the flags say nothing about whether those values are extreme. Another value can be flagged only from {needed} observations at this confidence level. Use Robust Z-score or IQR for a rule that responds to how far out the values are."),
+                        ci = base::format(ci), n = nrow(data),
+                        needed = as.integer(floor(round(2 / (1 - ci), 9))) + 2L
+                    )
+                } else if (method == "eti") {
+                    .fmt(
+                        .("<strong>How many values this method can flag:</strong> the equal-tailed interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
+                        ci = base::format(ci), n = nrow(data), cap = cap
+                    )
+                } else {
+                    .fmt(
+                        if (cap == 1L) .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} value per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are.") else .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
+                        ci = base::format(ci), n = nrow(data), cap = cap
+                    )
+                }
+                private$.accumulateMessage(
+                    interval_msg,
+                    type = if (method == "eti" && cap <= 2L) "STRONG_WARNING" else "WARNING")
+            }
+        },
+
+        # Guard against degenerate robust scales (MAD == 0 or IQR == 0), common in
+        # zero-inflated or below-LOD pathology measurements (e.g. PD-L1 TPS, mitotic
+        # counts). Dividing by MAD = 0 yields Inf for every non-median row and NaN
+        # for median rows, falsely flagging every positive observation; IQR = 0
+        # collapses Tukey fences onto [Q1, Q1] and flags every differing observation
+        # with blank/infinite distance.
+        .dropDegenerateMethods = function(data, method) {
+            method_category <- self$options$method_category
             mad_zero_vars <- names(data)[vapply(data, function(x) {
                 m <- stats::mad(x, na.rm = TRUE)
                 is.finite(m) && m == 0
@@ -1317,7 +1375,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     .("<strong>Heavily tied values:</strong> more than half of the observations of {vars} share one value, so the IQR fences are set by the few values that differ and the IQR method can flag most of them. For such a variable its flags describe the tied distribution and are not evidence that the flagged values are errors."),
                     vars = htmltools::htmlEscape(paste(half_tied_vars, collapse = ", "))))
             }
+            list(method = method, dropped = dropped_methods)
+        },
 
+        # Sample-size and rank limits of the methods that use a covariance matrix.
+        .checkDistanceMethods = function(data, method) {
             # Classical Mahalanobis distance has its own Samuelson-type bound: with
             # the sample mean and covariance no squared distance can exceed
             # (n - 1)^2 / n, while the cut-off is qchisq(0.999, p) (performance's
@@ -1355,13 +1417,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         code = "collinear_variables")
                 }
             }
+        },
 
-            if (length(method) == 0L) {
-                jmvcore::reject(
-                    .("No applicable outlier detection method remained after excluding the methods that cannot be used when more than half of the values of a variable are tied. Choose Standard Z-score or inspect the variable distribution with clinical cut-offs."),
-                    code = "no_applicable_methods")
-            }
-
+        .computeFlags = function(data, method, threshold) {
             # Perform outlier detection
             #
             # Several of these methods are randomised: performance routes "mcd" to
@@ -1375,7 +1433,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
             private$.checkpoint()
             # Only the third-party call is wrapped: its error becomes one plain reject(), while the
-            # reject() calls above in this method pass through untouched. withr::with_seed()
+            # reject() calls made before it pass through untouched. withr::with_seed()
             # scopes the user-configured seed strictly to check_outliers() and restores RNG state.
             # suppressMessages() silences performance's single-core parallel console notice under ICS.
             # mahalanobis_robust is computed directly via base-R Maronna & Zamar (2002) OGK so
@@ -1455,32 +1513,39 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (is.null(outlier_result)) {
                 jmvcore::reject(.("Outlier detection returned no results"))
             }
+            list(result = outlier_result, data = outlier_data)
+        },
 
-            # Use the same centered comparison for classification and the driver column.
-            if (!is.null(outlier_data) && is.data.frame(outlier_data) &&
-                "iqr" %in% method && "Outlier_IQR" %in% names(outlier_data)) {
-                k_iqr <- if (is.list(threshold) && !is.null(threshold$iqr)) {
-                    threshold$iqr
-                } else {
-                    self$options$iqr_multiplier
-                }
-                iqr_mat <- vapply(data, .outsideIqrFences, logical(nrow(data)),
-                                  multiplier = k_iqr)
-                if (is.null(dim(iqr_mat)))
-                    iqr_mat <- matrix(iqr_mat, ncol = 1L)
-                outlier_data$Outlier_IQR <- as.numeric(apply(iqr_mat, 1, any, na.rm = TRUE))
-                flag_cols_now <- grep("^Outlier_", names(outlier_data), value = TRUE)
-                if (length(flag_cols_now) > 0 && "Outlier" %in% names(outlier_data)) {
-                    outlier_data$Outlier <- rowMeans(outlier_data[, flag_cols_now, drop = FALSE], na.rm = TRUE)
-                    outlier_result <- outlier_data$Outlier > 0.5
-                }
+        # Use the same centered comparison for classification and the driver column.
+        .reclassifyIqr = function(flagged, data, threshold) {
+            outlier_data <- flagged$data
+            if (!is.data.frame(outlier_data) || !"Outlier_IQR" %in% names(outlier_data))
+                return(flagged)
+            k_iqr <- if (is.list(threshold) && !is.null(threshold$iqr)) {
+                threshold$iqr
+            } else {
+                self$options$iqr_multiplier
             }
+            iqr_mat <- vapply(data, .outsideIqrFences, logical(nrow(data)),
+                              multiplier = k_iqr)
+            if (is.null(dim(iqr_mat)))
+                iqr_mat <- matrix(iqr_mat, ncol = 1L)
+            outlier_data$Outlier_IQR <- as.numeric(apply(iqr_mat, 1, any, na.rm = TRUE))
+            flag_cols_now <- grep("^Outlier_", names(outlier_data), value = TRUE)
+            if (length(flag_cols_now) > 0 && "Outlier" %in% names(outlier_data)) {
+                outlier_data$Outlier <- rowMeans(outlier_data[, flag_cols_now, drop = FALSE], na.rm = TRUE)
+                flagged$result <- outlier_data$Outlier > 0.5
+            }
+            flagged$data <- outlier_data
+            flagged
+        },
 
-            # Detect complete or partial all-NA method failures.
-            # When ALL methods fail (e.g., LOF ties yielding Inf -> sd = NaN, or interval
-            # too wide), refuse with a method-specific diagnosis. When SOME methods fail
-            # inside composite/all, disclose the failed method(s) explicitly so they are
-            # never silently reported as 0 outliers (0.0%).
+        # Detect complete or partial all-NA method failures.
+        # When ALL methods fail (e.g., LOF ties yielding Inf -> sd = NaN, or interval
+        # too wide), refuse with a method-specific diagnosis. When SOME methods fail
+        # inside composite/all, disclose the failed method(s) explicitly so they are
+        # never silently reported as 0 outliers (0.0%).
+        .unclassifiedMethods = function(outlier_data, n_rows) {
             failed_methods <- character(0)
             if (!is.null(outlier_data) && is.data.frame(outlier_data)) {
                 flag_cols <- grep("^Outlier_", names(outlier_data), value = TRUE)
@@ -1492,7 +1557,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                             jmvcore::reject(
                                 .fmt(
                                     .("Local Outlier Factor returned no classification for any of the {n} observations analyzed because duplicate or tied observations produced infinite local outlier factors (zero k-nearest-neighbor distance). Choose Minimum Covariance Determinant (MCD), Mahalanobis distance, or a univariate method instead."),
-                                    n = nrow(data)),
+                                    n = n_rows),
                                 code = "no_classification_returned")
                         } else if (self$options$method_category == "univariate" &&
                                    self$options$univariate_methods %in% c("eti", "hdi")) {
@@ -1500,55 +1565,26 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                                 .fmt(
                                     .("{method} returned no classification for any of the {n} observations analyzed, so no outlier result can be shown. This happens when the requested interval is too wide for the sample size. Lower the confidence level, or select Robust Z-score or the Interquartile range method, and run the analysis again."),
                                     method = private$.get_method_description(),
-                                    n = nrow(data)),
+                                    n = n_rows),
                                 code = "no_classification_returned")
                         } else {
                             jmvcore::reject(
                                 .fmt(
                                     .("{method} returned no classification for any of the {n} observations analyzed, so no outlier result can be shown. Choose another detection method or inspect the data for tied or degenerate values."),
                                     method = private$.get_method_description(),
-                                    n = nrow(data)),
+                                    n = n_rows),
                                 code = "no_classification_returned")
                         }
                     } else if (length(failed_methods) > 0) {
                         private$.accumulateMessage(sprintf(
                             if (length(failed_methods) == 1L) .("<strong>Method Failed to Classify:</strong> %s returned NA for all %d observations and was excluded from the composite proportion and method-agreement count.") else .("<strong>Methods Failed to Classify:</strong> %s returned NA for all %d observations and were excluded from the composite proportion and method-agreement count."),
                             htmltools::htmlEscape(paste(vapply(failed_methods, private$.methodTitle, ""), collapse = ", ")),
-                            nrow(data)
+                            n_rows
                         ))
                     }
                 }
             }
-
-            # If detailed data exists, augment the result
-            if (!is.null(outlier_data) && is.data.frame(outlier_data)) {
-                # Create a comprehensive result object with both the logical vector
-                # and the detailed per-method scores/probabilities
-                result_list <- list(
-                    outlier_logical = as.logical(outlier_result),
-                    outlier_data = outlier_data,
-                    method = method,
-                    dropped_methods = dropped_methods,
-                    failed_methods = failed_methods,
-                    threshold = threshold,
-                    n_obs = nrow(data)
-                )
-
-                return(result_list)
-            } else {
-                # Fallback for older performance package versions
-                result_list <- list(
-                    outlier_logical = as.logical(outlier_result),
-                    outlier_data = NULL,
-                    method = method,
-                    dropped_methods = dropped_methods,
-                    failed_methods = failed_methods,
-                    threshold = threshold,
-                    n_obs = nrow(data)
-                )
-
-                return(result_list)
-            }
+            failed_methods
         },
 
         # Pure base-R Orthogonalized Gnanadesikan-Kettenring (OGK) robust
@@ -2212,7 +2248,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 # offered here can return zero on contaminated data (classical
                 # Mahalanobis masks, the interval methods are capped by n), and the
                 # text below says so. Render it neutral rather than green.
-                style = if (n_outliers == 0) "neutral" else if (is_elevated) "warning" else "info",
+                style = if (n_outliers == 0) "neutral" else "info",
                 icon = ""
             )
 
@@ -2521,6 +2557,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
         },
 
         # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for Exclusion Summary + prose recommendations without HTML <table> (guide Section 26)
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the counts, rates and benchmark are
+        #   rows of the native Table, and the sampling note is its footnote; this Html is prose only.
         .populateExclusionSummary = function(outlier_results, data, original_n = NULL, seed_text = NULL) {
             proportion_outlier <- private$.compute_outlier_proportion(outlier_results)
             threshold <- self$options$composite_threshold
@@ -2531,43 +2569,33 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             n_remaining <- as.integer(n_analyzed - n_outliers)
             exclusion_prop <- if (n_analyzed > 0L) n_outliers / n_analyzed else ""
             retention_prop <- if (n_analyzed > 0L) n_remaining / n_analyzed else ""
-            exclusion_rate <- private$.fmtRate(n_outliers, n_analyzed)
             is_sampled <- !is.null(original_n) && original_n != n_analyzed
 
             es <- self$results$exclusion_summary
             for (k in names(es$notes)) es$setNote(k, NULL)
-            es_keys <- unlist(es$rowKeys)
-            fill_es <- function(key, metric, count, pct = "", details = "") {
-                vals <- list(metric = metric, count = as.integer(count), pct = pct, details = details)
-                if (key %in% es_keys) es$setRow(rowKey = key, values = vals)
-                else es$addRow(rowKey = key, values = vals)
-            }
-            fill_es("complete", .("Complete Cases"), n_total,
+            rows <- private$.exclusionRows()
+            .layoutRows(es, names(rows), rows)
+            fill_es <- function(key, count, pct = "", details = "")
+                es$setRow(rowKey = key, values = list(count = count, pct = pct, details = details))
+            fill_es("complete", n_total,
                     details = if (is_sampled) .pasteT(.("analyzed {nAnalyzed} sampled"), nAnalyzed = n_analyzed) else "")
-            fill_es("outliers", .("Outliers Detected"), n_outliers,
+            fill_es("outliers", n_outliers,
                     pct = exclusion_prop,
                     details = if (is_sampled) .("of sampled observations") else .("of observations"))
-            fill_es("retained", .("Observations Retained"), n_remaining,
+            fill_es("retained", n_remaining,
                     pct = retention_prop,
                     details = if (is_sampled) .("of sampled observations") else .("of observations"))
 
-            sampling_note <- ""
-            if (is_sampled) {
+            if (is_sampled)
                 es$setNote("sampling", .pasteT(.("Note: Statistics refer to the {nAnalyzed} sampled observations from the original {originalN} observations."), nAnalyzed = n_analyzed, originalN = original_n), init = FALSE)
-                sampling_note <- paste0(
-                    "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin-bottom: 10px;'>",
-                    .pasteT(.("<strong> Note:</strong> Statistics below refer to the {nAnalyzed} sampled observations from the original {originalN} observations."), nAnalyzed = n_analyzed, originalN = original_n),
-                    "</p>")
-            }
             if (!is.null(seed_text)) es$setNote("seed", seed_text, init = FALSE)
 
             exclusion_html <- paste0(
-                "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 20px; border-radius: 8px; color: inherit;'>",
+                "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; color: inherit;'>",
                 paste0(
                     "<h3 style='margin-top: 0;'>",
                     .("Exclusion Recommendations"),
                     "</h3>"),
-                sampling_note,
                 paste0(
                     "<h4>",
                     .("Recommendations:"),
@@ -2584,7 +2612,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # produces double-digit rates on clean data. The rate is only readable
             # against the threshold in force, so state that comparison and let the
             # reader draw the conclusion.
-            # The figure below is the LARGE-SAMPLE tail probability implied by the
+            # The expected row is the LARGE-SAMPLE tail probability implied by the
             # cut-off (see .expected_flag_rate()), not the finite-sample rate. The
             # two differ materially in small samples, because the centre and scale
             # the cut-off is applied to are themselves estimated from the same rows.
@@ -2599,10 +2627,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # excess as a finding.
             expected_pct <- private$.expected_flag_rate(ncol(data))
             if (!is.null(expected_pct)) {
+                fill_es("expected", "", pct = expected_pct / 100, details = private$.threshold_in_force())
                 exclusion_html <- paste0(
                     exclusion_html,
                     "<li>",
-                    .pasteT(if (ncol(data) == 1L) .("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged. At the threshold in force ({v1}), a large sample from a normal distribution would produce about {v2}% flags across {data} variable, assuming independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates.") else .("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged. At the threshold in force ({v1}), a large sample from a normal distribution would produce about {v2}% flags across {data} variables, assuming independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates."), exclusionRate = exclusion_rate, v1 = private$.threshold_in_force(), v2 = base::format(round(expected_pct, 2), nsmall = 2), data = ncol(data)),
+                    .("<strong>Observed vs expected:</strong> compare the percentages of the Outliers Detected and Expected by Chance rows of the Exclusion Summary table. The expected rate is for a large sample from a normal distribution and assumes independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates."),
                     "</li>",
                     if (n_analyzed < 500)
                         paste0(
@@ -2613,12 +2642,12 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     "<li>",
                     .("An excess over the expected rate is consistent with heavier tails than a normal distribution, a mixture of distinct subgroups, or data errors. These methods cannot distinguish between those explanations."),
                     "</li>")
-            } else if (self$options$method_category == "multivariate" &&
-                       self$options$multivariate_methods == "mahalanobis") {
+            } else if (private$.isClassicalMahalanobis()) {
+                fill_es("expected", "", pct = 0.001, details = paste0("qchisq(0.999, df = ", ncol(data), ")"))
                 exclusion_html <- paste0(
                     exclusion_html,
                     "<li>",
-                    .pasteT(.("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged by Classical Mahalanobis Distance. Under multivariate normality, the asymptotic chi-square cut-off (qchisq(0.999, df = {data})) corresponds to a 0.10% large-sample false-positive rate regardless of variable correlations (finite-sample rates follow a scaled Beta distribution and are slightly lower on clean normal data)."), exclusionRate = exclusion_rate, data = ncol(data)),
+                    .("<strong>Observed vs expected:</strong> compare the percentages of the Outliers Detected and Expected by Chance rows of the Exclusion Summary table. The expected rate is the large-sample false-positive rate of the chi-square cut-off under multivariate normality, regardless of variable correlations (finite-sample rates follow a scaled Beta distribution and are slightly lower on clean normal data)."),
                     "</li><li>",
                     .("An excess over the expected rate is consistent with heavier tails than multivariate normality, distinct subgroups, or data errors; conversely, masking can produce 0% flags on contaminated data."),
                     "</li>")
@@ -2626,7 +2655,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 exclusion_html <- paste0(
                     exclusion_html,
                     "<li>",
-                    .pasteT(.("<strong>Observed rate:</strong> {exclusionRate}% of the observations analyzed were flagged by the {v1} run. No single chance-expected rate is reported for it: interval methods set bounds from observed quantiles, while composite, all-methods, and robust/density multivariate detectors lack a single calibrated closed-form tail probability across finite samples."), exclusionRate = exclusion_rate, v1 = private$.get_method_description()),
+                    .pasteT(.("<strong>Observed rate:</strong> no single chance-expected rate is reported for the {v1} run: interval methods set bounds from observed quantiles, while composite, all-methods, and robust/density multivariate detectors lack a single calibrated closed-form tail probability across finite samples."), v1 = private$.get_method_description()),
                     "</li>",
                     if (self$options$method_category %in% c("composite", "all"))
                         paste0(

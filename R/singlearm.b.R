@@ -157,11 +157,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # while its binding also excludes competing-risk mode -- only .run()'s
           # later re-assertion hid it again.
           #
-          # The imperative calls that remain are the ones a `visible:`
-          # expression genuinely cannot make, because they depend on the DATA
-          # rather than on the options: the KM-vs-CIF switch and the
-          # piecewise-hazard suppression in .run(), both driven by
-          # private$.eventRecode, which does not exist yet at .init() time.
+          # The imperative calls that remain are in .showForOutcome(): they depend
+          # on the DATA rather than on the options (private$.eventRecode does not
+          # exist yet at .init() time).
 
           if (isTRUE(self$options$advancedDiagnostics)) {
             dq_labels <- private$.dataQualityLabels()
@@ -196,8 +194,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         private$.errorMessages <- c(private$.errorMessages, message)
       },
 
+      # The messages go into the refusal itself: the panels still belong to the previous results.
       .rejectInputErrors = function() {
-        private$.displayMessages()
         jmvcore::reject(paste(unique(private$.errorMessages), collapse = " "))
       },
 
@@ -217,25 +215,19 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         private$.errorMessages <- character(0)
         private$.warningMessages <- character(0)
         private$.infoMessages <- character(0)
+      },
 
-        # Html contents and visibility persist across .run() calls. Reset the
-        # actual result objects as well as the in-memory message vectors, so an
-        # incomplete or newly invalid configuration cannot show a notice from
-        # the preceding analysis state.
+      # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): results are emptied here only,
+      #   after the last input check, so a refused run keeps the earlier tables and plots.
+      .startResults = function() {
+        # Tables, Html contents, notes and image states can all outlive a call
+        # to .run(). `clearWith` remains the normal jamovi invalidation layer,
+        # but an explicit reset is also required for programmatic reruns and
+        # for the early return of an incomplete request.
         for (nm in c("errors", "warnings", "info")) {
           self$results[[nm]]$setContent("")
           self$results[[nm]]$setVisible(FALSE)
         }
-      },
-
-      .resetRunOutputs = function() {
-        # Tables, Html contents, notes and image states can all outlive a call
-        # to .run(). `clearWith` remains the normal jamovi invalidation layer,
-        # but an explicit reset is also required for programmatic reruns and
-        # for early-return paths reached after an option combination becomes
-        # invalid.
-        private$.cifReachedAtTail <- FALSE
-        private$.cifTailPct <- NA_real_
         for (nm in c("cifTable", "medianTable", "survTable", "personTimeTable",
                      "baselineHazardTable")) {
           try(.deleteTableRows(self$results[[nm]]), silent = TRUE)
@@ -264,18 +256,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # These two are Preformatted, which shows markup as text and clears on "".
         self$results$medianSummary$setContent("")
         self$results$survTableSummary$setContent("")
-        for (nm in c("eventRecodeInfo", "eventRecodeTable"))
-          self$results[[nm]]$setVisible(FALSE)
-
-        # The two section headings are now gated declaratively on the required
-        # inputs (jamovi/singlearm.r.yaml), so they do not need hiding here.
-        # These two do: which of the KM curve and the cumulative-incidence
-        # curve is shown depends on the recoded status, not on the options, so
-        # .run() decides it below -- and must start from a clean slate on the
-        # early-return paths it never reaches.
-        self$results$plot$setVisible(FALSE)
-        self$results$plot_cif$setVisible(FALSE)
-        self$results$cifTable$setVisible(FALSE)
       },
 
       .displayMessages = function() {
@@ -317,19 +297,40 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         }
       },
 
-      .hazardSectionVisibility = function(cr) {
-        # The option expressions mirror the `visible:` bindings in
-        # singlearm.r.yaml; `cr` is the data-driven competing-risk flag that a
-        # .r.yaml expression cannot see.
-        hz <- isTRUE(self$options$baseline_hazard)
-        hazard_visible <- list(
-          baselineHazardTable       = hz,
-          baselineHazardPlot        = hz,
-          smoothedHazardPlot        = isTRUE(self$options$hazard_smoothing),
-          baselineHazardSummary     = hz && isTRUE(self$options$showSummaries),
-          baselineHazardExplanation = hz && isTRUE(self$options$showExplanations))
-        for (nm in names(hazard_visible))
-          self$results[[nm]]$setVisible(!isTRUE(cr) && hazard_visible[[nm]])
+      # Which results the recoded outcome calls for: Kaplan-Meier or competing risks, never both.
+      # `visible:` in singlearm.r.yaml makes the same choice from the options, but competing risks
+      # also arrive in the DATA: outcomeorganizer hands over a Censored/Event/Competing column with
+      # multievent = FALSE. Called after the last input check. Every item is set each time, because
+      # setVisible() replaces the yaml expression and a one-way FALSE would last all session.
+      # hidden-result: plot competing risks can arrive in the outcome values; plot_cif replaces it
+      # hidden-result: plot_cif shown when the outcome values bring competing risks
+      # hidden-result: cifTable shown when the outcome values bring competing risks
+      # hidden-result: plot2 not drawn when the outcome values bring competing risks
+      # hidden-result: plot3 not drawn when the outcome values bring competing risks
+      # hidden-result: plot6 not drawn when the outcome values bring competing risks
+      # hidden-result: baselineHazardTable not computed when the outcome values bring competing risks
+      # hidden-result: baselineHazardPlot not computed when the outcome values bring competing risks
+      # hidden-result: smoothedHazardPlot not computed when the outcome values bring competing risks
+      # hidden-result: eventRecodeTable also shown when the recoded values need a caveat
+      .showForOutcome = function(cr, caveats) {
+        opts <- self$options
+        hz <- isTRUE(opts$baseline_hazard)
+        recode <- isTRUE(opts$showExplanations) || length(caveats) > 0
+        shown <- list(
+          plot                      = isTRUE(opts$sc) && !cr,
+          plot_cif                  = isTRUE(opts$sc) && cr,
+          plot2                     = isTRUE(opts$ce) && !cr,
+          plot3                     = isTRUE(opts$ch) && !cr,
+          plot6                     = isTRUE(opts$kmunicate) && !cr,
+          cifTable                  = isTRUE(opts$cif_all_causes) && cr,
+          baselineHazardTable       = hz && !cr,
+          baselineHazardPlot        = hz && !cr,
+          smoothedHazardPlot        = isTRUE(opts$hazard_smoothing) && !cr,
+          baselineHazardSummary     = hz && isTRUE(opts$showSummaries) && !cr,
+          baselineHazardExplanation = hz && isTRUE(opts$showExplanations) && !cr,
+          eventRecodeTable          = recode,
+          eventRecodeInfo           = recode)
+        for (nm in names(shown)) self$results[[nm]]$setVisible(shown[[nm]])
         invisible(NULL)
       },
 
@@ -1459,10 +1460,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         factor <- private$.definemyfactor()
 
         # Check if any returned NULL (validation failed)
-        if (is.null(time) || is.null(outcome) || is.null(factor)) {
-          private$.displayMessages()
+        if (is.null(time) || is.null(outcome) || is.null(factor))
           return(NULL)
-        }
 
         # Keep the UNFILTERED frames for the "add to data" exports. Everything
         # below this line subsets and shifts the analysis data set; the exported
@@ -1490,7 +1489,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # Check if any data remains after removing missing values
         if (n_after == 0) {
           private$.addError(.('No complete cases available for analysis. All observations have missing time or outcome values.'))
-          private$.displayMessages()
           return(NULL)
         }
 
@@ -1509,7 +1507,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           if (!landmarked$valid) {
             private$.addError(sprintf(.('Landmark time must be zero or positive (received %s). A landmark is a time point during follow-up; a negative value would shift every subject\'s follow-up forward instead of conditioning on surviving to it.'),
                                       base::format(self$options$landmark)))
-            private$.displayMessages()
             return(NULL)
           }
 
@@ -1530,7 +1527,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                                       landmark, .timeUnitWord(self$options$timetypeoutput),
                                       base::format(round(max_before, 1)),
                                       .timeUnitWord(self$options$timetypeoutput)))
-            private$.displayMessages()
             return(NULL)
           }
 
@@ -1616,9 +1612,32 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           "landmark_offset" = private$.landmarkInfo$offset
         )
 
+        # Return Data ----
+
+        return(
+          list(
+            "name1time" = name1time,
+            "name2outcome" = name2outcome,
+            "name3explanatory" = name3explanatory,
+            "cleanData" = cleanData,
+            "plotData" = plotData,
+            "alive" = alive,
+            "mytime_labelled" = mytime_labelled,
+            "myoutcome_labelled" = myoutcome_labelled,
+            "mydxdate_labelled" = mydxdate_labelled,
+            "myfudate_labelled" = myfudate_labelled
+          )
+        )
+
+      }
+
+
+      # Rows for the renderers ----
+      ,
+      .setPlotStates = function(plotData) {
         # library-audit 2026-11-20 jsurvival [LOW] DONE: the rows go to the images that are switched
         #   on, and to one of the two survival curves - the one .run() makes visible from the
-        #   recode. .resetRunOutputs() has already emptied every image state.
+        #   recode. .startResults() has already emptied every image state.
         cif_shown <- isTRUE(plotData$has_competing)
         shown <- c(plot = isTRUE(self$options$sc) && !cif_shown,
                    plot_cif = isTRUE(self$options$sc) && cif_shown,
@@ -1631,32 +1650,17 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           #   about 4 KB per 1000 patients compressed
           self$results[[name]]$setState(plotData)
         }
-
-        # Return Data ----
-
-        return(
-          list(
-            "name1time" = name1time,
-            "name2outcome" = name2outcome,
-            "name3explanatory" = name3explanatory,
-            "cleanData" = cleanData,
-            "alive" = alive,
-            "mytime_labelled" = mytime_labelled,
-            "myoutcome_labelled" = myoutcome_labelled,
-            "mydxdate_labelled" = mydxdate_labelled,
-            "myfudate_labelled" = myfudate_labelled
-          )
-        )
-
+        invisible(NULL)
       }
 
 
       # Run Analysis ----
       ,
         .prepareSingleArmRun = function() {
-        # Clear any previous messages
+        # Messages of the previous run; the results wait for .startResults()
         private$.clearMessages()
-        private$.resetRunOutputs()
+        private$.cifReachedAtTail <- FALSE
+        private$.cifTailPct <- NA_real_
 
         # Retain cache benefits inside this run (.getData() and survfit are
         # requested repeatedly), but never retain objects belonging to an old
@@ -1680,6 +1684,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!validation_result$continue_analysis) {
           # Configuration incomplete - show todo guidance without error message
           # The todo will guide users on what variables to select
+          private$.startResults()
+          for (nm in c("plot", "plot_cif", "cifTable", "eventRecodeTable", "eventRecodeInfo"))
+            self$results[[nm]]$setVisible(FALSE)
           private$.todo()
           self$results$todo$setVisible(TRUE)
           return()
@@ -1740,6 +1747,15 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ## Get Clean Data ----
         results <- private$.cleandata()
 
+        # Check if cleandata failed (returned NULL due to validation errors)
+        if (is.null(results)) {
+          private$.rejectInputErrors()
+        }
+
+        # Nothing below refuses the run.
+        private$.startResults()
+        private$.setPlotStates(results$plotData)
+
         # Always disclose how the outcome was recoded. A silent recode is a
         # clinical-safety hazard: the reader of a survival curve cannot otherwise
         # see which levels were collapsed into "censored", nor which estimand
@@ -1748,59 +1764,16 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # applies: those three cannot be read off any table, so they are shown
         # on a default run.
         recode_caveats <- private$.recodeCaveats()
-        if (!is.null(private$.eventRecode)) {
-            self$results$eventRecodeInfo$setContent(
-                .describeEventIndicator(private$.eventRecode, self$options$outcome))
-            .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
-            for (nm in c("eventRecodeInfo", "eventRecodeTable"))
-                self$results[[nm]]$setVisible(
-                    isTRUE(self$options$showExplanations) || length(recode_caveats) > 0)
-        }
-
-        # Check if cleandata failed (returned NULL due to validation errors)
-        if (is.null(results)) {
-          private$.rejectInputErrors()
-        }
-
+        self$results$eventRecodeInfo$setContent(
+            .describeEventIndicator(private$.eventRecode, self$options$outcome))
+        .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
         for (caveat in recode_caveats) private$.addWarning(caveat)
+        private$.showForOutcome(private$.isCompetingRisk(), recode_caveats)
 
-        # Show exactly one of the two "sc" plots.
-        #
-        # jamovi/singlearm.r.yaml already splits them on the options, but a
-        # visible: expression can only see options, and competing risks can
-        # also arrive in the DATA: an outcomeorganizer hand-off delivers a
-        # 0/1/2 outcome with multievent = FALSE. Re-asserting from the recode
-        # here means those users still get the CIF instead of a refusal panel
-        # under a "Survival Plot" heading.
-        cr <- private$.isCompetingRisk()
-        self$results$plot$setVisible(isTRUE(self$options$sc) && !cr)
-        self$results$plot_cif$setVisible(isTRUE(self$options$sc) && cr)
-        self$results$plot2$setVisible(isTRUE(self$options$ce) && !cr)
-        self$results$plot3$setVisible(isTRUE(self$options$ch) && !cr)
-        self$results$plot6$setVisible(isTRUE(self$options$kmunicate) && !cr)
-        self$results$cifTable$setVisible(isTRUE(self$options$cif_all_causes) && cr)
-
-        # The piecewise-hazard section is not computed under competing risks
-        # (the renderers refuse and .baselineHazardAnalysis() returns early),
-        # but .init() had already made the whole section visible from
-        # `baseline_hazard` alone. The result was a heading, a table showing
-        # column headers over NO ROWS, and an empty explanations panel -- bare
-        # scaffolding announcing an analysis that was deliberately not run.
-        # .init() cannot decide this: private$.eventRecode does not exist yet,
-        # so the outcomeorganizer hand-off (0/1/2 outcome, multievent = FALSE)
-        # looks like ordinary survival there. Same blind spot as the CIF plot
-        # above, which is why both are re-asserted here.
-        #
-        # Re-asserted symmetrically: setVisible() replaces the declarative
-        # `visible:` binding from singlearm.r.yaml with a literal, so a one-way
-        # setVisible(FALSE) kept the populated hazard table hidden for the rest
-        # of the session after the user switched back to ordinary survival.
-            private$.publishSingleArmResults(results, cr)
+            private$.publishSingleArmResults(results)
         },
 
-        .publishSingleArmResults = function(results, cr) {
-        private$.hazardSectionVisibility(cr)
-
+        .publishSingleArmResults = function(results) {
         ## Data Quality Assessment ----
         private$.checkpoint()
         data_quality <- private$.assessDataQuality(results)

@@ -721,8 +721,7 @@ test_that("waterfall's bootstrap CI leaves the caller's RNG stream untouched", {
 })
 
 # library-audit 2026-09-16 meddecide [LOW] DONE (same class): tables whose row set is fixed by an option have
-#   their rows before .run(). (swimmerplot's summaryData is not converted: after its five fixed metrics it
-#   adds one pair of rows per response level present in the data.)
+#   their rows before .run().
 test_that("fixed-row OncoPath tables are scaffolded before .run()", {
   wanted <- c("swimmerplot", "diagnosticmeta")
   loaded <- audit_loaded(wanted)
@@ -1534,4 +1533,222 @@ test_that("OncoPath titles and labels are finished and tell results apart", {
   expect_gt(length(reader), 0)
   expect_gt(min(reader), match("Core Agreement Analysis", boxes))
   audit_skip_absent(absent, oncopath_root)
+})
+
+# Data for the ihcheterogeneity blocks below: 38 cases in 3 compartments; "Far" is a fourth level that no case has.
+oncopath_ihc <- function() {
+  withr::local_seed(3)
+  level <- stats::runif(38, 5, 60)
+  d <- data.frame(ref = level, b1 = pmax(0, level + stats::rnorm(38, 0, 3)), b2 = pmax(0, level + stats::rnorm(38, 0, 3)))
+  d$site <- factor(rep(c("Core", "Edge", "Node"), c(16, 14, 8)), levels = c("Node", "Core", "Far", "Edge"))
+  d
+}
+oncopath_ihc_object <- function(data, ...) {
+  args <- utils::modifyList(list(wholesection = "ref", biopsy1 = "b1", biopsy2 = "b2", spatial_id = "site",
+                                 compareCompartments = TRUE, compartmentTests = TRUE), list(...))
+  ihcheterogeneityClass$new(options = do.call(ihcheterogeneityOptions$new, args), data = data)
+}
+# The same analysis object run again after an edit of the data, as in jamovi.
+oncopath_rerun <- function(a, data) {
+  p <- a$.__enclos_env__$private
+  p$.data <- data
+  suppressWarnings(suppressMessages(p$.run()))
+  invisible(a)
+}
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide what is visible. A plot the data
+#   cannot fill stays, without an image, and a notice says why; a refused run leaves the earlier results in place.
+test_that("ihcheterogeneity never hides a plot or table because of the data", {
+  audit_skip_unloaded("ihcheterogeneity")
+  d <- oncopath_ihc()
+  a <- oncopath_ihc_object(d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  res <- a$results
+  items <- c("biopsyplot", "variabilityplot", "spatialplot", "reproducibilitytable", "spatialanalysistable",
+             "compartmentComparison", "compartmentTests")
+  visible <- function() vapply(items, function(i) res[[i]]$visible, NA)
+  drawn <- function() vapply(items[1:3], function(i) !is.null(res[[i]]$state), NA)
+  values <- function() res$spatialanalysistable$asDF
+  expect_true(all(visible()))
+  expect_true(all(drawn()))
+  before <- values()
+
+  # Refused: too few complete cases.
+  expect_error(oncopath_rerun(a, d[1:3, ]), "At least 5 complete cases")
+  expect_true(all(visible()))
+  expect_true(all(drawn()))
+  expect_identical(values(), before)
+
+  # One compartment: no spatial plot. Every measurement 0: no CV, so no variability plot either.
+  one <- transform(d, site = replace(site, TRUE, "Core"))
+  oncopath_rerun(a, one)
+  expect_true(all(visible()))
+  expect_identical(drawn(), c(biopsyplot = TRUE, variabilityplot = TRUE, spatialplot = FALSE))
+  expect_true(.native_notice_has(res, "INFO", "Spatial plot not drawn"))
+  zero <- d; zero[c("ref", "b1", "b2")] <- 0
+  oncopath_rerun(a, zero)
+  expect_true(all(visible()))
+  expect_false(drawn()[["variabilityplot"]])
+  expect_true(.native_notice_has(res, "INFO", "Variability plot not drawn"))
+  expect_false(.native_notice_has(res, "INFO", "Spatial plot not drawn"))
+
+  # The data change back: everything is filled again and the notices are gone.
+  oncopath_rerun(a, d)
+  expect_true(all(visible()) && all(drawn()))
+  expect_identical(values(), before)
+  expect_false(.native_notice_has(res, "INFO", "not drawn"))
+
+  # The options still decide: nothing but the welcome panel until two measurements are selected.
+  none <- oncopath_ihc_object(d, wholesection = NULL, biopsy2 = NULL)
+  none$init()
+  shown <- names(Filter(function(x) !inherits(x, "Notice") && x$visible, none$results$items))
+  expect_false(any(items %in% shown))
+  repro <- oncopath_ihc_object(d, analysis_type = "reproducibility", compareCompartments = FALSE)
+  repro$init()
+  expect_false(repro$results$spatialplot$visible || repro$results$compartmentComparison$visible)
+  expect_true(repro$results$spatialanalysistable$visible)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a compartment is a level of the Spatial Region ID,
+#   so .init() lays out its rows; one that cannot be analyzed keeps a blank row with the reason as a footnote.
+test_that("ihcheterogeneity lays out the compartment tables in .init()", {
+  audit_skip_unloaded("ihcheterogeneity")
+  d <- oncopath_ihc()
+  keys <- function(table) as.character(unlist(table$rowKeys))
+  sites <- c("Node", "Core", "Far", "Edge")
+  metrics <- as.vector(outer(c("icc", "cv", "bias"), sites, paste, sep = "|"))
+  tests <- c("cv", "cv_spread", "level")
+
+  empty <- oncopath_ihc_object(d[0, ])   # what .init() gets in jamovi: levels, no rows
+  empty$init()
+  expect_identical(keys(empty$results$spatialanalysistable), sites)
+  expect_identical(keys(empty$results$compartmentComparison), metrics)
+  expect_identical(keys(empty$results$compartmentTests), tests)
+
+  a <- oncopath_ihc_object(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))   # a rerun adds nothing
+  res <- a$results
+  expect_identical(keys(res$spatialanalysistable), sites)
+  expect_identical(keys(res$compartmentComparison), metrics)
+  expect_identical(keys(res$compartmentTests), tests)
+  spatial <- function(site, col) res$spatialanalysistable$getCell(rowKey = site, col = col)
+  expect_equal(vapply(sites, function(s) as.numeric(spatial(s, "n_cases")$value), 0), c(Node = 8, Core = 16, Far = 0, Edge = 14))
+  expect_identical(spatial("Far", "n_cv")$value, "")
+  expect_match(.footnotes(res$spatialanalysistable), "Not analyzed: 0 usable case(s), fewer than the minimum of", fixed = TRUE)
+  expect_length(spatial("Core", "region")$footnotes, 0)
+  comparison <- function(key) res$compartmentComparison$getCell(rowKey = key, col = "value")$value
+  expect_true(is.finite(comparison("icc|Core")) && is.finite(comparison("bias|Edge")))
+  expect_identical(comparison("icc|Far"), "")
+  expect_true(all(vapply(tests, function(k) is.finite(res$compartmentTests$getCell(rowKey = k, col = "p_value")$value), NA)))
+
+  # Too few compartments to test: the tests keep their rows and say so.
+  oncopath_rerun(a, transform(d, site = replace(site, TRUE, "Core")))
+  expect_identical(keys(res$compartmentTests), tests)
+  expect_identical(res$compartmentTests$getCell(rowKey = "cv", col = "p_value")$value, "")
+  expect_match(.footnotes(res$compartmentTests), "Tests need at least 2 compartments", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the response categories are the levels of the response
+#   variable, so .init() lays out their rows in swimmerplot's summary and export; a level nobody has counts 0.
+test_that("swimmerplot lays out the summary and the export in .init()", {
+  audit_skip_unloaded("swimmerplot")
+  d <- data.frame(id = sprintf("P%02d", 1:8), s = 0, e = c(5, 8, 12, 6, 9, 14, 7, 11),
+                  r = factor(c("CR", "PR", "PD", "PD", "PR", "CR", "PD", NA), levels = c("PD", "SD", "PR", "CR")))
+  make <- function(data) swimmerplotClass$new(data = data, options = swimmerplotOptions$new(
+    patientID = "id", startTime = "s", endTime = "e", responseVar = "r", responseAnalysis = TRUE, exportSummary = TRUE))
+  keys <- function(table) vapply(table$rowKeys, as.character, "")
+  rates <- function(a) grep("^response_", keys(a$results$summary), value = TRUE)
+  metric <- function(a, column) unlist(lapply(a$results$summaryData$rowKeys, function(k)
+    a$results$summaryData$getCell(rowKey = k, col = column)$value))
+  categories <- c("CR", "PR", "SD", "PD")   # clinical order
+  exported <- as.vector(rbind(paste0(categories, "_count"), paste0(categories, "_percent")))
+
+  empty <- make(d[0, ])
+  empty$init()
+  expect_identical(rates(empty), paste0("response_", categories))
+  expect_identical(grep("_count$|_percent$", metric(empty, "metric"), value = TRUE), exported)
+
+  a <- make(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  expect_identical(rates(a)[1:4], paste0("response_", categories))
+  value <- stats::setNames(as.numeric(metric(a, "value")), metric(a, "metric"))
+  expect_identical(anyDuplicated(names(value)), 0L)
+  expect_equal(unname(value[paste0(categories, "_count")]), c(2, 2, 0, 3))
+  expect_equal(value[["no_recorded_response_count"]], 1)   # only the data show this one
+  a <- oncopath_rerun(a, transform(d, r = replace(r, 8, "SD")))
+  expect_false("no_recorded_response_count" %in% metric(a, "metric"))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): diagnosticmeta's warnings are native notices or notes
+#   on the table they are about; a panel that explains something has no alarm colours.
+test_that("diagnosticmeta draws no warning as a coloured panel", {
+  audit_skip_unloaded("diagnosticmeta")
+  d <- data.frame(study = paste("Study", 1:6), tp = c(45, 38, 60, 22, 51, 30), fp = c(5, 8, 12, 3, 9, 6),
+                  fn = c(5, 7, 0, 4, 9, 6), tn = c(95, 82, 110, 60, 101, 70))
+  a <- oncopath_run("diagnosticmeta", d, study = "study", true_positives = "tp", false_positives = "fp",
+                    false_negatives = "fn", true_negatives = "tn", show_analysis_summary = TRUE, show_interpretation = TRUE,
+                    show_methodology = TRUE, show_plot_explanations = TRUE, forest_plot = TRUE, sroc_plot = TRUE,
+                    funnel_plot = TRUE, zero_cell_correction = "constant")
+  html <- Filter(function(x) inherits(x, "Html") && nzchar(paste(x$content, collapse = "")), a$results$items)
+  text <- vapply(html, function(x) paste(x$content, collapse = ""), "")
+  expect_true(all(c("summary", "interpretation", "about") %in% vapply(html, function(x) x$name, "")))
+  expect_identical(grep("rgba\\((255, ?202, ?33|216, ?33, ?50)|#ffc107|#dc3545", text, ignore.case = TRUE), integer(0))
+
+  # The zero-cell correction: one notice, and the caution as a note on the bivariate table.
+  expect_true(.native_notice_has(a$results, "INFO", "Zero-cell correction applied"))
+  expect_equal(sum(grepl("Zero-cell correction applied", .native_notice_titles(a$results), fixed = TRUE)), 1)
+  expect_no_match(text, "Zero-Cell Correction Applied", fixed = TRUE)
+  expect_match(a$results$bivariateresults$notes$zero_cell_warning$note, "interpreted with caution", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a method is short enough to be checked branch by branch:
+#   no OncoPath method has over 350 lines of code.
+test_that("no OncoPath method is over 350 lines of code", {
+  skip_if_no_oncopath_source()
+  absent <- audit_absent(oncopath_root, audit_analyses)
+  for (a in setdiff(audit_analyses, absent)) {
+    code <- utils::getParseData(parse(oncopath_file("R", paste0(a, ".b.R")), keep.source = TRUE))
+    code_lines <- unique(code$line1[code$terminal & code$token != "COMMENT"])
+    parents <- code$parent[code$token == "FUNCTION"]
+    methods <- code[code$id %in% parents, ]
+    size <- vapply(seq_len(nrow(methods)), function(i)
+      sum(code_lines >= methods$line1[i] & code_lines <= methods$line2[i]), 1L)
+    expect_gt(length(size), 20)
+    expect_identical(paste0(a, ".b.R:", methods$line1)[size > 350], character(0))
+  }
+  audit_skip_absent(absent, oncopath_root)
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): zto is for a quantity between 0 and 1; it fixes the
+#   decimals, so a small or a large value of anything else is shown badly
+test_that("quantities that can exceed 1 do not use the zto format", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  free <- list(
+    diagnosticmeta = c("bivariateresults.estimate", "bivariateresults.ci_lower", "bivariateresults.ci_upper",
+      "hsrocresults.estimate", "hsrocresults.std_error", "hsrocresults.z_value",
+      "heterogeneity.q_statistic", "heterogeneity.tau_squared", "metaregression.estimate",
+      "metaregression.std_error", "metaregression.ci_lower", "metaregression.ci_upper",
+      "metaregression.z_value", "publicationbias.statistic"),
+    ihcheterogeneity = c("samplingbiastable.mean_diff", "samplingbiastable.ci_lower", "samplingbiastable.ci_upper",
+      "samplingbiastable.loa_lower", "samplingbiastable.loa_upper", "samplingbiastable.loa_lower_lcl",
+      "samplingbiastable.loa_lower_ucl", "samplingbiastable.loa_upper_lcl",
+      "samplingbiastable.loa_upper_ucl", "samplingbiastable.effect_size", "samplingbiastable.slope",
+      "variancetable.variance", "spatialanalysistable.mean_value", "compartmentComparison.value",
+      "compartmentComparison.ci_lower", "compartmentComparison.ci_upper", "compartmentTests.statistic"),
+    pathagreement = c("kappaTable.z", "iccTable.f_value", "characteristicAssociations.test_statistic"))
+  for (name in names(free)) {
+    file <- file.path(dir, paste0(name, ".r.yaml"))
+    if (!file.exists(file)) next
+    formats <- list()
+    visit <- function(item) {
+      for (col in item$columns) formats[[paste(item$name, col$name, sep = ".")]] <<- paste0("", col$format)
+      if (!is.null(item$template)) visit(item$template)
+      if (is.null(names(item$items))) for (child in item$items) if (is.list(child)) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+    expect_true(all(free[[name]] %in% names(formats)), info = name)
+    expect_false(any(grepl("zto", unlist(formats[free[[name]]]))), info = name)
+  }
 })

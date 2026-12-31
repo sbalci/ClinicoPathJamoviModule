@@ -49,13 +49,14 @@ items:
         - maxwidth
         - showInterpretation
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options alone show or hide this table.
     # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): Pattern Table uses native Table instead of printed console text (guide section 26)
     - name:  text2
       title: Pattern Table
       type:  Table
       rows:  0
       columns: []
-      visible: (pattern && ptable)
+      visible: (length(vars) > 0 && pattern && ptable)
       clearWith:
         - vars
         - percvar

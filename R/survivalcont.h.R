@@ -770,18 +770,15 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="hr", 
                         `title`="HR", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="pvalue", 
                         `title`="p", 
@@ -848,8 +845,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="person_time", 
                         `title`="Person-Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="rate", 
                         `title`="Incidence Rate", 
@@ -858,14 +854,12 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="rate_ci_lower", 
                         `title`="Lower", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="rate_ci_upper", 
                         `title`="Upper", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "rate_multiplier",
                     "time_intervals",
@@ -948,30 +942,25 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="rmst", 
                         `title`="RMST", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper", 
                         `superTitle`="95% CI", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="tau", 
                         `title`="Time Horizon (\u03C4)", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "rmst_analysis",
                     "rmst_tau",
@@ -1051,18 +1040,15 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="martingale", 
                         `title`="Martingale", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="deviance", 
                         `title`="Deviance", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="score", 
                         `title`="Score", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "residual_diagnostics",
                     "contexpl",
@@ -1095,13 +1081,11 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="event_time", 
                         `title`="Event Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="residual", 
                         `title`="Schoenfeld Residual", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "residual_diagnostics",
                     "contexpl",
@@ -1417,8 +1401,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="time", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="n.risk", 
                         `title`="Number at Risk", 
@@ -1916,8 +1899,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="time_point", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="n_risk", 
                         `title`="N at Risk", 

@@ -306,14 +306,14 @@ test_that("the SROC plot draws the studies and says why when there is no bivaria
 test_that("an error after the bivariate model is stored leaves no model for the SROC plot (R15)", {
   # The model is stored before the summary is written; an error there used to
   # leave it behind, so the SROC plot drew a pooled point the ERROR notice
-  # called unavailable. The summary's escape of the corrected study names is
-  # made to fail for one study, after the model is stored.
+  # called unavailable. The summary's escape of its copy-ready text is made to
+  # fail, after the model is stored.
   skip_if_not_installed("htmltools")
-  d <- dm_data(); d$study[3] <- "BOOM"; d$fn[3] <- 0
+  d <- dm_data(); d$fn[3] <- 0
   orig_esc <- htmltools::htmlEscape
-  local_mocked_bindings(htmlEscape = function(text, ...) {
-    if (identical(as.character(text), "BOOM")) stop("boom")
-    orig_esc(text, ...)
+  local_mocked_bindings(htmlEscape = function(text, attribute = FALSE) {
+    if (isTRUE(attribute)) stop("boom")
+    orig_esc(text, attribute)
   }, .package = "htmltools")
   r <- dm_run(d, zero_cell_correction = "constant", show_analysis_summary = TRUE, sroc_plot = TRUE)
   # 2026-10-19 audit: the summary now runs outside the bivariate tryCatch, so

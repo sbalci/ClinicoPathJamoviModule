@@ -624,16 +624,65 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           invisible(NULL)
       },
 
-      # With a missing group the client can retain the last rows even when
-      # the new table is empty. Never expose an old comparison on that path.
-      .hideAdjustedResults = function() {
-          for (key in c("adjustedSurvTable", "adjustedMedianTable", "adjustedCoxTable",
-                        "adjustedCoxPHTable", "plot_adj"))
-              self$results[[key]]$setVisible(FALSE)
+      # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): an adjusted table that cannot
+      #   be filled stays, with one blank row and the reason; the client can keep the previous
+      #   cells of a table that comes back without rows.
+      .blankAdjustedTables = function(note, keys = c("adjustedSurvTable", "adjustedMedianTable",
+                                                     "adjustedCoxTable", "adjustedCoxPHTable")) {
+          if (!isTRUE(self$options$ac) || !isTRUE(self$options$ac_summary))
+              return(invisible(NULL))
+          if (!isTRUE(self$options$ph_cox)) keys <- setdiff(keys, "adjustedCoxPHTable")
+          for (key in keys) {
+              table <- self$results[[key]]
+              if (table$rowCount > 0L) next
+              cells <- names(table$columns)
+              table$addRow(rowKey = "unavailable",
+                           values = stats::setNames(rep(list(""), length(cells)), cells))
+              table$setNote("unavailable", note)
+          }
+          invisible(NULL)
+      },
+
+      # No model: the messages give the cause, the laid-out tables say they are not filled.
+      .explainWithheldTables = function() {
+          private$.blankAdjustedTables(.("Adjusted curves unavailable"))
+          if (isTRUE(self$options$person_time))
+              self$results$personTimeTable$setNote("unavailable", .("Person-time unavailable"))
+      },
+
+      # The levels of each explanatory variable, one row each in the person-time table. `.init()`
+      # reads them from the column; the values of a column that is not a factor are known only
+      # from the analyzed rows (`analyzed`, with its column names in `columns`).
+      .personTimeGroups = function(analyzed = NULL, columns = NULL) {
+          groups <- list()
+          for (k in seq_along(self$options$explanatory)) {
+              name <- self$options$explanatory[[k]]
+              found <- levels(self$data[[name]])
+              if (is.null(found) && !is.null(analyzed)) {
+                  x <- analyzed[[columns[k]]]
+                  found <- if (is.factor(x)) levels(droplevels(x)) else unique(x)
+                  found <- found[!is.na(found)]
+              }
+              for (level in as.character(found))
+                  groups[[length(groups) + 1L]] <- list(
+                      key = paste0("grp_", length(groups) + 2L), column = columns[k], level = level,
+                      label = .rocLabel(paste0(name, ": ", level), note = FALSE))
+          }
+          groups
+      },
+
+      # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the overall row and one row
+      #   per level are laid out before the calculation; a level without patients keeps its row.
+      .layoutPersonTime = function(groups) {
+          blank <- list(events = "", person_time = "", rate = "", rate_ci_lower = "", rate_ci_upper = "")
+          .layoutRows(
+              self$results$personTimeTable,
+              c(list(1), lapply(groups, function(g) g$key)),
+              lapply(c(.("Overall (0-max)"), vapply(groups, function(g) g$label, character(1))),
+                     function(label) c(list(interval = label), blank)))
       },
 
       .clearUnavailableModelOutputs = function() {
-          private$.hideAdjustedResults()
           for (nm in c("interactionTest", "subgroupHR", "survMetricsTable",
                        "personTimeTable", "cox_phTable", "riskScoreTable",
                        "nomogramPoints", "nomogramRisk", "adjustedSurvTable",
@@ -646,8 +695,13 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           for (nm in c("plot", "plot3", "plot8", "plotKM", "plot_adj",
                        "riskGroupPlot", "plot_nomogram", "survMetricsPlot"))
               self$results[[nm]]$setState(NULL)
-          for (nm in c("cox_ph", "adjustedCoxPH"))
+          # Shown only by a failed test, see .cox_ph() and .adjustedCox().
+          for (nm in c("cox_ph", "adjustedCoxPH")) {
               self$results[[nm]]$setContent("")
+              self$results[[nm]]$setVisible(FALSE)
+          }
+          if (isTRUE(self$options$person_time) && private$.validateSurvivalInputs()$valid)
+              private$.layoutPersonTime(private$.personTimeGroups())
       },
 
       # The only place that empties the results: the first call of a run clears them and
@@ -1107,7 +1161,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         self$results$todo$setVisible(!validation$valid)
         if (!validation$valid) {
           .clearIncompleteHtml(self$results)
-          private$.hideAdjustedResults()
           return()
         }
         group <- self$options$adjexplanatory
@@ -1115,8 +1168,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             (!length(group) || !group %in% c(self$options$explanatory, self$options$stratvar))) {
           .clearIncompleteHtml(self$results, c("adjustedSurvTableSummary", "adjustedMedianSummary",
             "adjustedCoxSummary", "adjustedCoxText", "adjustedEstimandPanel"))
-          private$.hideAdjustedResults()
         }
+        if (isTRUE(self$options$person_time))
+          private$.layoutPersonTime(private$.personTimeGroups())
 
         if (isTRUE(self$options$ci_optimism)) {
           cindex_labels <- private$.cindexValidationLabels()
@@ -2251,9 +2305,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           self$results$plotKM$setState(plot_flag)
         }
         if (self$options$ac) {
-          adjusted <- private$.plotAdjState(cleaneddata, cox_model)
-          self$results$plot_adj$setState(adjusted)
-          self$results$plot_adj$setVisible(!is.null(adjusted$curves))
+          self$results$plot_adj$setState(private$.plotAdjState(cleaneddata, cox_model))
         }
 
         # A plot horizon shorter than the follow-up truncates the Kaplan-Meier and
@@ -2386,6 +2438,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Modular execution using helper functions
         if (!private$.validateAndPrepare()) {
           private$.startResults()
+          private$.explainWithheldTables()
           return()
         }
 
@@ -2394,6 +2447,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         if (is.null(analysis_results)) {
           private$.startResults()
           private$.clearUnavailableModelOutputs()
+          private$.explainWithheldTables()
           private$.blankHtmlPanels()
           # The outcome coding does not depend on the withheld model: keep it visible.
           private$.discloseEventRecode()
@@ -2945,11 +2999,14 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Get total observed time
         total_time <- sum(mydata[["mytime"]], na.rm = TRUE)
 
+        table <- self$results$personTimeTable
+        groups <- private$.personTimeGroups(mydata, cleaneddata$myexplanatory_labelled)
+        private$.layoutPersonTime(groups)
+        zero_time <- .("Total observed follow-up is zero, so an incidence rate cannot be calculated. Check the time variable and its units.")
+
         if (!is.finite(total_time) || total_time <= 0) {
-          private$.addHtmlMessage(
-            "warning",
-            .("Person-time unavailable"),
-            .("Total observed follow-up is zero, so an incidence rate cannot be calculated. Check the time variable and its units."))
+          private$.addHtmlMessage("warning", .("Person-time unavailable"), zero_time)
+          table$setNote("unavailable", zero_time)
           return(invisible(NULL))
         }
 
@@ -2974,30 +3031,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Exact (Garwood) bounds: a row with almost no accrued person-time
         # genuinely cannot rule out a very high rate. Correct, but it looks
         # like a bug without a footnote saying so. Do not cap it.
-        self$results$personTimeTable$setNote(
+        table$setNote(
           "ci",
           .("Exact (Garwood) Poisson 95% CI. Rows with 0 events give a one-sided 97.5% upper bound; intervals with very little accrued person-time yield correspondingly wide bounds."))
-        self$results$personTimeTable$setNote(
+        table$setNote(
           "rate", .fmt(.("Rates are per {m} person-{unit}."), m = rate_multiplier, unit = time_unit))
-        private$.landmarkNote(self$results$personTimeTable)
+        private$.landmarkNote(table)
 
-        # Clear before repopulating.
-        #
-        # jmvcore's Table$addRow() appends unconditionally -- it has no
-        # duplicate-key check -- so a table that jamovi did not clear between
-        # runs ends up holding the previous run's rows AND this run's. That is
-        # not hypothetical here: person-time is computed on the complete-case set
-        # over ALL selected variables, so adding one continuous covariate with
-        # missing values took the overall row from 134 events / 8235.5 person-time
-        # to 94 / 6005.47 -- while `contexpl` was absent from this table's
-        # clearWith, leaving the old rates on screen. The clearWith list is
-        # corrected too, but deleteRows() is what makes the table correct
-        # regardless of any future omission from that list. Six other tables in
-        # this file already do this.
-        .deleteTableRows(self$results$personTimeTable)
-
-        # Add to personTimeTable - first the overall row
-        self$results$personTimeTable$addRow(rowKey=1, values=list(
+        # First the overall row
+        table$setRow(rowKey=1, values=list(
           interval=.("Overall (0-max)"),
           events=total_events,
           person_time=round(total_time, 2),
@@ -3006,66 +3048,34 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           rate_ci_upper=ci_upper
         ))
 
-        # FIX: Add group-stratified person-time analysis
-        # If explanatory variables exist, calculate person-time for each categorical variable's levels
-        if (!is.null(self$options$explanatory) && length(self$options$explanatory) > 0) {
-          rowKey_counter <- 2  # Start after overall row
-          for (k in seq_along(cleaneddata$myexplanatory_labelled)) {
-            group_var <- cleaneddata$myexplanatory_labelled[k]
-            group_label <- if (k <= length(self$options$explanatory))
-              self$options$explanatory[[k]] else group_var
-
-            if (!is.null(group_var) && !is.na(group_var) && group_var %in% names(mydata)) {
-              # Preserve declared factor level order so row permutations do not
-              # swap subgroup rows in personTimeTable.
-              groups <- if (is.factor(mydata[[group_var]])) {
-                levels(droplevels(mydata[[group_var]]))
-              } else {
-                unique(mydata[[group_var]])
-              }
-              groups <- groups[!is.na(groups)]  # Remove NA groups
-
-              for (group in groups) {
-                # Filter data for this group
-                group_data <- mydata[mydata[[group_var]] == group, ]
-                group_events <- event_indicator[mydata[[group_var]] == group]
-
-                if (nrow(group_data) > 0) {
-                  # Calculate group-specific metrics
-                  group_time <- sum(group_data[["mytime"]], na.rm = TRUE)
-                  group_events_count <- sum(group_events, na.rm = TRUE)
-
-                  # Calculate group incidence rate
-                  if (group_time > 0) {
-                    group_rate <- (group_events_count / group_time) * rate_multiplier
-
-                    # Calculate confidence intervals using Poisson exact method
-                    if (group_events_count > 0) {
-                      group_ci_lower <- (stats::qchisq(0.025, 2*group_events_count) / 2) / group_time * rate_multiplier
-                      group_ci_upper <- (stats::qchisq(0.975, 2*(group_events_count + 1)) / 2) / group_time * rate_multiplier
-                    } else {
-                      group_ci_lower <- 0
-                      group_ci_upper <- (stats::qchisq(0.975, 2) / 2) / group_time * rate_multiplier
-                    }
-
-                    # Add to personTimeTable with group label.
-                    # Use a "grp_" key namespace disjoint from the "int_" interval
-                    # rows below so the two sub-loops never collide on rowKey.
-                    self$results$personTimeTable$addRow(rowKey=paste0("grp_", rowKey_counter), values=list(
-                      interval=.rocLabel(paste0(group_label, ": ", as.character(group)), note = FALSE),
-                      events=group_events_count,
-                      person_time=round(group_time, 2),
-                      rate=group_rate,
-                      rate_ci_lower=group_ci_lower,
-                      rate_ci_upper=group_ci_upper
-                    ))
-
-                    rowKey_counter <- rowKey_counter + 1
-                  }
-                }
-              }
-            }
+        # Then the levels of each categorical explanatory variable
+        for (group in groups) {
+          in_group <- mydata[[group$column]] == group$level
+          group_time <- sum(mydata[["mytime"]][in_group], na.rm = TRUE)
+          group_events_count <- sum(event_indicator[in_group], na.rm = TRUE)
+          if (group_time <= 0) {
+            .blankRow(table, group$key, list(interval = group$label), "events",
+                      if (any(in_group)) zero_time else .("No patients remain in this group after exclusions."))
+            next
           }
+
+          # Calculate confidence intervals using Poisson exact method
+          if (group_events_count > 0) {
+            group_ci_lower <- (stats::qchisq(0.025, 2*group_events_count) / 2) / group_time * rate_multiplier
+            group_ci_upper <- (stats::qchisq(0.975, 2*(group_events_count + 1)) / 2) / group_time * rate_multiplier
+          } else {
+            group_ci_lower <- 0
+            group_ci_upper <- (stats::qchisq(0.975, 2) / 2) / group_time * rate_multiplier
+          }
+
+          table$setRow(rowKey=group$key, values=list(
+            interval=group$label,
+            events=group_events_count,
+            person_time=round(group_time, 2),
+            rate=(group_events_count / group_time) * rate_multiplier,
+            rate_ci_lower=group_ci_lower,
+            rate_ci_upper=group_ci_upper
+          ))
         }
 
         # Parse time intervals for stratified analysis
@@ -3156,9 +3166,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 interval_ci_upper <- (stats::qchisq(0.975, 2) / 2) / person_time_in_interval * rate_multiplier
               }
 
-              # Add to personTimeTable (interval rows use an "int_" key namespace
-              # disjoint from the "grp_" group rows above)
-              self$results$personTimeTable$addRow(rowKey=paste0("int_", i+1), values=list(
+              # rows-in-run: personTimeTable the time intervals end at the longest observed follow-up
+              table$addRow(rowKey=paste0("int_", i+1), values=list(
                 # The final interval's upper bound is the observed maximum
                 # follow-up, a raw double, so the label read "60-134.449661066093".
                 interval=paste0(.fmtTimeLabel(start_time), "-", .fmtTimeLabel(end_time)),
@@ -3310,14 +3319,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 "info",
                 .("Time-dependent metrics unavailable for a stratified model"),
                 .("Harrell's C-index above is reported as usual. The Brier score, integrated Brier score and time-dependent AUC are not computed for stratified Cox models, because each stratum has its own baseline hazard and the scoring routine cannot form a single absolute-risk prediction across strata. To obtain these metrics, re-run without stratification, or fit the stratification variable as an ordinary covariate."))
-
-              # Clear what a previous run left behind. Returning early does not
-              # overwrite these, so the old "Performance metric error ... has new
-              # levels" text and an empty Brier frame stayed on the page next to
-              # the notice explaining that the metrics were not computed.
-              try(self$results$survMetricsSummary$setContent("<div></div>"), silent = TRUE)
-              try(self$results$survMetricsSummary$setVisible(FALSE), silent = TRUE)
-              try(self$results$survMetricsPlot$setVisible(FALSE), silent = TRUE)
               return(invisible(NULL))
             }
 
@@ -3768,23 +3769,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             sprintf(.("The model is stratified by %s. A nomogram maps a total point score onto a single absolute-risk scale, but a stratified model has a separate baseline hazard for each stratum, so no single scale applies to all patients. Remove the stratification, or enter these variables as ordinary covariates, to obtain a nomogram."),
                     paste(strata_disp, collapse = ", ")))
 
-          # Withdraw the plot, scoring guide and walkthrough, not the summary.
-          #
-          # Returning early leaves every sibling panel showing whatever the
-          # previous run put there: an empty plot frame, a "How to read the
-          # nomogram" walkthrough, and a scoring guide -- all describing a
-          # nomogram that was deliberately not produced. An explanation of how
-          # to read something that is not on the page is worse than silence.
-          # nomogramSummary is left alone: .calculate_nomogram() writes the
-          # "no nomogram for a stratified model" explanation into it next.
-          for (nm in c("plot_nomogram", "nomogram_display",
-                       "nomogramExplanation")) {
-            it <- try(self$results[[nm]], silent = TRUE)
-            if (!inherits(it, "try-error") && !is.null(it)) {
-              try(it$setVisible(FALSE), silent = TRUE)
-              try(it$setContent(""), silent = TRUE)
-            }
-          }
+          # The plot, scoring guide and tables are hidden by `visible:` in the .r.yaml.
+          # .calculate_nomogram() explains the refusal in nomogramSummary.
           return(FALSE)
         }
 
@@ -4277,7 +4263,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # The cox.zph result is rendered as a proper jamovi table rather than a
         # console dump. The Preformatted element is kept for the failure case
-        # only, and hidden when the diagnostics computed successfully.
+        # only; .clearUnavailableModelOutputs() has hidden it for this run.
+        # hidden-result: cox_ph holds only the message of a failed test, known after the calculation
         phTable <- self$results$cox_phTable
         if (private$.isCompetingRisk())
           phTable$setTitle(.("Proportional Subdistribution Hazards Assumption"))
@@ -4291,8 +4278,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           ))
         } else {
           zph_table <- zph$table
-          self$results$cox_ph$setVisible(FALSE)
-          self$results$cox_ph$setContent("")
 
           if (!is.null(zph_table) && nrow(zph_table) > 0) {
             display <- private$.displayNames(private$.cleandata())
@@ -5373,6 +5358,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("Adjustment variable is not in the model"),
             .("The variable selected for adjusted curves must also be selected under Explanatory Variables or Stratification Variables. No curve was produced because changing a variable absent from the fitted model cannot change its predictions.")
           )
+          private$.blankAdjustedTables(.("Adjustment variable is not in the model"))
           return(NULL)
         }
 
@@ -5401,6 +5387,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("Adjustment variable needs \u22652 levels"),
             .("Adjustment variable must have at least two levels to compute adjusted survival curves.")
           )
+          private$.blankAdjustedTables(.("Adjustment variable needs \u22652 levels"))
           return(NULL)
         }
 
@@ -5423,12 +5410,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           private$.adjustedSurvTable(cleaneddata, cox_model, curves)
           private$.adjustedMedianSurv(cleaneddata, cox_model, curves)
           private$.adjustedCox(cleaneddata, cox_model)
-          for (key in c("adjustedSurvTable", "adjustedMedianTable", "adjustedCoxTable",
-                        "adjustedCoxPHTable")) {
-            table <- self$results[[key]]
-            table$setVisible(table$rowCount > 0L &&
-              (key != "adjustedCoxPHTable" || isTRUE(self$options$ph_cox)))
-          }
+          # The reason is in the Warnings panel, or already a note ("beyond the follow-up").
+          private$.blankAdjustedTables(if (is.null(curves)) .("Adjusted curves unavailable"),
+                                       c("adjustedSurvTable", "adjustedMedianTable"))
+          private$.blankAdjustedTables(.("Proportional hazards diagnostics unavailable"),
+                                       "adjustedCoxPHTable")
         }
 
         return(invisible(NULL))
@@ -6679,6 +6665,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
       # Proportional hazards check if requested. The test is rows of adjustedCoxPHTable;
       # the Preformatted adjustedCoxPH is kept for the failure message only.
+      # hidden-result: adjustedCoxPH holds only the message of a failed test, known after the calculation
       if (self$options$ph_cox) {
         if (is_cr)
           self$results$adjustedCoxPHTable$setTitle(.("Proportional Subdistribution Hazards Assumption"))
@@ -6690,8 +6677,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .fmt(.("Proportional hazards test could not be computed: {msg}"), msg = zph$message)
           )
         } else {
-          self$results$adjustedCoxPH$setVisible(FALSE)
-          self$results$adjustedCoxPH$setContent("")
           .fillCoxZphTable(self$results$adjustedCoxPHTable, zph, private$.displayNames(private$.cleandata()))
           self$results$adjustedCoxPHTable$setNote("ph",
             .("A non-significant test is <i>no evidence of a violation</i>, which is not the same as confirming proportional hazards holds. GLOBAL is the joint test across all terms."))

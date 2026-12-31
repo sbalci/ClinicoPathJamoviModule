@@ -219,9 +219,7 @@ test_that("C16 exclusion_summary cross-output invariants and expected normal fla
   expect_equal(n_cc, 247L)
   expect_equal(n_out + n_ret, n_cc)
   expect_equal(od_row_key(es, "outliers")$pct + od_row_key(es, "retained")$pct, 1.0, tolerance = 1e-12)
-  rec <- od_strip(r$exclusion_recommendations$content)
-  obs_exp <- as.numeric(sub(".*would produce about ([0-9.]+)% flags.*", "\\1", rec))
-  expect_equal(obs_exp, round(100 * (1 - (1 - 2 * stats::pnorm(-3.29))^3), 2), tolerance = 1e-8)
+  expect_equal(od_row_key(es, "expected")$pct, 1 - (1 - 2 * stats::pnorm(-3.29))^3, tolerance = 1e-10)
 })
 
 test_that("C21 metamorphic invariances, option wiring, and RNG restoration hold", {
@@ -609,15 +607,14 @@ test_that("IR-outlierdetection-09 expected flag rate uses exact qnorm(0.75) and 
   r_iqr20 <- od_call(data = data.frame(matrix(stats::rnorm(200 * 20), ncol = 20)),
                      vars = paste0("X", 1:20), method_category = "univariate",
                      univariate_methods = "iqr", iqr_multiplier = 1.5, show_exclusion_summary = TRUE)
-  rec_txt <- od_strip(r_iqr20$exclusion_recommendations$content)
-  obs_rate <- as.numeric(sub(".*would produce about ([0-9.]+)% flags.*", "\\1", rec_txt))
+  obs_rate <- od_row_key(r_iqr20$exclusion_summary$asDF, "expected")$pct
   q75 <- stats::qnorm(0.75)
-  expect_equal(obs_rate, round(100 * (1 - (1 - 2 * stats::pnorm(-(q75 + 2 * 1.5 * q75)))^20), 2), tolerance = 1e-8)
+  expect_equal(obs_rate, 1 - (1 - 2 * stats::pnorm(-(q75 + 2 * 1.5 * q75)))^20, tolerance = 1e-10)
 
   r_mah <- od_call(data = MASS::cats[, c("Bwt", "Hwt")], vars = c("Bwt", "Hwt"),
                    method_category = "multivariate", multivariate_methods = "mahalanobis",
                    show_exclusion_summary = TRUE)
-  expect_match(od_strip(r_mah$exclusion_recommendations$content), "0\\.10% large-sample")
+  expect_equal(od_row_key(r_mah$exclusion_summary$asDF, "expected")$pct, 0.001, tolerance = 1e-12)
 })
 
 test_that("REV-01 UI enables show_method_comparison only for multi-method categories and todo has clearWith", {

@@ -80,14 +80,11 @@ children:
     label: Statistical Options
     collapsed: true
     children:
-      - type: Label
-        label: Confidence Intervals
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: ci
+          - type: CheckBox
+            name: ci
 
   - type: CollapseBox
     label: Population Prevalence
@@ -127,18 +124,15 @@ children:
     label: Advanced Options
     collapsed: true
     children:
-      - type: Label
-        label: Illustrative Cutoff Comparison
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: multiplecuts
-              - type: Label
-                label: "Examples only—not clinical guides or validated cutoff recommendations"
-                style: list-inline
-                enable: (multiplecuts)
+          - type: CheckBox
+            name: multiplecuts
+          - type: Label
+            label: "Examples only—not clinical guides or validated cutoff recommendations"
+            style: list-inline
+            enable: (multiplecuts)
 
       - type: Label
         label: Illustrative Scenario 1

@@ -166,12 +166,11 @@ test_that("variable names with spaces, punctuation and Unicode run end to end", 
 test_that("a severe expected-count violation is not downgraded by a small sample", {
   # Expected counts below 1 and n < 20 co-occur in exactly the tables where the
   # severe flag matters. The small-n check used to overwrite "severe" with
-  # "moderate", which changed the panel's colour and severity.
+  # "moderate". The panel states the level in words, not by colour.
   d <- data.frame(rows = factor(c(rep("A", 6), rep("B", 6), "C")),
                   cols = factor(c(rep("X", 6), rep("Y", 6), "X")))
   expect_lt(min(suppressWarnings(chisq.test(table(d$rows, d$cols)))$expected), 1)
   html <- as.character(cq(d, showAssumptionsCheck = TRUE)$assumptionsCheck$content)
-  expect_match(html, "#dc3545", fixed = TRUE)   # the severe border colour
   expect_match(html, "Critical")
 })
 

@@ -278,7 +278,10 @@ test_that("an adjusted curve cannot vary a variable absent from the model", {
 
   expect_match(as.character(result$warnings$content),
                "Adjustment variable is not in the model")
-  expect_equal(nrow(as.data.frame(result$adjustedSurvTable)), 0)
+  # The table keeps one blank row and says why.
+  shown <- as.data.frame(result$adjustedSurvTable)
+  expect_true(all(is.na(suppressWarnings(as.numeric(unlist(shown))))))
+  expect_match(paste(vapply(result$adjustedSurvTable$notes, function(n) n$note, ""), collapse = " "), "not in the model|Not computed|not calculated")
 })
 
 test_that("median follow-up in competing-risk mode censors competing events (reverse KM)", {

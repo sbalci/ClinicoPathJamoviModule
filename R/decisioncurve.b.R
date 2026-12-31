@@ -1299,89 +1299,45 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ))
         },
 
-        # Main analysis function
-        .run = function() {
+        # What to select, while there is no outcome or no model.
+        .showInstructions = function() {
+            instructions <- paste0(
+                "<html><head></head><body><div class='instructions'>",
+                "<p><b>", .("Decision Curve Analysis"), "</b></p>",
+                "<p>", .("Decision Curve Analysis evaluates the clinical utility of prediction models by calculating net benefit across different threshold probabilities."), "</p>",
+                "<p>", .("To get started:"), "</p>",
+                "<ol>",
+                "<li>", .("Select a binary Outcome Variable (the condition you want to predict)."), "</li>",
+                "<li>", .("Specify which level represents the positive outcome."), "</li>",
+                "<li>", .("Add one or more Prediction Variables/Models containing predicted probabilities from 0 to 1; raw scores, logits and linear predictors are not valid threshold probabilities."), "</li>",
+                "<li>", .("Configure the threshold range and other analysis options."), "</li>",
+                "</ol>",
+                "<p>", .("The analysis will show whether using your prediction model(s) provides more clinical benefit than treating all patients or treating no patients."), "</p>",
+                "</div></body></html>"
+            )
 
-            # jamovi reuses this R6 object across run cycles, so the notice list survives
-            # from one run to the next. Without this reset every notice is re-appended on
-            # each option change and the panel fills with duplicates.
-            private$.noticeList <- list()
-            private$.plotThinning <- NULL
-            private$.outcomePositive <- NULL
+            self$results$instructions$setVisible(TRUE)
+            self$results$instructions$setContent(instructions)
+        },
 
-            # Clear the previous run's analysis state, which the five .plot* renderers read directly.
-            private$.dcaResults <- NULL
-            private$.plotData <- NULL
-            private$.treatAllNB <- NULL
-            private$.prevalence <- NULL
-            private$.impactData <- NULL
-            private$.analysisOutcomes <- NULL
-            # Never serve a pairwise bootstrap from a previous data set or option set.
-            private$.bootCompCache <- list()
-
-            # Show instructions if needed
-            if (is.null(self$options$outcome) || is.null(self$options$models) ||
-                length(self$options$models) == 0) {
-                private$.clearResults(clear_tables = TRUE)
-
-                instructions <- paste0(
-                    "<html><head></head><body><div class='instructions'>",
-                    "<p><b>", .("Decision Curve Analysis"), "</b></p>",
-                    "<p>", .("Decision Curve Analysis evaluates the clinical utility of prediction models by calculating net benefit across different threshold probabilities."), "</p>",
-                    "<p>", .("To get started:"), "</p>",
-                    "<ol>",
-                    "<li>", .("Select a binary Outcome Variable (the condition you want to predict)."), "</li>",
-                    "<li>", .("Specify which level represents the positive outcome."), "</li>",
-                    "<li>", .("Add one or more Prediction Variables/Models containing predicted probabilities from 0 to 1; raw scores, logits and linear predictors are not valid threshold probabilities."), "</li>",
-                    "<li>", .("Configure the threshold range and other analysis options."), "</li>",
-                    "</ol>",
-                    "<p>", .("The analysis will show whether using your prediction model(s) provides more clinical benefit than treating all patients or treating no patients."), "</p>",
-                    "</div></body></html>"
+        # The levels found in the outcome, as the notice of a run that still waits for the positive one.
+        .askForPositiveLevel = function() {
+            lv <- table(droplevels(as.factor(self$data[[self$options$outcome]])))
+            private$.addNotice(
+                type = "INFO",
+                title = .("Choose the Positive Outcome Level"),
+                content = paste(
+                    .fmt(.('Select the level of {var} that is the event the models predict, under "Positive Outcome".'),
+                         var = self$options$outcome),
+                    .fmt(.('Levels found: {levels}.'),
+                         levels = paste(sprintf("%s (n = %d)", names(lv), as.integer(lv)), collapse = ", ")),
+                    .('The positive level is never taken from the order of the levels.')
                 )
+            )
+            private$.renderNotices()
+        },
 
-                self$results$instructions$setVisible(TRUE)
-                self$results$instructions$setContent(instructions)
-                return()
-            }
-
-            # Hide instructions when analysis can proceed. The matching setVisible(TRUE)
-            # lives in the guard above: without it the panel stayed hidden for the rest of
-            # the session once one analysis had succeeded, so a user who then cleared the
-            # outcome variable was left with a blank pane and no guidance.
-            self$results$instructions$setVisible(FALSE)
-
-            # No positive level chosen yet. allowNone stops jamovi pre-selecting the first level,
-            # which is usually the non-event ("No", "0"), so this is the state every new analysis
-            # starts in: unconfigured, not an error (review guide section 25). List the levels and stop.
-            if (private$.levelUnset(self$options$outcomePositive)) {
-                private$.clearResults(clear_tables = TRUE)
-                lv <- table(droplevels(as.factor(self$data[[self$options$outcome]])))
-                private$.addNotice(
-                    type = "INFO",
-                    title = .("Choose the Positive Outcome Level"),
-                    content = paste(
-                        .fmt(.('Select the level of {var} that is the event the models predict, under "Positive Outcome".'),
-                             var = self$options$outcome),
-                        .fmt(.('Levels found: {levels}.'),
-                             levels = paste(sprintf("%s (n = %d)", names(lv), as.integer(lv)), collapse = ", ")),
-                        .('The positive level is never taken from the order of the levels.')
-                    )
-                )
-                private$.renderNotices()
-                return()
-            }
-
-            # Fix the RNG for every bootstrap in this run. Unseeded, the same data and the
-            # same options gave a different confidence interval and a different p-value on
-            # each run: across eight identical reruns at the default 1000 replications the
-            # comparison p-value moved between 0.030 and 0.060 and the 95% CI crossed zero
-            # in two of them. A clinician who reruns an analysis must get the same numbers.
-            # withr::local_seed() restores the caller's RNG state when .run() exits, so neither an
-            # R-API user's stream nor the next analysis in the shared jamovi process is disturbed.
-            # This is the floor: each bootstrap consumer additionally re-seeds its own substream
-            # via private$.bootSeed(), so one consumer cannot shift another's draws.
-            withr::local_seed(private$.seedValue())
-
+        .checkPackages = function() {
             # Check if required packages are available
             required_packages <- "dplyr"
             if (any(vapply(private$.plotImageNames(), function(nm)
@@ -1407,13 +1363,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+        },
 
-            # Get data and variables
-            data <- self$data
-            outcome_var <- self$options$outcome
-            outcome_positive <- self$options$outcomePositive
-            model_vars <- self$options$models
-
+        # The strategy names, one per model; refuses duplicated and reserved ones.
+        .checkedModelNames = function(model_vars) {
             # Parse model names
             model_names <- private$.parseModelNames()
             custom_names_text <- self$options$modelNames
@@ -1452,14 +1405,13 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+            model_names
+        },
 
-            # Clinical decision rule variable (optional)
-            rule_var <- NULL
-            rule_positive <- NULL
-            rule_label <- NULL
+        # The clinical decision rule as list(var, positive); NULL when there is none or it is half configured.
+        .selectedRule = function(outcome_var) {
             if (isTRUE(self$options$clinicalDecisionRule) && !is.null(private$.ruleStrategyLabel())) {
                 rule_var <- self$options$decisionRuleVar
-                rule_positive <- self$options$decisionRulePositive
                 if (outcome_var %in% rule_var) {
                     private$.fatal(
                         .("Variables Must Be Distinct"),
@@ -1467,6 +1419,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                              variables = outcome_var)
                     )
                 }
+                return(list(var = rule_var, positive = self$options$decisionRulePositive))
             } else if (isTRUE(self$options$clinicalDecisionRule)) {
                 # Ticked, but the variable or its positive level is still empty: a half-configured
                 # rule, not an error (review guide section 25), so the models still run. Say so, or the
@@ -1483,7 +1436,11 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+            NULL
+        },
 
+        # The data with explicit NA levels read as missing, and which rows are complete. Refuses fewer than 10.
+        .completeRows = function(data, outcome_var, model_vars, rule_var) {
             # Normalize factors with explicit NA levels (e.g. from addNA()) so missing
             # entries are excluded by complete.cases() instead of treated as a third level.
             norm_na_factor <- function(x) {
@@ -1514,20 +1471,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            # Filter data to complete cases
-            analysis_data <- data[complete_cases, ]
-            outcomes <- analysis_data[[outcome_var]]
-            private$.analysisOutcomes <- outcomes
+            list(data = data, complete = complete_cases)
+        },
 
-            # Event count, not just row count: the guards key on n and on prevalence, so a
-            # cohort of 110 patients with 6 events (5.5% prevalence) cleared both and was
-            # reported as a clean success -- yet every threshold's net benefit rests on those
-            # six true positives. Deliberately placed AFTER the insufficient-cases guard above:
-            # raised before it, this fired on runs that were being refused anyway and told a
-            # user whose analysis had already stopped that it also had too few events.
-            # (Called after the positive level is validated below, so a run refused for a
-            # non-binary outcome is not also told about its class counts.)
-
+        .noteSampleSize = function(complete_cases) {
             n_excluded <- sum(!complete_cases)
             if (n_excluded > 0) {
                 private$.addNotice(
@@ -1559,7 +1506,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .('Net-benefit precision depends on the number of events, prevalence and the selected thresholds; inspect the uncertainty bands and validate the predictions on independent or properly resampled data.'))
                 )
             }
+        },
 
+        .checkOutcome = function(outcomes, outcome_var, outcome_positive) {
             # Check outcome is binary
             unique_outcomes <- unique(outcomes)
             if (length(unique_outcomes) != 2) {
@@ -1586,17 +1535,11 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+        },
 
-            # Persist the validated level so every downstream table and plot uses the same
-            # definition of the event.
-            private$.outcomePositive <- outcome_positive
-            private$.warnOnLowEventCount(data, outcome_var, complete_cases)
-            private$.warnOnLowNonEventCount(outcomes, outcome_positive)
-
-            # Clinical Profile Notices: Extreme Prevalence
-            n_diseased <- sum(outcomes == outcome_positive)
+        # Outcome rates that change what the curves mean: extreme ones, and the ratio of a case-control design.
+        .noteOutcomeRate = function(n_diseased, n_total) {
             prevalence <- n_diseased / n_total
-
             if (prevalence < 0.05 || prevalence > 0.95) {
                 private$.addNotice(
                     type = "STRONG_WARNING",
@@ -1637,77 +1580,155 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+        },
 
-            # Validate clinical decision rule variable if provided
-            rule_data <- NULL
-            if (!is.null(rule_var)) {
-                rule_data <- analysis_data[[rule_var]]
-                rule_levels <- unique(rule_data)
-                # The values a rule can take: its two declared levels when it has them, so a rule
-                # that recommends the same action for every analyzed patient - after filtering,
-                # say - is still a strategy (treat-all or treat-none) rather than a refused run.
-                rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2) {
-                    levels(rule_data)
-                } else if (length(rule_levels) == 1 && !is.null(rule_positive) && nzchar(as.character(rule_positive))) {
-                    # Constant rule after filtering: accept as treat-all/none when the positive
-                    # level is the value left or another declared level of the column.
-                    unique(c(as.character(rule_levels),
-                             intersect(as.character(rule_positive), levels(rule_data))))
-                } else {
-                    as.character(rule_levels)
-                }
-                constant_rule <- length(rule_levels) == 1 && !is.null(rule_positive) &&
-                    nzchar(as.character(rule_positive))
-                if (length(rule_levels) > 2 || (length(rule_domain) != 2 && !constant_rule)) {
-                    private$.fatal(
-                        .("Rule Not Binary"),
-                        paste(
-                            .('The clinical decision rule variable must be binary (exactly 2 levels).'),
-                            .fmt(.('The current rule variable "{var}" has {n} levels: {levels}.'),
-                                 var = rule_var, n = length(rule_levels), levels = paste(rule_levels, collapse = ", ")),
-                            .('Select a binary rule variable or disable "Clinical decision rule".')
-                        )
+        # Validate the rule on the analyzed rows and return the name its strategy appears under.
+        .checkedRuleLabel = function(rule_data, rule, model_names) {
+            rule_var <- rule$var
+            rule_positive <- rule$positive
+            rule_levels <- unique(rule_data)
+            # The values a rule can take: its two declared levels when it has them, so a rule
+            # that recommends the same action for every analyzed patient - after filtering,
+            # say - is still a strategy (treat-all or treat-none) rather than a refused run.
+            rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2) {
+                levels(rule_data)
+            } else if (length(rule_levels) == 1 && !is.null(rule_positive) && nzchar(as.character(rule_positive))) {
+                # Constant rule after filtering: accept as treat-all/none when the positive
+                # level is the value left or another declared level of the column.
+                unique(c(as.character(rule_levels),
+                         intersect(as.character(rule_positive), levels(rule_data))))
+            } else {
+                as.character(rule_levels)
+            }
+            constant_rule <- length(rule_levels) == 1 && !is.null(rule_positive) &&
+                nzchar(as.character(rule_positive))
+            if (length(rule_levels) > 2 || (length(rule_domain) != 2 && !constant_rule)) {
+                private$.fatal(
+                    .("Rule Not Binary"),
+                    paste(
+                        .('The clinical decision rule variable must be binary (exactly 2 levels).'),
+                        .fmt(.('The current rule variable "{var}" has {n} levels: {levels}.'),
+                             var = rule_var, n = length(rule_levels), levels = paste(rule_levels, collapse = ", ")),
+                        .('Select a binary rule variable or disable "Clinical decision rule".')
                     )
-                }
-                if (!(as.character(rule_positive) %in% rule_domain)) {
-                    private$.fatal(
-                        .("Rule Positive Level Required"),
-                        paste(
-                            .('Select exactly one positive rule level that is present in the analysis data.'),
-                            .fmt(.('Available levels: {levels}.'), levels = paste(rule_domain, collapse = ", ")),
-                            .('The analysis was stopped to avoid reversing intervention recommendations.')
-                        )
+                )
+            }
+            if (!(as.character(rule_positive) %in% rule_domain)) {
+                private$.fatal(
+                    .("Rule Positive Level Required"),
+                    paste(
+                        .('Select exactly one positive rule level that is present in the analysis data.'),
+                        .fmt(.('Available levels: {levels}.'), levels = paste(rule_domain, collapse = ", ")),
+                        .('The analysis was stopped to avoid reversing intervention recommendations.')
                     )
-                }
-                if (length(rule_levels) == 1) {
-                    private$.addNotice(
-                        type = "WARNING",
-                        title = .("Clinical Rule Is Constant"),
-                        content = if (as.character(rule_levels) == as.character(rule_positive))
-                            .('In the analyzed rows the clinical rule recommends intervention for every patient, so its curve is the treat-all line.')
-                        else
-                            .('In the analyzed rows the clinical rule recommends intervention for no patient, so its curve is the treat-none line at zero.')
-                    )
-                }
-
-                # Same resolution as .init() uses to scaffold the table columns, by
-                # construction: one helper, two callers (see .ruleStrategyLabel).
-                rule_label <- private$.ruleStrategyLabel()
-
-                if (tolower(rule_label) %in% tolower(c(model_names, "Treat All", "Treat None"))) {
-                    private$.fatal(
-                        .("Duplicate Strategy Name"),
-                        paste(
-                            .fmt(.('The clinical decision rule label "{label}" duplicates a model or reference-strategy name.'), label = rule_label),
-                            .('Choose a unique rule label.')
-                        )
-                    )
-                }
+                )
+            }
+            if (length(rule_levels) == 1) {
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Clinical Rule Is Constant"),
+                    content = if (as.character(rule_levels) == as.character(rule_positive))
+                        .('In the analyzed rows the clinical rule recommends intervention for every patient, so its curve is the treat-all line.')
+                    else
+                        .('In the analyzed rows the clinical rule recommends intervention for no patient, so its curve is the treat-none line at zero.')
+                )
             }
 
-            # Generate threshold sequence
-            thresholds <- private$.generateThresholds()
+            # Same resolution as .init() uses to scaffold the table columns, by
+            # construction: one helper, two callers (see .ruleStrategyLabel).
+            rule_label <- private$.ruleStrategyLabel()
 
+            if (tolower(rule_label) %in% tolower(c(model_names, "Treat All", "Treat None"))) {
+                private$.fatal(
+                    .("Duplicate Strategy Name"),
+                    paste(
+                        .fmt(.('The clinical decision rule label "{label}" duplicates a model or reference-strategy name.'), label = rule_label),
+                        .('Choose a unique rule label.')
+                    )
+                )
+            }
+            rule_label
+        },
+
+        .checkPredictions = function(predictions, model_name) {
+            # The GUI restricts this box to numeric columns, but a programmatic caller
+            # can still pass a factor or a character column. min() on a factor raises a
+            # bare R error before any notice can be shown, so reject it explicitly.
+            if (!is.numeric(predictions)) {
+                private$.fatal(
+                    .fmt(.('Not a numeric column: {model}'), model = model_name),
+                    paste(
+                        .fmt(.('Model "{model}" is a {class} column.'), model = model_name,
+                             class = paste(class(predictions), collapse = "/")),
+                        .('Decision curve analysis needs predicted probabilities between 0 and 1 as a numeric column; convert it before running the analysis, because a categorical column cannot express a predicted risk.')
+                    )
+                )
+            }
+
+            # (An "entirely missing" check used to sit here. It could not fire: every row of
+            # analysis_data is complete in every model column.)
+
+            # Validate that predictions are probabilities between 0 and 1. This range
+            # check cannot establish calibration; it only prevents raw score scales from
+            # being interpreted as clinically meaningful threshold probabilities.
+            pred_min <- min(predictions, na.rm = TRUE)
+            pred_max <- max(predictions, na.rm = TRUE)
+
+            if (pred_min < 0 || pred_max > 1) {
+                private$.fatal(
+                    .fmt(.('Invalid Probabilities: {model}'), model = model_name),
+                    paste(
+                        .fmt(.('Model "{model}" contains values outside 0 to 1 (min = {min}, max = {max}).'),
+                             model = model_name, min = sprintf("%.3f", pred_min), max = sprintf("%.3f", pred_max)),
+                        .('Decision curve analysis requires predicted probabilities for the clinical outcome and prediction horizon being evaluated, not raw scores, logits or linear predictors.'),
+                        .('Use model-based probabilities and assess their calibration separately in the target population; min-max scaling does not create calibrated risks.')
+                    )
+                )
+            }
+
+            # Warn if probabilities are suspiciously concentrated. The margin keeps a range of
+            # exactly 5% (0.35 - 0.30 = 0.04999999999999999) on the documented side.
+            if (pred_max - pred_min < 0.05 - 1e-9) {
+                private$.addNotice(
+                    type = "STRONG_WARNING",
+                    title = .fmt(.('Narrow Probability Range: {model}'), model = model_name),
+                    content = paste(
+                        .fmt(.('Model "{model}" has a very narrow probability range ({min} to {max}).'),
+                             model = model_name, min = sprintf("%.3f", pred_min), max = sprintf("%.3f", pred_max)),
+                        .('Decision curve analysis may not be informative with such limited variation (range below 5%); check model calibration and discrimination, because models with poor discrimination may not show clinical utility.')
+                    )
+                )
+            }
+        },
+
+        # One strategy's curve for the plots, with its bootstrap band when the plot draws one.
+        .strategyCurve = function(label, net_benefits, predictions, outcomes, thresholds, outcome_positive, seed) {
+            curve <- data.frame(
+                threshold = thresholds,
+                net_benefit = net_benefits,
+                model = label,
+                stringsAsFactors = FALSE
+            )
+
+            # Add confidence intervals if requested
+            if (private$.ciDrawn()) {
+                ci_results <- withr::with_seed(
+                    seed,
+                    private$.calculateBootstrapCI(
+                        predictions, outcomes, thresholds, outcome_positive,
+                        self$options$bootReps
+                    )
+                )
+                curve$ci_lower <- ci_results$lower
+                curve$ci_upper <- ci_results$upper
+                curve$sim_lower <- ci_results$sim_lower
+                curve$sim_upper <- ci_results$sim_upper
+            }
+            curve
+        },
+
+        # Every model's net benefit: `results` by model name, `curves` for the plots. Refuses a column that is not a risk.
+        .modelStrategies = function(analysis_data, outcomes, outcome_positive, model_vars, model_names, thresholds) {
             # Initialize results storage
             dca_results <- list()
             plot_data <- data.frame()
@@ -1717,55 +1738,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 model_var <- model_vars[i]
                 model_name <- model_names[i]
                 predictions <- analysis_data[[model_var]]
-
-                # The GUI restricts this box to numeric columns, but a programmatic caller
-                # can still pass a factor or a character column. min() on a factor raises a
-                # bare R error before any notice can be shown, so reject it explicitly.
-                if (!is.numeric(predictions)) {
-                    private$.fatal(
-                        .fmt(.('Not a numeric column: {model}'), model = model_name),
-                        paste(
-                            .fmt(.('Model "{model}" is a {class} column.'), model = model_name,
-                                 class = paste(class(predictions), collapse = "/")),
-                            .('Decision curve analysis needs predicted probabilities between 0 and 1 as a numeric column; convert it before running the analysis, because a categorical column cannot express a predicted risk.')
-                        )
-                    )
-                }
-
-                # (An "entirely missing" check used to sit here. It could not fire: every row of
-                # analysis_data is complete in every model column.)
-
-                # Validate that predictions are probabilities between 0 and 1. This range
-                # check cannot establish calibration; it only prevents raw score scales from
-                # being interpreted as clinically meaningful threshold probabilities.
-                pred_min <- min(predictions, na.rm = TRUE)
-                pred_max <- max(predictions, na.rm = TRUE)
-
-                if (pred_min < 0 || pred_max > 1) {
-                    private$.fatal(
-                        .fmt(.('Invalid Probabilities: {model}'), model = model_name),
-                        paste(
-                            .fmt(.('Model "{model}" contains values outside 0 to 1 (min = {min}, max = {max}).'),
-                                 model = model_name, min = sprintf("%.3f", pred_min), max = sprintf("%.3f", pred_max)),
-                            .('Decision curve analysis requires predicted probabilities for the clinical outcome and prediction horizon being evaluated, not raw scores, logits or linear predictors.'),
-                            .('Use model-based probabilities and assess their calibration separately in the target population; min-max scaling does not create calibrated risks.')
-                        )
-                    )
-                }
-
-                # Warn if probabilities are suspiciously concentrated. The margin keeps a range of
-                # exactly 5% (0.35 - 0.30 = 0.04999999999999999) on the documented side.
-                if (pred_max - pred_min < 0.05 - 1e-9) {
-                    private$.addNotice(
-                        type = "STRONG_WARNING",
-                        title = .fmt(.('Narrow Probability Range: {model}'), model = model_name),
-                        content = paste(
-                            .fmt(.('Model "{model}" has a very narrow probability range ({min} to {max}).'),
-                                 model = model_name, min = sprintf("%.3f", pred_min), max = sprintf("%.3f", pred_max)),
-                            .('Decision curve analysis may not be informative with such limited variation (range below 5%); check model calibration and discrimination, because models with poor discrimination may not show clinical utility.')
-                        )
-                    )
-                }
+                private$.checkPredictions(predictions, model_name)
 
                 # Optimized threshold calculations - vectorize when possible
                 net_benefits <- private$.calculateNetBenefitsVectorized(
@@ -1785,38 +1758,17 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     predictions = predictions
                 )
 
-                # Add to plot data
-                model_plot_data <- data.frame(
-                    threshold = thresholds,
-                    net_benefit = net_benefits,
-                    model = model_name,
-                    stringsAsFactors = FALSE
-                )
-
-                # Add confidence intervals if requested
-                if (private$.ciDrawn()) {
-                    # Own substream per model (see .bootSeed): this model's interval does not
-                    # depend on how many models precede it, nor the p-values below on whether
-                    # this box is ticked at all.
-                    ci_results <- withr::with_seed(
-                        private$.bootSeed(1L, i),
-                        private$.calculateBootstrapCI(
-                            predictions, outcomes, thresholds, outcome_positive,
-                            self$options$bootReps
-                        )
-                    )
-                    model_plot_data$ci_lower <- ci_results$lower
-                    model_plot_data$ci_upper <- ci_results$upper
-                    model_plot_data$sim_lower <- ci_results$sim_lower
-                    model_plot_data$sim_upper <- ci_results$sim_upper
-                }
-
-                plot_data <- rbind(plot_data, model_plot_data)
+                # Own substream per model (see .bootSeed): this model's interval does not
+                # depend on how many models precede it, nor the p-values below on whether
+                # this box is ticked at all.
+                plot_data <- rbind(plot_data, private$.strategyCurve(
+                    model_name, net_benefits, predictions, outcomes, thresholds, outcome_positive,
+                    seed = private$.bootSeed(1L, i)))
             }
+            list(results = dca_results, curves = plot_data)
+        },
 
-            # The last refusal is in the loop above.
-            private$.clearResults()
-
+        .referenceStrategies = function(outcomes, outcome_positive, thresholds) {
             # Calculate net benefit for treat all strategy
             treat_all_nb <- numeric(length(thresholds))
             treat_none_nb <- numeric(length(thresholds))
@@ -1828,8 +1780,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 treat_none_nb[j] <- private$.calculateTreatNoneNetBenefit()
             }
 
-            # Add reference strategies to plot data
-            ref_data <- rbind(
+            curves <- rbind(
                 data.frame(
                     threshold = thresholds,
                     net_benefit = treat_all_nb,
@@ -1843,53 +1794,35 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     stringsAsFactors = FALSE
                 )
             )
+            list(treat_all = treat_all_nb, curves = curves)
+        },
 
-            plot_data <- dplyr::bind_rows(plot_data, ref_data)
-            
-            # Add clinical decision rule if requested and provided
-            if (self$options$clinicalDecisionRule && !is.null(rule_data)) {
-                # Convert rule to numeric prediction (1 = intervene/recommend)
-                rule_pred <- as.numeric(rule_data == rule_positive)
+        .ruleStrategy = function(rule_data, rule_positive, rule_label, outcomes, outcome_positive, thresholds) {
+            # Convert rule to numeric prediction (1 = intervene/recommend)
+            rule_pred <- as.numeric(rule_data == rule_positive)
 
-                # Net benefit across thresholds
-                rule_net <- private$.calculateNetBenefitsVectorized(rule_pred, outcomes, thresholds, outcome_positive)
+            # Net benefit across thresholds
+            rule_net <- private$.calculateNetBenefitsVectorized(rule_pred, outcomes, thresholds, outcome_positive)
 
-                # `detailed_results`/`is_rule` removed: both were write-only (see the model
-                # loop above). `is_rule` in particular was present only on the rule entry and
-                # absent -- not FALSE -- on every model, so any future reader of it would have
-                # been wrong about every model.
-                dca_results[[rule_label]] <- list(
-                    net_benefits = rule_net,
-                    thresholds = thresholds,
-                    predictions = rule_pred
-                )
+            # `detailed_results`/`is_rule` removed: both were write-only (see the model
+            # loop above). `is_rule` in particular was present only on the rule entry and
+            # absent -- not FALSE -- on every model, so any future reader of it would have
+            # been wrong about every model.
+            result <- list(
+                net_benefits = rule_net,
+                thresholds = thresholds,
+                predictions = rule_pred
+            )
 
-                rule_plot_data <- data.frame(
-                    threshold = thresholds,
-                    net_benefit = rule_net,
-                    model = rule_label,
-                    stringsAsFactors = FALSE
-                )
+            # The rule is a strategy like any model and its curve carries the same
+            # sampling uncertainty; it used to be the only curve drawn without a band.
+            curve <- private$.strategyCurve(
+                rule_label, rule_net, rule_pred, outcomes, thresholds, outcome_positive,
+                seed = private$.bootSeed(2L))
+            list(result = result, curves = curve)
+        },
 
-                # The rule is a strategy like any model and its curve carries the same
-                # sampling uncertainty; it used to be the only curve drawn without a band.
-                if (private$.ciDrawn()) {
-                    rule_ci <- withr::with_seed(
-                        private$.bootSeed(2L),
-                        private$.calculateBootstrapCI(
-                            rule_pred, outcomes, thresholds, outcome_positive,
-                            self$options$bootReps
-                        )
-                    )
-                    rule_plot_data$ci_lower <- rule_ci$lower
-                    rule_plot_data$ci_upper <- rule_ci$upper
-                    rule_plot_data$sim_lower <- rule_ci$sim_lower
-                    rule_plot_data$sim_upper <- rule_ci$sim_upper
-                }
-
-                plot_data <- dplyr::bind_rows(plot_data, rule_plot_data)
-            }
-
+        .warnOnInversion = function(dca_results, outcomes, outcome_positive, rule_label) {
             # A column of risks for the OTHER level is a valid input that answers the wrong
             # question: scored against "none", a model with AUC 0.74 for the event read "Range of
             # Benefit: none" with no notice (IR-decisioncurve-03). Net benefit needs the
@@ -1932,7 +1865,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+        },
 
+        .warnOnSparsePositives = function(dca_results) {
             # Bootstrap intervals collapse where few patients are classified positive: in the
             # 2026-10-12 simulation (n = 80, ~10 events) 95% intervals covered 82% at 35% and 66%
             # at 40%, and a threshold no one reaches gives a zero-width interval at NB = 0. The
@@ -1956,23 +1891,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
             }
+        },
 
-            # Store results for plotting
-            private$.dcaResults <- dca_results
-            private$.plotData <- plot_data
-            private$.treatAllNB <- treat_all_nb
-            private$.prevalence <- prevalence
-            # The clinical impact plot is visible with either option on. Building its rates
-            # here also parses "Thresholds for table" in .run(), where the parser's notices are
-            # shown, so plot-only mode reports an unusable entry instead of silently drawing the
-            # default thresholds (Codex review, 2026-10-13).
-            if (self$options$calculateClinicalImpact || self$options$showClinicalImpactPlot)
-                private$.impactData <- private$.buildImpactData(
-                    dca_results, outcomes, outcome_positive, private$.parseSelectedThresholds())
-            # ... and publish them as image state so the renderers survive a render-only
-            # invocation (see .publishPlotStates).
-            private$.publishPlotStates()
-
+        .writeProcedureNotes = function(outcomes, outcome_var, outcome_positive, model_names, rule, rule_label, thresholds, complete_cases) {
             # Create procedure notes
             li <- function(label, value) paste0("<p><strong>", label, ":</strong> ", value, "</p>")
             procedure_notes <- paste0(
@@ -1986,12 +1907,12 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     li(.("Clinical Decision Rule"),
                        .fmt(.('{label} ({var} = {level})'),
                             label = private$.safeHtmlOutput(rule_label),
-                            var = private$.safeHtmlOutput(rule_var),
-                            level = private$.safeHtmlOutput(rule_positive)))
+                            var = private$.safeHtmlOutput(rule$var),
+                            level = private$.safeHtmlOutput(rule$positive)))
                 else "",
                 li(.("Sample Size"),
                    .fmt(.('{kept} complete cases; {excluded} of {total} rows excluded for missing required values'),
-                        kept = sum(complete_cases), excluded = n_excluded, total = length(complete_cases))),
+                        kept = sum(complete_cases), excluded = sum(!complete_cases), total = length(complete_cases))),
                 # The prevalence is not just reported: treat-all and every net benefit are built on
                 # it. Say so beside the number, where a case-control 50% is most likely to be
                 # noticed (IR-decisioncurve-01).
@@ -2011,7 +1932,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
 
             self$results$procedureNotes$setContent(procedure_notes)
+        },
 
+        .noteHighlight = function() {
             # .plotDCA draws the highlight only when min < max; say why it is missing otherwise.
             if (self$options$highlightRange && isTRUE(self$results$dcaPlot$visible) &&
                 self$options$highlightMin >= self$options$highlightMax) {
@@ -2026,7 +1949,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 )
             }
+        },
 
+        # Every table the options ask for, from the strategies stored in .dcaResults.
+        .fillTables = function(outcomes, outcome_positive) {
             # Warn once per run about "Thresholds for table" rows outside the analyzed
             # range. This used to be called only from .populateResultsTable(), so with the
             # results table switched off the four other tables that consume the same list
@@ -2113,12 +2039,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
             }
+        },
 
-            # Clinical interpretation: opt-in, and never written to the hidden panel (the reset at
-            # the top of .run() still empties it, so re-enabling it never shows a stale run).
-            if (isTRUE(self$options$showInterpretation))
-                private$.generateClinicalInterpretation()
-
+        .closingNotices = function(outcomes, outcome_positive, model_names, rule_label, thresholds) {
             # Apparent net benefit is not validated net benefit. The analysis is handed a
             # column of predicted risks and has no way to know whether they were fitted on
             # these same rows; for the common case of a marker developed on this dataset
@@ -2141,7 +2064,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Success Completion Notice
             n_models <- length(model_names)
-            n_cases <- sum(complete_cases)
+            n_cases <- length(outcomes)
             n_diseased_final <- sum(outcomes == outcome_positive)
             threshold_min <- min(thresholds) * 100
             threshold_max <- max(thresholds) * 100
@@ -2159,7 +2082,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 content = paste(
                     completion_lead,
                     .fmt(.('Outcome prevalence: {pct}% ({events}/{n}).'),
-                         pct = sprintf("%.1f", prevalence * 100), events = n_diseased_final, n = n_cases),
+                         pct = sprintf("%.1f", n_diseased_final / n_cases * 100), events = n_diseased_final, n = n_cases),
                     .fmt(.('Threshold range: {lo}% to {hi}%.'),
                          lo = sprintf("%.1f", threshold_min), hi = sprintf("%.1f", threshold_max)),
                     if (isTRUE(self$options$showBenefitRange) || isTRUE(self$options$showInterpretation))
@@ -2168,6 +2091,155 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .('Review the decision curves below.')
                 )
             )
+        },
+
+        # Main analysis function
+        .run = function() {
+
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
+            #   analysis; each one is a method of its own, with what it needs as arguments.
+            # jamovi reuses this R6 object across run cycles, so the notice list survives
+            # from one run to the next. Without this reset every notice is re-appended on
+            # each option change and the panel fills with duplicates.
+            private$.noticeList <- list()
+            private$.plotThinning <- NULL
+            private$.outcomePositive <- NULL
+
+            # Clear the previous run's analysis state, which the five .plot* renderers read directly.
+            private$.dcaResults <- NULL
+            private$.plotData <- NULL
+            private$.treatAllNB <- NULL
+            private$.prevalence <- NULL
+            private$.impactData <- NULL
+            private$.analysisOutcomes <- NULL
+            # Never serve a pairwise bootstrap from a previous data set or option set.
+            private$.bootCompCache <- list()
+
+            # Show instructions if needed
+            if (is.null(self$options$outcome) || is.null(self$options$models) ||
+                length(self$options$models) == 0) {
+                private$.clearResults(clear_tables = TRUE)
+                private$.showInstructions()
+                return()
+            }
+
+            # Hide instructions when analysis can proceed. The matching setVisible(TRUE)
+            # lives in the guard above: without it the panel stayed hidden for the rest of
+            # the session once one analysis had succeeded, so a user who then cleared the
+            # outcome variable was left with a blank pane and no guidance.
+            self$results$instructions$setVisible(FALSE)
+
+            # No positive level chosen yet. allowNone stops jamovi pre-selecting the first level,
+            # which is usually the non-event ("No", "0"), so this is the state every new analysis
+            # starts in: unconfigured, not an error (review guide section 25). List the levels and stop.
+            if (private$.levelUnset(self$options$outcomePositive)) {
+                private$.clearResults(clear_tables = TRUE)
+                private$.askForPositiveLevel()
+                return()
+            }
+
+            # Fix the RNG for every bootstrap in this run. Unseeded, the same data and the
+            # same options gave a different confidence interval and a different p-value on
+            # each run: across eight identical reruns at the default 1000 replications the
+            # comparison p-value moved between 0.030 and 0.060 and the 95% CI crossed zero
+            # in two of them. A clinician who reruns an analysis must get the same numbers.
+            # withr::local_seed() restores the caller's RNG state when .run() exits, so neither an
+            # R-API user's stream nor the next analysis in the shared jamovi process is disturbed.
+            # This is the floor: each bootstrap consumer additionally re-seeds its own substream
+            # via private$.bootSeed(), so one consumer cannot shift another's draws.
+            withr::local_seed(private$.seedValue())
+
+            private$.checkPackages()
+
+            # Get data and variables
+            outcome_var <- self$options$outcome
+            outcome_positive <- self$options$outcomePositive
+            model_vars <- self$options$models
+
+            model_names <- private$.checkedModelNames(model_vars)
+            rule <- private$.selectedRule(outcome_var)
+
+            rows <- private$.completeRows(self$data, outcome_var, model_vars, rule$var)
+            complete_cases <- rows$complete
+
+            # Filter data to complete cases
+            analysis_data <- rows$data[complete_cases, ]
+            outcomes <- analysis_data[[outcome_var]]
+            private$.analysisOutcomes <- outcomes
+
+            private$.noteSampleSize(complete_cases)
+            private$.checkOutcome(outcomes, outcome_var, outcome_positive)
+
+            # Persist the validated level so every downstream table and plot uses the same
+            # definition of the event.
+            private$.outcomePositive <- outcome_positive
+
+            # Event count, not just row count: the guards key on n and on prevalence, so a
+            # cohort of 110 patients with 6 events (5.5% prevalence) cleared both and was
+            # reported as a clean success -- yet every threshold's net benefit rests on those
+            # six true positives. Deliberately placed AFTER the insufficient-cases guard above:
+            # raised before it, this fired on runs that were being refused anyway and told a
+            # user whose analysis had already stopped that it also had too few events.
+            # (Called after the positive level is validated above, so a run refused for a
+            # non-binary outcome is not also told about its class counts.)
+            private$.warnOnLowEventCount(rows$data, outcome_var, complete_cases)
+            private$.warnOnLowNonEventCount(outcomes, outcome_positive)
+
+            n_diseased <- sum(outcomes == outcome_positive)
+            private$.noteOutcomeRate(n_diseased, length(outcomes))
+
+            rule_label <- if (!is.null(rule))
+                private$.checkedRuleLabel(analysis_data[[rule$var]], rule, model_names)
+
+            # Generate threshold sequence
+            thresholds <- private$.generateThresholds()
+
+            models <- private$.modelStrategies(
+                analysis_data, outcomes, outcome_positive, model_vars, model_names, thresholds)
+            dca_results <- models$results
+
+            # The last refusal is in .modelStrategies(), above.
+            private$.clearResults()
+
+            reference <- private$.referenceStrategies(outcomes, outcome_positive, thresholds)
+            plot_data <- dplyr::bind_rows(models$curves, reference$curves)
+            if (!is.null(rule)) {
+                rule_strategy <- private$.ruleStrategy(
+                    analysis_data[[rule$var]], rule$positive, rule_label, outcomes, outcome_positive, thresholds)
+                dca_results[[rule_label]] <- rule_strategy$result
+                plot_data <- dplyr::bind_rows(plot_data, rule_strategy$curves)
+            }
+
+            private$.warnOnInversion(dca_results, outcomes, outcome_positive, rule_label)
+            private$.warnOnSparsePositives(dca_results)
+
+            # Store results for plotting
+            private$.dcaResults <- dca_results
+            private$.plotData <- plot_data
+            private$.treatAllNB <- reference$treat_all
+            private$.prevalence <- n_diseased / length(outcomes)
+            # The clinical impact plot is visible with either option on. Building its rates
+            # here also parses "Thresholds for table" in .run(), where the parser's notices are
+            # shown, so plot-only mode reports an unusable entry instead of silently drawing the
+            # default thresholds (Codex review, 2026-10-13).
+            if (self$options$calculateClinicalImpact || self$options$showClinicalImpactPlot)
+                private$.impactData <- private$.buildImpactData(
+                    dca_results, outcomes, outcome_positive, private$.parseSelectedThresholds())
+            # ... and publish them as image state so the renderers survive a render-only
+            # invocation (see .publishPlotStates).
+            private$.publishPlotStates()
+
+            private$.writeProcedureNotes(outcomes, outcome_var, outcome_positive, model_names, rule, rule_label,
+                                         thresholds, complete_cases)
+            private$.noteHighlight()
+            private$.fillTables(outcomes, outcome_positive)
+
+            # Clinical interpretation: opt-in, and never written to the hidden panel (the reset at
+            # the top of .run() still empties it, so re-enabling it never shows a stale run).
+            if (isTRUE(self$options$showInterpretation))
+                private$.generateClinicalInterpretation()
+
+            private$.closingNotices(outcomes, outcome_positive, model_names, rule_label, thresholds)
 
             # Render all collected notices as HTML
             private$.renderNotices()

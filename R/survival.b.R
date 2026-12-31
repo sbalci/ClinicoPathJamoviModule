@@ -319,6 +319,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 .fmt(.("In the {group} group, cumulative incidence first reached 50% at the final observation. The median is withheld because this crossing depends on a single event."), group = group)
             },
             .coxNonEstLevels = NULL,
+            # TRUE until .startResults() has run: messages are held back, because a refused
+            # run must not show its warnings over the previous results.
+            .checking = FALSE,
+            .heldMessages = list(),
             # TRUE below 10 events: descriptive output runs, models suppressed.
             .lowEventCount = FALSE,
             # TRUE only once the bootstrap table holds results; the REMARK panel
@@ -336,6 +340,11 @@ survivalClass <- if (requireNamespace('jmvcore'))
             .plotBy = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$by,
 
             .addHtmlMessage = function(type, title, message) {
+                # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
+                if (private$.checking) {
+                    private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
+                    return(invisible(NULL))
+                }
                 output_name <- switch(type,
                     "strongWarning" = "strongWarnings",
                     "warning" = "warnings",
@@ -520,11 +529,92 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 c("exp", "weibull", "lnorm", "llogis", "gamma", "gengamma", "gompertz")
             },
 
+            # Levels of the explanatory variable in the order every table uses; NULL when it is not a
+            # factor, because .init() sees no rows and cannot know its values.
+            .explanatoryLevels = function() {
+                name <- self$options$explanatory
+                if (is.null(name) || !name %in% names(self$data)) return(NULL)
+                levels(private$.sourceColumn(name))
+            },
+
+            # The rows of a table as c(key = label), from the options and the groups alone.
+            .personTimeRows = function(groups, bounds, last = NULL) {
+                starts <- c(0, bounds)
+                ends <- c(paste0("-", bounds), if (is.null(last)) "+" else paste0("-", last))
+                c(overall = if (isTRUE(self$options$uselandmark)) .("Overall (from landmark)") else .("Overall (0-max)"),
+                  if (length(groups)) stats::setNames(
+                      .pasteT(.("Group: {group}"), group = .rocLabel(groups, note = FALSE)), paste0("group:", groups)),
+                  if (length(bounds)) stats::setNames(
+                      paste0(starts, ends), paste0("from:", starts)))
+            },
+            .intervalBounds = function() {
+                bounds <- suppressWarnings(as.numeric(private$.intervalsTyped()))
+                sort(unique(bounds[is.finite(bounds) & bounds > 0]))
+            },
+            .intervalsTyped = function() {
+                typed <- unlist(strsplit(self$options$time_intervals, "[,[:space:]]+"))
+                typed[nzchar(typed)]
+            },
+            .parametricRows = function(groups) {
+                dist <- self$options$parametric_distribution
+                pars <- if (identical(dist, "survspline"))
+                    paste0("gamma", seq(0L, as.integer(self$options$spline_knots) + 1L))
+                    else flexsurv::flexsurv.dists[[dist]]$pars
+                compared <- if (isTRUE(self$options$parametric_covariates)) groups[-1]
+                c(stats::setNames(pars, pars),
+                  if (length(compared)) stats::setNames(
+                      .rocLabel(paste0(self$options$explanatory, ": ", compared), note = FALSE), paste0(".grp", compared)))
+            },
+            # The requested risk groups. A model of the groups alone predicts one survival per group,
+            # so it cannot give more of them; any other shortfall shows only after the fit.
+            .calibrationRows = function(groups) {
+                n <- self$options$calibration_ngroups
+                groups_only <- !isTRUE(self$options$stratified_cox) &&
+                    !(isTRUE(self$options$rcs_analysis) && !is.null(self$options$rcs_variable)) &&
+                    !(isTRUE(self$options$age_adjustment) && !is.null(self$options$age_variable))
+                if (groups_only && !is.null(groups)) n <- min(n, length(groups))
+                quantiles <- paste0("Q", seq_len(n), recycle0 = TRUE)
+                stats::setNames(quantiles, quantiles)
+            },
+
+            .layoutTable = function(table_name, rows) {
+                table <- self$results[[table_name]]
+                label_col <- names(table$columns)[1]
+                .layoutRows(table, names(rows), lapply(unname(rows), function(x) stats::setNames(list(x), label_col)))
+            },
+
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per group, parameter,
+            #   risk group or time interval is laid out here from .init(), and .run() fills it with setRow()
+            # `blank` starts a run: same rows, no value or footnote of the run before.
+            .layoutKnownRows = function(blank = FALSE) {
+                o <- self$options
+                groups <- private$.explanatoryLevels()
+                rows <- list(
+                    personTimeTable = if (isTRUE(o$person_time))
+                        private$.personTimeRows(groups, private$.intervalBounds()),
+                    ageStandardizationTable = if (isTRUE(o$age_adjustment) && isTRUE(o$age_standardization) &&
+                                                  !is.null(o$age_variable) && !is.null(groups))
+                        stats::setNames(.rocLabel(groups, note = FALSE), groups),
+                    calibrationGroupTable = if (isTRUE(o$calibration_curves)) private$.calibrationRows(groups),
+                    parametricModelSummary = if (isTRUE(o$use_parametric)) private$.parametricRows(groups)
+                )
+                for (table_name in names(rows)) {
+                    table <- self$results[[table_name]]
+                    if (blank) .deleteTableRows(table)
+                    private$.layoutTable(table_name, rows[[table_name]])
+                    if (blank) {
+                        cells <- names(table$columns)[-1]
+                        for (key in table$rowKeys)
+                            table$setRow(rowKey = key, values = stats::setNames(rep(list(""), length(cells)), cells))
+                    }
+                }
+            },
+
             .init = function() {
                 .initEventRecodeTable(self$results$eventRecodeTable, self$options)
-                self$results$cifTable$setVisible(FALSE)
-                # Result visibility is declared in survival.r.yaml. The only
-                # imperative visibility here is the dynamic onboarding panel.
+                private$.layoutKnownRows()
+                # Result visibility is declared in survival.r.yaml. The only imperative visibility
+                # here is the onboarding panel and an outcome that declares competing risks.
                 missing_required_input <-
                     is.null(self$options$outcome) ||
                     is.null(self$options$explanatory) ||
@@ -541,6 +631,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     private$.todo()
                 } else {
                     self$results$todo$setVisible(FALSE)
+                    if (private$.outcomeDeclaresCompeting()) private$.showCompetingRiskTables(TRUE)
                 }
 
                 # Calibration metrics: all four rows up front; the time point is
@@ -762,6 +853,27 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     isTRUE(private$.eventRecode$has_competing) ||
                     (isTRUE(self$options$multievent) &&
                          identical(self$options$analysistype, "compete"))
+            },
+
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the .r.yaml decides from the options; this
+            #   follows only an outcome that arrives with competing risks, from .init() and after every reject()
+            # hidden-result: cifTable the outcome variable can declare competing risks (outcomeorganizer hand-off)
+            # hidden-result: survTable a competing-risk outcome has no Kaplan-Meier survival to list
+            # hidden-result: survTableSummary it retells survTable
+            .showCompetingRiskTables = function(competing) {
+                self$results$cifTable$setVisible(isTRUE(self$options$cif_all_causes) && competing)
+                self$results$survTable$setVisible(!competing)
+                self$results$survTableSummary$setVisible(isTRUE(self$options$showSummaries) && !competing)
+            },
+
+            # The Censored/Event/Competing outcome of .defineEventIndicator(), told from its levels alone.
+            .outcomeDeclaresCompeting = function() {
+                name <- self$options$outcome
+                if (is.null(name) || !name %in% names(self$data) || isTRUE(self$options$multievent)) return(FALSE)
+                states <- c("Censored", "Event", "Competing")
+                level <- self$options$outcomeLevel
+                setequal(levels(private$.sourceColumn(name)), states) &&
+                    (is.null(level) || !nzchar(level) || level %in% states)
             },
 
             .competingRiskPlotRefusal = function(feature, ggtheme = NULL) {
@@ -1102,13 +1214,6 @@ survivalClass <- if (requireNamespace('jmvcore'))
                           landmark = sprintf("%.2f", landmark)
                       ))
                   }
-
-                  self$results$medianTable$setNote("landmark_cohort",
-                      .fmt(.("Landmark analysis at {time} {unit}: {n} patients excluded (follow-up ended at or before the landmark) and {missing} with missing time. All estimates are conditional on being event-free at the landmark and are not comparable with unlandmarked survival times."),
-                          time = landmark,
-                          unit = .timeUnitWord(self$options$timetypeoutput),
-                          n = applied$n_excluded,
-                          missing = applied$n_missing))
                 }
 
                 # Time Dependent Covariate ----
@@ -1168,6 +1273,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 # reached survfit() and surfaced as its "data set has no non-missing observations".
                 if (nrow(cleanData) == 0)
                     jmvcore::reject(.("No complete records remain after applying the selected variables and landmark restriction."))
+
+                # Every check has passed: from here on results are written.
+                private$.startResults()
+                if (self$options$uselandmark)
+                  self$results$medianTable$setNote("landmark_cohort",
+                      .fmt(.("Landmark analysis at {time} {unit}: {n} patients excluded (follow-up ended at or before the landmark) and {missing} with missing time. All estimates are conditional on being event-free at the landmark and are not comparable with unlandmarked survival times."),
+                          time = landmark,
+                          unit = .timeUnitWord(self$options$timetypeoutput),
+                          n = applied$n_excluded,
+                          missing = applied$n_missing))
 
                 # An Ordinal column would give unlabelled contr.poly rows, and a
                 # level left without patients would silently re-base the contrast.
@@ -1275,16 +1390,15 @@ survivalClass <- if (requireNamespace('jmvcore'))
             .resetRunOutputs = function() {
                 dyn_tables <- c(
                     "medianTable", "coxTable", "survTable", "cifTable",
-                    "rmstTable", "personTimeTable", "pairwiseTable",
+                    "rmstTable", "pairwiseTable",
                     "residualsTable", "cox_phTable", "ageAdjustedCoxTable",
-                    "ageInteractionTable", "ageTimeScaleTable",
-                    "ageStandardizationTable", "calibrationGroupTable",
-                    "parametricModelSummary"
+                    "ageInteractionTable", "ageTimeScaleTable"
                 )
                 for (tb in dyn_tables) {
                     if (!is.null(self$results[[tb]]))
                         .deleteTableRows(self$results[[tb]])
                 }
+                private$.layoutKnownRows(blank = TRUE)
                 if (self$results$weightedLogRankTable$rowCount > 0) {
                     for (rn in seq_len(self$results$weightedLogRankTable$rowCount))
                         self$results$weightedLogRankTable$setRow(rowNo = rn, values = list(
@@ -1333,10 +1447,23 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 }
             },
 
-            # Main Run Function (Refactored) ----
-            .prepareSurvivalRun = function() {
+            # The only place that empties the results. .cleandata() calls it after its last check,
+            # .prepareSurvivalRun() when there is nothing to analyze.
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): every reject() comes before
+            #   the first write, so a refused run leaves the previous results for jamovi to grey
+            .startResults = function() {
+                if (!private$.checking) return(invisible(NULL))
+                private$.checking <- FALSE
                 private$.resetRunOutputs()
                 .populateSurvivalTable(self$results$remarkItems, data.frame())
+                private$.initializeMessageOutputs()
+                for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+                private$.heldMessages <- list()
+                invisible(NULL)
+            },
+
+            # Main Run Function (Refactored) ----
+            .prepareSurvivalRun = function() {
 
                 # Reset cached data for this analysis cycle
                 private$.cachedGetData <- NULL
@@ -1346,8 +1473,12 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 private$.coxNonEstLevels <- NULL
                 private$.bootstrapRan <- FALSE
 
-                # Reset notice outputs so notices don't accumulate across runs
-                private$.initializeMessageOutputs()
+                private$.checking <- TRUE
+                private$.heldMessages <- list()
+                on.exit({
+                    if (private$.checking) private$.eventRecode <- NULL   # refused: not the coding of what is shown
+                    private$.checking <- FALSE
+                }, add = TRUE)
 
                 # Keep the onboarding panel for the initial no-variable state.
                 # Once variables have been supplied, let jmvcore::reject()
@@ -1362,6 +1493,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             is.null(self$options$fudate)))
 
                 if (missing_required_input) {
+                    private$.startResults()
                     private$.todo()
                     self$results$todo$setVisible(TRUE)
                     return()
@@ -1369,14 +1501,14 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                 private$.validateInputs()
 
+                # Get Clean Data ----
+                results <- private$.cleandata()
+
                 # Populate subtitle with explanatory variable (Preformatted: no HTML escaping)
                 if (!is.null(self$options$explanatory)) {
                     subtitle_text <- .pasteT(.("Survival Analysis - {variable}"), variable = self$options$explanatory)
                     self$results$subtitle$setContent(subtitle_text)
                 }
-
-                # Get Clean Data ----
-                results <- private$.cleandata()
 
                 # Always disclose how the outcome was recoded. A silent recode is a
                 # clinical-safety hazard: the reader of a survival curve cannot otherwise
@@ -1668,6 +1800,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             "lowevents",
                             .("Calibration curves suppressed: fewer than 10 events."))
                     }
+                    # The reason belongs to the blank risk-group rows as well.
+                    for (key in c("cr", "unavailable", "lowevents", "strata_required", "strata_not_found", "constant_strata"))
+                        self$results$calibrationGroupTable$setNote(key, self$results$calibrationTable$notes[[key]]$note)
                 }
                 private$.checkpoint()
 
@@ -2309,12 +2444,57 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
             ## Cox Regression Function ----
             ,
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .cox() only orders the phases; each
+            #   phase below is a helper with its inputs as arguments (no method over 350 lines)
             .cox = function(results) {
                 ### Cox Regression ----
-                
+
                 if (private$.isCompetingRisk()) return()
 
+                input <- private$.coxInput(results)
+                if (is.null(input)) return()
+                mydata <- input$data
+                myfactor <- input$group
+                strata_var <- input$strata$key
 
+                private$.noteCoxEventsPerVariable(mydata, input$outcome, myfactor)
+                tCox <- private$.fitCoxTable(mydata, input$response, myfactor)
+                check <- private$.checkCoxConvergence(mydata, input$response, myfactor)
+                narrative_model <- check$model
+                diverged <- check$diverged
+
+                # Manually calculate and override stratified HRs if strata requested
+                strat_applied <- FALSE
+                if (!is.null(strata_var) && strata_var %in% names(mydata)) {
+                    rows <- private$.stratifyCoxRows(tCox, mydata, input$response, myfactor, strata_var, diverged)
+                    strat_applied <- rows$applied
+                    diverged <- rows$diverged
+                    metrics <- private$.stratifyCoxMetrics(rows$tCox, mydata, input$response, myfactor, input$strata,
+                                                           strat_applied, input$n_before_strata)
+                    tCox <- metrics$tCox
+                    if (!is.null(metrics$model)) narrative_model <- metrics$model
+                }
+
+                nonest_levels <- private$.nonEstimableCoxLevels(mydata, input$outcome, myfactor, diverged)
+                tCox <- private$.blankCoxLevels(tCox, myfactor, nonest_levels)
+                private$.keepCoxNarrative(narrative_model, mydata, myfactor, nonest_levels)
+
+                # Restore original variable names in Cox regression table
+                if (!is.null(tCox[[1]]) && nrow(tCox[[1]]) > 0) {
+                    labelled_data <- private$.getData()
+                    original_names_mapping <- labelled_data$original_names_mapping
+                    tCox[[1]] <- .restoreOriginalNamesInSurvivalTable(tCox[[1]], original_names_mapping)
+                }
+
+                private$.publishCoxMetrics(tCox, nonest_levels)
+                private$.fillCoxTable(tCox)
+                private$.publishCoxSummary(tCox, strat_applied, input$strata)
+                if (self$options$ph_cox || self$options$residual_diagnostics)
+                    private$.publishCoxDiagnostics(input, results$name3explanatory)
+            },
+
+            # The cleaned rows, names and strata of the Cox model; NULL when it cannot be fitted (the table says why).
+            .coxInput = function(results) {
                 mytime <- results$name1time
                 mytime <- jmvcore::constructFormula(terms = mytime)
 
@@ -2336,9 +2516,8 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                 n_before_strata <- nrow(mydata)
                 strata_info <- private$.coxStrata(mydata, myfactor, "coxTable")
-                if (is.null(strata_info)) return()
+                if (is.null(strata_info)) return(NULL)
                 mydata <- strata_info$data
-                strata_var <- strata_info$key
 
                 private$.checkpoint()
 
@@ -2347,9 +2526,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         "single_group",
                         .("Cox regression requires at least two observed groups. Descriptive survival results remain available.")
                     )
-                    return()
+                    return(NULL)
                 }
+                list(data = mydata, time = mytime, outcome = myoutcome, group = myfactor, response = myformula,
+                     strata = strata_info, n_before_strata = n_before_strata)
+            },
 
+            .noteCoxEventsPerVariable = function(mydata, myoutcome, myfactor) {
                 # EPV (events per variable) check
                 n_events_cox <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
                 n_levels <- length(unique(mydata[[myfactor]])) - 1  # df for factor
@@ -2363,10 +2546,11 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             sprintf(.("Events per variable = %.1f (< 10). Cox model may be unstable; interpret hazard ratios with caution."), epv))
                     }
                 }
+            },
 
-                # Always use unstratified factors for finalfit to prevent 'not found' or C-stack errors
-                explanatory_formula <- myfactor
-
+            # finalfit's table and metrics line. Always unstratified factors: a strata() term gives finalfit
+            # 'not found' or C-stack errors.
+            .fitCoxTable = function(mydata, myformula, explanatory_formula) {
                 # cont_cut = 0 is load-bearing: it stops finalfit re-deriving a
                 # coding of its own. .cleandata() has already applied finalfit's
                 # own < 5 distinct values rule to the shared column, so every
@@ -2390,7 +2574,12 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         private$.explanatoryCoercedLevels
                     )
                 )
+                tCox
+            },
 
+            # The same model fitted directly: finalfit hides its warnings. Returns the model and the terms
+            # whose estimates diverged.
+            .checkCoxConvergence = function(mydata, myformula, explanatory_formula) {
                 # Cox model convergence check (capture warnings for monotone likelihood / divergence)
                 cox_narrative_model <- NULL
                 cox_conv_warnings <- character(0)
@@ -2424,100 +2613,110 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     self$results$coxTable$setNote("convergence_skipped",
                         .("Cox convergence check could not be performed. Review model metrics carefully."))
                 })
+                list(model = cox_narrative_model, diverged = cox_diverged_terms)
+            },
 
-                # Manually calculate and override stratified HRs if strata requested
+            # Replaces the table's hazard ratios by the stratified ones, matched level by level.
+            .stratifyCoxRows = function(tCox, mydata, myformula, explanatory_formula, strata_var, cox_diverged_terms) {
                 strat_applied <- FALSE
-                if (!is.null(strata_var) && strata_var %in% names(mydata)) {
-                    factors_list <- trimws(unlist(strsplit(explanatory_formula, "\\+")))
-                    for (var in factors_list) {
-                        strat_warnings <- character(0)
-                        strat_form <- .asSurvivalFormula(paste(myformula, "~", var, "+ strata(", jmvcore::composeTerm(strata_var), ")"))
-                        strat_mod <- try(withCallingHandlers(
-                            survival::coxph(strat_form, data = mydata),
-                            warning = function(w) {
-                                strat_warnings <<- c(strat_warnings, conditionMessage(w))
-                                invokeRestart("muffleWarning")
+                factors_list <- trimws(unlist(strsplit(explanatory_formula, "\\+")))
+                for (var in factors_list) {
+                    strat_warnings <- character(0)
+                    strat_form <- .asSurvivalFormula(paste(myformula, "~", var, "+ strata(", jmvcore::composeTerm(strata_var), ")"))
+                    strat_mod <- try(withCallingHandlers(
+                        survival::coxph(strat_form, data = mydata),
+                        warning = function(w) {
+                            strat_warnings <<- c(strat_warnings, conditionMessage(w))
+                            invokeRestart("muffleWarning")
+                        }
+                    ), silent = TRUE)
+                    if (!inherits(strat_mod, "try-error")) {
+                        mod_sum <- summary(strat_mod)
+                        coefs <- mod_sum$coefficients
+                        cis <- mod_sum$conf.int
+                        strat_conv_fail <- .coxConvergenceFailures(strat_warnings)
+                        for (i in seq_len(nrow(coefs))) {
+                            term_name <- rownames(coefs)[i]
+                            cf_i <- coefs[i, 1]
+                            se_i <- coefs[i, 3]
+                            is_div <- !is.finite(cf_i) || abs(cf_i) > 15 || !is.finite(se_i) || se_i > 15 ||
+                                !is.finite(cis[i, 3]) || !is.finite(cis[i, 4]) ||
+                                (length(strat_conv_fail) > 0 && abs(cf_i) > 10)
+                            if (is_div) {
+                                cox_diverged_terms <- unique(c(cox_diverged_terms, term_name))
                             }
-                        ), silent = TRUE)
-                        if (!inherits(strat_mod, "try-error")) {
-                            mod_sum <- summary(strat_mod)
-                            coefs <- mod_sum$coefficients
-                            cis <- mod_sum$conf.int
-                            strat_conv_fail <- .coxConvergenceFailures(strat_warnings)
-                            for (i in seq_len(nrow(coefs))) {
-                                term_name <- rownames(coefs)[i]
-                                cf_i <- coefs[i, 1]
-                                se_i <- coefs[i, 3]
-                                is_div <- !is.finite(cf_i) || abs(cf_i) > 15 || !is.finite(se_i) || se_i > 15 ||
-                                    !is.finite(cis[i, 3]) || !is.finite(cis[i, 4]) ||
-                                    (length(strat_conv_fail) > 0 && abs(cf_i) > 10)
-                                if (is_div) {
-                                    cox_diverged_terms <- unique(c(cox_diverged_terms, term_name))
-                                }
-                                hr <- sprintf("%.2f", cis[i, 1])
-                                lower <- sprintf("%.2f", cis[i, 3])
-                                upper <- sprintf("%.2f", cis[i, 4])
-                                pval <- coefs[i, 5]
-                                formatted_hr <- if (is_div) "" else sprintf("%s (%s-%s, %s)", hr, lower, upper, .pValueText(pval))
-                                level_name <- .stripPrefix(term_name, var)
-                                var_col <- as.character(tCox[[1]][, 1])
-                                var_col[var_col == ""] <- NA_character_
-                                for (k in seq_along(var_col))
-                                    if (is.na(var_col[k]) && k > 1) var_col[k] <- var_col[k - 1]
+                            hr <- sprintf("%.2f", cis[i, 1])
+                            lower <- sprintf("%.2f", cis[i, 3])
+                            upper <- sprintf("%.2f", cis[i, 4])
+                            pval <- coefs[i, 5]
+                            formatted_hr <- if (is_div) "" else sprintf("%s (%s-%s, %s)", hr, lower, upper, .pValueText(pval))
+                            level_name <- .stripPrefix(term_name, var)
+                            var_col <- as.character(tCox[[1]][, 1])
+                            var_col[var_col == ""] <- NA_character_
+                            for (k in seq_along(var_col))
+                                if (is.na(var_col[k]) && k > 1) var_col[k] <- var_col[k - 1]
 
-                                idx <- which(var_col == var &
-                                             as.character(tCox[[1]][, 2]) == level_name)
-                                if (length(idx) >= 1) {
-                                    tCox[[1]][idx[1], 4] <- formatted_hr
-                                    tCox[[1]][idx[1], 5] <- formatted_hr
-                                    strat_applied <- TRUE
-                                }
-                            }
-                            if (length(strat_conv_fail) > 0 || length(cox_diverged_terms) > 0) {
-                                self$results$coxTable$setNote("convergence",
-                                    .("Stratified Cox model did not converge cleanly or showed monotone likelihood / complete separation. Divergent hazard ratios, confidence intervals, and p-values are withheld; compare groups with the log-rank or pairwise tests."))
+                            idx <- which(var_col == var &
+                                         as.character(tCox[[1]][, 2]) == level_name)
+                            if (length(idx) >= 1) {
+                                tCox[[1]][idx[1], 4] <- formatted_hr
+                                tCox[[1]][idx[1], 5] <- formatted_hr
+                                strat_applied <- TRUE
                             }
                         }
-                    }
-                    
-                    # Update model metrics for multivariable stratified model
-                    multi_form <- .asSurvivalFormula(paste(myformula, "~", explanatory_formula, "+ strata(", jmvcore::composeTerm(strata_var), ")"))
-                    multi_mod <- try(survival::coxph(multi_form, data = mydata), silent = TRUE)
-                    if (!inherits(multi_mod, "try-error") && isTRUE(strat_applied)) {
-                        cox_narrative_model <- multi_mod
-                        s_multi <- summary(multi_mod)
-                        conc_str <- if (!is.null(s_multi$concordance)) {
-                            .pasteT(.("Concordance = {value} (SE = {se})"),
-                                 value = round(unname(s_multi$concordance[1]), 3),
-                                 se = round(unname(s_multi$concordance[2]), 3))
-                        } else ""
-                        rsq_str <- if (!is.null(s_multi$rsq)) {
-                            sprintf(.("R-square = %s ( Max possible = %s )"),
-                                    round(s_multi$rsq[1], 3),
-                                    round(s_multi$rsq[2], 3))
-                        } else ""
-                        lrt_p <- s_multi$logtest["pvalue"]
-                        lrt_str <- .pasteT(.("Likelihood ratio test = {stat} (df = {df}, {p})"),
-                                        stat = round(unname(s_multi$logtest["test"]), 2),
-                                        df = as.integer(round(s_multi$logtest["df"])),
-                                        p = .pValueText(unname(lrt_p)))
-                        # The column holds the stratified estimate now; its title says so.
-                        self$results$coxTable$getColumn("HR_univariable")$setTitle(.("HR (stratified)"))
-                        strat_counts <- .pasteT(
-                            .("Number in dataframe = {nData}, Number in model = {nModel}, Missing = {nMissing}, Number of events = {nEvents}"),
-                            nData = n_before_strata, nModel = s_multi$n,
-                            nMissing = n_before_strata - s_multi$n, nEvents = s_multi$nevent)
-                        # Absent metrics ("") are dropped, not left as ", , ". .pasteT, not .fmt:
-                        # a strata name with braces must stay literal.
-                        strat_metrics <- paste(Filter(nzchar, c(strat_counts, conc_str, rsq_str, lrt_str)), collapse = ", ")
-                        tCox[[2]][[1]] <- .pasteT(.("Stratified by {strata}: {metrics}"),
-                                               strata = htmltools::htmlEscape(strata_info$label), metrics = strat_metrics)
-                    } else if (!isTRUE(strat_applied)) {
-                        # Never claim stratification that was not applied.
-                        tCox[[2]][[1]] <- .pasteT(.("NOT stratified (the stratified estimates could not be matched to the table) - {v1}"), v1 = tCox[[2]][[1]])
+                        if (length(strat_conv_fail) > 0 || length(cox_diverged_terms) > 0) {
+                            self$results$coxTable$setNote("convergence",
+                                .("Stratified Cox model did not converge cleanly or showed monotone likelihood / complete separation. Divergent hazard ratios, confidence intervals, and p-values are withheld; compare groups with the log-rank or pairwise tests."))
+                        }
                     }
                 }
+                list(tCox = tCox, applied = strat_applied, diverged = cox_diverged_terms)
+            },
 
+            # Replaces the metrics line by the stratified model's; `model` stays NULL when that model is not the
+            # one shown.
+            .stratifyCoxMetrics = function(tCox, mydata, myformula, explanatory_formula, strata_info,
+                                           strat_applied, n_before_strata) {
+                strata_var <- strata_info$key
+                # Update model metrics for multivariable stratified model
+                multi_form <- .asSurvivalFormula(paste(myformula, "~", explanatory_formula, "+ strata(", jmvcore::composeTerm(strata_var), ")"))
+                multi_mod <- try(survival::coxph(multi_form, data = mydata), silent = TRUE)
+                if (!inherits(multi_mod, "try-error") && isTRUE(strat_applied)) {
+                    s_multi <- summary(multi_mod)
+                    conc_str <- if (!is.null(s_multi$concordance)) {
+                        .pasteT(.("Concordance = {value} (SE = {se})"),
+                             value = round(unname(s_multi$concordance[1]), 3),
+                             se = round(unname(s_multi$concordance[2]), 3))
+                    } else ""
+                    rsq_str <- if (!is.null(s_multi$rsq)) {
+                        sprintf(.("R-square = %s ( Max possible = %s )"),
+                                round(s_multi$rsq[1], 3),
+                                round(s_multi$rsq[2], 3))
+                    } else ""
+                    lrt_p <- s_multi$logtest["pvalue"]
+                    lrt_str <- .pasteT(.("Likelihood ratio test = {stat} (df = {df}, {p})"),
+                                    stat = round(unname(s_multi$logtest["test"]), 2),
+                                    df = as.integer(round(s_multi$logtest["df"])),
+                                    p = .pValueText(unname(lrt_p)))
+                    # The column holds the stratified estimate now; its title says so.
+                    self$results$coxTable$getColumn("HR_univariable")$setTitle(.("HR (stratified)"))
+                    strat_counts <- .pasteT(
+                        .("Number in dataframe = {nData}, Number in model = {nModel}, Missing = {nMissing}, Number of events = {nEvents}"),
+                        nData = n_before_strata, nModel = s_multi$n,
+                        nMissing = n_before_strata - s_multi$n, nEvents = s_multi$nevent)
+                    # Absent metrics ("") are dropped, not left as ", , ". .pasteT, not .fmt:
+                    # a strata name with braces must stay literal.
+                    strat_metrics <- paste(Filter(nzchar, c(strat_counts, conc_str, rsq_str, lrt_str)), collapse = ", ")
+                    tCox[[2]][[1]] <- .pasteT(.("Stratified by {strata}: {metrics}"),
+                                           strata = htmltools::htmlEscape(strata_info$label), metrics = strat_metrics)
+                } else if (!isTRUE(strat_applied)) {
+                    # Never claim stratification that was not applied.
+                    tCox[[2]][[1]] <- .pasteT(.("NOT stratified (the stratified estimates could not be matched to the table) - {v1}"), v1 = tCox[[2]][[1]])
+                }
+                list(tCox = tCox, model = if (!inherits(multi_mod, "try-error") && isTRUE(strat_applied)) multi_mod)
+            },
+
+            .nonEstimableCoxLevels = function(mydata, myoutcome, myfactor, cox_diverged_terms) {
                 # A level with zero events or complete separation makes the partial
                 # likelihood monotone: the coefficient diverges and its Wald CI
                 # (0 to Inf) and p (near 1) carry no information. Blank those rows
@@ -2531,6 +2730,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     intersect(div_levels, cox_levels)
                 ))
                 private$.coxNonEstLevels <- nonest_levels
+                self$results$coxTable$setNote("not_estimable", if (length(nonest_levels) > 0) .fmt(
+                    .("Hazard ratio not estimable for {levels}: zero events or complete separation makes the Cox estimate diverge, so its confidence interval and p-value carry no information. Compare the groups with the log-rank test or the pairwise comparisons."),
+                    levels = paste(.rocLabel(nonest_levels, note = TRUE), collapse = ", ")))
+                nonest_levels
+            },
+
+            .blankCoxLevels = function(tCox, myfactor, nonest_levels) {
                 if (length(nonest_levels) > 0) {
                     var_col <- as.character(tCox[[1]][, 1])
                     var_col[var_col == ""] <- NA_character_
@@ -2541,46 +2747,41 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     tCox[[1]][blank_rows, 4] <- ""
                     tCox[[1]][blank_rows, 5] <- ""
                 }
-                self$results$coxTable$setNote("not_estimable", if (length(nonest_levels) > 0) .fmt(
-                    .("Hazard ratio not estimable for {levels}: zero events or complete separation makes the Cox estimate diverge, so its confidence interval and p-value carry no information. Compare the groups with the log-rank test or the pairwise comparisons."),
-                    levels = paste(.rocLabel(nonest_levels, note = TRUE), collapse = ", ")))
+                tCox
+            },
 
-                if (!is.null(cox_narrative_model)) {
-                    model_summary <- summary(cox_narrative_model)
-                    cis <- model_summary$conf.int
-                    coefs <- model_summary$coefficients
-                    model_levels <- cox_narrative_model$xlevels[[myfactor]]
-                    terms <- .stripPrefix(rownames(coefs), myfactor)
-                    treatment_contrast <- identical(
-                        cox_narrative_model$contrasts[[myfactor]], "contr.treatment") &&
-                        model_levels[1] %in% as.character(mydata[[myfactor]]) &&
-                        all(!is.na(coefs[, "coef"]))
-                    comparison <- ifelse(treatment_contrast & terms %in% model_levels[-1],
-                        paste0(self$options$explanatory, ": ", terms, " vs ", model_levels[1]),
-                        .pasteT(.("{variable}: {term} (model contrast)"), variable = self$options$explanatory, term = terms))
-                    private$.coxNarrativeData <- data.frame(
-                        comparison = comparison,
-                        hr = cis[, "exp(coef)"],
-                        hrLower = cis[, "lower .95"],
-                        hrUpper = cis[, "upper .95"],
-                        hrp = coefs[, "Pr(>|z|)"],
-                        n = cox_narrative_model$n,
-                        stringsAsFactors = FALSE
-                    )
-                    nonest_terms <- (treatment_contrast & terms %in% nonest_levels) |
-                        !is.finite(coefs[, "coef"]) | abs(coefs[, "coef"]) > 15 |
-                        !is.finite(coefs[, "se(coef)"]) | coefs[, "se(coef)"] > 15 |
-                        !is.finite(cis[, "upper .95"])
-                    private$.coxNarrativeData <- private$.coxNarrativeData[!nonest_terms, , drop = FALSE]
-                }
+            # The estimates that the narrative panels quote.
+            .keepCoxNarrative = function(cox_narrative_model, mydata, myfactor, nonest_levels) {
+                if (is.null(cox_narrative_model)) return(invisible(NULL))
+                model_summary <- summary(cox_narrative_model)
+                cis <- model_summary$conf.int
+                coefs <- model_summary$coefficients
+                model_levels <- cox_narrative_model$xlevels[[myfactor]]
+                terms <- .stripPrefix(rownames(coefs), myfactor)
+                treatment_contrast <- identical(
+                    cox_narrative_model$contrasts[[myfactor]], "contr.treatment") &&
+                    model_levels[1] %in% as.character(mydata[[myfactor]]) &&
+                    all(!is.na(coefs[, "coef"]))
+                comparison <- ifelse(treatment_contrast & terms %in% model_levels[-1],
+                    paste0(self$options$explanatory, ": ", terms, " vs ", model_levels[1]),
+                    .pasteT(.("{variable}: {term} (model contrast)"), variable = self$options$explanatory, term = terms))
+                private$.coxNarrativeData <- data.frame(
+                    comparison = comparison,
+                    hr = cis[, "exp(coef)"],
+                    hrLower = cis[, "lower .95"],
+                    hrUpper = cis[, "upper .95"],
+                    hrp = coefs[, "Pr(>|z|)"],
+                    n = cox_narrative_model$n,
+                    stringsAsFactors = FALSE
+                )
+                nonest_terms <- (treatment_contrast & terms %in% nonest_levels) |
+                    !is.finite(coefs[, "coef"]) | abs(coefs[, "coef"]) > 15 |
+                    !is.finite(coefs[, "se(coef)"]) | coefs[, "se(coef)"] > 15 |
+                    !is.finite(cis[, "upper .95"])
+                private$.coxNarrativeData <- private$.coxNarrativeData[!nonest_terms, , drop = FALSE]
+            },
 
-                # Restore original variable names in Cox regression table
-                if (!is.null(tCox[[1]]) && nrow(tCox[[1]]) > 0) {
-                    labelled_data <- private$.getData()
-                    original_names_mapping <- labelled_data$original_names_mapping
-                    tCox[[1]] <- .restoreOriginalNamesInSurvivalTable(tCox[[1]], original_names_mapping)
-                }
-
+            .publishCoxMetrics = function(tCox, nonest_levels) {
                 # paste0, not glue: the metrics line carries the strata column
                 # name, and glue would evaluate any {...} in it as R code.
                 tCoxtext2 <- paste0("<br><b>", .("Model Metrics:"), "</b> ",
@@ -2608,8 +2809,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
 
                 self$results$tCoxtext2$setContent(tCoxtext2)
+            },
 
-
+            .fillCoxTable = function(tCox) {
                 tCox_df <-
                     tibble::as_tibble(tCox[[1]], .name_repair = "minimal") %>%
                     janitor::clean_names(dat = ., case = "snake")
@@ -2652,19 +2854,18 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 }, error = function(e) {
                     # Silently skip HR check on parse failure
                 })
+            },
 
-                ## Cox-Table Explanation ----
-
+            .publishCoxSummary = function(tCox, strat_applied, strata_info) {
                 tCox_df <-
                     tibble::as_tibble(tCox[[1]], .name_repair = "minimal") %>%
                     janitor::clean_names(dat = ., case = "snake")
 
-                names(tCox_df) <-
-                    names(data_frame) <- c("Explanatory",
-                                           "Levels",
-                                           "all",
-                                           "HR_univariable",
-                                           "HR_multivariable")
+                names(tCox_df) <- c("Explanatory",
+                                    "Levels",
+                                    "all",
+                                    "HR_univariable",
+                                    "HR_multivariable")
 
 
                 # https://stackoverflow.com/questions/38470355/r-fill-empty-cell-with-value-of-last-non-empty-cell
@@ -2698,143 +2899,149 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 coxSummary[length(coxSummary)] <- paste0(coxSummary[length(coxSummary)], private$.landmarkSuffix())
 
                 self$results$coxSummary$setContent(coxSummary)
+            },
 
-                ## Proportional Hazards Assumption & Residual Diagnostics ----
+            # Proportional hazards test and residuals, both from one refit of the model shown.
+            .publishCoxDiagnostics = function(input, source_name) {
+                mydata <- input$data
+                mytime <- input$time
+                myoutcome <- input$outcome
+                myfactor <- input$group
+                strata_var <- input$strata$key
 
-                if (self$options$ph_cox || self$options$residual_diagnostics) {
+                mydata[[mytime]] <- jmvcore::toNumeric(mydata[[mytime]])
 
-                    mydata[[mytime]] <- jmvcore::toNumeric(mydata[[mytime]])
-
-                    if (!is.null(strata_var) && strata_var %in% names(mydata)) {
-                        formula <- .asSurvivalFormula(paste(
-                            private$.buildSurvFormula(mytime, myoutcome),
-                            "~", .escapeVariableNames(myfactor),
-                            "+ strata(", jmvcore::composeTerm(strata_var), ")"
-                        ))
-                    } else {
-                        formula <- .asSurvivalFormula(private$.buildSurvFormula(mytime, myoutcome, myfactor))
-                    }
-
-                    private$.checkpoint()  # Add checkpoint here
-
-                    cox_ph_warnings <- character(0)
-                    cox_model <- withCallingHandlers(
-                        survival::coxph(formula, data = mydata),
-                        warning = function(w) {
-                            cox_ph_warnings <<- c(cox_ph_warnings, conditionMessage(w))
-                            invokeRestart("muffleWarning")
-                        }
-                    )
-                    display_map <- stats::setNames(self$options$explanatory, results$name3explanatory)
-
-                    if (self$options$ph_cox) {
-                        cf_ph <- stats::coef(cox_model)
-                        se_ph <- tryCatch(sqrt(diag(stats::vcov(cox_model))), error = function(e) rep(NA_real_, length(cf_ph)))
-                        ph_diverged <- length(.coxConvergenceFailures(cox_ph_warnings)) > 0 ||
-                            any(!is.finite(cf_ph) | abs(cf_ph) > 15 | !is.finite(se_ph) | se_ph > 15) ||
-                            (length(private$.coxNonEstLevels %||% character(0)) > 0)
-                        if (isTRUE(ph_diverged)) {
-                            msg <- .("Proportional hazards test was withheld because the Cox model had zero-event groups, complete separation, or non-convergent coefficients; Schoenfeld test p-values from a divergent fit are uninformative.")
-                            self$results$cox_phTable$setNote("unavailable", msg)
-                            self$results$phInterpretation$setContent(paste0("<p>", msg, "</p>"))
-                            self$results$plot8$setState(NULL)
-                        } else {
-                        zph <- tryCatch(survival::cox.zph(cox_model), error = function(e) e)
-                        if (inherits(zph, "error")) {
-                            msg <- .fmt(
-                                .("Proportional hazards test could not be computed for this model: {message}"),
-                                message = conditionMessage(zph)
-                            )
-                            self$results$cox_phTable$setNote("unavailable", .rocLabel(msg, note = TRUE))
-                            self$results$plot8$setState(NULL)
-                        } else {
-                            .fillCoxZphTable(self$results$cox_phTable, zph, display_map)
-                            self$results$cox_phTable$setNote("ph",
-                                .("A non-significant test is <i>no evidence of a violation</i>, which is not the same as confirming proportional hazards holds. GLOBAL is the joint test across all terms."))
-
-                            # PH assumption violation message, in the strongWarnings Html panel like the module's others.
-                            # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-                            #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
-                            tryCatch({
-                                ph_p <- zph$table[, "p"]
-                                ph_p <- ph_p[!is.na(ph_p)]
-                                if (length(ph_p) > 0 && any(ph_p < 0.05)) {
-                                    private$.addHtmlMessage(
-                                        "strongWarning",
-                                        .fmt(.("Proportional hazards assumption may be violated (smallest cox.zph {p})"),
-                                             p = .pValueText(min(ph_p))),
-                                        .("cox.zph p-values below 0.05 indicate potential violation of the proportional hazards assumption for one or more terms; the hazard ratio is then an average over follow-up, not a constant effect. Consider time-varying effects, stratification, or splitting follow-up; see the PH interpretation section for details.")
-                                    )
-                                }
-                            }, error = function(e) invisible(NULL))
-
-                            # Generate enhanced PH interpretation using the original display name
-                            ph_interpretation <- private$.generatePHInterpretation(zph, self$options$explanatory)
-                            self$results$phInterpretation$setContent(ph_interpretation)
-
-                            # Fit terms = FALSE for Schoenfeld plotting so multi-level factors
-                            # produce one panel per non-reference contrast instead of collapsing.
-                            zph_plot <- tryCatch(survival::cox.zph(cox_model, terms = FALSE), error = function(e) zph)
-                            plot_raw_names <- colnames(zph_plot$y)
-                            plot_disp_names <- .displayTerm(plot_raw_names, display_map)
-                            cf_all <- stats::coef(cox_model)
-                            plot_betas <- vapply(seq_along(plot_raw_names), function(k) {
-                                nm <- plot_raw_names[k]
-                                if (!is.null(cf_all) && nm %in% names(cf_all) && is.finite(cf_all[[nm]])) {
-                                    unname(cf_all[[nm]])
-                                } else {
-                                    mean(zph_plot$y[, k], na.rm = TRUE)
-                                }
-                            }, numeric(1))
-
-                            image8 <- self$results$plot8
-                            # Store serializable components of cox.zph for plotting
-                            # (the full cox.zph object contains call/function refs that
-                            #  can cause protobuf serialization issues)
-                            zph_state <- list(
-                                table = as.data.frame(zph_plot$table),
-                                time = as.numeric(zph_plot$time),
-                                x = as.numeric(zph_plot$x),
-                                n_vars = ncol(zph_plot$y),
-                                var_names = plot_disp_names,
-                                betas = plot_betas,
-                                y = as.data.frame(zph_plot$y)
-                            )
-                            image8$setState(zph_state)
-                        }
-                        }
-                    }
-
-                    # Add residual diagnostics if enabled
-                    if (self$options$residual_diagnostics) {
-                        residuals_data <- private$.calculateResiduals(cox_model, mydata, display_map)
-
-                        # Populate residuals table
-                        if (!is.null(residuals_data)) {
-                            residuals_table <- self$results$residualsTable
-                            for (i in seq_len(nrow(residuals_data))) {
-                                residuals_table$addRow(rowKey = i, values = list(
-                                    observation = residuals_data$observation[i],
-                                    lp = residuals_data$lp[i],
-                                    martingale = residuals_data$martingale[i],
-                                    deviance = residuals_data$deviance[i],
-                                    score = residuals_data$score[i]
-                                ))
-                            }
-
-                            # Add residuals plot data
-                            image9 <- self$results$residualsPlot
-                            image9$setState(list(
-                                residuals_data = residuals_data
-                            ))
-                        }
-                    }
-
+                if (!is.null(strata_var) && strata_var %in% names(mydata)) {
+                    formula <- .asSurvivalFormula(paste(
+                        private$.buildSurvFormula(mytime, myoutcome),
+                        "~", .escapeVariableNames(myfactor),
+                        "+ strata(", jmvcore::composeTerm(strata_var), ")"
+                    ))
+                } else {
+                    formula <- .asSurvivalFormula(private$.buildSurvFormula(mytime, myoutcome, myfactor))
                 }
 
+                private$.checkpoint()  # Add checkpoint here
 
+                cox_ph_warnings <- character(0)
+                cox_model <- withCallingHandlers(
+                    survival::coxph(formula, data = mydata),
+                    warning = function(w) {
+                        cox_ph_warnings <<- c(cox_ph_warnings, conditionMessage(w))
+                        invokeRestart("muffleWarning")
+                    }
+                )
+                display_map <- stats::setNames(self$options$explanatory, source_name)
+
+                if (self$options$ph_cox)
+                    private$.publishPhTest(cox_model, cox_ph_warnings, display_map)
+                if (self$options$residual_diagnostics)
+                    private$.publishResiduals(cox_model, mydata, display_map)
+            },
+
+            .publishPhTest = function(cox_model, cox_ph_warnings, display_map) {
+                cf_ph <- stats::coef(cox_model)
+                se_ph <- tryCatch(sqrt(diag(stats::vcov(cox_model))), error = function(e) rep(NA_real_, length(cf_ph)))
+                ph_diverged <- length(.coxConvergenceFailures(cox_ph_warnings)) > 0 ||
+                    any(!is.finite(cf_ph) | abs(cf_ph) > 15 | !is.finite(se_ph) | se_ph > 15) ||
+                    (length(private$.coxNonEstLevels %||% character(0)) > 0)
+                if (isTRUE(ph_diverged)) {
+                    msg <- .("Proportional hazards test was withheld because the Cox model had zero-event groups, complete separation, or non-convergent coefficients; Schoenfeld test p-values from a divergent fit are uninformative.")
+                    self$results$cox_phTable$setNote("unavailable", msg)
+                    self$results$phInterpretation$setContent(paste0("<p>", msg, "</p>"))
+                    self$results$plot8$setState(NULL)
+                } else {
+                zph <- tryCatch(survival::cox.zph(cox_model), error = function(e) e)
+                if (inherits(zph, "error")) {
+                    msg <- .fmt(
+                        .("Proportional hazards test could not be computed for this model: {message}"),
+                        message = conditionMessage(zph)
+                    )
+                    self$results$cox_phTable$setNote("unavailable", .rocLabel(msg, note = TRUE))
+                    self$results$plot8$setState(NULL)
+                } else {
+                    .fillCoxZphTable(self$results$cox_phTable, zph, display_map)
+                    self$results$cox_phTable$setNote("ph",
+                        .("A non-significant test is <i>no evidence of a violation</i>, which is not the same as confirming proportional hazards holds. GLOBAL is the joint test across all terms."))
+
+                    # PH assumption violation message, in the strongWarnings Html panel like the module's others.
+                    # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
+                    #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
+                    tryCatch({
+                        ph_p <- zph$table[, "p"]
+                        ph_p <- ph_p[!is.na(ph_p)]
+                        if (length(ph_p) > 0 && any(ph_p < 0.05)) {
+                            private$.addHtmlMessage(
+                                "strongWarning",
+                                .fmt(.("Proportional hazards assumption may be violated (smallest cox.zph {p})"),
+                                     p = .pValueText(min(ph_p))),
+                                .("cox.zph p-values below 0.05 indicate potential violation of the proportional hazards assumption for one or more terms; the hazard ratio is then an average over follow-up, not a constant effect. Consider time-varying effects, stratification, or splitting follow-up; see the PH interpretation section for details.")
+                            )
+                        }
+                    }, error = function(e) invisible(NULL))
+
+                    # Generate enhanced PH interpretation using the original display name
+                    ph_interpretation <- private$.generatePHInterpretation(zph, self$options$explanatory)
+                    self$results$phInterpretation$setContent(ph_interpretation)
+
+                    # Fit terms = FALSE for Schoenfeld plotting so multi-level factors
+                    # produce one panel per non-reference contrast instead of collapsing.
+                    zph_plot <- tryCatch(survival::cox.zph(cox_model, terms = FALSE), error = function(e) zph)
+                    plot_raw_names <- colnames(zph_plot$y)
+                    plot_disp_names <- .displayTerm(plot_raw_names, display_map)
+                    cf_all <- stats::coef(cox_model)
+                    plot_betas <- vapply(seq_along(plot_raw_names), function(k) {
+                        nm <- plot_raw_names[k]
+                        if (!is.null(cf_all) && nm %in% names(cf_all) && is.finite(cf_all[[nm]])) {
+                            unname(cf_all[[nm]])
+                        } else {
+                            mean(zph_plot$y[, k], na.rm = TRUE)
+                        }
+                    }, numeric(1))
+
+                    image8 <- self$results$plot8
+                    # Store serializable components of cox.zph for plotting
+                    # (the full cox.zph object contains call/function refs that
+                    #  can cause protobuf serialization issues)
+                    zph_state <- list(
+                        table = as.data.frame(zph_plot$table),
+                        time = as.numeric(zph_plot$time),
+                        x = as.numeric(zph_plot$x),
+                        n_vars = ncol(zph_plot$y),
+                        var_names = plot_disp_names,
+                        betas = plot_betas,
+                        y = as.data.frame(zph_plot$y)
+                    )
+                    image8$setState(zph_state)
+                }
+                }
+            },
+
+            .publishResiduals = function(cox_model, mydata, display_map) {
+                residuals_data <- private$.calculateResiduals(cox_model, mydata, display_map)
+
+                # Populate residuals table
+                if (!is.null(residuals_data)) {
+                    residuals_table <- self$results$residualsTable
+                    # rows-in-run: residualsTable one row per patient left after exclusions
+                    for (i in seq_len(nrow(residuals_data))) {
+                        residuals_table$addRow(rowKey = i, values = list(
+                            observation = residuals_data$observation[i],
+                            lp = residuals_data$lp[i],
+                            martingale = residuals_data$martingale[i],
+                            deviance = residuals_data$deviance[i],
+                            score = residuals_data$score[i]
+                        ))
+                    }
+
+                    # Add residuals plot data
+                    image9 <- self$results$residualsPlot
+                    image9$setState(list(
+                        residuals_data = residuals_data
+                    ))
+                }
             }
-            
+
             # Calculate Residuals Function ----
             ,
             .calculateResiduals = function(cox_model, mydata, display_map = NULL) {
@@ -3142,11 +3349,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
             # Survival Table Function ----
             ,
             .survTable = function(results) {
-                self$results$cifTable$setVisible(
-                    isTRUE(self$options$cif_all_causes) && private$.isCompetingRisk())
-                self$results$survTable$setVisible(!private$.isCompetingRisk())
-                self$results$survTableSummary$setVisible(
-                    isTRUE(self$options$showSummaries) && !private$.isCompetingRisk())
+                private$.showCompetingRiskTables(private$.isCompetingRisk())
                 self$results$survTable$getColumn("time")$setTitle(private$.timeAxisLabel())
                 if (private$.isCompetingRisk()) {
                     if (isTRUE(self$options$cif_all_causes)) {
@@ -4175,8 +4378,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 ci_lower <- (stats::qchisq(0.025, 2*total_events) / 2) / total_time * rate_multiplier
                 ci_upper <- (stats::qchisq(0.975, 2*(total_events + 1)) / 2) / total_time * rate_multiplier
 
-                # Initialize global row counter
-                rowKey_counter <- 1
+                # Rows: overall, one per group, one per interval. The bounds below the longest follow-up
+                # give the intervals, so a bound beyond it changes the rows laid out in .init().
+                myexplanatory <- results$name3explanatory
+                groups <- private$.explanatoryLevels() %||%
+                    (if (!is.null(myexplanatory) && myexplanatory %in% names(mydata)) levels(droplevels(factor(mydata[[myexplanatory]]))))
+                max_followup <- max(mydata[[mytime]], na.rm = TRUE)
+                time_intervals <- private$.intervalBounds()
+                time_intervals <- time_intervals[time_intervals < max_followup]
+                pt_rows <- private$.personTimeRows(groups, time_intervals, last = max_followup)
+                private$.layoutTable("personTimeTable", pt_rows)
 
                 self$results$personTimeTable$setNote("rate_unit",
                     .fmt(.("Rates are per {m} person-{unit}."), m = rate_multiplier, unit = time_unit))
@@ -4193,28 +4404,22 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 }
 
                 # Add to personTimeTable - first the overall row
-                overall_label <- if (isTRUE(self$options$uselandmark)) .("Overall (from landmark)") else .("Overall (0-max)")
-                self$results$personTimeTable$addRow(rowKey=rowKey_counter, values=list(
-                    interval=overall_label,
+                self$results$personTimeTable$setRow(rowKey="overall", values=list(
                     events=total_events,
                     person_time=.roundFollowupTime(total_time, 2),
                     rate=overall_rate,
                     rate_ci_lower=ci_lower,
                     rate_ci_upper=ci_upper
                 ))
-                rowKey_counter <- rowKey_counter + 1
 
                 # FIX: Add group-stratified person-time analysis
                 # If explanatory variable exists, calculate person-time for each group
-                myexplanatory <- results$name3explanatory
                 zero_pt_groups <- character(0)
                 if (!is.null(myexplanatory) && myexplanatory %in% names(mydata)) {
-                    # Get groups in factor level order
-                    groups <- levels(droplevels(factor(mydata[[myexplanatory]])))
-
                     for (group in groups) {
                         # Filter data for this group
                         group_data <- mydata[mydata[[myexplanatory]] == group, ]
+                        group_key <- paste0("group:", group)
 
                         if (nrow(group_data) > 0) {
                             # Calculate group-specific metrics
@@ -4235,28 +4440,26 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 }
 
                                 # Add to personTimeTable with group label
-                                self$results$personTimeTable$addRow(rowKey=rowKey_counter, values=list(
-                                    interval=.pasteT(.("Group: {group}"), group = .rocLabel(as.character(group), note = FALSE)),
+                                self$results$personTimeTable$setRow(rowKey=group_key, values=list(
                                     events=group_events,
                                     person_time=.roundFollowupTime(group_time, 2),
                                     rate=group_rate,
                                     rate_ci_lower=group_ci_lower,
                                     rate_ci_upper=group_ci_upper
                                 ))
-
-                                rowKey_counter <- rowKey_counter + 1
                             } else {
                                 zero_pt_groups <- c(zero_pt_groups, as.character(group))
-                                self$results$personTimeTable$addRow(rowKey=rowKey_counter, values=list(
-                                    interval=.pasteT(.("Group: {group}"), group = .rocLabel(as.character(group), note = FALSE)),
+                                self$results$personTimeTable$setRow(rowKey=group_key, values=list(
                                     events=group_events,
                                     person_time=0,
                                     rate="",
                                     rate_ci_lower="",
                                     rate_ci_upper=""
                                 ))
-                                rowKey_counter <- rowKey_counter + 1
                             }
+                        } else {
+                            .blankRow(self$results$personTimeTable, group_key, list(interval = pt_rows[[group_key]]), "events",
+                                .("No patients remain in this group after exclusions."))
                         }
                     }
                 }
@@ -4268,17 +4471,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 )
 
                 # Parse time intervals for stratified analysis
-                max_followup <- max(mydata[[mytime]], na.rm = TRUE)
-                intervals_typed <- unlist(strsplit(self$options$time_intervals, "[,[:space:]]+"))
-                intervals_typed <- intervals_typed[nzchar(intervals_typed)]
-                time_intervals <- suppressWarnings(as.numeric(intervals_typed))
-                intervals_dropped <- intervals_typed[is.na(time_intervals) | time_intervals <= 0 | time_intervals >= max_followup]
+                intervals_typed <- private$.intervalsTyped()
+                intervals_dropped <- intervals_typed[!suppressWarnings(as.numeric(intervals_typed)) %in% time_intervals]
                 if (length(intervals_dropped) > 0)
                     self$results$personTimeTable$setNote("intervals", .fmt(
                         .("Interval bounds not used: {values}. Each must be a positive number below the longest follow-up ({max})."),
                         values = paste(intervals_dropped, collapse = ", "),
                         max = base::format(signif(max_followup, 6), trim = TRUE)))
-                time_intervals <- sort(unique(time_intervals[!is.na(time_intervals) & time_intervals > 0 & time_intervals < max_followup]))
 
                 if (length(time_intervals) > 0) {
                     # Create time intervals bounded by observed maximum follow-up
@@ -4340,7 +4539,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             }
 
                             # Add to personTimeTable
-                            self$results$personTimeTable$addRow(rowKey=rowKey_counter, values=list(
+                            self$results$personTimeTable$setRow(rowKey=paste0("from:", start_time), values=list(
                                 interval=paste0(start_time, "-", end_time),
                                 events=events_in_interval,
                                 person_time=.roundFollowupTime(person_time_in_interval, 2),
@@ -4348,7 +4547,6 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 rate_ci_lower=interval_ci_lower,
                                 rate_ci_upper=interval_ci_upper
                             ))
-                            rowKey_counter <- rowKey_counter + 1
                         }
                     }
                 }
@@ -5008,10 +5206,22 @@ survivalClass <- if (requireNamespace('jmvcore'))
             ,
             # library-audit 2026-11-20 jsurvival [LOW] DONE: each paragraph, heading and cell below is one
             #   .() string, and a sentence built around a value is one .pasteT() template (guide section 9)
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): one method per panel, none over 350 lines
             .populateExplanations = function() {
                 if (!self$options$showExplanations) return()
-                
-                # Median Survival Explanation
+
+                # personTimeExplanation is written by the person-time method itself
+                # (it describes exactly what that table contains); do not overwrite it here.
+                private$.populateMedianExplanation()
+                private$.populateCoxExplanation()
+                private$.populateSurvivalTablesExplanation()
+                private$.populateRmstExplanation()
+                private$.populateResidualsExplanation()
+                private$.populateSurvivalPlotsExplanation()
+                private$.populateParametricExplanation()
+            },
+
+            .populateMedianExplanation = function() {
                 if (private$.isCompetingRisk()) {
                     private$.setExplanationContent("medianSurvivalExplanation", paste0(
                         '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(33, 149, 188, 0.1); border-left: 4px solid #17a2b8; color: inherit;"><h4>',
@@ -5068,8 +5278,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li><li>",
                     .("\"Not Reached\" means estimated survival remained above 50% during observed follow-up; check the follow-up duration and censoring before treating it as favorable survival"),
                     "</li></ul></div>"))
-                
-                # Cox Regression Explanation
+            },
+
+            .populateCoxExplanation = function() {
                 if (private$.isCompetingRisk()) {
                     private$.setExplanationContent("coxRegressionExplanation", paste0("<p>",
                         .("Cox regression is not fitted for a competing-risk outcome, so there are no hazard ratios to explain here. Use the cumulative incidence output."),
@@ -5147,8 +5358,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li><li>",
                     .("Statistical significance does not always mean clinical importance"),
                     "</li></ul></div>"))
-                
-                # Survival Tables Explanation
+            },
+
+            .populateSurvivalTablesExplanation = function() {
                 if (private$.isCompetingRisk()) {
                     private$.setExplanationContent("survivalTablesExplanation", paste0(
                         '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(33, 162, 64, 0.19); border-left: 4px solid #28a745; color: inherit;"><h4>',
@@ -5235,11 +5447,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li><li>",
                     .("Consider both statistical and clinical significance"),
                     "</li></ul></div>"))
-                
-                # personTimeExplanation is written by the person-time method itself
-                # (it describes exactly what that table contains); do not overwrite it here.
+            },
 
-                # RMST Explanation
+            .populateRmstExplanation = function() {
                 private$.setExplanationContent("rmstExplanation", paste0(
                     '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(33, 41, 56, 0.13); border-left: 4px solid #6c757d; color: inherit;"><h4>',
                     .("Understanding Restricted Mean Survival Time (RMST)"),
@@ -5256,8 +5466,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li></ul><p>",
                     .("<em>When to use:</em> Particularly useful when median survival cannot be estimated (too few events) or when comparing survival over a specific time period."),
                     "</p></div>"))
-                
-                # Residual Diagnostics Explanation
+            },
+
+            .populateResidualsExplanation = function() {
                 private$.setExplanationContent("residualDiagnosticsExplanation", paste0(
                     '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(255, 202, 33, 0.4); border-left: 4px solid #fdcb6e; color: inherit;"><h4>',
                     .("Understanding Cox Model Residual Diagnostics"),
@@ -5274,8 +5485,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li></ul><p>",
                     .("<em>Clinical interpretation:</em> Large residuals may indicate patients with unusual survival patterns or data quality issues."),
                     "</p></div>"))
-                
-                # Survival Plots Explanation
+            },
+
+            .populateSurvivalPlotsExplanation = function() {
                 if (private$.isCompetingRisk()) {
                     private$.setExplanationContent("survivalPlotsExplanation", paste0(
                         '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #bee5eb; color: inherit;"><h4>',
@@ -5376,8 +5588,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li><li>",
                     .("<strong>Clinical significance:</strong> Consider if differences are meaningful for patients"),
                     "</li></ul></div>"))
-                
-                # Parametric Models Explanation
+            },
+
+            .populateParametricExplanation = function() {
                 private$.setExplanationContent("parametricModelsExplanation", paste0(
                     '<div style="margin-bottom: 20px; padding: 15px; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; color: inherit;"><h4>',
                     .("Understanding Parametric Survival Models"),
@@ -5401,7 +5614,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     .("<em>Model Selection:</em> Compare AIC/BIC values - lower is better. Visual fit assessment with Kaplan-Meier overlay."),
                     "</p></div>"))
             }
-            
+
             # Clinical Interpretation Helper Functions ----
             ,
             .generateClinicalInterpretation = function(results, analysis_type = "overall") {
@@ -6217,7 +6430,8 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                     # Observed survival per group via KM
                     group_table <- self$results$calibrationGroupTable
-                    .deleteTableRows(group_table)
+                    private$.layoutTable("calibrationGroupTable",
+                        stats::setNames(levels(risk_group), levels(risk_group)))
                     # Groups are quantiles of predicted SURVIVAL, so Q1 is the highest-risk
                     # group; Events stops at cal_time, the span the KM column covers.
                     group_table$setNote("groups", .pasteT(
@@ -6230,10 +6444,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                     for (g in levels(risk_group)) {
                         idx <- which(risk_group == g)
-                        if (length(idx) < 5) next
-
                         n_g <- length(idx)
                         events_g <- sum(event_col[idx] == 1 & time_col[idx] <= cal_time, na.rm = TRUE)
+                        if (n_g < 5) {
+                            .blankRow(group_table, g, list(group = g, n = as.integer(n_g), events = as.integer(events_g)),
+                                "predicted", .("Fewer than 5 patients fall in this risk group, so it is not assessed."))
+                            next
+                        }
                         mean_pred <- mean(pred_surv[idx], na.rm = TRUE)
 
                         # KM estimate at cal_time (log-log CI matching the rest of the analysis)
@@ -6247,7 +6464,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         obs_lower <- if (observed && is.finite(km_summary$lower) && km_summary$surv > 0 && km_summary$surv < 1) km_summary$lower else NA_real_
                         obs_upper <- if (observed && is.finite(km_summary$upper) && km_summary$surv > 0 && km_summary$surv < 1) km_summary$upper else NA_real_
 
-                        group_table$addRow(rowKey = g, values = list(
+                        group_table$setRow(rowKey = g, values = list(
                             group = g,
                             n = as.integer(n_g),
                             events = as.integer(events_g),
@@ -6849,7 +7066,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 res     <- fit$res
                 covrows <- if (useCov) grep("^\\.grp", rownames(res)) else integer(0)
                 smy     <- self$results$parametricModelSummary
-                .deleteTableRows(smy)
+                grp_levels <- private$.explanatoryLevels() %||% levels(df$.grp)
+                smy_rows <- private$.parametricRows(grp_levels)
+                emptied <- setdiff(names(smy_rows)[names(smy_rows) %in% paste0(".grp", grp_levels)],
+                                   paste0(".grp", as.character(df$.grp)))
+                # A level that became the reference has no estimate, so it has no row.
+                smy_rows <- smy_rows[names(smy_rows) %in% c(rownames(res), emptied)]
+                private$.layoutTable("parametricModelSummary", smy_rows)
+                for (key in emptied)
+                    .blankRow(smy, key, list(parameter = smy_rows[[key]]), "estimate",
+                        .("No patients remain in this group after exclusions."))
                 for (i in seq_len(nrow(res))) {
                     est <- res[i, "est"]; se <- res[i, "se"]
                     lo <- res[i, "L95%"]; hi <- res[i, "U95%"]
@@ -6859,7 +7085,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     prm <- rownames(res)[i]
                     if (useCov && startsWith(prm, ".grp"))
                         prm <- paste0(self$options$explanatory, ": ", substring(prm, 5))
-                    smy$addRow(rowKey = i, values = list(
+                    .fillRow(smy, rownames(res)[i], list(
                         parameter = .rocLabel(prm, note = FALSE),
                         estimate = if (is.finite(est)) est else "",
                         se = if (is.finite(se)) se else "",
@@ -7641,7 +7867,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                     event_col <- mydata[[myoutcome]]
                     group_col <- mydata[[myfactor]]
-                    groups <- levels(factor(group_col))
+                    groups <- private$.explanatoryLevels() %||% levels(factor(group_col))
 
                     smrTable <- self$results$ageStandardizationTable
                     method <- self$options$age_standardization_method
@@ -7658,6 +7884,14 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         private$.addHtmlMessage("warning", .("Age standardization unavailable"), msg)
                         return()
                     }
+
+                    private$.layoutTable("ageStandardizationTable",
+                        stats::setNames(.rocLabel(groups, note = FALSE), groups))
+                    emptied <- !groups %in% as.character(group_col)
+                    for (g in groups[emptied])
+                        .blankRow(smrTable, g, list(group = .rocLabel(g, note = FALSE)), "observed",
+                            .("No patients remain in this group after exclusions."))
+                    groups <- groups[!emptied]
 
                     if (method == "indirect") {
                         # Indirect standardization: compare each group to overall
@@ -7713,7 +7947,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 p_val <- NA_real_
                             }
 
-                            smrTable$addRow(rowKey = g_idx, values = list(
+                            smrTable$setRow(rowKey = g, values = list(
                                 group = .rocLabel(g, note = FALSE),
                                 observed = as.integer(observed),
                                 expected = round(expected, 2),
@@ -7786,7 +8020,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 is.na(g_pt[required_bands]) | g_pt[required_bands] <= 0]
                             smrTable$setNote(paste0("support_", g_idx), NULL)
                             if (length(unsupported) > 0) {
-                                smrTable$addRow(rowKey = g_idx, values = list(
+                                smrTable$setRow(rowKey = g, values = list(
                                     group = .rocLabel(g, note = FALSE),
                                     observed = as.integer(observed),
                                     expected = "",
@@ -7847,7 +8081,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             rate_lo_scaled <- if (is.na(se_log)) NA_real_ else std_rate_scaled * exp(-1.96 * se_log)
                             rate_hi_scaled <- if (is.na(se_log)) NA_real_ else std_rate_scaled * exp( 1.96 * se_log)
 
-                            smrTable$addRow(rowKey = g_idx, values = list(
+                            smrTable$setRow(rowKey = g, values = list(
                                 group = .rocLabel(g, note = FALSE),
                                 observed = as.integer(observed),
                                 expected = round(as.numeric(std_rate * sum(g_pt, na.rm = TRUE)), 2),

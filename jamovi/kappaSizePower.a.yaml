@@ -101,7 +101,7 @@ options:
 
 
     - name: raters
-      title: raters
+      title: Number of raters
       type: List
       options:
         - "2"

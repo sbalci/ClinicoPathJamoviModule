@@ -928,6 +928,8 @@ diagnosticmetaClass <- R6::R6Class(
         },
         
         .performBivariateMetaAnalysis = function(analysis_data, mada_data, raw_data) {
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this method only orders the phases (fit,
+            #   cautions about the data, pooled values, intervals, rows); each phase is a helper with explicit arguments.
 
             # Check data availability
             if (is.null(analysis_data) || nrow(analysis_data) == 0) {
@@ -956,6 +958,65 @@ diagnosticmetaClass <- R6::R6Class(
             conf_level <- (self$options$confidence_level %||% 95) / 100
             conf_level <- max(min(conf_level, 0.999), 0.5)
 
+            biv_model <- private$.fitBivariateModel(mada_data, method_used)
+            # Same as the PHM model: an unconverged fit fills no cell, sets no
+            # pooled value for the summary, interpretation and predictive
+            # values, and leaves the SROC plot to draw the studies alone. The
+            # notes and cautions about the pooled pair come after it for that
+            # reason.
+            if (is.null(biv_model)) return()
+
+            private$.cautionSparseCells(mada_data)
+            private$.cautionZeroMargins(raw_data, conf_level)
+            private$.cautionFewStudies(nrow(mada_data), method_used)
+            private$.biv_model <- biv_model
+
+            private$.noteVarianceComponents(biv_model$Psi, nrow(mada_data))
+
+            coefficients <- private$.reitsmaCoefficients(biv_model, method_used, conf_level)
+            if (is.null(coefficients) || !is.matrix(coefficients)) {
+                self$results$bivariateresults$setNote("model_error", .("Reitsma model failed - coefficient matrix missing"))
+                private$.addNotice("STRONG_WARNING", .("Bivariate output missing"),
+                    .("The Reitsma model did not return coefficient estimates, so pooled sensitivity and specificity are unavailable."))
+                # The model was stored above; leave no model for the SROC plot
+                # to draw a pooled point from beside an empty table.
+                private$.biv_model <- NULL
+                return()
+            }
+
+            pooled <- private$.pooledPair(coefficients)
+            if (is.null(pooled)) {
+                self$results$bivariateresults$setNote(
+                    "model_error",
+                    .("Reitsma model returned unexpected coefficient structure")
+                )
+                private$.addNotice("STRONG_WARNING", .("Bivariate output missing"),
+                    .("The Reitsma model did not return the expected coefficient estimates, so pooled sensitivity and specificity are unavailable."))
+                private$.biv_model <- NULL
+                return()
+            }
+
+            private$.pooled_sensitivity <- pooled$sens
+            private$.pooled_specificity <- pooled$spec
+            private$.notePooledScope(raw_data, nrow(mada_data))
+            private$.pooled_sens_ci <- pooled$sens_ci * 100
+            private$.pooled_spec_ci <- pooled$spec_ci * 100
+
+            private$.notePredictionInterval(biv_model, nrow(mada_data), conf_level)
+            private$.noteHeterogeneityReading()
+
+            ratios <- private$.pooledRatios(biv_model$vcov, pooled$sens, pooled$spec, conf_level)
+            # For the Analysis Summary, which grades the likelihood ratios.
+            private$.pooled_lr_ci <- ratios$ci
+            private$.fillBivariateRows(pooled, ratios)
+            private$.cautionBelowChance(ratios$dor, ratios$ci$dor)
+
+            self$results$bivariateresults$setNote("method", sprintf(.("Reitsma bivariate model, %s estimation."),
+                private$.methodTitle(method_used)))
+        },
+
+        # The fitted Reitsma model, or NULL (with a note and a notice) when it did not converge.
+        .fitBivariateModel = function(mada_data, method_used) {
             # Be explicit about the continuity correction rather than inheriting
             # mada's defaults (correction = 0.5, correction.control = "all").
             #
@@ -967,7 +1028,6 @@ diagnosticmetaClass <- R6::R6Class(
             # correction_method != "none", making it the only setting that said
             # nothing. "single" corrects only the affected studies.
             correction_method <- self$options$zero_cell_correction %||% "none"
-            zero_present <- any(mada_data[, c("TP", "FP", "FN", "TN")] == 0, na.rm = TRUE)
 
             # .quietly muffles only the named warning: mada's checkdata "non
             # zero decimal places" fires on the deliberately fractional counts
@@ -1016,12 +1076,12 @@ diagnosticmetaClass <- R6::R6Class(
                         .("The bivariate (Reitsma) model did not converge, even with an iteration limit of 5000. No pooled sensitivity, specificity, likelihood ratio, prediction interval or SROC curve is reported, because they would come from an unfinished optimization. Try the method-of-moments estimator (it is not iterative), check the studies for an extreme or repeated 2x2 table, or restrict the study set."))
             }
 
-            # Same as the PHM model: an unconverged fit fills no cell, sets no
-            # pooled value for the summary, interpretation and predictive
-            # values, and leaves the SROC plot to draw the studies alone. The
-            # notes and cautions about the pooled pair come after it for that
-            # reason.
-            if (!biv_fit$converged) return()
+            if (biv_fit$converged) biv_model
+        },
+
+        # Zero and small cells: a note on the table, and a notice when they are common.
+        .cautionSparseCells = function(mada_data) {
+            zero_present <- any(mada_data[, c("TP", "FP", "FN", "TN")] == 0, na.rm = TRUE)
 
             # Only under "none": every user correction removes each zero cell
             # before this point (studies with no participants in an arm were
@@ -1063,7 +1123,10 @@ diagnosticmetaClass <- R6::R6Class(
                     .("%d of %d studies have a cell smaller than 5. The bivariate model used here approximates the logit sensitivity and specificity as normal, and with cells this small the studies with the fewest errors get the least weight. In simulations of high-accuracy tests with 2 to 8 false negatives per study, the nominal 95%% confidence interval for the pooled sensitivity covered the true value in only about 80%% of meta-analyses, and the pooled value was slightly too low. Read the interval as too narrow, and confirm the pooled pair in software offering a binomial bivariate (generalised linear mixed) model before relying on it."),
                     sum(small_rows), nrow(mada_data)))
             }
+        },
 
+        # A margin on which most studies have no errors at all.
+        .cautionZeroMargins = function(raw_data, conf_level) {
             # A margin with (almost) no errors: every such study enters the
             # model only after a continuity correction, so that margin's pooled
             # value, its CI, its tau-squared and the LR/DOR built on it are set
@@ -1107,7 +1170,9 @@ diagnosticmetaClass <- R6::R6Class(
                 self$results$bivariateresults$setNote("zero_margin_fn",
                     .("Sensitivity, LR- and DOR rest on the continuity correction: at least three quarters of the studies have no false negatives, so their intervals are not data-derived (see the notices)."))
             }
+        },
 
+        .cautionFewStudies = function(n_studies, method_used) {
             # Three studies clear the hard floor above and are then pooled with
             # no caution at all, from a model that estimates FIVE parameters:
             # two means and three elements of the between-study covariance
@@ -1116,21 +1181,21 @@ diagnosticmetaClass <- R6::R6Class(
             # variance is barely identified and the interval is not to be
             # trusted at face value. The fixed-effect model estimates no
             # between-study variance, so it gets its own wording.
-            if (nrow(mada_data) < 5) {
+            if (n_studies < 5) {
                 private$.addNotice("STRONG_WARNING", .("Very few studies"), sprintf(
                     if (identical(method_used, "fixed"))
                         .("Only %d studies are pooled. The fixed-effect model estimates two pooled means and assumes there is no between-study variance, which this many studies cannot check. Treat the pooled pair as descriptive, report the individual studies alongside it, and do not use it to set a clinical threshold.")
                     else
                         .("Only %d studies are pooled. The bivariate model estimates five parameters (two pooled means plus three between-study variance components), so with this many studies the between-study variance is barely identified and the confidence intervals are narrower than the evidence warrants. Treat the pooled pair as descriptive, report the individual studies alongside it, and do not use it to set a clinical threshold."),
-                    nrow(mada_data)))
+                    n_studies))
             }
-            private$.biv_model <- biv_model
+        },
 
+        .noteVarianceComponents = function(Psi_vc, n_studies) {
             # Report the fitted between-study variance components: the
             # sens/spec correlation is the threshold-effect indicator and the
             # tau-squared values quantify the heterogeneity the model actually
             # estimated. Neither appeared anywhere in the output before.
-            Psi_vc <- biv_model$Psi
             if (is.matrix(Psi_vc) && all(dim(Psi_vc) >= 2) &&
                 all(is.finite(diag(Psi_vc)[1:2])) && all(diag(Psi_vc)[1:2] > 0)) {
                 # mada parameterizes in (logit sens, logit FPR); logit(spec) =
@@ -1161,7 +1226,7 @@ diagnosticmetaClass <- R6::R6Class(
                     # boundary - a degenerate estimate, not evidence of a perfect
                     # relationship.
                     if (is.finite(corr_ss) && abs(corr_ss) > 0.99) {
-                        vc_note <- paste(vc_note, if (nrow(mada_data) < 10)
+                        vc_note <- paste(vc_note, if (n_studies < 10)
                             .("The correlation is estimated at the boundary (+/-1), which with few studies usually means it cannot be estimated reliably - do not over-interpret it.")
                         else
                             .("The correlation is estimated at the boundary (+/-1), which usually means it cannot be estimated reliably - do not over-interpret it."))
@@ -1180,6 +1245,10 @@ diagnosticmetaClass <- R6::R6Class(
                 }
                 self$results$bivariateresults$setNote("variance_components", vc_note)
             }
+        },
+
+        # The summary coefficients of the fit, one row each on the logit and the probability scale, or NULL.
+        .reitsmaCoefficients = function(biv_model, method_used, conf_level) {
             summary_results <- tryCatch(
                 summary(biv_model, level = conf_level),
                 error = function(e) NULL
@@ -1190,73 +1259,75 @@ diagnosticmetaClass <- R6::R6Class(
                 NULL
             }
 
-            # mada 0.5.12 fits method = "fixed" correctly, but its
-            # summary.reitsma() assumes a random-effects covariance matrix and
-            # errors. Build the same four summary rows directly from the fitted
-            # fixed-effect coefficients and covariance matrix.
             if (is.null(coefficients) && method_used == "fixed") {
-                fixed_coef <- biv_model$coefficients
-                fixed_vcov <- biv_model$vcov
-                if (is.matrix(fixed_coef) && nrow(fixed_coef) >= 1 &&
-                    all(c("tsens", "tfpr") %in% colnames(fixed_coef)) &&
-                    is.matrix(fixed_vcov) && nrow(fixed_vcov) >= 2) {
-                    logit_estimate <- c(
-                        tsens = fixed_coef[1, "tsens"],
-                        tfpr = fixed_coef[1, "tfpr"]
-                    )
-                    standard_error <- sqrt(diag(fixed_vcov)[1:2])
-                    z_value <- logit_estimate / standard_error
-                    p_value <- 2 * stats::pnorm(-abs(z_value))
-                    z_critical <- stats::qnorm(1 - (1 - conf_level) / 2)
-                    logit_lower <- logit_estimate - z_critical * standard_error
-                    logit_upper <- logit_estimate + z_critical * standard_error
-                    ci_prefix <- paste0(100 * conf_level, "%ci.")
-
-                    coefficients <- rbind(
-                        "tsens.(Intercept)" = c(
-                            logit_estimate["tsens"], standard_error[1],
-                            z_value["tsens"], p_value["tsens"],
-                            logit_lower["tsens"], logit_upper["tsens"]
-                        ),
-                        "tfpr.(Intercept)" = c(
-                            logit_estimate["tfpr"], standard_error[2],
-                            z_value["tfpr"], p_value["tfpr"],
-                            logit_lower["tfpr"], logit_upper["tfpr"]
-                        ),
-                        "sensitivity" = c(
-                            stats::plogis(logit_estimate["tsens"]),
-                            NA_real_, NA_real_, NA_real_,
-                            stats::plogis(logit_lower["tsens"]),
-                            stats::plogis(logit_upper["tsens"])
-                        ),
-                        "false pos. rate" = c(
-                            stats::plogis(logit_estimate["tfpr"]),
-                            NA_real_, NA_real_, NA_real_,
-                            stats::plogis(logit_lower["tfpr"]),
-                            stats::plogis(logit_upper["tfpr"])
-                        )
-                    )
-                    colnames(coefficients) <- c(
-                        "Estimate", "Std. Error", "z", "Pr(>|z|)",
-                        paste0(ci_prefix, "lb"), paste0(ci_prefix, "ub")
-                    )
+                coefficients <- private$.fixedEffectCoefficients(biv_model, conf_level)
+                if (!is.null(coefficients))
                     self$results$bivariateresults$setNote(
                         "fixed_summary",
                         .("Fixed-effect confidence intervals were computed from the fitted Reitsma covariance matrix.")
                     )
-                }
             }
+            coefficients
+        },
 
-            if (is.null(coefficients) || !is.matrix(coefficients)) {
-                self$results$bivariateresults$setNote("model_error", .("Reitsma model failed - coefficient matrix missing"))
-                private$.addNotice("STRONG_WARNING", .("Bivariate output missing"),
-                    .("The Reitsma model did not return coefficient estimates, so pooled sensitivity and specificity are unavailable."))
-                # The model was stored above; leave no model for the SROC plot
-                # to draw a pooled point from beside an empty table.
-                private$.biv_model <- NULL
-                return()
-            }
+        # mada 0.5.12 fits method = "fixed" correctly, but its
+        # summary.reitsma() assumes a random-effects covariance matrix and
+        # errors. Build the same four summary rows directly from the fitted
+        # fixed-effect coefficients and covariance matrix.
+        # NULL when the fit does not hold them.
+        .fixedEffectCoefficients = function(biv_model, conf_level) {
+            fixed_coef <- biv_model$coefficients
+            fixed_vcov <- biv_model$vcov
+            if (!(is.matrix(fixed_coef) && nrow(fixed_coef) >= 1 &&
+                all(c("tsens", "tfpr") %in% colnames(fixed_coef)) &&
+                is.matrix(fixed_vcov) && nrow(fixed_vcov) >= 2)) return(NULL)
 
+            logit_estimate <- c(
+                tsens = fixed_coef[1, "tsens"],
+                tfpr = fixed_coef[1, "tfpr"]
+            )
+            standard_error <- sqrt(diag(fixed_vcov)[1:2])
+            z_value <- logit_estimate / standard_error
+            p_value <- 2 * stats::pnorm(-abs(z_value))
+            z_critical <- stats::qnorm(1 - (1 - conf_level) / 2)
+            logit_lower <- logit_estimate - z_critical * standard_error
+            logit_upper <- logit_estimate + z_critical * standard_error
+            ci_prefix <- paste0(100 * conf_level, "%ci.")
+
+            coefficients <- rbind(
+                "tsens.(Intercept)" = c(
+                    logit_estimate["tsens"], standard_error[1],
+                    z_value["tsens"], p_value["tsens"],
+                    logit_lower["tsens"], logit_upper["tsens"]
+                ),
+                "tfpr.(Intercept)" = c(
+                    logit_estimate["tfpr"], standard_error[2],
+                    z_value["tfpr"], p_value["tfpr"],
+                    logit_lower["tfpr"], logit_upper["tfpr"]
+                ),
+                "sensitivity" = c(
+                    stats::plogis(logit_estimate["tsens"]),
+                    NA_real_, NA_real_, NA_real_,
+                    stats::plogis(logit_lower["tsens"]),
+                    stats::plogis(logit_upper["tsens"])
+                ),
+                "false pos. rate" = c(
+                    stats::plogis(logit_estimate["tfpr"]),
+                    NA_real_, NA_real_, NA_real_,
+                    stats::plogis(logit_lower["tfpr"]),
+                    stats::plogis(logit_upper["tfpr"])
+                )
+            )
+            colnames(coefficients) <- c(
+                "Estimate", "Std. Error", "z", "Pr(>|z|)",
+                paste0(ci_prefix, "lb"), paste0(ci_prefix, "ub")
+            )
+            coefficients
+        },
+
+        # Pooled sensitivity and specificity with their intervals and p-values, as proportions. NULL when the
+        # coefficient matrix does not hold the expected rows.
+        .pooledPair = function(coefficients) {
             coef_rows <- rownames(coefficients)
             get_row <- function(target) {
                 if (is.null(coef_rows)) {
@@ -1278,27 +1349,7 @@ diagnosticmetaClass <- R6::R6Class(
             fpr_logit_row <- get_row("tfpr.(Intercept)")
 
             if (is.null(sens_prob_row) || is.null(fpr_prob_row) ||
-                is.null(sens_logit_row) || is.null(fpr_logit_row)) {
-                self$results$bivariateresults$setNote(
-                    "model_error",
-                    .("Reitsma model returned unexpected coefficient structure")
-                )
-                private$.addNotice("STRONG_WARNING", .("Bivariate output missing"),
-                    .("The Reitsma model did not return the expected coefficient estimates, so pooled sensitivity and specificity are unavailable."))
-                private$.biv_model <- NULL
-                return()
-            }
-
-            safe_lr <- function(numer, denom) {
-                if (!is.finite(numer) || !is.finite(denom) || denom <= 0) {
-                    return(NA_real_)
-                }
-                numer / denom
-            }
-
-            z_crit <- stats::qnorm(1 - (1 - conf_level) / 2)
-
-            bivariate_table <- self$results$bivariateresults
+                is.null(sens_logit_row) || is.null(fpr_logit_row)) return(NULL)
 
             ci_lower_col <- grep("ci\\.lb$", colnames(coefficients), value = TRUE)
             ci_upper_col <- grep("ci\\.ub$", colnames(coefficients), value = TRUE)
@@ -1313,7 +1364,6 @@ diagnosticmetaClass <- R6::R6Class(
             if (!is.na(ci_lower_col) && !is.na(ci_upper_col)) {
                 sens_ci <- c(sens_prob_row[1, ci_lower_col], sens_prob_row[1, ci_upper_col])
             }
-            private$.pooled_sensitivity <- pooled_sens
 
             fpr_estimate <- fpr_prob_row[1, "Estimate"]
             pooled_spec <- if (is.finite(fpr_estimate)) 1 - fpr_estimate else NA_real_
@@ -1325,12 +1375,14 @@ diagnosticmetaClass <- R6::R6Class(
                     spec_ci <- c(1 - fpr_ci_upper, 1 - fpr_ci_lower)
                 }
             }
-            private$.pooled_specificity <- pooled_spec
 
-            # The closing sentence is set later, once it is known whether a
-            # prediction interval exists: under the fixed-effect method it does
-            # not, and this note used to send the reader to it anyway.
-            het_info_note <- .("I\u00b2 is not reported here: a univariate I\u00b2 ignores the between-study correlation between sensitivity and specificity (the threshold effect) and does not describe the bivariate model (Cochrane DTA Handbook, chapter 10). The Heterogeneity Assessment table reports Q, tau-squared and a univariate I\u00b2 computed SEPARATELY for sensitivity and for specificity - read those as descriptive summaries of each margin, not as the heterogeneity of the bivariate model.")
+            list(sens = pooled_sens, sens_ci = sens_ci, sens_p = sens_logit_row[1, "Pr(>|z|)"],
+                 spec = pooled_spec, spec_ci = spec_ci, spec_p = fpr_logit_row[1, "Pr(>|z|)"])
+        },
+
+        # Whom the pooled values describe, and what their p-values test.
+        .notePooledScope = function(raw_data, n_studies) {
+            bivariate_table <- self$results$bivariateresults
 
             # The p-values on the sensitivity/specificity rows are the Wald tests
             # of the logit intercepts, i.e. H0: sensitivity = 50% and
@@ -1348,7 +1400,7 @@ diagnosticmetaClass <- R6::R6Class(
             n_non <- sum(raw_data$fp + raw_data$tn, na.rm = TRUE)
             scope_note <- sprintf(
                 .("Pooled from %d studies comprising %s participants (%s with the target condition, %s without). Intervals are %d%% confidence intervals."),
-                nrow(mada_data),
+                n_studies,
                 # base:: is required: the package imports jmvcore, whose format()
                 # masks base::format() and silently ignores big.mark.
                 base::format(n_dis + n_non, big.mark = ","),
@@ -1365,9 +1417,10 @@ diagnosticmetaClass <- R6::R6Class(
 
             bivariate_table$setNote("pvalue_meaning",
                 .("P-values on the sensitivity and specificity rows test the null hypothesis that the parameter equals 50% for that margin, not that the test meets any clinical threshold. They are significant for essentially any usable assay and should not be read as evidence of adequate accuracy - use the confidence and prediction intervals for that. Sensitivity and specificity rows are percentages; likelihood ratios and the diagnostic odds ratio are ratios."))
+        },
 
-            private$.pooled_sens_ci <- sens_ci * 100
-            private$.pooled_spec_ci <- spec_ci * 100
+        .notePredictionInterval = function(biv_model, k_studies, conf_level) {
+            bivariate_table <- self$results$bivariateresults
 
             # Prediction interval for a FUTURE study, and a heterogeneity warning.
             #
@@ -1391,10 +1444,9 @@ diagnosticmetaClass <- R6::R6Class(
                         # meta-analyses a normal quantile understates exactly the
                         # between-study uncertainty the interval exists to show
                         # (Riley et al 2011, BMJ 342:d549).
-                        k_studies <- nrow(mada_data)
                         crit <- if (is.finite(k_studies) && k_studies >= 3)
                             stats::qt(1 - (1 - conf_level) / 2, df = k_studies - 2)
-                        else z_crit
+                        else stats::qnorm(1 - (1 - conf_level) / 2)
                         sens_pi <- stats::plogis(mu_l[1] + c(-1, 1) * crit * sqrt(tot[1, 1])) * 100
                         # tfpr -> specificity: spec = 1 - plogis(tfpr)
                         spec_pi <- sort((1 - stats::plogis(mu_l[2] + c(-1, 1) * crit * sqrt(tot[2, 2]))) * 100)
@@ -1473,6 +1525,16 @@ diagnosticmetaClass <- R6::R6Class(
                     }
                 }
             }, error = function(e) NULL)
+        },
+
+        # How to read heterogeneity in this model, with and without a prediction interval.
+        .noteHeterogeneityReading = function() {
+            bivariate_table <- self$results$bivariateresults
+
+            # The closing sentence is set later, once it is known whether a
+            # prediction interval exists: under the fixed-effect method it does
+            # not, and this note used to send the reader to it anyway.
+            het_info_note <- .("I\u00b2 is not reported here: a univariate I\u00b2 ignores the between-study correlation between sensitivity and specificity (the threshold effect) and does not describe the bivariate model (Cochrane DTA Handbook, chapter 10). The Heterogeneity Assessment table reports Q, tau-squared and a univariate I\u00b2 computed SEPARATELY for sensitivity and for specificity - read those as descriptive summaries of each margin, not as the heterogeneity of the bivariate model.")
 
             # No Psi means no between-study variance was estimated - the
             # fixed-effect option. Every heterogeneity safeguard in this analysis
@@ -1496,20 +1558,18 @@ diagnosticmetaClass <- R6::R6Class(
                     private$.addNotice("STRONG_WARNING", .("Fixed-effect model: heterogeneity not assessed"),
                         .("The fixed-effect method assumes a single common sensitivity and specificity across studies. It produces no prediction interval, no SROC prediction region and no heterogeneity warning, and its confidence intervals do not include between-study variability. Use it only when a common sensitivity and specificity are substantively justified, not merely because a heterogeneity test is non-significant. REML remains the default."))
             }
+        },
 
-            bivariate_table$setRow(rowKey = "sensitivity", values = private$.tableValues(list(
-                estimate = pooled_sens * 100,  # Convert to percentage
-                ci_lower = sens_ci[1] * 100,   # Convert to percentage
-                ci_upper = sens_ci[2] * 100,   # Convert to percentage
-                p_value = sens_logit_row[1, "Pr(>|z|)"]
-            )))
+        # Likelihood ratios and diagnostic odds ratio of the pooled pair, with delta-method intervals.
+        .pooledRatios = function(vcov_matrix, pooled_sens, pooled_spec, conf_level) {
+            safe_lr <- function(numer, denom) {
+                if (!is.finite(numer) || !is.finite(denom) || denom <= 0) {
+                    return(NA_real_)
+                }
+                numer / denom
+            }
 
-            bivariate_table$setRow(rowKey = "specificity", values = private$.tableValues(list(
-                estimate = pooled_spec * 100,  # Convert to percentage
-                ci_lower = spec_ci[1] * 100,   # Convert to percentage
-                ci_upper = spec_ci[2] * 100,   # Convert to percentage
-                p_value = fpr_logit_row[1, "Pr(>|z|)"]
-            )))
+            z_crit <- stats::qnorm(1 - (1 - conf_level) / 2)
 
             pooled_plr <- safe_lr(pooled_sens, 1 - pooled_spec)
             pooled_nlr <- safe_lr(1 - pooled_sens, pooled_spec)
@@ -1519,7 +1579,6 @@ diagnosticmetaClass <- R6::R6Class(
                           nlr = c(NA_real_, NA_real_),
                           dor = c(NA_real_, NA_real_))
 
-            vcov_matrix <- biv_model$vcov
             if (is.matrix(vcov_matrix) && all(dim(vcov_matrix) >= 2) &&
                 all(is.finite(vcov_matrix[1:2, 1:2])) &&
                 is.finite(pooled_sens) && is.finite(pooled_spec)) {
@@ -1566,48 +1625,64 @@ diagnosticmetaClass <- R6::R6Class(
                 }
             }
 
-            # For the Analysis Summary, which grades the likelihood ratios.
-            private$.pooled_lr_ci <- lr_ci
+            list(plr = pooled_plr, nlr = pooled_nlr, dor = pooled_dor, ci = lr_ci)
+        },
+
+        .fillBivariateRows = function(pooled, ratios) {
+            bivariate_table <- self$results$bivariateresults
+
+            bivariate_table$setRow(rowKey = "sensitivity", values = private$.tableValues(list(
+                estimate = pooled$sens * 100,  # Convert to percentage
+                ci_lower = pooled$sens_ci[1] * 100,   # Convert to percentage
+                ci_upper = pooled$sens_ci[2] * 100,   # Convert to percentage
+                p_value = pooled$sens_p
+            )))
+
+            bivariate_table$setRow(rowKey = "specificity", values = private$.tableValues(list(
+                estimate = pooled$spec * 100,  # Convert to percentage
+                ci_lower = pooled$spec_ci[1] * 100,   # Convert to percentage
+                ci_upper = pooled$spec_ci[2] * 100,   # Convert to percentage
+                p_value = pooled$spec_p
+            )))
 
             bivariate_table$setRow(rowKey = "plr", values = private$.tableValues(list(
-                estimate = pooled_plr,
-                ci_lower = lr_ci$plr[1],
-                ci_upper = lr_ci$plr[2],
+                estimate = ratios$plr,
+                ci_lower = ratios$ci$plr[1],
+                ci_upper = ratios$ci$plr[2],
                 p_value = NULL
             )))
 
             bivariate_table$setRow(rowKey = "nlr", values = private$.tableValues(list(
-                estimate = pooled_nlr,
-                ci_lower = lr_ci$nlr[1],
-                ci_upper = lr_ci$nlr[2],
+                estimate = ratios$nlr,
+                ci_lower = ratios$ci$nlr[1],
+                ci_upper = ratios$ci$nlr[2],
                 p_value = NULL
             )))
 
             bivariate_table$setRow(rowKey = "dor", values = private$.tableValues(list(
-                estimate = pooled_dor,
-                ci_lower = lr_ci$dor[1],
-                ci_upper = lr_ci$dor[2],
+                estimate = ratios$dor,
+                ci_lower = ratios$ci$dor[1],
+                ci_upper = ratios$ci$dor[2],
                 p_value = NULL
             )))
+        },
 
+        .cautionBelowChance = function(pooled_dor, dor_ci) {
             # A test below chance as coded is almost always swapped columns or an
             # inverted positive call; without this the table simply reads as a
             # "useless test" (DM-L1, 2026-12-23).
             # Only an interval wholly below 1 shows worse than chance; a point
             # estimate below 1 with an interval across 1 is an uninformative test.
             if (is.finite(pooled_dor) && pooled_dor < 1 && !private$.neutralRatio(pooled_dor)) {
-                if (is.finite(lr_ci$dor[2]) && lr_ci$dor[2] < 1) {
+                if (is.finite(dor_ci[2]) && dor_ci[2] < 1) {
                     below_txt <- .("Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
                     private$.addNotice("STRONG_WARNING", .("Test performs below chance"), below_txt)
                 } else {
                     below_txt <- .("The pooled diagnostic odds ratio is below 1 but its confidence interval includes 1: the test was not shown to discriminate between diseased and non-diseased cases. If an informative test was expected, check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
                     private$.addNotice("WARNING", .("Test not shown to discriminate"), below_txt)
                 }
-                bivariate_table$setNote("below_chance", below_txt)
+                self$results$bivariateresults$setNote("below_chance", below_txt)
             }
-
-            bivariate_table$setNote("method", sprintf(.("Reitsma bivariate model, %s estimation."),
-                private$.methodTitle(method_used)))
         },
         
         # One mada::phm() fit with an iteration budget. Reports whether it converged and
@@ -3611,6 +3686,8 @@ diagnosticmetaClass <- R6::R6Class(
             }
         },
 
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): reference text has no alarm colours; what this
+        #   data set warrants a warning for is a native notice.
         .populateInterpretation = function() {
             
             html <- paste0(
@@ -3646,7 +3723,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("The diagnostic odds ratio divides the positive likelihood ratio by the negative likelihood ratio. A value of 1 means equal odds of a positive result in people with and without disease. Values above 1 favor the expected test direction. Different sensitivity and specificity pairs can yield the same DOR, so read the two accuracy measures alongside it."),
                 "</p>\n            \n            <h3>",
                 .("Heterogeneity Assessment"),
-                "</h3>\n            \n            <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>\n                <h4>",
+                "</h3>\n            \n            <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-left: 4px solid rgba(138, 155, 172, 0.6); margin: 10px 0; color: inherit;'>\n                <h4>",
                 .("I[[SUP2]] Statistic Interpretation:"),
                 "</h4>\n                <p>",
                 .("<em>The bands below are Higgins' conventional cut-points from intervention meta-analysis. They are not established thresholds for diagnostic accuracy, where a high I[[SUP2]] commonly reflects studies using different positivity thresholds - the situation the SROC curve exists to model - rather than a reason to abandon the analysis. Treat them as rough orientation, and prefer the prediction region.</em>"),
@@ -3678,7 +3755,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>p < 0.05:</strong> The funnel plot is asymmetric - small studies report systematically different accuracy from large ones. Publication bias is one explanation; heterogeneity, a threshold effect, and a genuine relation between study size and accuracy (smaller studies often use narrower spectra) are others. The test cannot tell them apart, so a significant result is a prompt to investigate, not a finding of publication bias"),
                 "</li>\n                <li>",
                 .("With fewer than 10 studies, or when more than a quarter of the studies have a zero cell, Deeks' statistic is descriptive only. Sparse counts may create apparent asymmetry after continuity correction. The test starts from the raw counts and applies its own correction, independent of the Zero-Cell Correction option."),
-                "</li>\n            </ul>\n            \n            <div style='background-color: rgba(216, 33, 50, 0.18); padding: 15px; border-left: 4px solid #dc3545; margin: 10px 0; color: inherit;'>\n                <p>",
+                "</li>\n            </ul>\n            \n            <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-left: 4px solid rgba(138, 155, 172, 0.6); margin: 10px 0; color: inherit;'>\n                <p>",
                 .("<strong> When the Funnel Plot is Asymmetric:</strong>"),
                 "</p>\n                <ul>\n                    <li>",
                 .("Ask first whether the small studies differ clinically from the large ones - spectrum, setting, threshold, reference standard"),
@@ -3971,32 +4048,8 @@ diagnosticmetaClass <- R6::R6Class(
                 )
             }
 
-            # Build zero-cell correction disclosure
-            correction_disclosure <- ""
-            if (!is.null(private$.correction_method_used) && private$.correction_method_used != "none") {
-                n_corrected <- length(private$.corrected_study_names)
-                if (n_corrected > 0) {
-                    method_label <- private$.correctionLabel(private$.correction_method_used)
-
-                    # This panel is HTML, so the study names are escaped. The
-                    # plain-text version of this disclosure is a table note set
-                    # in .run().
-                    safe_studies_html <- paste0(
-                        paste(htmltools::htmlEscape(head(private$.corrected_study_names, 5)), collapse = ", "),
-                        if (n_corrected > 5) ", ..." else ""
-                    )
-
-                    correction_disclosure <- paste0(
-                        "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>",
-                        "<h5> ", .("Zero-Cell Correction Applied"), "</h5>",
-                        "<p>", sprintf(.("<strong>Method:</strong> %s"), method_label), "</p>",
-                        "<p>", sprintf(.("<strong>Studies corrected:</strong> %d of %d (%s)"),
-                                       n_corrected, private$.n_studies, safe_studies_html), "</p>",
-                        "<p>", .("<em>Note:</em> Zero-cell corrections can introduce bias, especially in large studies. Results should be interpreted with caution."), "</p>",
-                        "</div>"
-                    )
-                }
-            }
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): cautions are native notices or table notes. The
+            #   zero-cell correction has both (raised in .run()), so this panel does not repeat it in a coloured box.
 
             # Per 100, a value above 99% rounds to "100 out of 100" (and its
             # complement to "0"), which the table's 99.5% contradicts; count per
@@ -4020,15 +4073,13 @@ diagnosticmetaClass <- R6::R6Class(
                     <p>%s</p>
                 </div>
 
-                %s
-
                 <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>
                     <h5>%s</h5>
                     %s
                     %s
                 </div>
 
-                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>
+                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>
                     <h5>%s</h5>
                     <p>%s</p>
                 </div>
@@ -4061,7 +4112,6 @@ diagnosticmetaClass <- R6::R6Class(
                 sprintf(.("<strong>Specificity:</strong> %s%% - The test correctly identifies %.0f out of 1,000 healthy individuals"), spec_txt, 10 * spec_pct)
             else
                 sprintf(.("<strong>Specificity:</strong> %s%% - The test correctly identifies %.0f out of 100 healthy individuals"), spec_txt, spec_pct),
-            correction_disclosure,
             .("Clinical Decision Metrics"),
             plr_text,
             nlr_text,
@@ -4133,7 +4183,7 @@ diagnosticmetaClass <- R6::R6Class(
                     <p>%s</p>
                 </div>
 
-                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>
+                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>
                     <h5>%s</h5>
                     <p>%s</p>
                     %s
@@ -4511,7 +4561,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("Comparing imaging modalities"),
                 "</li>\n                        <li>",
                 .("Synthesizing evidence for clinical guidelines"),
-                "</li>\n                    </ul>\n                </div>\n\n                <div style='margin: 15px 0; background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; color: inherit;'>\n                    <h5>",
+                "</li>\n                    </ul>\n                </div>\n\n                <div style='margin: 15px 0; background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; color: inherit;'>\n                    <h5>",
                 .("Key Requirements & Assumptions"),
                 "</h5>\n                    <ul>\n                        <li>",
                 .("Minimum 3 studies with 2[[TIMES]]2 diagnostic data"),
@@ -4665,7 +4715,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>Narrow CIs:</strong> Large studies with precise estimates"),
                 "</li>\n                        <li>",
                 .("<strong>Wide CIs:</strong> Small studies with less precise estimates"),
-                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
+                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
                 .("Quick Assessment Tips"),
                 "</h5>\n                    <ul>\n                        <li>",
                 .("Look for outlier studies (points far from others)"),
@@ -4707,7 +4757,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>REML (Random Effects, Default):</strong> Estimates between-study variance (\u03c4\u00b2) to construct the SROC regression curve and prediction region. Recommended for diagnostic meta-analysis because test thresholds and patient populations inherently vary across studies."),
                 "</p>\n                    <p>",
                 .("<strong>Fixed Effects:</strong> Assumes every study shares the exact same sensitivity and specificity (\u03c4\u00b2 = 0). Under this assumption, the SROC curve and prediction region are undefined, and confidence intervals are narrower by construction."),
-                "</p>\n                </div>\n\n                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
+                "</p>\n                </div>\n\n                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
                 .("Confidence region vs prediction region"),
                 "</h5>\n                    <p>",
                 .("These answer different questions and are routinely confused. A tight <strong>confidence</strong> region means the pooled estimate is well determined; it says nothing about whether the assay will perform consistently. A wide <strong>prediction</strong> region means that even though the average is known precisely, the next study - or your laboratory - could see materially different sensitivity and specificity. <strong>For deciding whether to adopt an assay, the prediction region is the relevant one.</strong> When the two differ greatly, between-study heterogeneity dominates and the pooled point alone should not drive the decision."),
@@ -4721,7 +4771,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>Above Diagonal:</strong> Better than chance performance"),
                 "</li>\n                        <li>",
                 .("<strong>Point Scatter:</strong> Studies clustered tightly = consistent test performance"),
-                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
+                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
                 .("Quick Assessment Tips"),
                 "</h5>\n                    <ul>\n                        <li>",
                 .("Closer to upper-left corner = better overall diagnostic accuracy"),
@@ -4757,7 +4807,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>Each Point:</strong> One study in your meta-analysis"),
                 "</li>\n                        <li>",
                 .("<strong>Expected Pattern:</strong> Inverted funnel shape if no bias present"),
-                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(216, 33, 50, 0.18); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
+                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
                 .("Funnel Asymmetry Indicators"),
                 "</h5>\n                    <ul>\n                        <li>",
                 .("<strong>Asymmetric Funnel:</strong> Studies concentrated on one side at the imprecise end of the plot"),
@@ -4775,7 +4825,7 @@ diagnosticmetaClass <- R6::R6Class(
                 .("<strong>Small Studies Present:</strong> Range of precision levels represented"),
                 "</li>\n                        <li>",
                 .("<em>These features do not establish that publication bias is absent: asymmetry tests have low power, and are unreliable with fewer than 10 studies.</em>"),
-                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
+                "</li>\n                    </ul>\n                </div>\n\n                <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>\n                    <h5>",
                 .("Interpretation Caveats"),
                 "</h5>\n                    <ul>\n                        <li>",
                 .("<strong>Small Sample:</strong> Funnel plot unreliable with &lt;10 studies"),

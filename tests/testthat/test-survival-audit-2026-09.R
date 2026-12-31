@@ -65,6 +65,13 @@ library(testthat)
     .landmarkSuffix      = function() "",
     .medianSurv          = bind(pm$.medianSurv),
     .populateExplanations = bind(pm$.populateExplanations),
+    .populateMedianExplanation = bind(pm$.populateMedianExplanation),
+    .populateCoxExplanation = bind(pm$.populateCoxExplanation),
+    .populateSurvivalTablesExplanation = bind(pm$.populateSurvivalTablesExplanation),
+    .populateRmstExplanation = bind(pm$.populateRmstExplanation),
+    .populateResidualsExplanation = bind(pm$.populateResidualsExplanation),
+    .populateSurvivalPlotsExplanation = bind(pm$.populateSurvivalPlotsExplanation),
+    .populateParametricExplanation = bind(pm$.populateParametricExplanation),
     .plot9               = bind(pm$.plot9),
     .isCompetingRisk     = function(...) FALSE,
     .competingRiskPlotRefusal = function(...) FALSE

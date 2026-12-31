@@ -55,12 +55,9 @@ children:
             format: number
             label: Specificity
             enable: (preset:custom)
-  - type: Label
-    label: Testing Strategy
-    children:
-      - type: ComboBox
-        name: strategy
-        enable: (preset:custom)
+  - type: ComboBox
+    name: strategy
+    enable: (preset:custom)
   - type: Label
     label: Disease Parameters
     children:

@@ -20,4 +20,6 @@
   testthat::expect_identical(analysis$status, "error")
   analysis$results
 }
+# The sentence jamovi shows over a refused analysis; the result panels keep the previous run.
+refusal_message <- function(results) results$.__enclos_env__$private$.error
 run_singlearm_failed <- function(...) .audit_failed_result("singlearm", ...)

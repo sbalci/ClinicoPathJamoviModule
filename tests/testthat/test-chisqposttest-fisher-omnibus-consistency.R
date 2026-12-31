@@ -29,8 +29,7 @@ test_that("Fisher not significant, Pearson significant: the gate stays closed ev
   res <- fisher_cq(d, testSelection = "fisher")
   expect_equal(res$chisqTable$asDF$p, fisher_p, tolerance = 1e-10)
   expect_equal(nrow(res$posthocTable$asDF), 0L)
-  expect_match(as.character(res$multipleTestingInfo$content),
-               "overall Fisher(&#39;|')s exact test is not significant")
+  expect_match(.native_notice_text(res), "overall Fisher's exact test is not significant", fixed = TRUE)
 
   summary_html <- as.character(res$clinicalSummary$content)
   expect_match(summary_html, "not statistically significant", fixed = TRUE)

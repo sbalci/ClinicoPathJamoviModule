@@ -20,10 +20,12 @@ items:
           - sty
           - excl
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide which table is
+    #   shown, here and not with setVisible() in .run(), so a refused run leaves the previous one in place.
     - name: todo2
       title: Method Note (Clinical summary)
       type: Html
-      visible: (sty:finalfit)
+      visible: (length(vars) > 0 && length(group) > 0 && sty:finalfit)
       clearWith:
           - vars
           - group
@@ -40,7 +42,7 @@ items:
           - cont
           - pcat
           - excl
-      visible: (sty:arsenal)
+      visible: (length(vars) > 0 && length(group) > 0 && sty:arsenal)
       refs: arsenal
 
     - name: finalfitTable
@@ -54,7 +56,7 @@ items:
           - pcat
           - sty
           - excl
-      visible: (sty:finalfit)
+      visible: (length(vars) > 0 && length(group) > 0 && sty:finalfit)
       refs: finalfit
       columns:
           - name: label
@@ -82,7 +84,7 @@ items:
           - pcat
           - p_adjust
           - excl
-      visible: (sty:gtsummary)
+      visible: (length(vars) > 0 && length(group) > 0 && sty:gtsummary)
       refs: gtsummary
 
     - name: tablestyle4
@@ -93,13 +95,13 @@ items:
           - group
           - sty
           - excl
-      visible: (sty:nejm || sty:lancet || sty:hmisc)
+      visible: (length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc))
       refs: tangram
 
     - name: summary
       title: Summary
       type: Html
-      visible: (showSummary)
+      visible: (length(vars) > 0 && length(group) > 0 && showSummary)
       clearWith:
           - vars
           - group
@@ -124,7 +126,7 @@ items:
     - name: smdTable
       title: "Standardized Mean Differences (Balance)"
       type: Table
-      visible: (showSMD)
+      visible: (length(vars) > 0 && length(group) > 0 && showSMD)
       refs: MASS
       clearWith:
           - vars

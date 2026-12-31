@@ -306,9 +306,18 @@ test_that("compartments skipped for size are named, with one minimum everywhere 
     d$comp[7:8] <- "Tiny2"; d$comp <- factor(d$comp)       # Tiny2 has 2 cases
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", spatial_id = "comp",
                compareCompartments = TRUE, compartmentTests = TRUE)
-    for (tb in list(res$spatialanalysistable, res$compartmentComparison, res$compartmentTests))
-        expect_match(note_text(tb), "Tiny2", fixed = TRUE)
-    expect_false("Tiny2" %in% res$spatialanalysistable$asDF$region)
+    expect_match(note_text(res$compartmentTests), "Tiny2", fixed = TRUE)
+    # A compartment that is too small keeps its row: blank, with the reason as a footnote.
+    for (tb in list(res$spatialanalysistable, res$compartmentComparison)) {
+        rows <- Filter(function(k) any(vapply(tb$columns, function(x) identical(tb$getCell(rowKey = k, col = x$name)$value, "Tiny2"), NA)), tb$rowKeys)
+        expect_gt(length(rows), 0)
+        for (k in rows) {
+            notes <- unlist(lapply(tb$columns, function(x) tb$getCell(rowKey = k, col = x$name)$footnotes))
+            expect_match(notes, "Not analyzed: 2 usable case(s), fewer than the minimum of 3", fixed = TRUE)
+        }
+    }
+    shown <- res$spatialanalysistable$asDF
+    expect_true(all(is.na(unlist(shown[shown$region == "Tiny2", c("mean_value", "cv_percent")]))))
 })
 
 # ── H. CV (I15, I16, I36) ─────────────────────────────────────────────────────
@@ -829,7 +838,9 @@ test_that("an all-zero marker gets a truthful CV note, no 'robust' label and no 
     expect_match(note_text(tab), "10 case(s) whose mean is 0 were left out", fixed = TRUE)
     df <- tab$asDF
     expect_equal(df$interpretation[df$metric == "Median per-case CV (%)"], "Not estimable")
-    expect_false(an$results$variabilityplot$visible)
+    # The options decide what is shown; with nothing to draw there is no image, and a notice says why.
+    expect_null(an$results$variabilityplot$state)
+    expect_match(txt(.native_notice_text(an$results)), "Variability plot not drawn", fixed = TRUE)
 })
 
 # ═══════════════════════════════════════════════════════════
@@ -1049,10 +1060,10 @@ test_that("a material difference is also a strong warning, listed before warning
               regexpr("Cases not analyzed", notes, fixed = TRUE))
 })
 
-test_that("a hidden variability plot is explained", {
+test_that("a variability plot with nothing to draw is explained", {
     d <- data.frame(whole = rep(0, 12), b1 = rep(0, 12), b2 = rep(0, 12))
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
-    expect_false(res$variabilityplot$visible)
+    expect_null(res$variabilityplot$state)
     expect_match(txt(.native_notice_text(res)), "Variability plot not drawn", fixed = TRUE)
 })
 

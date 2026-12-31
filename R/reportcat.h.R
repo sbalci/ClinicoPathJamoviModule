@@ -93,7 +93,7 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="frequencies",
                 title="Category Frequencies",
-                visible=FALSE,
+                visible="(vars)",
                 rows=0,
                 clearWith=list(
                     "vars"),

@@ -69,6 +69,7 @@ A results object containing:
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$qualitySummary} \tab \tab \tab \tab \tab a table \cr
 \code{results$visualOverview} \tab \tab \tab \tab \tab a table \cr
+\code{results$visualCounts} \tab \tab \tab \tab \tab a table \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$recommendations} \tab \tab \tab \tab \tab a html \cr

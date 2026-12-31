@@ -81,7 +81,6 @@ items:
         - name: z
           title: 'z-value'
           type: number
-          format: zto
         - name: p
           title: 'p-value'
           type: number
@@ -118,7 +117,6 @@ items:
         - name: f_value
           title: 'F-value'
           type: number
-          format: zto
         - name: p
           title: 'p-value'
           type: number
@@ -893,6 +891,7 @@ items:
           type: number
           format: zto
 
+    # zto-bounded: stabilityTable.bootstrap_mean mean of a kappa
     - name: stabilityTable
       title: 'Agreement Stability Analysis'
       type: Table
@@ -1108,6 +1107,7 @@ items:
           title: 'Case Difficulty'
           type: text
 
+    # zto-bounded: characteristicAssociations.effect_size Cramer's V or epsilon squared
     - name: characteristicAssociations
       title: 'Style Group Associations with Rater Characteristics'
       type: Table
@@ -1133,7 +1133,6 @@ items:
         - name: test_statistic
           title: 'Test Statistic'
           type: number
-          format: zto
         - name: df
           title: 'df'
           type: integer

@@ -155,7 +155,8 @@ test_that("the parametric model follows the same low-event rule as the other mod
   d$status <- factor(c(rep("Dead", 6), rep("Alive", 54)), levels = c("Alive", "Dead"))
   a <- af23_run("survival", d, c(af23_surv_args, list(use_parametric = TRUE)))
   tbl <- a$results$parametricModelSummary
-  expect_equal(tbl$rowCount, 0)
+  # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+  expect_true(all(is.na(tbl$asDF[-1])))
   expect_true("lowevents" %in% names(tbl$notes))
 })
 
@@ -832,7 +833,8 @@ test_that("the adjusted time-point table says which time points it could not rep
   a <- af23_run("multisurvival", d, list(elapsedtime = "t_years", outcome = "ev", explanatory = "sex",
     contexpl = "age", timetypeoutput = "years", ac = TRUE, adjexplanatory = "sex", ac_summary = TRUE))
   tbl <- a$results$adjustedSurvTable
-  expect_equal(tbl$rowCount, 0)
+  expect_equal(tbl$rowCount, 1)   # one blank row: the client can keep old cells of an empty table
+  expect_identical(unlist(lapply(tbl$columns, function(col) col$cells[[1]]$value), use.names = FALSE), rep("", 7))
   expect_match(tbl$notes[["beyond"]]$note, "12, 36, 60", fixed = TRUE)
   b <- af23_run("multisurvival", d, list(elapsedtime = "t_years", outcome = "ev", explanatory = "sex",
     contexpl = "age", timetypeoutput = "years", ac = TRUE, adjexplanatory = "sex", ac_summary = TRUE, cutp = "1, 3, 60"))

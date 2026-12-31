@@ -347,15 +347,15 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 51 | One state handed to several plots | OP 1 (12 plots, round 12) → 0 shipped, 4 unshipped; `check_shared_plot_state` **FAIL** | LOW |
 | 52 | Two tables or plots with the same title apart from a plural | OP 1 (round 12), JS 1, JJ 1 → 0 (2026-12-31); `check_twin_titles` **FAIL** | LOW |
 | 53 | Numbered sections or a table drawn in a panel label | OP 4 (round 12) → 0 shipped, 3 unshipped; `check_panel_text` **FAIL** | LOW |
-| 54 | A plot or table hidden from the code, so a refused run leaves an empty pane | JJ 3 analyses (round 13) → 0; JS 4, OP 1, CPD 5; `check_hidden_plots` WARN | MEDIUM |
-| 55 | List items that are R argument values (`biased`, `everything`) | JJ 4 lists (round 13) → 0; JS 12; `check_raw_choices` WARN | MEDIUM |
-| 56 | One figure per group written as an HTML list | JJ 6 methods (round 13) → 0; MD 1, CPD 2; `check_html_number_lists` WARN | MEDIUM |
-| 57 | One row per factor level added in `.run()` | JJ 6 tables, 5 detected (round 13) → 0; JS 2, OP 3, MD 3, CPD 1; `check_level_rows_in_run` WARN | MEDIUM |
-| 58 | A warning drawn as an amber or red box beside native notices | JJ 17 methods (round 13) → 0; JS 1, OP 3, MD 3, CPD 13; `check_warning_boxes` WARN | MEDIUM |
-| 59 | `zto` on a value that can exceed 1 | JJ 11 columns (round 13) → 0; JS 32, OP 27, MD 3; `check_zto_unbounded` WARN | LOW |
+| 54 | A plot or table hidden from the code, so a refused run leaves an empty pane | JJ 3 analyses (round 13), JS 4, OP 1, CPD 5 → 0 (2026-12-31); `check_hidden_plots` **FAIL** | MEDIUM |
+| 55 | List items that are R argument values (`biased`, `everything`) | JJ 4 lists (round 13), JS 12 → 0 (2026-12-31); `check_raw_choices` **FAIL** | MEDIUM |
+| 56 | One figure per group written as an HTML list | JJ 6 methods (round 13), MD 1, CPD 2 → 0 (2026-12-31); `check_html_number_lists` **FAIL** | MEDIUM |
+| 57 | One row per factor level added in `.run()` | JJ 6 tables, 5 detected (round 13), JS 2, OP 3, MD 3, CPD 1 → 0 detected (2026-12-31; tables it cannot see: `survival`, `decisioncompare` strata, `agreement`, `swimmerplot`); `check_level_rows_in_run` **FAIL** | MEDIUM |
+| 58 | A warning drawn as an amber or red box beside native notices | JJ 17 methods (round 13), JS 1, OP 3, MD 3, CPD 13 → 0 (2026-12-31); `check_warning_boxes` **FAIL** | MEDIUM |
+| 59 | `zto` on a value that can exceed 1 | JJ 11 columns (round 13), JS 32, OP 27, MD 3 → 0 (2026-12-31); `check_zto_unbounded` **FAIL** | LOW |
 | 60 | A divider line that can be selected | JJ 2 (round 13) → 0 everywhere; `check_divider_choices` **FAIL** | LOW |
-| 61 | A `Label` that repeats its only control; one option with several titles | JJ 11 panels and 5 titles (round 13) → 0; JS 5 and 0, MD 8 and 2, CPD 2 and 1; `check_label_repeats_control`, `check_shared_option_titles` WARN | LOW |
-| 62 | A method over 350 lines | JJ 5 (round 13) → 0; JS 3, OP 1, MD 4, CPD 9; `check_method_length` WARN | LOW |
+| 61 | A `Label` that repeats its only control; one option with several titles | JJ 11 panels and 5 titles (round 13), JS 5 and 0, MD 8 and 2, CPD 2 and 1 → 0 (2026-12-31); `check_label_repeats_control` **FAIL**, `check_shared_option_titles` WARN (in this repository it also compares names between modules, where 5 still differ) | LOW |
+| 62 | A method over 350 lines | JJ 5 (round 13), JS 3, OP 1, MD 4, CPD 9 → 0 (2026-12-31); `check_method_length` **FAIL** | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -760,7 +760,7 @@ Rule: `visible:` in the `.r.yaml` decides from the options, and the code does no
 table. When a table has nothing to say, keep it, leave the cells blank and say why in a note. If only the data can
 give the reason to hide, write `# hidden-result: <item> <why>` in the `.b.R`.
 
-**Enforce it:** `check_hidden_plots` (WARN; other modules still have hits).
+**Enforce it:** `check_hidden_plots` (**FAIL** since 2026-12-31).
 
 ---
 
@@ -901,7 +901,7 @@ with zero rows and full factor levels, and one row per level can be laid out the
 - **A text or numeric grouping variable has no levels in `.init()`.** Fall back to adding the rows in `.run()`.
 - Rows that only the computation can decide stay in `.run()`, with `# rows-in-run: <table> <why>` in the code.
 
-**Enforce it:** `check_level_rows_in_run` (WARN). It missed `hullplot`, whose level list came through a helper's
+**Enforce it:** `check_level_rows_in_run` (**FAIL**). It missed `hullplot`, whose level list came through a helper's
 argument, so a 0 is not proof.
 
 ### Related: don't push numbers through a text column
@@ -1911,7 +1911,7 @@ error said "Validation failed". jamovi prints the error text over the greyed res
 
 **Round 13 (2026-12-29 jjstatsplot [MEDIUM]).** `jjbetweenstats` and `advancedraincloud` raised native notices and also
 drew amber panels for other warnings. `check_boxed_status` wants the word "Warning" in bold, and these had none. The
-colour is the steadier sign: `check_warning_boxes` (WARN) looks for the amber and red backgrounds outside
+colour is the steadier sign: `check_warning_boxes` (**FAIL**) looks for the amber and red backgrounds outside
 help methods. The audited build had 17 such methods.
 
 - A statement about the whole result becomes a notice. A statement about one table becomes a note under it.
@@ -3193,7 +3193,7 @@ Four lessons:
 2. **A rule we wrote can protect the fault.** Finding 4 was exempt by our own table. When the reviewer names something
    the guide calls correct, test the guide's reason first. Here one line of code (`levels(self$data$g)` in `.init()`) settled it.
 3. **A deferral needs an end.** "Long functions" was a standing decision with no limit, so nothing stopped the growth.
-   `check_method_length` (WARN) sets one: 350 lines of code. Split along the phases (validate, compute, fill the
+   `check_method_length` (**FAIL**) sets one: 350 lines of code. Split along the phases (validate, compute, fill the
    tables, build the plot, write the text). Then run old and new code on the same configurations and compare every
    cell, note and plot. That comparison covered more than 500 configurations here and found no unintended difference.
 4. **Run the older tests of the umbrella too.** The module's own suite was green, while an older test in the umbrella
@@ -3459,7 +3459,7 @@ goes into `NEWS.md` and needs the author's consent on a published analysis.
 **`zto` is for a value between 0 and 1.** It fixes the number of decimals, so a mean of 0.0004 prints as 0.000. It fits a
 p-value, a correlation or a proportion. It does not fit a mean, an SD, a test statistic or a ratio. The first sweep
 removed only `dp:` and `sf:` from `jjridges` and left eleven plain `zto` (2026-12-29 jjstatsplot [LOW]).
-`check_zto_unbounded` (WARN) reads the column's name and title.
+`check_zto_unbounded` (**FAIL**) reads the column's name and title.
 
 ### Enforce it
 
@@ -3883,7 +3883,7 @@ be formatted, sorted or pasted as a grid.
 - Sentences that interpret the figures move to an Html item of their own.
 - Tests that parsed the list read cells now (`tests/testthat/helper-jjstatsplot-tables.R`).
 
-**Enforce it:** `check_html_number_lists` (WARN). Sentences per group that are not figures stay, with
+**Enforce it:** `check_html_number_lists` (**FAIL**). Sentences per group that are not figures stay, with
 `# html-list: <method> <why>`.
 
 ### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits

@@ -413,7 +413,7 @@ items:
     - name: survMetricsSummary
       title: ''
       type: Html
-      visible: (show_survmetrics && showSummaries)
+      visible: (show_survmetrics && showSummaries && !(use_stratify && length(stratvar) > 0))
       clearWith:
         - use_stratify
         - stratvar
@@ -439,13 +439,15 @@ items:
         - analysistype
         - interactions
 
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it
     - name: survMetricsPlot
       title: 'Brier Score Over Time'
       type: Image
       width: 600
       height: 450
       renderFun: .plotSurvMetrics
-      visible: (show_survmetrics && survmetrics_show_plots)
+      visible: (show_survmetrics && survmetrics_show_plots && !(use_stratify && length(stratvar) > 0))
       refs: riskRegression
       clearWith:
         - use_stratify
@@ -494,7 +496,6 @@ items:
         - name: person_time
           title: "Person-Time"
           type: number
-          format: zto
         # No zto: it fixes 3 decimals, so a rate per 1 person-day would print as 0.001 or 0.000.
         - name: rate
           title: "Incidence Rate"
@@ -708,7 +709,6 @@ items:
           - name: chisq
             title: 'Chi-square'
             type: number
-            format: zto
           - name: df
             title: 'df'
             type: integer
@@ -722,7 +722,7 @@ items:
     - name: cox_ph
       title: 'Proportional Hazards Diagnostics'
       type:  Preformatted
-      visible: (ph_cox)
+      visible: false
       clearWith:
           - explanatory
           - contexpl
@@ -1303,13 +1303,15 @@ items:
           - timetypeoutput
           - timetypedata
 
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it
     - name: plot_adj
       title: Adjusted Probability Plot
       type: Image
       width: 600
       height: 450
       renderFun: .plot_adj
-      visible: (ac)
+      visible: (ac && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       refs: survminer
       clearWith:
           - ac
@@ -1352,6 +1354,8 @@ items:
     #   title: mydataview_nomogram
     #   type:  Preformatted
 
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it
     - name: plot_nomogram
       title: Nomogram
       type: Image
@@ -1359,7 +1363,7 @@ items:
       height: 600
       requiresData: true
       renderFun: .plot_nomogram
-      visible: (showNomogram)
+      visible: (showNomogram && !(use_stratify && length(stratvar) > 0))
       clearWith:
           - showNomogram
           - explanatory
@@ -1388,7 +1392,7 @@ items:
     - name: nomogram_display
       title: "Nomogram Scoring Guide"
       type: Html
-      visible: (showNomogram)
+      visible: (showNomogram && !(use_stratify && length(stratvar) > 0))
       clearWith:
           - showNomogram
           - cutp
@@ -1420,7 +1424,7 @@ items:
       title: 'Input Variables'
       type: Table
       rows: 0
-      visible: (showNomogram)
+      visible: (showNomogram && !(use_stratify && length(stratvar) > 0))
       clearWith:
           - showNomogram
           - cutp
@@ -1461,7 +1465,7 @@ items:
       title: 'Risk Prediction'
       type: Table
       rows: 0
-      visible: (showNomogram)
+      visible: (showNomogram && !(use_stratify && length(stratvar) > 0))
       clearWith:
           - showNomogram
           - cutp
@@ -1588,11 +1592,13 @@ items:
     #       - ac_method
     #       - adjexplanatory
 
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it
     - name: adjustedSurvTable
       title: Adjusted Probability at Timepoints
       type: Table
       rows: 0
-      visible: (ac && ac_summary)
+      visible: (ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       columns:
         - name: strata
           title: "Level"
@@ -1688,7 +1694,7 @@ items:
       title: Adjusted Median Time to Event
       type: Table
       rows: 0
-      visible: (ac && ac_summary)
+      visible: (ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       columns:
         - name: factor
           title: "Level"
@@ -1774,7 +1780,7 @@ items:
       title: Adjusted Model Results
       type: Table
       rows: 0
-      visible: (ac && ac_summary)
+      visible: (ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       columns:
         - name: Variable
           title: "Variable"
@@ -1887,7 +1893,7 @@ items:
       title: Proportional Hazards Test (Adjusted Cox)
       type: Table
       rows: 0
-      visible: (ac && ac_summary && ph_cox)
+      visible: (ac && ac_summary && ph_cox && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       refs: survival
       clearWith:
           - ac
@@ -1923,7 +1929,6 @@ items:
           - name: chisq
             title: 'Chi-square'
             type: number
-            format: zto
           - name: df
             title: 'df'
             type: integer
@@ -1935,7 +1940,7 @@ items:
     - name: adjustedCoxPH
       title: Proportional Hazards Test (Adjusted Cox)
       type: Preformatted
-      visible: (ac && ac_summary && ph_cox)
+      visible: false
       clearWith:
           - ac
           - ac_summary
@@ -2077,7 +2082,7 @@ items:
     - name: nomogramExplanation
       title: 'Understanding Nomograms'
       type: Html
-      visible: (showNomogram && showExplanations)
+      visible: (showNomogram && showExplanations && !(use_stratify && length(stratvar) > 0))
       clearWith:
           - showNomogram
           - explanatory

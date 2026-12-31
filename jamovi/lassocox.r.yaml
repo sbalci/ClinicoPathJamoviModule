@@ -87,15 +87,12 @@ items:
         - name: coefficient
           title: "Penalized Coefficient"
           type: number
-          format: zto
         - name: hazardRatio
           title: "Penalized Hazard Ratio"
           type: number
-          format: zto
         - name: importance
           title: "Scale-Adjusted Magnitude |beta| x SD"
           type: number
-          format: zto
       clearWith:
           - outcome
           - outcomeLevel
@@ -314,7 +311,6 @@ items:
         - name: importance_score
           title: "Scale-Adjusted Magnitude |beta| x SD"
           type: number
-          format: zto
         - name: selection_frequency
           title: "Path Inclusion Proportion"
           type: number
@@ -353,11 +349,9 @@ items:
         - name: aic
           title: "Apparent AIC"
           type: number
-          format: zto
         - name: log_likelihood
           title: "Apparent Log-Likelihood"
           type: number
-          format: zto
       clearWith:
           - showModelComparison
           - outcome

@@ -5,6 +5,30 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — the ten jjstatsplot fault classes in the other four modules
+
+### A check that reads 0 does not mean the class is gone
+
+- **Failure mode.** `check_level_rows_in_run` read 0, but `survival`, `decisioncompare`, `agreement`, `swimmerplot` and
+  `summarydata` still add rows in `.run()`. The check follows only level names that the method itself computes.
+- **Detection signal.** Reading the methods while splitting them.
+- **Prevention rule.** Write what a check cannot see next to its count (review guide, section 2, row 57).
+
+### Tests that exist only here hold the old behaviour
+
+- **Failure mode.** The four module suites passed. 23 test files that only this repository has still expected amber boxes, hidden
+  tables and sentences inside panels.
+- **Detection signal.** Running them on the old and the new code and comparing the names of the failing assertions.
+- **Prevention rule.** After changing where a message appears, run this repository's tests for the analysis as well.
+
+### Delivering part of a change
+
+- **Failure mode.** The scratch clones held two commits plus uncommitted work. The first patch took only the uncommitted part.
+- **Detection signal.** The updater's dry run listed `.a.yaml` and `.u.yaml` files that should have matched. One patch also failed
+  to apply.
+- **Prevention rule.** Build the patch against the module's own commit, never against the clone's HEAD, and run
+  `_updateModules.R --dry-run` before testing. Only the translation catalogues may be listed.
+
 ## 2026-12-31 — library audit round 13 (jjstatsplot): refused without a single HIGH finding
 
 ### Our own guide taught two of the faults

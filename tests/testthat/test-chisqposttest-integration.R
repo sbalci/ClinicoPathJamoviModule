@@ -35,7 +35,7 @@ test_that("chisqposttest enforces omnibus significance prerequisite", {
                info = "Post-hoc table should be empty when omnibus test is non-significant")
 
     # Check that warning message is shown
-    info_content <- result$multipleTestingInfo$content
+    info_content <- .native_notice_text(result)
     expect_true(grepl("not significant|Not Performed", info_content, ignore.case = TRUE),
                info = "Should show message that post-hoc was not performed")
 })
@@ -113,7 +113,7 @@ test_that("chisqposttest posthoc='none' disables all pairwise testing", {
                info = "Post-hoc table should be empty when posthoc='none'")
 
     # Check that explanation message is shown
-    info_content <- result$multipleTestingInfo$content
+    info_content <- .native_notice_text(result)
     expect_true(grepl("Disabled|None", info_content, ignore.case = TRUE),
                info = "Should show message that post-hoc is disabled")
 })

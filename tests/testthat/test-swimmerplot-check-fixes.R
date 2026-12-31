@@ -1115,8 +1115,8 @@ test_that("a refused first run shows empty tables, not placeholder values", {
   expect_equal(an2$results$timelineData$rowCount, 0)
   expect_equal(an2$results$groupComparisonTest$rowCount, 0)
   expect_identical(trimws(sw_strip(an2$results$copyReadyReport$content)), "")
-  # the five scaffolded summary rows survive (setRow needs them) but hold no values
-  expect_equal(an2$results$summary$rowCount, 5)
+  # the scaffolded summary rows (five fixed, one per response level) survive but hold no values
+  expect_equal(an2$results$summary$rowCount, 9)
   expect_true(all(is.na(an2$results$summary$asDF$value)))
 })
 
@@ -1126,7 +1126,7 @@ test_that("response rate rows cannot go stale, and account for every patient", {
   # nothing ever removed one, so deleting the last SD patient left a stale
   # "SD Rate (2/8)" row with its old value and the rates summed to 125%.
   # The protection is .resetSummaryTable(), called at the top of every .run():
-  # by the time .updateSummaryTable() runs, only the five fixed rows exist.
+  # by the time .updateSummaryTable() runs, every row is blank again.
   d <- data.frame(id = paste0("P", 1:8), start = 0, end = 1:8,
                   resp = c("CR", "PR", "SD", "PD", "CR", "PR", "SD", "PD"),
                   stringsAsFactors = FALSE)
@@ -1137,11 +1137,12 @@ test_that("response rate rows cannot go stale, and account for every patient", {
   an$run()
   expect_true("response_SD" %in% unlist(an$results$summary$rowKeys))
 
-  # the reset leaves the five fixed rows and NO response row
+  # the reset leaves the five fixed rows and one row per response level, all without a value
   an$.__enclos_env__$private$.resetSummaryTable()
-  keys <- unlist(an$results$summary$rowKeys)
-  expect_equal(length(keys), 5)
-  expect_false(any(grepl("^response_|^no_recorded_response$", as.character(keys))))
+  keys <- as.character(unlist(an$results$summary$rowKeys))
+  expect_equal(length(keys), 9)
+  expect_setequal(grep("^response_|^no_recorded_response$", keys, value = TRUE), paste0("response_", c("CR", "PR", "SD", "PD")))
+  expect_true(all(is.na(an$results$summary$asDF$value)))
 
   # and a category literally spelled "missing" no longer collides with the
   # no-response row. It did: paste0("response_", "missing") is exactly the key

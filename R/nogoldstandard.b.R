@@ -182,6 +182,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 for (t in tests)
                     self$results$test_metrics$addRow(rowKey = t, values = list(test = .diagCellText(t)))
 
+                private$.layoutCrossTab(length(tests))
+
                 latent <- identical(self$options$method, "latent_class")
                 # Penalized EM gets the dependence check too (from its unpenalized fit).
                 dependence <- self$options$method %in% c("latent_class", "bayesian")
@@ -206,6 +208,14 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     for (name in names(labels))
                         self$results$model_fit$addRow(rowKey = name, values = list(statistic = labels[[name]]))
                 }
+            },
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): n tests give 2^n patterns, so the rows
+            #   are laid out in .init(). They are ordered by count: only .run() knows which pattern
+            #   belongs in which row, so the label stays blank until then.
+            .layoutCrossTab = function(n_tests) {
+                n <- 2^n_tests
+                .layoutRows(self$results$crosstab, paste0("pattern_", seq_len(n)),
+                            rep(list(list(test_combination = "")), n))
             },
             .populateCrossTab = function(test_data, tests, test_levels) {
                 # Create cross-tabulation table showing all possible test combinations
@@ -267,10 +277,10 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 table_data <- table_data[order(table_data$count, decreasing = TRUE), ]
 
                 # Populate the results table
+                private$.layoutCrossTab(n_tests)
                 crosstab_table <- self$results$crosstab
-                .deleteTableRows(crosstab_table) # Clear existing rows to prevent duplicates on re-run
                 for (i in seq_len(nrow(table_data))) {
-                    crosstab_table$addRow(rowKey = paste0("pattern_", i), values = list(
+                    crosstab_table$setRow(rowKey = paste0("pattern_", i), values = list(
                         test_combination = table_data$test_combination[i],
                         count = table_data$count[i],
                         percentage = table_data$percentage[i]

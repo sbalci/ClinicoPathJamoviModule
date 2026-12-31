@@ -107,7 +107,7 @@ test_that("an outcome cannot serve as its own diagnostic test in oddsratio", {
   for (positive in c("0", "1")) {
     invalid <- run("event", positive)
     expect_equal(invalid$fittedTable$asDF, valid$fittedTable$asDF)
-    expect_equal(invalid$diagnosticContingency$rowCount, 0L)
+    expect_identical(as.character(invalid$diagnosticContingency$getCell(rowKey = "1", col = "column2")$value), "")
     expect_match(invalid$diagnosticMetrics$content, "different from the outcome")
     expect_false(grepl("Sensitivity:|Specificity:", invalid$diagnosticMetrics$content))
     expect_false(is.null(invalid$plot_nomogram$state))
@@ -216,7 +216,7 @@ test_that("an invalid diagnostic comparison explains the missing table", {
                "must be different", "valid paired")
   for (i in seq_along(invalid)) {
     result <- invalid[[i]]
-    expect_equal(result$diagnosticContingency$rowCount, 0L)
+    expect_identical(as.character(result$diagnosticContingency$getCell(rowKey = "1", col = "column2")$value), "")
     expect_match(note(result), reasons[i])
     expect_false(grepl("Select the Diagnostic Predictor", note(result)))
     expect_gt(result$fittedTable$rowCount, 0L)

@@ -1533,7 +1533,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     about_html <- private$.createAboutPanel()
                     self$results$about$setContent(about_html)
 
-                    assumptions_html <- private$.createAssumptionsPanel(TP, TN, FP, FN, PriorProb, supplied = pp)
+                    sparse <- private$.sparseCellText(TP, TN, FP, FN)
+                    if (length(sparse) > 0)
+                        private$.addNotice("WARNING", .("Sparse cells"), paste(sparse, collapse = " "))
+                    # An extreme sample prevalence has its own notice (.computeMeasures()).
+                    all_clear <- length(sparse) == 0 && (pp || (PriorProb >= 0.05 && PriorProb <= 0.95))
+                    assumptions_html <- private$.createAssumptionsPanel(all_clear)
                     self$results$assumptions$setContent(assumptions_html)
                 }
 
@@ -1630,7 +1635,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     if (!fagan_ok) {
                         not_drawn_reason <- fagan_reason
                         fagan_item$setContent(paste0(
-                            "<div style='padding:12px;border-left:4px solid #c00;background-color: rgba(255, 88, 88, 0.06); color: inherit;'>",
+                            "<div style='padding:12px;border-left:4px solid rgba(138, 155, 172, 0.85);background-color: rgba(138, 155, 172, 0.06); color: inherit;'>",
                             "<p>", .("No nomogram is drawn for this table."), " ",
                             not_drawn_reason,
                             "</p></div>"))
@@ -1838,73 +1843,28 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</p></div></div>"
                 )
             },
-            .createAssumptionsPanel = function(TP, TN, FP, FN, prev, supplied = FALSE) {
-                warnings <- character()
-
-                # Check for extreme prevalence. A supplied population prevalence is the intended use
-                # and is explained by an INFO notice, so it is not listed as a warning here.
-                if (!supplied && (prev < 0.05 || prev > 0.95)) {
-                    warnings <- c(
-                        warnings,
-                        .fmt(
-                            .("Extreme prevalence is {prevalence}. PPV and NPV estimates may be unstable; verify them in the target population."),
-                            prevalence = private$.pct(prev)
-                        )
-                    )
-                }
-
-                # Check for zero cells. Tailor the explanation to .diagRatioRules() so
-                # Haldane-Anscombe point-estimate correction is claimed only when a
-                # ratio actually received it ("corrected"), and "zero" / "undefined"
-                # ratios are described accurately.
-                if (TP == 0 || TN == 0 || FP == 0 || FN == 0) {
-                    rule_vals <- unlist(.diagRatioRules(TP, FP, FN, TN))
-                    zero_parts <- .("A zero cell was detected. Estimates pinned at 0% or 100% may reflect limited validation data.")
-                    if (any(rule_vals == "corrected")) {
-                        zero_parts <- c(
-                            zero_parts,
-                            .("A Haldane-Anscombe continuity correction (+0.5) was applied only to ratios whose denominator cell is zero while their numerator is not.")
-                        )
-                    }
-                    if (any(rule_vals == "zero")) {
-                        zero_parts <- c(
-                            zero_parts,
-                            .("Ratios with a zero numerator cell are reported as exactly 0 without point-estimate correction (their confidence interval upper limit uses the +0.5 table).")
-                        )
-                    }
-                    if (any(rule_vals == "undefined")) {
-                        zero_parts <- c(
-                            zero_parts,
-                            .("Ratios with both cells zero (0/0), or whose +0.5 correction would reverse direction, are left blank as not estimable.")
-                        )
-                    }
-                    warnings <- c(warnings, paste(zero_parts, collapse = " "))
-                }
-
-                # Check for very small error counts
-                if ((FP > 0 && FP < 5) || (FN > 0 && FN < 5)) {
-                    warnings <- c(
-                        warnings,
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): data warnings are native notices, not an
+            #   amber box in the assumptions panel. The zero-cell rules are told once, by the zero-cell
+            #   notice in .computeMeasures() and the table footnotes; only what they leave out is here.
+            .sparseCellText = function(TP, TN, FP, FN) {
+                c(
+                    if (TP == 0 || TN == 0 || FP == 0 || FN == 0)
+                        .("A zero cell was detected. Estimates pinned at 0% or 100% may reflect limited validation data."),
+                    if ((FP > 0 && FP < 5) || (FN > 0 && FN < 5))
                         .("Very few errors were observed. Small FP or FN counts may produce unstable estimates.")
-                    )
-                }
-
-                warning_html <- if (length(warnings) > 0) {
+                )
+            },
+            .createAssumptionsPanel = function(all_clear) {
+                all_clear_html <- if (all_clear) {
                     paste0(
-                        "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; margin: 10px 0; border-left: 4px solid #f0ad4e; color: inherit;'>",
-                        "<h4 style='margin-top: 0;'>", .("Warnings"),
-                        "</h4><ul style='margin: 10px 0; padding-left: 20px;'><li>",
-                        paste(warnings, collapse = "</li><li>"),
-                        "</li></ul></div>"
-                    )
-                } else {
-                    paste0(
-                        "<div style='background-color: rgba(33, 162, 64, 0.19); padding: 15px; margin: 10px 0; border-left: 4px solid #28a745; color: inherit;'>",
+                        "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; margin: 10px 0; color: inherit;'>",
                         "<p style='margin: 0;'><strong>", .("No obvious sparse-cell warning."),
                         "</strong> ",
                         .("Assess adequacy from the precision required for the intended use."),
                         "</p></div>"
                     )
+                } else {
+                    ""
                 }
 
                 paste0(
@@ -1933,7 +1893,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     .("Spectrum bias occurs when the study population differs materially from clinical practice."),
                     "</li><li>",
                     .("Prevalence extrapolation can misstate PPV and NPV when study and target settings differ."),
-                    "</li></ul>", warning_html,
+                    "</li></ul>", all_clear_html,
                     "<p><strong>", .("Precision-based sample-size guidance:"),
                     "</strong></p><ul style='margin: 10px 0; padding-left: 25px;'><li>",
                     .("Choose the maximum acceptable confidence-interval half-width for sensitivity and specificity before collecting data."),

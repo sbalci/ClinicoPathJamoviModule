@@ -5,7 +5,7 @@ jrs:   '1.1'
 
 items:
 
-# Panel visibility is managed procedurally in .b.R: .resetOutputs() hides every
+# Html panel visibility is managed procedurally in .b.R: .resetOutputs() hides every
 # panel (welcome state, and once fatal validation has passed), and each populate
 # path pairs setContent() with setVisible(TRUE). `visible: false` here is only
 # the initial state. This replaces setContent("") clearing (stray empty
@@ -49,10 +49,12 @@ items:
       clearWith:
           - vars
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the selection decides whether the table
+    #   is shown, here and not with setVisible() in .run(), so a refused run leaves it in place.
     - name: frequencies
       title: Category Frequencies
       type: Table
-      visible: false
+      visible: (vars)
       rows: 0
       clearWith: [vars]
       columns:

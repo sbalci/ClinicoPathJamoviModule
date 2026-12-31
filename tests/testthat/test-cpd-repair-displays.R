@@ -179,10 +179,14 @@ test_that("tree re-selection restores the requested results and serialized visib
     selection$value <- value
     a$.__enclos_env__$private$.data <- d
     a$run()
+    # The options alone show or hide text2 (its `visible:`), read when jamovi builds the analysis for them.
+    built <- .cpd_display_instance("vartree", d, vars = value, pattern = TRUE,
+                                   ptable = TRUE, showInterpretation = TRUE)
+    built$init()
     for (id in c("text1", "text2", "reportSentence", "interpretation")) {
-      item <- a$results[[id]]
+      item <- (if (id == "text2") built else a)$results[[id]]
       expect_identical(item$visible, !is.null(value))
-      if (protobuf) expect_equal(item$asProtoBuf()$visible == 3L, is.null(value))
+      if (protobuf) expect_equal(item$asProtoBuf()$visible %in% c(1L, 3L), is.null(value))  # hidden by the options, or by code
     }
     expect_equal(a$results$text2$rowCount, if (is.null(value)) 0L else 4L)
   }

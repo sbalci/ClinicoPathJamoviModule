@@ -293,14 +293,14 @@ options:
         R: Adds predicted probabilities to the dataset.
 
     - name: showSummary
-      title: Results summary
+      title: Plain-language summary
       type: Bool
       default: false
       description:
         R: Display a natural-language summary of the main results.
 
     - name: showExplanations
-      title: Method explanations
+      title: Explanations
       type: Bool
       default: false
       description:

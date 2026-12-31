@@ -429,6 +429,7 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
+                # html-list: .init static setup steps (names of the option boxes to fill in), no computed number
                 # Getting Started panel: shown by the declarative visible: in the .r.yaml
                 # until the gold standard and Test 1 are chosen. The content is static, so it
                 # is set here. Every string doubles as an option title, a control label in the

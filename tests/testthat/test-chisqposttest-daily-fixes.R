@@ -97,7 +97,7 @@ test_that('VAL-chisqposttest-04 omnibus gate is described as policy not universa
   for(method in c('chisquare','fisher')) {
     got<-do.call(chisqposttest,list(data=d,rows='r',cols='c',counts='n',testSelection=method))
     expect_equal(nrow(got$posthocTable$asDF),0L)
-    text<-got$multipleTestingInfo$content
+    text<-.native_notice_text(got)
     expect_false(grepl('only valid when',text,fixed=TRUE))
     expect_false(grepl('constitutes data dredging',text,fixed=TRUE))
     expect_match(text,'policy',fixed=TRUE)

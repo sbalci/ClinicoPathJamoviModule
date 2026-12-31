@@ -8,7 +8,7 @@
 #     same band the median CI inverts.
 # S2  survTable rows carried an undeclared std.err column.
 # I1  the piecewise-hazard block was hidden with a one-way setVisible(FALSE)
-#     under competing risks and never re-shown.
+#     under competing risks and never re-shown; .showForOutcome() now sets both directions.
 #
 # The methods under test are the REAL functions taken off the R6 generator,
 # run against recording stubs, so the assertions are about what the shipped
@@ -51,7 +51,7 @@ library(testthat)
   priv$.checkpoint <- function(...) invisible(NULL)
   priv$.isCompetingRisk <- function(...) competing
   for (nm in c(".addError", ".addWarning", ".addInfo", ".displayMessages",
-               ".eventCountNotice", ".hazardSectionVisibility",
+               ".eventCountNotice", ".showForOutcome",
                ".getCachedSurvfit", ".safeExecute", ".estimandMeta",
                ".yearInUnits", ".getDefaultCutpoints", ".resolveCutpoints",
                ".supportedCutpoints", ".parseNumericList", ".ciText",
@@ -234,13 +234,13 @@ test_that("S1: the median section requests the same log-log band", {
            "smoothedHazardPlot", "baselineHazardSummary",
            "baselineHazardExplanation")
   results_stub <- list()
-  for (nm in nms) results_stub[[nm]] <- .rec_item(rec, nm)
+  for (nm in c(nms, "plot", "plot_cif", "plot2", "plot3", "plot6", "cifTable", "eventRecodeTable", "eventRecodeInfo")) results_stub[[nm]] <- .rec_item(rec, nm)
   stub <- .audit_stub(m,
     options = list(baseline_hazard = baseline_hazard, hazard_smoothing = hazard_smoothing,
                    showSummaries = showSummaries, showExplanations = showExplanations),
     results = results_stub)
-  stub$private$.hazardSectionVisibility(cr)
-  rec$visible
+  stub$private$.showForOutcome(cr, character(0))
+  rec$visible[nms]
 }
 
 test_that("I1: competing risks hides the five hazard elements", {
@@ -266,7 +266,7 @@ test_that("I1: switching back to ordinary survival re-shows them per the option 
 test_that("I1: .run() no longer carries a one-way setVisible(FALSE) on the hazard block", {
   src <- readLines(.audit_src())
   expect_false(any(grepl('try(it$setVisible(FALSE), silent = TRUE)', src, fixed = TRUE)))
-  expect_true(any(grepl("private$.hazardSectionVisibility(cr)", src, fixed = TRUE)))
+  expect_true(any(grepl("private$.showForOutcome(private$.isCompetingRisk(), recode_caveats)", src, fixed = TRUE)))
   # Stale references to the removed `pplot` option are gone.
   expect_false(any(grepl("options$pplot", src, fixed = TRUE)))
 })

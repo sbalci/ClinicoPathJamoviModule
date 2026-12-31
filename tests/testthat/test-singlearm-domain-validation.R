@@ -93,7 +93,7 @@ test_that("an infinite follow-up time is rejected instead of poisoning every sum
     res <- run_singlearm_failed(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", person_time = TRUE)
 
-    expect_match(strip_html(res$errors$content), "infinite")
+    expect_match(refusal_message(res), "infinite")
     expect_equal(res$personTimeTable$rowCount, 0)
     expect_equal(res$medianTable$rowCount, 0)
 })
@@ -160,7 +160,7 @@ test_that("the same variable cannot serve as elapsed time and outcome", {
     res <- run_singlearm_failed(data = d, elapsedtime = "x", outcome = "x",
                          outcomeLevel = "1")
 
-    expect_match(strip_html(res$errors$content),
+    expect_match(refusal_message(res),
                  "Elapsed time and outcome must be different variables")
     expect_equal(res$medianTable$rowCount, 0)
 })
@@ -172,7 +172,7 @@ test_that("start and end dates must be different variables", {
     res <- run_singlearm_failed(data = d, tint = TRUE, dxdate = "date", fudate = "date",
                          outcome = "status", outcomeLevel = "Dead")
 
-    expect_match(strip_html(res$errors$content),
+    expect_match(refusal_message(res),
                  "must be different variables")
     expect_equal(res$medianTable$rowCount, 0)
 })

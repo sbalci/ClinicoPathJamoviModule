@@ -160,7 +160,9 @@ test_that("survival(): rmstTable refuses instead of reporting inverted RMSTs", {
 
     # Same for every other single-event output that is switched on above.
     for (tbl in c("coxTable", "pairwiseTable", "personTimeTable")) {
-        expect_equal(nrow(as.data.frame(res[[tbl]])), 0L, info = tbl)
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows known in advance stay, blank
+        expect_true(all(is.na(as.data.frame(res[[tbl]])[-1])), info = tbl)
+        if (tbl != "personTimeTable") expect_equal(res[[tbl]]$rowCount, 0, info = tbl)
         expect_true("cr" %in% names(res[[tbl]]$notes), info = tbl)
     }
 })

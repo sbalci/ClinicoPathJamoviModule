@@ -467,11 +467,17 @@ test_that("audited source removes obsolete and fragile patterns", {
     source_text("venn"),
     fixed = TRUE
   ))
-  expect_match(
-    source_text("venn"),
-    "htmlEscape(conditionMessage(e))",
-    fixed = TRUE
-  )
+  # The set calculation error is a notice now: markup in its technical detail must not open a tag.
+  venn <- audit_get("vennClass")$new(
+    options = audit_get("vennOptions")$new(var1 = "a", var1true = "y", var2 = "b", var2true = "y"),
+    data = data.frame(a = c("y", "n"), b = c("y", "y")))
+  venn$init()
+  own <- venn$.__enclos_env__$private
+  own$.generateSetCalculations(stop("bad <img src='x' onerror='alert(1)'> <LOD level"), c("a", "b"), NULL)
+  own$.renderNotices()
+  shown <- audit_native_notice_text(venn)
+  expect_match(shown, "Technical detail: bad", fixed = TRUE)
+  expect_false(grepl("<[A-Za-z/!?]", shown))
 })
 
 test_that("audited backends do not import whole third-party namespaces", {
@@ -2885,4 +2891,465 @@ test_that("shared helpers handle uppercase tags in .noticeText() and empty templ
   expect_identical(nt("<B>hi</B>"), "hi")
   expect_identical(pt(""), "")
   expect_identical(pt("{x}", x = NULL), "")
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a table is hidden by the options, or by the type
+#   of the variable, never because it is empty or the run is refused; an empty table says why
+test_that("checkdata, crosstable and reportcat keep their tables on screen and explain an empty one", {
+  for (cls in c("checkdataClass", "crosstableClass", "reportcatClass")) skip_if_not(audit_has(cls))
+  quiet <- function(e) utils::capture.output(suppressWarnings(suppressMessages(force(e))))
+  make <- function(name, data, ...) {
+    a <- audit_get(paste0(name, "Class"))$new(options = do.call(audit_get(paste0(name, "Options"))$new, list(...)), data = data)
+    quiet(a$init()); quiet(a$run()); a
+  }
+  # the same analysis run again with other data or options, as jamovi does
+  again <- function(a, data, ...) {
+    p <- a$.__enclos_env__$private; p$.data <- data
+    v <- list(...); env <- a$options$.__enclos_env__$private$.env
+    for (n in names(v)) { opt <- a$options$option(n); opt$value <- v[[n]]; assign(n, v[[n]], envir = env) }
+    quiet(p$.run())
+  }
+  note <- function(table, key) table$notes[[key]]$note
+
+  set.seed(3)
+  d <- data.frame(x = c(rnorm(39), 25), ok = rnorm(40), few = c(1, 2, 3, rep(NA, 37)), txt = rep(c("a", "b"), 20))
+  a <- make("checkdata", d, var = "x", showOutliers = TRUE)
+  out <- a$results$outliers; methods <- a$results$outlierMethodSummary
+  expect_equal(out$rowCount, 1)
+  expect_error(again(a, d[0, ]))                              # refused: the earlier table stays
+  expect_true(out$visible && methods$visible); expect_equal(out$rowCount, 1)
+  again(a, d, var = "ok")                                     # nothing flagged
+  expect_true(out$visible && methods$visible); expect_equal(out$rowCount, 0)
+  expect_match(note(out, "empty"), "No value was flagged", fixed = TRUE)
+  again(a, d, var = "few")                                    # too few values for any method
+  expect_true(out$visible && methods$visible)
+  expect_identical(methods$getCell(rowKey = "iqr", col = "outliers_detected")$value, "")
+  for (t in list(out, methods)) expect_match(note(t, "empty"), "this variable has n=3", fixed = TRUE)
+  again(a, d, var = "txt")                                    # no outlier method applies to text
+  expect_false(out$visible || methods$visible)
+  again(a, d, var = "x")                                      # and back
+  expect_true(out$visible && methods$visible); expect_equal(out$rowCount, 1)
+  expect_null(out$notes$empty); expect_null(methods$notes$empty)
+  expect_false(make("checkdata", d, var = "x", showOutliers = FALSE)$results$outliers$visible)
+
+  r <- make("reportcat", d, vars = "txt")
+  expect_error(again(r, d, vars = "ok"))
+  expect_true(r$results$frequencies$visible)                  # the selection decides, not the refusal
+  again(r, d, vars = "txt"); expect_true(r$results$frequencies$visible); expect_gt(r$results$frequencies$rowCount, 0)
+  expect_false(make("reportcat", d, vars = NULL)$results$frequencies$visible)
+  r <- audit_get("reportcatClass")$new(options = audit_get("reportcatOptions")$new(vars = "txt"), data = d[0, ])
+  r$init(); expect_true(r$results$frequencies$visible)        # before the first run already
+
+  shown <- c(arsenal = "tablestyle1", finalfit = "finalfitTable", gtsummary = "tablestyle3", nejm = "tablestyle4",
+             lancet = "tablestyle4", hmisc = "tablestyle4")
+  for (sty in names(shown)) {
+    op <- list(vars = "x", sty = sty, showSMD = TRUE, showSummary = TRUE)
+    of <- function(...) {
+      a <- audit_get("crosstableClass")$new(data = d[0, ], options = do.call(audit_get("crosstableOptions")$new, c(op, list(...))))
+      a$init(); a$results
+    }
+    visible <- function(res) names(Filter(function(i) isTRUE(i$visible), res$items[c(unique(shown), "summary", "smdTable")]))
+    expect_identical(visible(of(group = "txt")), c(shown[[sty]], "summary", "smdTable"), label = sty)
+    expect_length(visible(of(group = NULL)), 0)               # nothing to show before the group is chosen
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the Clinical summary table has its rows from
+#   .init(): Total, one per level of a factor, one for any other variable
+test_that("crosstable lays out the Clinical summary rows before any row of data is read", {
+  skip_if_not(audit_has("crosstableClass"))
+  set.seed(5)
+  d <- data.frame(arm = factor(rep(c("A", "B"), 30)), grade = factor(sample(c("G1", "G2"), 60, TRUE), levels = c("G1", "G2", "G3")),
+                  age = round(rnorm(60, 60, 9)), code = rep(1:3, 20), one = factor("same", levels = c("same", "never")))
+  make <- function(data, vars, ...)
+    audit_get("crosstableClass")$new(data = data, options = audit_get("crosstableOptions")$new(vars = vars, group = "arm", sty = "finalfit", ...))
+  run <- function(a) utils::capture.output(suppressWarnings(suppressMessages(a$run())))
+  table_of <- function(a) a$results$finalfitTable
+  column <- function(a, col) vapply(seq_len(table_of(a)$rowCount), function(i) paste(table_of(a)$getCell(rowNo = i, col = col)$value), "")
+
+  empty <- make(d[0, ], c("grade", "age")); empty$init()
+  expect_identical(column(empty, "label"), c("Total N (%)", "grade", "", "", "age"))
+  expect_identical(column(empty, "levels"), c("", "G1", "G2", "G3", ""))
+  keys <- table_of(empty)$rowKeys
+
+  a <- make(d, c("grade", "age")); a$init()
+  for (i in 1:2) run(a)                                       # a rerun adds neither rows nor footnotes
+  expect_identical(table_of(a)$rowKeys, keys)
+  expect_identical(column(a, "label"), c("Total N (%)", "grade", "", "", "age"))
+  expect_identical(column(a, "g1")[4], "0 (0.0)")             # a level without cases keeps its row
+  expect_length(table_of(a)$getCell(rowNo = 2, col = "p")$footnotes, 1)
+  expect_equal(table_of(a)$getCell(rowNo = 5, col = "p")$value, stats::anova(stats::lm(age ~ arm, d))[["Pr(>F)"]][1])
+
+  # Only the values tell that a number is a code, or that a variable cannot be compared.
+  b <- make(d, c("one", "code", "age")); b$init()
+  expect_identical(column(b, "label"), c("Total N (%)", "one", "", "code", "age"))
+  run(b)
+  expect_identical(column(b, "label"), c("Total N (%)", "code", "", "", "age"))
+  expect_identical(column(b, "levels")[2:4], c("1", "2", "3"))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a native notice or a table note;
+#   no panel of these analyses is amber, and teaching text is neutral
+test_that("checkdata and reportcat draw no warning-coloured panel and say it in a notice", {
+  for (cls in c("checkdataClass", "reportcatClass")) skip_if_not(audit_has(cls))
+  amber <- "rgba\\(255, (169|193|202|211)|#ff9800|#ffa500|#ffc107|#ffeaa7|#d2691e"
+  html <- function(res) paste(unlist(lapply(res$items, function(i) if (inherits(i, "Html")) i$content)), collapse = "\n")
+  check <- audit_get("checkdata")
+  for (x in list(c(1, 2, 3, NA), c(5, 5, 5, 5, 5, 5, 5, 9))) {   # too few values; no rule has a usable scale
+    r <- check(data = data.frame(x = x), var = "x", showOutliers = TRUE, showCaveats = TRUE)
+    expect_no_match(html(r), amber)
+    expect_match(audit_native_notice_text(r), "utlier")
+    expect_identical(as.character(r$outliers$title), "Outlier Detection")
+  }
+  expect_match(r$outliers$notes$empty$note, "IQR = 0", fixed = TRUE)
+
+  report <- audit_get("reportcat")
+  d <- data.frame(k = rep("only", 60), k2 = rep("same", 60), id = sprintf("P%02d", rep(1:30, 2)), g = rep(c("a", "b"), 30))
+  one <- report(data = d, vars = c("k", "id", "g"))
+  expect_no_match(html(one), amber)
+  said <- audit_native_notice_text(one)
+  expect_match(said, "Variable 'k' has only 1 observed category (60 valid cases)", fixed = TRUE)
+  expect_match(said, "Variable 'id' has 30 observed categories", fixed = TRUE)
+  expect_no_match(one$assumptions$content, "only 1 observed category", fixed = TRUE)   # said once
+  expect_match(audit_native_notice_text(report(data = d, vars = c("k", "k2"))),
+               "2 variables have only 1 observed category: k, k2.", fixed = TRUE)
+  expect_no_match(audit_native_notice_text(report(data = d, vars = "g")), "observed categor")
+
+  # No summary table at all: the notice says so and promises no simplified one.
+  cls <- audit_get("reportcatClass")
+  a <- cls$new(options = audit_get("reportcatOptions")$new(vars = "g"), data = d)
+  p <- a$.__enclos_env__$private
+  for (m in c(".buildCategoricalSummaryTable", ".gtExtras_style_fallback_cat", ".create_simple_cat_summary_table")) {
+    unlockBinding(m, p); assign(m, function(...) stop("no renderer"), envir = p)
+  }
+  a$init(); a$run()
+  expect_no_match(html(a$results), amber)
+  expect_match(audit_native_notice_text(a), "The summary table could not be produced (no renderer). The other results are unaffected.", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases
+test_that("checkdata, categorize and crosstable run in phases a reviewer can read", {
+  for (name in c("checkdata", "categorize", "crosstable")) {
+    if (!audit_has(paste0(name, "Class"))) next
+    methods <- Filter(is.function, audit_get(paste0(name, "Class"))$private_methods)
+    lines <- vapply(methods, function(f) length(deparse(body(f), width.cutoff = 120L)), 1L)
+    expect_lt(lines[[".run"]], 200L, label = paste(name, "lines in .run()"))
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): counts belong in a native Table, laid out before the run
+test_that("dataquality lists type and missing-value counts in a Table, not in an HTML list", {
+  quiet <- function(expr) utils::capture.output(suppressWarnings(suppressMessages(expr)))
+  skip_if_not(audit_has("dataqualityClass"))
+  d <- data.frame(id = sprintf("P%02d", 1:40), age = c(rep(NA, 12), 1:28), g = factor(rep(c("a", "b"), 20)),
+                  ok = rep(c(TRUE, FALSE), 20), day = as.Date("2024-01-01") + 1:40)
+  make <- function(data, ...) audit_get("dataqualityClass")$new(data = data, options = audit_get("dataqualityOptions")$new(
+    vars = names(d), missing_threshold_visual = 20, ...))
+  on <- list(plot_data_overview = TRUE, plot_missing_patterns = TRUE, plot_data_types = TRUE)
+  a <- do.call(make, c(list(d[0, ]), on)); a$init()                                 # what jamovi shows before the run
+  vc <- a$results$visualCounts
+  keys <- unlist(vc$rowKeys)
+  expect_length(keys, 5 + 2 + 5)
+  expect_true(all(vapply(keys, function(k) identical(vc$getCell(rowKey = k, col = "count")$value, ""), NA)))
+  a <- do.call(make, c(list(d), on)); a$init(); quiet(a$run()); quiet(a$run())
+  vc <- a$results$visualCounts
+  expect_true(vc$visible)
+  expect_identical(unlist(vc$rowKeys), keys)
+  count <- function(k) vc$getCell(rowKey = k, col = "count")$value
+  expect_equal(vapply(keys, count, 1), c(class_character = 1, class_Date = 1, class_factor = 1, class_integer = 1,
+    class_logical = 1, above_threshold = 1, total_missing = 12, character = 1, numeric = 1, factor = 1, datetime = 1,
+    logical = 1)[keys])
+  expect_match(vc$getCell(rowKey = "above_threshold", col = "measure")$value, "above 20%", fixed = TRUE)
+  html <- a$results$text$content
+  expect_no_match(html, "variables: [0-9]|Total missing values|[0-9]+ variables?</li>")
+  one <- make(d, plot_data_overview = FALSE, plot_missing_patterns = TRUE, plot_data_types = FALSE); one$init()
+  expect_identical(unlist(one$results$visualCounts$rowKeys), c("above_threshold", "total_missing"))
+  none <- make(d, plot_data_overview = FALSE, plot_missing_patterns = FALSE, plot_data_types = FALSE); none$init()
+  expect_false(none$results$visualCounts$visible)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the benchmark is a row of the native Table, the sampling note its footnote
+test_that("outlierdetection keeps the exclusion figures in the table and the prose free of them", {
+  quiet <- function(expr) utils::capture.output(suppressWarnings(suppressMessages(expr)))
+  skip_if_not(audit_has("outlierdetectionClass"))
+  set.seed(4)
+  d <- data.frame(x = c(stats::rnorm(1200), 12), y = c(stats::rnorm(1200), -11))
+  run <- function(...) {
+    a <- audit_get("outlierdetectionClass")$new(data = d, options = audit_get("outlierdetectionOptions")$new(
+      vars = c("x", "y"), show_exclusion_summary = TRUE, ...))
+    a$init(); before <- unlist(a$results$exclusion_summary$rowKeys)
+    quiet(a$run()); quiet(a$run())
+    expect_identical(unlist(a$results$exclusion_summary$rowKeys), before)
+    a
+  }
+  pct <- function(a) a$results$exclusion_summary$getCell(rowKey = "expected", col = "pct")$value
+  z <- run(method_category = "univariate", univariate_methods = "zscore", zscore_threshold = 3)
+  expect_equal(pct(z), 1 - (1 - 2 * stats::pnorm(-3))^2)
+  expect_match(z$results$exclusion_summary$getCell(rowKey = "expected", col = "details")$value, "Z = 3", fixed = TRUE)
+  m <- run(method_category = "multivariate", multivariate_methods = "mahalanobis")
+  expect_equal(pct(m), 0.001)
+  s <- run(method_category = "composite", sampleThreshold = 1000, sampleSize = 500)
+  expect_false("expected" %in% unlist(s$results$exclusion_summary$rowKeys))
+  expect_match(s$results$exclusion_summary$notes$sampling$note, "500 sampled observations", fixed = TRUE)
+  for (a in list(z, m, s)) {
+    html <- a$results$exclusion_recommendations$content
+    expect_match(html, "<strong>Observed (vs expected|rate):</strong>")
+    expect_no_match(html, "[0-9]% of the observations|sampled observations")
+    expect_no_match(html, "rgba\\(255, ?(202|169|193)|#ffc107")
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a native notice; Html panels carry no alarm colour
+test_that("tableone, dataquality and summarydata warn in notices and not in coloured panels", {
+  quiet <- function(expr) utils::capture.output(suppressWarnings(suppressMessages(expr)))
+  alarm <- "rgba\\(255, ?[0-9]+, ?[0-9]+|#ffc107|#ff8f00"
+  run <- function(name, data, ...) {
+    a <- audit_get(paste0(name, "Class"))$new(data = data, options = audit_get(paste0(name, "Options"))$new(...))
+    a$init(); quiet(a$run()); a
+  }
+  if (audit_has("tableoneClass")) {
+    d <- data.frame(age = c(rep(NA, 7), 41:61), code = factor(rep(c("a", "b"), 14)))
+    a <- run("tableone", d, vars = c("age", "code"), excl = TRUE, showSummary = TRUE)
+    notices <- audit_native_notice_text(a)
+    for (said in c("Small final sample size (N = 21)", "Moderate missing data in original dataset", "Notable case loss")) {
+      expect_match(notices, said, fixed = TRUE)
+      expect_no_match(a$results$assumptions$content, said, fixed = TRUE)
+    }
+    expect_match(a$results$assumptions$content, "beyond the warnings at the top", fixed = TRUE)
+    expect_match(a$results$summary$content, "Listwise deletion was applied", fixed = TRUE)
+    expect_no_match(a$results$summary$content, alarm)
+    advice <- run("tableone", data.frame(score = rep(1:5, 8)), vars = "score")$results$assumptions$content
+    expect_match(advice, "only 5 distinct values", fixed = TRUE)
+    expect_no_match(advice, alarm)
+  }
+  if (audit_has("dataqualityClass")) {
+    a <- run("dataquality", data.frame(m = c(rep(NA, 30), 1:10), k = 1:40), vars = c("m", "k"), check_missing = TRUE,
+             plot_data_overview = TRUE, showSummary = TRUE, showRecommendations = TRUE)
+    recs <- a$results$recommendations$content
+    expect_match(recs, "Listwise deletion (complete-case analysis)", fixed = TRUE)
+    for (item in c("recommendations", "summary", "text")) expect_no_match(a$results[[item]]$content, alarm)
+  }
+  if (audit_has("summarydataClass")) {
+    a <- run("summarydata", data.frame(x = c(rep(0, 30), 1:10), y = c(1:39, 500)), vars = c("x", "y"), outliers = TRUE)
+    html <- Filter(function(i) inherits(i, "Html") && grepl("Outlier Detection Results", paste(i$content, collapse = ""), fixed = TRUE), a$results$items)
+    expect_length(html, 1L)
+    expect_no_match(html[[1]]$content, alarm)
+    expect_match(audit_native_notice_text(a), "1.5", fixed = TRUE)
+  }
+})
+
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a Label heads a group of controls; it never repeats
+#   a single one. A Label that ends with a period is a sentence of guidance.
+test_that("no panel label repeats its only control", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  words <- function(x) setdiff(sub("s$", "", regmatches(tolower(x), gregexpr("[a-z]+", tolower(x)))[[1]]),
+                               c("a", "add", "an", "and", "by", "for", "in", "of", "option", "or", "plot", "selection", "setting", "show", "the", "to", "type"))
+  for (name in c("alluvial", "vartree")) {
+    file <- file.path(dir, paste0(name, ".u.yaml"))
+    if (!file.exists(file)) next
+    options <- yaml::read_yaml(sub(".u.yaml", ".a.yaml", file, fixed = TRUE))$options
+    titles <- stats::setNames(lapply(options, function(o) o$title), vapply(options, function(o) o$name, ""))
+    controls <- function(node) c(
+      if (isTRUE(node$type %in% c("CheckBox", "TextBox", "ComboBox", "RadioButton", "LevelSelector", "Output"))) list(node),
+      unlist(lapply(node$children, controls), recursive = FALSE))
+    visit <- function(node) {
+      inside <- controls(node)
+      if (identical(node$type, "Label") && length(inside) == 1L && !grepl("[.]$", node$label)) {
+        shown <- inside[[1]]$label
+        if (is.null(shown)) shown <- titles[[inside[[1]]$name]]
+        expect_length(intersect(words(node$label), words(paste0("", shown))), 0L)
+      }
+      for (child in node$children) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+  }
+  succeed()
+  title <- function(name, opt) {
+    file <- file.path(dir, paste0(name, ".a.yaml"))
+    if (file.exists(file)) Filter(function(o) identical(o$name, opt), yaml::read_yaml(file)$options)[[1]]$title
+  }
+  # the same checkbox has the same name in every analysis
+  for (name in c("alluvial", "categorize", "crosstable", "tableone", "vartree"))
+    expect_true(is.null(title(name, "excl")) || title(name, "excl") == "Missing-value exclusion (NA)", info = name)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options alone show or hide a plot or table
+test_that("a result that cannot be made stays in place with its reason, and comes back filled", {
+  needed <- c("alluvial", "vartree", "chisqposttest")
+  skip_if_not(all(vapply(paste0(needed, "Class"), audit_has, TRUE)), "analyses not in this package")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  build <- function(name, data, ...) {
+    a <- audit_get(paste0(name, "Class"))$new(
+      options = audit_get(paste0(name, "Options"))$new(...), data = data)
+    quiet(a$init())
+    a
+  }
+  # The same object again after an option change, as in a jamovi session.
+  again <- function(a, data, ...) {
+    values <- list(...)
+    for (key in names(values)) {
+      option <- a$options$option(key)
+      option$value <- values[[key]]
+    }
+    a$.__enclos_env__$private$.data <- data
+    quiet(a$run())
+    a
+  }
+
+  # alluvial: the second diagram
+  set.seed(4)
+  d <- data.frame(g = factor(sample(c("a", "b"), 60, TRUE)), s = factor(sample(c("x", "y"), 60, TRUE)),
+                  k = factor(sample(c("p", "q"), 60, TRUE)), cont = seq_len(60) / 7, neg = -1)
+  a <- build("alluvial", d, vars = c("g", "s"), condensationvar = "k", engine = "ggalluvial")
+  plot2 <- a$results$plot2
+  again(a, d)
+  expect_true(plot2$visible)
+  expect_false(is.null(plot2$state))
+  again(a, d, condensationvar = "cont")
+  expect_true(plot2$visible)
+  expect_null(plot2$state)
+  expect_match(audit_native_notice_text(a), "appears continuous, so no condensation plot was drawn", fixed = TRUE)
+  again(a, d, condensationvar = "k")
+  expect_true(plot2$visible)
+  before <- plot2$state
+  expect_false(is.null(before))
+  expect_error(again(a, d, weight = "neg"))
+  expect_true(plot2$visible)
+  expect_identical(plot2$state, before)
+  expect_false(build("alluvial", d, vars = c("g", "s"))$results$plot2$visible)
+
+  # vartree: the pattern table
+  tree <- function(vars) build("vartree", d, vars = vars, pattern = TRUE, ptable = TRUE)
+  expect_false(tree(NULL)$results$text2$visible)
+  a <- tree(c("g", "s"))
+  expect_true(a$results$text2$visible)
+  again(a, d)
+  patterns <- a$results$text2$rowCount
+  expect_gt(patterns, 0)
+  none <- d
+  none$g[] <- NA
+  expect_error(again(a, none, excl = TRUE))
+  expect_true(a$results$text2$visible)
+  expect_identical(a$results$text2$rowCount, patterns)
+  again(a, d, excl = FALSE)
+  expect_true(a$results$text2$visible)
+  expect_identical(a$results$text2$rowCount, patterns)
+
+  # chisqposttest: the pairwise sub-tables
+  q <- data.frame(r = factor(rep(c("A", "B", "C"), each = 100)),
+                  yes = factor(rep(rep(c("y", "n"), 3), c(90, 10, 50, 50, 10, 90))),
+                  flat = factor(rep(rep(c("y", "n"), 3), 50)))
+  chi <- function(...) build("chisqposttest", q, rows = "r", showDetailedTables = TRUE, ...)
+  a <- chi(cols = "yes")
+  cells <- a$results$pairwiseCells
+  expect_true(cells$visible)
+  again(a, q)
+  filled <- cells$rowCount
+  expect_gt(filled, 0)
+  expect_length(cells$notes, 0L)
+  again(a, q, cols = "flat")
+  expect_true(cells$visible)
+  expect_equal(cells$rowCount, 0)
+  expect_match(paste(vapply(cells$notes, function(n) n$note, ""), collapse = " "),
+               "No pairwise comparisons were run because the overall test is not significant.", fixed = TRUE)
+  again(a, q, cols = "yes")
+  expect_true(cells$visible)
+  expect_identical(cells$rowCount, filled)
+  expect_length(cells$notes, 0L)
+  expect_false(chi(cols = "yes", posthoc = "none")$results$pairwiseCells$visible)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a message is a native notice, never an amber or red box
+test_that("chi-square post-hoc and Venn messages are notices, once, and no panel is drawn as an alarm", {
+  skip_if_not(audit_has("chisqposttestClass") && audit_has("vennClass"), "analyses not in this package")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  alarm <- "background-color: rgba\\((255, 202, 33|216, 33, 50)"
+  notice_of <- function(res, text) {
+    notices <- Filter(function(item) inherits(item, "Notice") && isTRUE(item$visible) &&
+                        grepl(text, item$content, fixed = TRUE), res$.__enclos_env__$private$.items)
+    expect_length(notices, 1L)
+    notices[[1]]
+  }
+  html <- function(res, id) paste(res[[id]]$content, collapse = " ")
+  counts <- function(...) {
+    m <- rbind(...)
+    k <- expand.grid(r = LETTERS[seq_len(nrow(m))], c = letters[seq_len(ncol(m))])
+    k[rep(seq_len(nrow(k)), as.vector(m)), ]
+  }
+  chi <- function(data, ...) quiet(audit_get("chisqposttest")(data = data, rows = "r", cols = "c",
+                                                              showAssumptionsCheck = TRUE, ...))
+  strong <- counts(c(90, 10), c(50, 50), c(10, 90))
+  many <- data.frame(r = factor(rep(sprintf("L%02d", 1:40), each = 30)), c = factor(rep(c("a", "b", "c"), 400)))
+  many$c[many$r %in% sprintf("L%02d", 1:10)] <- "a"
+  cases <- list(
+    list(chi(strong, posthoc = "none"), "Post-hoc Testing Disabled: You selected 'None'", "INFO"),
+    list(chi(counts(c(50, 50), c(50, 50), c(50, 50))), "Post-hoc Testing Not Performed: The overall", "INFO"),
+    list(chi(counts(c(90, 10), c(10, 90))), "A 2x2 table has no pairwise sub-comparisons.", "INFO"),
+    list(chi(many), "would need more than 500 of them", "WARNING"))
+  for (case in cases) {
+    notice <- notice_of(case[[1]], case[[2]])
+    expect_equal(notice$.__enclos_env__$private$.type, jmvcore::NoticeType[[case[[3]]]], info = case[[2]])
+    expect_false(grepl(case[[2]], html(case[[1]], "multipleTestingInfo"), fixed = TRUE), info = case[[2]])
+    for (id in c("multipleTestingInfo", "assumptionsCheck"))
+      expect_false(grepl(alarm, html(case[[1]], id)), info = paste(id, case[[2]]))
+  }
+  # Few expected cases: the panel lists the problem without the red box.
+  sparse <- chi(counts(c(9, 1, 1), c(1, 9, 1), c(1, 1, 3)))
+  expect_match(html(sparse, "assumptionsCheck"), "Review required", fixed = TRUE)
+  expect_false(grepl(alarm, html(sparse, "assumptionsCheck")))
+
+  d <- data.frame(a = rep(c("yes", "no"), c(2, 98)), b = rep(c("yes", "no"), 50))
+  venn <- function(...) quiet(audit_get("venn")(
+    data = d, var1 = "a", var1true = "yes", var2 = "b", var2true = "yes",
+    var3true = NULL, var4true = NULL, var5true = NULL, var6true = NULL, var7true = NULL, ...))
+  res <- venn(showSetCalculations = TRUE, calculateOverlap = FALSE, calculateDiscern = FALSE, calculateUnite = FALSE,
+              clinicalSummary = TRUE)
+  notice <- notice_of(res, "No set calculation is currently switched on.")
+  expect_equal(notice$.__enclos_env__$private$.type, jmvcore::NoticeType$INFO)
+  expect_false(grepl(alarm, html(res, "setCalculations")))
+  # The rare-set caution is a notice already; the Clinical Summary does not draw it a second time.
+  rare <- "positive in fewer than 5% of the 100 analyzed cases"
+  notice_of(res, rare)
+  expect_match(html(res, "clinicalSummary"), "100 cases analyzed", fixed = TRUE)
+  expect_false(grepl(rare, html(res, "clinicalSummary"), fixed = TRUE))
+
+  # An internal failure is a strong warning, and the panel stays empty.
+  a <- audit_get("vennClass")$new(options = audit_get("vennOptions")$new(
+    var1 = "a", var1true = "yes", var2 = "b", var2true = "yes", showSetCalculations = TRUE), data = d)
+  quiet(a$init())
+  own <- a$.__enclos_env__$private
+  own$.noticeList <- list()
+  own$.generateSetCalculations(stop("broken input"), c("a", "b"), NULL)
+  own$.renderNotices()
+  notice <- notice_of(a$results, "Set calculations could not be completed.")
+  expect_equal(notice$.__enclos_env__$private$.type, jmvcore::NoticeType$STRONG_WARNING)
+  expect_match(notice$content, "Technical detail: broken input", fixed = TRUE)
+  expect_false(grepl("could not be completed", html(a$results, "setCalculations"), fixed = TRUE))
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a long method is split along its phases
+test_that("no method of the alluvial, tree, Venn and post-hoc analyses is longer than 350 lines", {
+  for (name in Filter(function(x) audit_has(paste0(x, "Class")), c("alluvial", "vartree", "venn", "chisqposttest"))) {
+    lines <- vapply(audit_get(paste0(name, "Class"))$private_methods, function(f) {
+      source <- utils::getSrcref(f)
+      if (is.null(source)) length(deparse(f)) else sum(nzchar(trimws(sub("^\\s*#.*$", "", as.character(source)))))
+    }, 1)
+    expect_identical(names(lines)[lines > 350], character(0), info = name)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the messages of this panel are notices now, so the
+#   panel shows only when it has text
+test_that("chisqposttest: the multiple testing panel is hidden while it has nothing to say", {
+  big <- as.data.frame(as.table(matrix(c(60, 20, 20, 20, 60, 20, 20, 20, 60), 3, dimnames = list(r = 1:3, c = 1:3))))
+  flat <- transform(big, Freq = 30)
+  run <- function(d, ...) audit_get("chisqposttest")(data = d, rows = "r", cols = "c", counts = "Freq", ...)$multipleTestingInfo
+  expect_false(run(flat)$visible)                              # overall test not significant
+  expect_false(run(big, posthoc = "none")$visible)
+  expect_false(run(big, showEducational = FALSE)$visible)
+  shown <- run(big, showEducational = TRUE)
+  expect_true(shown$visible); expect_gt(nchar(shown$content), 100)
 })

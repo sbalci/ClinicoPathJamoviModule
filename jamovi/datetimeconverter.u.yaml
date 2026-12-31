@@ -18,35 +18,23 @@ children:
   - type: LayoutBox
     margin: large
     children:
-      - type: Label
-        label: Format Selection
-        children:
-          - type: ComboBox
-            name: datetime_format
+      - type: ComboBox
+        name: datetime_format
   - type: LayoutBox
     margin: large
     children:
-      - type: Label
-        label: Preview Options
-        children:
-          - type: TextBox
-            name: preview_rows
-            format: number
+      - type: TextBox
+        name: preview_rows
+        format: number
   - type: LayoutBox
     margin: large
     children:
-      - type: Label
-        label: Two-digit years
-        children:
-          - type: ComboBox
-            name: two_digit_year
+      - type: ComboBox
+        name: two_digit_year
 
-      - type: Label
-        label: Timezone
-        children:
-          - type: TextBox
-            name: timezone
-            format: string
+      - type: TextBox
+        name: timezone
+        format: string
   - type: LayoutBox
     margin: large
     children:

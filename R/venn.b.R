@@ -357,7 +357,479 @@ vennClass <- if (requireNamespace('jmvcore'))
                         values = list(variable = .descriptivesCellText(summary_vars[[slot]])))
             },
 
+            # The setup panel shown until both required variables are chosen.
+            .showWelcome = function() {
+                # Show welcome message when no variables are selected
+                self$results$welcome$setVisible(TRUE)
+
+                # Extract progress info
+                has_var1 <- !is.null(self$options$var1) && length(self$options$var1) > 0
+                has_var2 <- !is.null(self$options$var2) && length(self$options$var2) > 0
+                has_var1_level <- !is.null(self$options$var1true) && length(self$options$var1true) > 0
+                has_var2_level <- !is.null(self$options$var2true) && length(self$options$var2true) > 0
+
+                # Count optional variables
+                optional_vars <- sum(!sapply(list(self$options$var3, self$options$var4,
+                                                self$options$var5, self$options$var6,
+                                                self$options$var7), is.null))
+
+                # Create professional welcome message following decisionpanel style
+                welcome_content <- paste0(
+                    "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>",
+                    "<div style='background-color: rgba(88, 88, 88, 0.06); border: 2px solid #333; padding: 20px; margin-bottom: 20px; color: inherit;'>",
+                    "<h2 style='margin: 0 0 10px 0; font-size: 20px; color: inherit;'>", .("Venn Diagram Analysis"), "</h2>",
+                    "<p style='margin: 0; font-size: 14px; color: inherit;'>", .("Visualize overlaps and intersections between categorical variables"), "</p>",
+                    "</div>",
+
+                    "<div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>",
+                    "<h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>", .("Setup Progress"), "</h3>"
+                )
+
+                # Progress indicators - simple and accessible
+                if (has_var1 && has_var2 && has_var1_level && has_var2_level) {
+                    welcome_content <- paste0(welcome_content,
+                        "<div style='font-weight: bold; margin-bottom: 10px;'>",
+                        sprintf(.("Variables: 2 required + %d optional | Levels: Selected"), optional_vars),
+                        "</div>",
+                        "<p style='margin: 0;'>", .("Minimum requirements met. Analysis will begin automatically."), "</p>"
+                    )
+                } else {
+                    v1_status <- if (has_var1 && has_var1_level) {
+                        .("Variable 1: Selected + Level")
+                    } else if (has_var1) {
+                        .("Variable 1: Selected")
+                    } else {
+                        .("Variable 1: Not selected")
+                    }
+                    v2_status <- if (has_var2 && has_var2_level) {
+                        .("Variable 2: Selected + Level")
+                    } else if (has_var2) {
+                        .("Variable 2: Selected")
+                    } else {
+                        .("Variable 2: Not selected")
+                    }
+                    opt_line <- if (optional_vars > 0) {
+                        paste0("<div style='margin-bottom: 10px;'>[+] ",
+                               sprintf(.("Optional Variables: %d"), optional_vars),
+                               "</div>")
+                    } else {
+                        ""
+                    }
+                    welcome_content <- paste0(welcome_content,
+                        "<div style='margin-bottom: 10px;'>",
+                        if (has_var1) "[x] " else "[ ] ", v1_status, "</div>",
+                        "<div style='margin-bottom: 10px;'>",
+                        if (has_var2) "[x] " else "[ ] ", v2_status, "</div>",
+                        opt_line
+                    )
+                }
+
+                welcome_content <- paste0(welcome_content,
+                    "</div>",
+
+                    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide Section 26)
+                    "<div style='display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;'>",
+                    "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
+                    "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Quick Start Guide"), "</h4>",
+                    "<ol style='margin: 0; padding-left: 20px; font-size: 14px;'>",
+                    "<li>", .("Select your <strong>Primary Variable</strong> (Variable 1)"), "</li>",
+                    "<li>", .("Choose which level represents the <strong>'true' condition</strong>"), "</li>",
+                    "<li>", .("Add a <strong>Secondary Variable</strong> (Variable 2)"), "</li>",
+                    "<li>", .("Select its <strong>'true' level</strong>"), "</li>",
+                    "<li>", .("Optionally add Variables 3-7 for complex analysis"), "</li>",
+                    "<li>", .("Configure plot options and styling"), "</li>",
+                    "</ol></div>",
+
+                    "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
+                    "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Visualization Options"), "</h4>",
+                    "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
+                    "<li>", .("<strong>Classic Venn diagram (ggvenn):</strong> Classic Venn diagrams for up to 4 variables"), "</li>",
+                    "<li>", .("<strong>Advanced Venn diagram (ggVennDiagram):</strong> Customizable Venn plots for 2-7 variables"), "</li>",
+                    "<li>", .("<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style intersection plots for 4+ variables"), "</li>",
+                    "<li>", .("<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet plots with percentage labels and size filtering"), "</li>",
+                    "<li>", .("<strong>Set calculations:</strong> Detailed overlap, unique-member, and union statistics"), "</li>",
+                    "</ul></div></div>",
+
+                    "<div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 15px; color: inherit;'>",
+                    "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Clinical Applications"), "</h4>",
+                    "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
+                    "<li>", .("<strong>Biomarker overlap:</strong> Analyze multiple tumor markers or expression patterns"), "</li>",
+                    "<li>", .("<strong>Treatment response:</strong> Compare response across different therapies"), "</li>",
+                    "<li>", .("<strong>Risk factors:</strong> Examine comorbidity patterns and risk combinations"), "</li>",
+                    "<li>", .("<strong>Diagnostic overlap:</strong> See how often different tests or raters are positive in the same cases (overlap is not a measure of agreement)"), "</li>",
+                    "<li>", .("<strong>Variable naming:</strong> Supports names with spaces and numbers (e.g., 'Rater 3', 'Marker 2A')"), "</li>",
+                    "</ul></div></div>"
+                )
+
+                self$results$welcome$setContent(welcome_content)
+            },
+
+            # Say which diagram is drawn when no plot type is ticked.
+            .noteDefaultPlot = function(default_to_ggvenn, default_to_ggvd) {
+                # The ggvenn fallback goes through the notices channel like every
+                # other message. It used to have a results item of its own titled
+                # "To Do" - developer-speak shown to the user as a heading - which
+                # carried this one sentence and nothing else.
+                if (default_to_ggvenn) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Defaulting to the Classic Venn Diagram"),
+                        .("No plot type is selected, so the classic Venn diagram below is drawn by default. Tick Advanced Venn diagram, Classic UpSet plot, or Annotated UpSet plot in Plot Selection to choose a different one."))
+                } else if (default_to_ggvd) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Defaulting to the Advanced Venn Diagram"),
+                        .("No plot type is selected and more than 4 variables are chosen (exceeding the 4-set limit of the classic Venn diagram), so the advanced Venn diagram below is drawn by default. Tick Classic UpSet plot or Annotated UpSet plot in Plot Selection for matrix-style intersection plots."))
+                }
+            },
+
+            # The cases with a value for every selected variable, and their row numbers in the data.
+            .completeCases = function(selected_vars) {
+                # CRITICAL FIX: Capture original data BEFORE any filtering
+                # This ensures we report actual missingness, not post-exclusion stats
+                original_data <- self$data
+                original_n <- nrow(original_data)
+
+                # CRITICAL FIX: Select ONLY the variables needed for analysis
+                # This prevents dropping cases with NAs in unrelated columns
+                selected_data <- original_data[, selected_vars, drop = FALSE]
+
+                # Missingness does not depend on the chosen positive level.
+                for (nm in selected_vars)
+                    selected_data[[nm]] <- private$.normalizeMissingFactorLevels(selected_data[[nm]])
+
+                # Apply naOmit ONLY to selected variables, not entire dataset.
+                # Record complete-case mask BEFORE naOmit so surviving row indices
+                # are exact even when data carries non-integer rownames (e.g., patient
+                # IDs or mtcars) where as.integer(rownames(full_data)) is NA (VAL-venn-03).
+                cc_mask <- stats::complete.cases(selected_data)
+                full_data <- jmvcore::naOmit(selected_data)
+                excluded_n <- original_n - nrow(full_data)
+
+                # Complementary missingness (var1 present where var2 is NA and vice
+                # versa) leaves NO complete case. Everything downstream then divides
+                # by zero: the summary table shows NaN in a percent-formatted column,
+                # .powerAdvisories returns early so no caution is raised.
+                if (nrow(full_data) == 0) {
+                    jmvcore::reject(sprintf(.("No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables."),
+                                original_n))
+                }
+
+                # CRITICAL WARNING: Report case loss if any exclusions occurred
+                if (excluded_n > 0) {
+                    excluded_pct <- round(100 * excluded_n / original_n, 1)
+                    excl_msg <- if (identical(as.integer(excluded_n), 1L)) {
+                        sprintf(.("Case exclusion: 1 case (%.1f%%) was dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded case differs systematically before generalizing."),
+                                excluded_pct, original_n, nrow(full_data), nrow(full_data))
+                    } else {
+                        sprintf(.("Case exclusion: %d cases (%.1f%%) were dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded cases differ systematically before generalizing."),
+                                excluded_n, excluded_pct, original_n, nrow(full_data), nrow(full_data))
+                    }
+                    private$.addNotice("WARNING", .("Case Exclusion"), excl_msg)
+                }
+
+                # Restore original row numbers for tracking (preserves jamovi filter
+                # rownames when integer, and uses true surviving indices when rownames
+                # are character/non-numeric so missing rows never shift patients).
+                orig_rn <- suppressWarnings(as.integer(rownames(original_data)))
+                if (length(orig_rn) == original_n && !anyNA(orig_rn) && !anyDuplicated(orig_rn)) {
+                    row_numbers <- orig_rn[cc_mask]
+                } else {
+                    row_numbers <- which(cc_mask)
+                }
+                list(data = full_data, row_numbers = row_numbers)
+            },
+
+            # Two variables whose names sanitise to the SAME syntactic name
+            # ("Tumor Grade" and "Tumor.Grade" both become "Tumor.Grade")
+            # used to collide: each block called make.names() on its own
+            # variable, so the second set silently overwrote the first in
+            # `mydata` while the summary table still showed both original
+            # names. Two genuinely different sets - 30 positive and 5
+            # positive - were both reported as 5, and the diagram drew
+            # them identically. Build ONE lookup with unique = TRUE.
+            .safeNames = function(selected_vars) {
+                if (anyDuplicated(selected_vars)) {
+                    dupes <- unique(selected_vars[duplicated(selected_vars)])
+                    jmvcore::reject(
+                        .("The same variable is selected more than once ({}). Each set in a Venn diagram must be a different variable."),
+                        code = NULL, paste(dupes, collapse = ", "))
+                }
+                safe_lookup <- make.names(selected_vars, unique = TRUE)
+                names(safe_lookup) <- selected_vars
+                safe_lookup
+            },
+
+            # One TRUE/FALSE column per selected variable: is the case at its true level?
+            .membershipFlags = function(full_data, selected_var_slots, selected_true_map, safe_lookup) {
+                # Collect only selected variables and convert to logical values
+                mydata <- data.frame(row.names = seq_len(nrow(full_data)))
+
+                # Create mapping between original and safe names for variables with spaces/numbers
+                name_mapping <- list()
+
+                # Process each variable with robust error handling for problematic names
+                for (si in seq_along(selected_var_slots)) {
+                    var_name <- selected_var_slots[[si]]
+                    if (!is.null(var_name)) {
+                        safe_name <- safe_lookup[[var_name]]
+                        var_true <- selected_true_map[[si]]
+                        tryCatch({
+                            mydata[[safe_name]] <- ifelse(full_data[[var_name]] == var_true, TRUE, FALSE)
+                            name_mapping[[safe_name]] <- var_name
+                        }, error = function(e) {
+                            # Route the raw column name through jamovi's escaped error channel
+                            jmvcore::reject(
+                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
+                                code = NULL, var_name, e$message, var_name)
+                        })
+                    }
+                }
+                list(data = mydata, name_mapping = name_mapping)
+            },
+
+            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the plots need set membership,
+            #   not the rows, so state holds each distinct TRUE/FALSE pattern once with its count
+            #   (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
+            #   names for the labels, because private$.name_mapping is empty on a redraw.
+            .membershipPatterns = function(mydata, name_mapping) {
+                # Pass columns positionally, even if named sep, collapse or recycle0.
+                pattern_key <- do.call(paste, c(unname(lapply(mydata, as.character)), sep = "\r"))
+                unique_key <- unique(pattern_key)
+                patterns <- mydata[match(unique_key, pattern_key), , drop = FALSE]
+                rownames(patterns) <- NULL
+                list("patterns" = patterns,
+                     "counts" = tabulate(match(pattern_key, unique_key), nbins = length(unique_key)),
+                     "names" = names(mydata),
+                     "labels" = name_mapping)
+            },
+
+            # State and visibility of the two Venn diagrams, and the settings they cannot use.
+            .setVennPlots = function(plotDataVenn, default_to_ggvenn, default_to_ggvd, n_sets_selected) {
+                # Assign visibility from the option on BOTH branches. A one-way
+                # setVisible(TRUE) latched: once the fallback fired, ticking
+                # "UpSetR plot" left the ggvenn image on screen with its own
+                # checkbox cleared, until an unrelated clearWith option changed.
+                self$results$plotGgvenn$setVisible(self$options$show_ggvenn || default_to_ggvenn)
+                if (self$options$show_ggvenn || default_to_ggvenn) {
+                    self$results$plotGgvenn$setState(plotDataVenn)
+                }
+                self$results$plotGgVennDiagram$setVisible(self$options$show_ggVennDiagram || default_to_ggvd)
+                if (self$options$show_ggVennDiagram || default_to_ggvd) {
+                    self$results$plotGgVennDiagram$setState(plotDataVenn)
+                    if (self$options$shapeType != "auto" &&
+                        is.null(private$.vennShapeId(self$options$shapeType, n_sets_selected))) {
+                        private$.addNotice(
+                            "INFO",
+                            .("Requested Venn Shape Is Not Available"),
+                            .fmt(.("The chosen shape is not defined for {n} sets, so the Advanced Venn diagram below is drawn with the automatic shape instead. Available shapes are: circle for 2-3 sets, ellipse for 4 sets, polygon for 4-7 sets, and triangle for 6 sets. Change the number of variables or set the shape back to Automatic."),
+                                 n = n_sets_selected))
+                    }
+                    # Edge color and Set label color are free-text boxes. A typo
+                    # would otherwise reach ggplot2 as "Unknown colour name" and
+                    # destroy the whole figure; the helper falls back to black.
+                    for (nm in c("edgeColor", "setLabelColor")) {
+                        if (!private$.isColour(self$options[[nm]])) {
+                            private$.addNotice(
+                                "WARNING",
+                                .("Color Not Recognized"),
+                                sprintf(.("'%s' is not a color R recognizes, so the Advanced Venn diagram below is drawn with black instead. Use a color name from the standard R palette (for example red, steelblue, grey40) or a hex code such as #2C7FB8."),
+                                        as.character(self$options[[nm]])))
+                        }
+                    }
+                }
+            },
+
+            # State of the two UpSet plots.
+            .setUpsetPlots = function(plotDataVenn, mydata2, name_mapping) {
+                # Same compact membership as plotDataVenn, coded 0/1 for UpSetR / ComplexUpset.
+                upset_patterns <- plotDataVenn$patterns
+                upset_patterns[] <- lapply(upset_patterns, as.integer)
+                plotDataUpset <- list("patterns" = upset_patterns,
+                                      "counts" = plotDataVenn$counts,
+                                      "names" = names(mydata2),
+                                      "labels" = name_mapping)
+
+                min_size_val <- self$options$minSize
+                if (!is.numeric(min_size_val) || length(min_size_val) != 1L ||
+                    is.na(min_size_val) || min_size_val < 0)
+                    min_size_val <- 0L
+                min_size_val <- as.integer(min_size_val)
+
+                if (self$options$show_upsetR) {
+                    self$results$plotUpsetR$setState(plotDataUpset)
+                    private$.noteClassicUpset(mydata2, min_size_val)
+                }
+                if (self$options$show_complexUpset) {
+                    self$results$plotComplexUpset$setState(plotDataUpset)
+                    private$.noteAnnotatedUpset(plotDataVenn, min_size_val)
+                }
+            },
+
+            # What the Classic UpSet plot leaves out.
+            .noteClassicUpset = function(mydata2, min_size_val) {
+                if (nrow(mydata2) > 0 && sum(rowSums(mydata2) > 0) == 0) {
+                    private$.addNotice(
+                        "INFO",
+                        .("No Positive Cases for the Classic UpSet Plot"),
+                        .("None of the analyzed observations are positive for any selected variable. The Classic UpSet plot displays only non-empty intersections, so a message is shown instead of bars. Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn diagram to view the all-negative cohort."))
+                } else if (nrow(mydata2) > 0) {
+                    # UpSetR drops the all-negative cases that every other output counts.
+                    n_all_neg <- sum(rowSums(mydata2) == 0)
+                    if (n_all_neg > 0) {
+                        private$.addNotice(
+                            "INFO",
+                            .("Cases Negative for Every Set Are Not Drawn"),
+                            .fmt(if (n_all_neg == 1L) {
+                                .("1 of the {n} analyzed cases is negative for every selected variable and has no bar in the Classic UpSet plot below, so its bars add up to {m} cases. The summary table, both Venn diagrams and the Annotated UpSet plot count it.")
+                            } else {
+                                .("{k} of the {n} analyzed cases are negative for every selected variable and have no bar in the Classic UpSet plot below, so its bars add up to {m} cases. The summary table, both Venn diagrams and the Annotated UpSet plot count them.")
+                            }, k = as.integer(n_all_neg), n = nrow(mydata2),
+                            m = as.integer(nrow(mydata2) - n_all_neg)))
+                    }
+                }
+                if (identical(self$options$sortBy, "none")) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Unsorted Order Is Not Supported by the Classic UpSet Plot"),
+                        .("Sort intersections by is set to 'None', which applies to the Annotated UpSet plot only. The Classic UpSet plot has no unsorted mode, so it is ordered by frequency instead. Switch on Annotated UpSet plot to view intersections in unsorted order."))
+                }
+                if (min_size_val > 0L) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Minimum Intersection Size Does Not Reach the Classic UpSet Plot"),
+                        sprintf(.("Minimum intersection size is set to %d, but that filter is applied by the Annotated UpSet plot only. The Classic UpSet plot below still draws every intersection it finds, including ones with fewer than %d cases. Switch on Annotated UpSet plot to see the filtered version, or read the Classic UpSet bars as unfiltered."),
+                                min_size_val, min_size_val))
+                }
+            },
+
+            # What the minimum intersection size does to the Annotated UpSet plot.
+            .noteAnnotatedUpset = function(plotDataVenn, min_size_val) {
+                # Minimum intersection size larger than any intersection in the
+                # data makes ComplexUpset abort. .plotComplexUpsetHelper drops
+                # the filter so a plot is still drawn; say so, or the filter
+                # looks silently applied. Also warn when minSize exceeds every
+                # positive intersection while remaining <= the all-negative bar
+                # so the user knows why only 'Outside of known sets' appears.
+                # Uses the already-compressed <=128 pattern counts in O(128).
+                max_intersection <- if (length(plotDataVenn$counts) > 0L)
+                    max(plotDataVenn$counts) else 0L
+                pos_pattern_mask <- if (nrow(plotDataVenn$patterns) > 0L)
+                    rowSums(plotDataVenn$patterns) > 0L else logical(0)
+                max_pos_intersection <- if (any(pos_pattern_mask))
+                    max(plotDataVenn$counts[pos_pattern_mask]) else 0L
+                # Count bars after the same filter (including its fallback) as the plot.
+                effective_min <- if (min_size_val > max_intersection) 0L else min_size_val
+                n_bars <- sum(plotDataVenn$counts >= effective_min)
+                if (isTRUE(self$options$showAnnotations) && n_bars > 64L) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Percentage Labels May Overlap"),
+                        sprintf(.("The annotated UpSet plot shows %d bars. If the percentage labels overlap, widen the plot, turn off 'Intersection labels' or use 'Minimum intersection size' to hide smaller intersections."),
+                                n_bars))
+                }
+                if (min_size_val > max_intersection) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Minimum Intersection Size Is Larger Than Any Intersection"),
+                        sprintf(.("Minimum intersection size is set to %d, but the largest group of cases sharing one membership pattern contains %d cases. Filtering at %d would leave nothing to draw, so the filter has been switched off and the Annotated UpSet plot below shows every intersection, unfiltered. Set the minimum intersection size to %d or less for it to take effect."),
+                                min_size_val, max_intersection,
+                                min_size_val, max_intersection))
+                } else if (min_size_val > 0L &&
+                           max_pos_intersection > 0L &&
+                           min_size_val > max_pos_intersection) {
+                    private$.addNotice(
+                        "INFO",
+                        .("Minimum Intersection Size Hides All Positive Intersections"),
+                        sprintf(.("Minimum intersection size is set to %d, which exceeds the largest positive intersection (%d cases) while remaining at or below the all-negative cohort (%d cases). The Annotated UpSet plot below therefore displays only the 'Outside of known sets' bar. Set minimum intersection size to %d or less to show positive intersections."),
+                                min_size_val, max_pos_intersection,
+                                max_intersection, max_pos_intersection))
+                }
+                # An applied filter hides bars without saying how many; the bars
+                # that remain keep percentages of all analyzed cases.
+                hidden_mask <- plotDataVenn$counts < effective_min
+                if (effective_min > 0L && any(hidden_mask)) {
+                    # The bars carry percentages only with 'Intersection labels' on.
+                    hidden_tpl <- if (!isTRUE(self$options$showAnnotations)) {
+                        if (sum(hidden_mask) == 1L)
+                            .("Minimum intersection size is set to {min}, so 1 intersection holding {m} of the {n} analyzed cases is not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot.")
+                        else
+                            .("Minimum intersection size is set to {min}, so {k} intersections holding {m} of the {n} analyzed cases are not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot.")
+                    } else if (sum(hidden_mask) == 1L) {
+                        .("Minimum intersection size is set to {min}, so 1 intersection holding {m} of the {n} analyzed cases is not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot, and the percentages on the remaining bars still use all {n} cases, so those bars do not add up to 100%.")
+                    } else {
+                        .("Minimum intersection size is set to {min}, so {k} intersections holding {m} of the {n} analyzed cases are not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot, and the percentages on the remaining bars still use all {n} cases, so those bars do not add up to 100%.")
+                    }
+                    private$.addNotice(
+                        "INFO",
+                        .("Intersections Hidden by the Minimum Size"),
+                        .fmt(hidden_tpl, min = effective_min, k = sum(hidden_mask),
+                             m = sum(plotDataVenn$counts[hidden_mask]),
+                             n = sum(plotDataVenn$counts)))
+                }
+            },
+
+            # The Summary of True Counts table. Returns the same counts for the prose and the advisories.
+            .fillSummary = function(mydata, variables, true_levels, safe_lookup) {
+                # Create summary statistics for each variable using helper function
+                summaryData <- data.frame(
+                    Variable = character(),
+                    Level = character(),
+                    TrueCount = integer(),
+                    FalseCount = integer(),
+                    TotalCount = integer(),
+                    TruePercentage = numeric(),
+                    stringsAsFactors = FALSE
+                )
+
+                # Process each variable that was selected using helper function.
+                # Each slot fills its own .init() row (rowKey "var1".."var7"). A slot
+                # whose stats come back NULL keeps the blanked counts set by
+                # .startRun(), so summaryData and the table rows are not assumed 1:1.
+                for (vi in seq_along(variables)) {
+                    var <- variables[[vi]]
+                    if (!is.null(var)) {
+                        # Find the safe column name that corresponds to this variable
+                        safe_name <- safe_lookup[[var]]
+                        if (safe_name %in% names(mydata)) {
+                            varStats <- private$.calculateSummaryStats(
+                                mydata, safe_name, var, true_levels[[vi]])
+                            if (!is.null(varStats)) {
+                                summaryData <- rbind(summaryData, varStats)
+                                self$results$summary$setRow(
+                                    rowKey = paste0("var", vi), values = list(
+                                        variable = .descriptivesCellText(varStats$Variable[1]),
+                                        trueCount = varStats$TrueCount[1],
+                                        falseCount = varStats$FalseCount[1],
+                                        totalCount = varStats$TotalCount[1],
+                                        truePercentage = varStats$TruePercentage[1]
+                                    ))
+                            }
+                        }
+                    }
+                }
+
+                # Set the summary results
+                if (!is.null(self$results$summary)) {
+                    # "True" is whatever level the user nominated per variable, and
+                    # nothing else in the output records which level that was. The
+                    # word "positive" appears throughout the prose panels, so the
+                    # mapping has to be visible somewhere.
+                    if (nrow(summaryData) > 0 && !all(is.na(summaryData$Level)))
+                        self$results$summary$setNote("levels", .fmt(
+                            .("\"True\" means the variable equals the level selected for it: {levels}. Every count, percentage and sentence below calls that level positive."),
+                            levels = paste(sprintf("%s = %s",
+                                          .rocLabel(summaryData$Variable),
+                                          ifelse(is.na(summaryData$Level), .("(not set)"),
+                                                 .rocLabel(summaryData$Level))),
+                                  collapse = "; ")), init = FALSE)
+                }
+                summaryData
+            },
+
             .run = function() {
+                # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
+                #   analysis; each one is a method of its own, with what it needs as arguments.
                 private$.checkpoint()
 
                 # Reset notices at the start of each run
@@ -399,524 +871,82 @@ vennClass <- if (requireNamespace('jmvcore'))
                 default_to_ggvenn <- no_plot_selected && n_vars_chosen <= 4L
                 default_to_ggvd   <- no_plot_selected && n_vars_chosen > 4L
                 
-                # Control welcome panel visibility based on variable selection
-                if (is.null(self$options$var1) || is.null(self$options$var2)) {
-                    # Show welcome message when no variables are selected
-                    self$results$welcome$setVisible(TRUE)
-
-                    # Extract progress info
-                    has_var1 <- !is.null(self$options$var1) && length(self$options$var1) > 0
-                    has_var2 <- !is.null(self$options$var2) && length(self$options$var2) > 0
-                    has_var1_level <- !is.null(self$options$var1true) && length(self$options$var1true) > 0
-                    has_var2_level <- !is.null(self$options$var2true) && length(self$options$var2true) > 0
-
-                    # Count optional variables
-                    optional_vars <- sum(!sapply(list(self$options$var3, self$options$var4,
-                                                    self$options$var5, self$options$var6,
-                                                    self$options$var7), is.null))
-
-                    # Create professional welcome message following decisionpanel style
-                    welcome_content <- paste0(
-                        "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>",
-                        "<div style='background-color: rgba(88, 88, 88, 0.06); border: 2px solid #333; padding: 20px; margin-bottom: 20px; color: inherit;'>",
-                        "<h2 style='margin: 0 0 10px 0; font-size: 20px; color: inherit;'>", .("Venn Diagram Analysis"), "</h2>",
-                        "<p style='margin: 0; font-size: 14px; color: inherit;'>", .("Visualize overlaps and intersections between categorical variables"), "</p>",
-                        "</div>",
-
-                        "<div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>",
-                        "<h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>", .("Setup Progress"), "</h3>"
-                    )
-
-                    # Progress indicators - simple and accessible
-                    if (has_var1 && has_var2 && has_var1_level && has_var2_level) {
-                        welcome_content <- paste0(welcome_content,
-                            "<div style='font-weight: bold; margin-bottom: 10px;'>",
-                            sprintf(.("Variables: 2 required + %d optional | Levels: Selected"), optional_vars),
-                            "</div>",
-                            "<p style='margin: 0;'>", .("Minimum requirements met. Analysis will begin automatically."), "</p>"
-                        )
-                    } else {
-                        v1_status <- if (has_var1 && has_var1_level) {
-                            .("Variable 1: Selected + Level")
-                        } else if (has_var1) {
-                            .("Variable 1: Selected")
-                        } else {
-                            .("Variable 1: Not selected")
-                        }
-                        v2_status <- if (has_var2 && has_var2_level) {
-                            .("Variable 2: Selected + Level")
-                        } else if (has_var2) {
-                            .("Variable 2: Selected")
-                        } else {
-                            .("Variable 2: Not selected")
-                        }
-                        opt_line <- if (optional_vars > 0) {
-                            paste0("<div style='margin-bottom: 10px;'>[+] ",
-                                   sprintf(.("Optional Variables: %d"), optional_vars),
-                                   "</div>")
-                        } else {
-                            ""
-                        }
-                        welcome_content <- paste0(welcome_content,
-                            "<div style='margin-bottom: 10px;'>",
-                            if (has_var1) "[x] " else "[ ] ", v1_status, "</div>",
-                            "<div style='margin-bottom: 10px;'>",
-                            if (has_var2) "[x] " else "[ ] ", v2_status, "</div>",
-                            opt_line
-                        )
-                    }
-
-                    welcome_content <- paste0(welcome_content,
-                        "</div>",
-
-                        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide Section 26)
-                        "<div style='display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;'>",
-                        "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Quick Start Guide"), "</h4>",
-                        "<ol style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li>", .("Select your <strong>Primary Variable</strong> (Variable 1)"), "</li>",
-                        "<li>", .("Choose which level represents the <strong>'true' condition</strong>"), "</li>",
-                        "<li>", .("Add a <strong>Secondary Variable</strong> (Variable 2)"), "</li>",
-                        "<li>", .("Select its <strong>'true' level</strong>"), "</li>",
-                        "<li>", .("Optionally add Variables 3-7 for complex analysis"), "</li>",
-                        "<li>", .("Configure plot options and styling"), "</li>",
-                        "</ol></div>",
-
-                        "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Visualization Options"), "</h4>",
-                        "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li>", .("<strong>Classic Venn diagram (ggvenn):</strong> Classic Venn diagrams for up to 4 variables"), "</li>",
-                        "<li>", .("<strong>Advanced Venn diagram (ggVennDiagram):</strong> Customizable Venn plots for 2-7 variables"), "</li>",
-                        "<li>", .("<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style intersection plots for 4+ variables"), "</li>",
-                        "<li>", .("<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet plots with percentage labels and size filtering"), "</li>",
-                        "<li>", .("<strong>Set calculations:</strong> Detailed overlap, unique-member, and union statistics"), "</li>",
-                        "</ul></div></div>",
-
-                        "<div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 15px; color: inherit;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Clinical Applications"), "</h4>",
-                        "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li>", .("<strong>Biomarker overlap:</strong> Analyze multiple tumor markers or expression patterns"), "</li>",
-                        "<li>", .("<strong>Treatment response:</strong> Compare response across different therapies"), "</li>",
-                        "<li>", .("<strong>Risk factors:</strong> Examine comorbidity patterns and risk combinations"), "</li>",
-                        "<li>", .("<strong>Diagnostic overlap:</strong> See how often different tests or raters are positive in the same cases (overlap is not a measure of agreement)"), "</li>",
-                        "<li>", .("<strong>Variable naming:</strong> Supports names with spaces and numbers (e.g., 'Rater 3', 'Marker 2A')"), "</li>",
-                        "</ul></div></div>"
-                    )
-
-                    self$results$welcome$setContent(welcome_content)
-                } else {
-                    # Hide welcome message when variables are selected
-                    self$results$welcome$setVisible(FALSE)
-                }
-
                 # Check if required variables (var1 and var2) are provided.
                 if (is.null(self$options$var1) || is.null(self$options$var2)) {
+                    private$.showWelcome()
                     # Onboarding guidance is shown in the richer 'welcome' panel above.
                     private$.startRun()
                     return()
-                } else {
-                    # Before any data processing: a selected variable without its true
-                    # level waits (INFO notice), it is never an error.
-                    if (private$.waitForTrueLevels())
-                        return()
+                }
 
-                    # The ggvenn fallback goes through the notices channel like every
-                    # other message. It used to have a results item of its own titled
-                    # "To Do" - developer-speak shown to the user as a heading - which
-                    # carried this one sentence and nothing else.
-                    if (default_to_ggvenn) {
-                        private$.addNotice(
-                            "INFO",
-                            .("Defaulting to the Classic Venn Diagram"),
-                            .("No plot type is selected, so the classic Venn diagram below is drawn by default. Tick Advanced Venn diagram, Classic UpSet plot, or Annotated UpSet plot in Plot Selection to choose a different one."))
-                    } else if (default_to_ggvd) {
-                        private$.addNotice(
-                            "INFO",
-                            .("Defaulting to the Advanced Venn Diagram"),
-                            .("No plot type is selected and more than 4 variables are chosen (exceeding the 4-set limit of the classic Venn diagram), so the advanced Venn diagram below is drawn by default. Tick Classic UpSet plot or Annotated UpSet plot in Plot Selection for matrix-style intersection plots."))
-                    }
+                # Before any data processing: a selected variable without its true
+                # level waits (INFO notice), it is never an error.
+                if (private$.waitForTrueLevels())
+                    return()
 
-                    # CRITICAL FIX: Capture original data BEFORE any filtering
-                    # This ensures we report actual missingness, not post-exclusion stats
-                    private$.checkpoint()
-                    original_data <- self$data
-                    original_n <- nrow(original_data)
+                private$.noteDefaultPlot(default_to_ggvenn, default_to_ggvd)
+                private$.checkpoint()
 
-                    # Retrieve variable names and their corresponding "true" level selections.
-                    var1 <- self$options$var1
-                    var1true <- self$options$var1true
-                    var2 <- self$options$var2
-                    var2true <- self$options$var2true
-                    var3 <- self$options$var3
-                    var3true <- self$options$var3true
-                    var4 <- self$options$var4
-                    var4true <- self$options$var4true
-                    var5 <- self$options$var5
-                    var5true <- self$options$var5true
-                    var6 <- self$options$var6
-                    var6true <- self$options$var6true
-                    var7 <- self$options$var7
-                    var7true <- self$options$var7true
+                variables <- list(self$options$var1, self$options$var2, self$options$var3, self$options$var4,
+                                  self$options$var5, self$options$var6, self$options$var7)
+                true_levels <- list(self$options$var1true, self$options$var2true, self$options$var3true,
+                                    self$options$var4true, self$options$var5true, self$options$var6true,
+                                    self$options$var7true)
 
-                    # Column names containing spaces, leading digits or punctuation
-                    # are handled below by make.names(selected_vars, unique = TRUE),
-                    # so no name-format warning is raised here.
-                    all_vars <- c(var1, var2, var3, var4, var5, var6, var7)
-                    selected_vars <- all_vars[!sapply(all_vars, is.null)]
+                # Column names containing spaces, leading digits or punctuation
+                # are handled below by .safeNames(),
+                # so no name-format warning is raised here.
+                selected_vars <- unlist(variables)
 
-                    # CRITICAL FIX: Select ONLY the variables needed for analysis
-                    # This prevents dropping cases with NAs in unrelated columns
-                    selected_data <- original_data[, selected_vars, drop = FALSE]
+                complete <- private$.completeCases(selected_vars)
+                safe_lookup <- private$.safeNames(selected_vars)
+                private$.safe_lookup <- safe_lookup
+                flags <- private$.membershipFlags(complete$data, variables, true_levels, safe_lookup)
+                mydata <- flags$data
 
-                    # Missingness does not depend on the chosen positive level.
-                    for (nm in selected_vars)
-                        selected_data[[nm]] <- private$.normalizeMissingFactorLevels(selected_data[[nm]])
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                private$.startRun()
 
-                    # Apply naOmit ONLY to selected variables, not entire dataset.
-                    # Record complete-case mask BEFORE naOmit so surviving row indices
-                    # are exact even when data carries non-integer rownames (e.g., patient
-                    # IDs or mtcars) where as.integer(rownames(full_data)) is NA (VAL-venn-03).
-                    cc_mask <- stats::complete.cases(selected_data)
-                    full_data <- jmvcore::naOmit(selected_data)
-                    excluded_n <- original_n - nrow(full_data)
+                # Store name mapping for use in plots and calculations
+                private$.name_mapping <- flags$name_mapping
 
-                    # Complementary missingness (var1 present where var2 is NA and vice
-                    # versa) leaves NO complete case. Everything downstream then divides
-                    # by zero: the summary table shows NaN in a percent-formatted column,
-                    # .powerAdvisories returns early so no caution is raised.
-                    if (nrow(full_data) == 0) {
-                        jmvcore::reject(sprintf(.("No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables."),
-                                    original_n))
-                    }
+                plotDataVenn <- private$.membershipPatterns(mydata, flags$name_mapping)
+                private$.setVennPlots(plotDataVenn, default_to_ggvenn, default_to_ggvd, length(selected_vars))
 
-                    # CRITICAL WARNING: Report case loss if any exclusions occurred
-                    if (excluded_n > 0) {
-                        excluded_pct <- round(100 * excluded_n / original_n, 1)
-                        excl_msg <- if (identical(as.integer(excluded_n), 1L)) {
-                            sprintf(.("Case exclusion: 1 case (%.1f%%) was dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded case differs systematically before generalizing."),
-                                    excluded_pct, original_n, nrow(full_data), nrow(full_data))
-                        } else {
-                            sprintf(.("Case exclusion: %d cases (%.1f%%) were dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded cases differ systematically before generalizing."),
-                                    excluded_n, excluded_pct, original_n, nrow(full_data), nrow(full_data))
-                        }
-                        private$.addNotice("WARNING", .("Case Exclusion"), excl_msg)
-                    }
+                # Prepare data for Upset diagrams by converting logical values to integers.
+                private$.checkpoint()
+                mydata2 <- as.data.frame(
+                    lapply(mydata, as.integer),
+                    check.names = FALSE,
+                    stringsAsFactors = FALSE)
+                private$.setUpsetPlots(plotDataVenn, mydata2, flags$name_mapping)
 
-                    # Restore original row numbers for tracking (preserves jamovi filter
-                    # rownames when integer, and uses true surviving indices when rownames
-                    # are character/non-numeric so missing rows never shift patients).
-                    orig_rn <- suppressWarnings(as.integer(rownames(original_data)))
-                    if (length(orig_rn) == original_n && !anyNA(orig_rn) && !anyDuplicated(orig_rn)) {
-                        row_numbers <- orig_rn[cc_mask]
-                    } else {
-                        row_numbers <- which(cc_mask)
-                    }
+                summaryData <- private$.fillSummary(mydata, variables, true_levels, safe_lookup)
 
-                    # Two variables whose names sanitise to the SAME syntactic name
-                    # ("Tumor Grade" and "Tumor.Grade" both become "Tumor.Grade")
-                    # used to collide: each block called make.names() on its own
-                    # variable, so the second set silently overwrote the first in
-                    # `mydata` while the summary table still showed both original
-                    # names. Two genuinely different sets - 30 positive and 5
-                    # positive - were both reported as 5, and the diagram drew
-                    # them identically. Build ONE lookup with unique = TRUE.
-                    if (anyDuplicated(selected_vars)) {
-                        dupes <- unique(selected_vars[duplicated(selected_vars)])
-                        jmvcore::reject(
-                            .("The same variable is selected more than once ({}). Each set in a Venn diagram must be a different variable."),
-                            code = NULL, paste(dupes, collapse = ", "))
-                    }
-                    safe_lookup <- make.names(selected_vars, unique = TRUE)
-                    names(safe_lookup) <- selected_vars
-                    private$.safe_lookup <- safe_lookup
+                # Small-sample / low-prevalence advisories go to the always-visible
+                # notices panel, independently of the optional Clinical Summary.
+                for (adv in private$.powerAdvisories(summaryData, nrow(mydata)))
+                    private$.addNotice("STRONG_WARNING", adv$title, adv$content)
 
-                    # Collect only selected variables and convert to logical values
-                    mydata <- data.frame(row.names = seq_len(nrow(full_data)))
+                # Generate clinical interpretations if requested
+                if (self$options$explanatory || self$options$clinicalSummary) {
+                    private$.generateClinicalSummary(mydata, variables, summaryData)
+                }
+                if (self$options$explanatory || self$options$reportSentences) {
+                    private$.generateReportSentences(summaryData, mydata)
+                }
 
-                    # Create mapping between original and safe names for variables with spaces/numbers
-                    name_mapping <- list()
+                # Generate set calculations if requested
+                if (self$options$showSetCalculations) {
+                    private$.generateSetCalculations(mydata2, names(mydata2), summaryData)
+                }
 
-                    # Process each variable with robust error handling for problematic names
-                    selected_var_slots <- list(var1, var2, var3, var4, var5, var6, var7)
-                    selected_true_map <- list(var1true, var2true, var3true, var4true,
-                                              var5true, var6true, var7true)
-                    for (si in seq_along(selected_var_slots)) {
-                        var_name <- selected_var_slots[[si]]
-                        if (!is.null(var_name)) {
-                            safe_name <- safe_lookup[[var_name]]
-                            var_true <- selected_true_map[[si]]
-                            tryCatch({
-                                mydata[[safe_name]] <- ifelse(full_data[[var_name]] == var_true, TRUE, FALSE)
-                                name_mapping[[safe_name]] <- var_name
-                            }, error = function(e) {
-                                # Route the raw column name through jamovi's escaped error channel
-                                jmvcore::reject(
-                                    .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                    code = NULL, var_name, e$message, var_name)
-                            })
-                        }
-                    }
-
-                    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                    #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-                    private$.startRun()
-
-                    # Store name mapping for use in plots and calculations
-                    private$.name_mapping <- name_mapping
-
-                    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the plots need set membership,
-                    #   not the rows, so state holds each distinct TRUE/FALSE pattern once with its count
-                    #   (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
-                    #   names for the labels, because private$.name_mapping is empty on a redraw.
-                    # Pass columns positionally, even if named sep, collapse or recycle0.
-                    pattern_key <- do.call(paste, c(unname(lapply(mydata, as.character)), sep = "\r"))
-                    unique_key <- unique(pattern_key)
-                    patterns <- mydata[match(unique_key, pattern_key), , drop = FALSE]
-                    rownames(patterns) <- NULL
-                    plotDataVenn <- list("patterns" = patterns,
-                                         "counts" = tabulate(match(pattern_key, unique_key), nbins = length(unique_key)),
-                                         "names" = names(mydata),
-                                         "labels" = name_mapping)
-
-                    # Set state for each plot type
-                    # Assign visibility from the option on BOTH branches. A one-way
-                    # setVisible(TRUE) latched: once the fallback fired, ticking
-                    # "UpSetR plot" left the ggvenn image on screen with its own
-                    # checkbox cleared, until an unrelated clearWith option changed.
-                    self$results$plotGgvenn$setVisible(self$options$show_ggvenn || default_to_ggvenn)
-                    if (self$options$show_ggvenn || default_to_ggvenn) {
-                        self$results$plotGgvenn$setState(plotDataVenn)
-                    }
-                    self$results$plotGgVennDiagram$setVisible(self$options$show_ggVennDiagram || default_to_ggvd)
-                    if (self$options$show_ggVennDiagram || default_to_ggvd) {
-                        self$results$plotGgVennDiagram$setState(plotDataVenn)
-                        n_sets_selected <- length(selected_vars)
-                        if (self$options$shapeType != "auto" &&
-                            is.null(private$.vennShapeId(self$options$shapeType, n_sets_selected))) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Requested Venn Shape Is Not Available"),
-                                .fmt(.("The chosen shape is not defined for {n} sets, so the Advanced Venn diagram below is drawn with the automatic shape instead. Available shapes are: circle for 2-3 sets, ellipse for 4 sets, polygon for 4-7 sets, and triangle for 6 sets. Change the number of variables or set the shape back to Automatic."),
-                                     n = n_sets_selected))
-                        }
-                        # Edge color and Set label color are free-text boxes. A typo
-                        # would otherwise reach ggplot2 as "Unknown colour name" and
-                        # destroy the whole figure; the helper falls back to black.
-                        for (nm in c("edgeColor", "setLabelColor")) {
-                            if (!private$.isColour(self$options[[nm]])) {
-                                private$.addNotice(
-                                    "WARNING",
-                                    .("Color Not Recognized"),
-                                    sprintf(.("'%s' is not a color R recognizes, so the Advanced Venn diagram below is drawn with black instead. Use a color name from the standard R palette (for example red, steelblue, grey40) or a hex code such as #2C7FB8."),
-                                            as.character(self$options[[nm]])))
-                            }
-                        }
-                    }
-
-                    # Prepare data for Upset diagrams by converting logical values to integers.
-                    private$.checkpoint()
-                    mydata2 <- as.data.frame(
-                        lapply(mydata, as.integer),
-                        check.names = FALSE,
-                        stringsAsFactors = FALSE)
-                    namescolumn2 <- names(mydata2)
-                    # Same compact membership as plotDataVenn, coded 0/1 for UpSetR / ComplexUpset.
-                    upset_patterns <- plotDataVenn$patterns
-                    upset_patterns[] <- lapply(upset_patterns, as.integer)
-                    plotDataUpset <- list("patterns" = upset_patterns,
-                                          "counts" = plotDataVenn$counts,
-                                          "names" = namescolumn2,
-                                          "labels" = name_mapping)
-
-                    min_size_val <- self$options$minSize
-                    if (!is.numeric(min_size_val) || length(min_size_val) != 1L ||
-                        is.na(min_size_val) || min_size_val < 0)
-                        min_size_val <- 0L
-                    min_size_val <- as.integer(min_size_val)
-
-                    if (self$options$show_upsetR) {
-                        self$results$plotUpsetR$setState(plotDataUpset)
-                        if (nrow(mydata2) > 0 && sum(rowSums(mydata2) > 0) == 0) {
-                            private$.addNotice(
-                                "INFO",
-                                .("No Positive Cases for the Classic UpSet Plot"),
-                                .("None of the analyzed observations are positive for any selected variable. The Classic UpSet plot displays only non-empty intersections, so a message is shown instead of bars. Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn diagram to view the all-negative cohort."))
-                        } else if (nrow(mydata2) > 0) {
-                            # UpSetR drops the all-negative cases that every other output counts.
-                            n_all_neg <- sum(rowSums(mydata2) == 0)
-                            if (n_all_neg > 0) {
-                                private$.addNotice(
-                                    "INFO",
-                                    .("Cases Negative for Every Set Are Not Drawn"),
-                                    .fmt(if (n_all_neg == 1L) {
-                                        .("1 of the {n} analyzed cases is negative for every selected variable and has no bar in the Classic UpSet plot below, so its bars add up to {m} cases. The summary table, both Venn diagrams and the Annotated UpSet plot count it.")
-                                    } else {
-                                        .("{k} of the {n} analyzed cases are negative for every selected variable and have no bar in the Classic UpSet plot below, so its bars add up to {m} cases. The summary table, both Venn diagrams and the Annotated UpSet plot count them.")
-                                    }, k = as.integer(n_all_neg), n = nrow(mydata2),
-                                    m = as.integer(nrow(mydata2) - n_all_neg)))
-                            }
-                        }
-                        if (identical(self$options$sortBy, "none")) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Unsorted Order Is Not Supported by the Classic UpSet Plot"),
-                                .("Sort intersections by is set to 'None', which applies to the Annotated UpSet plot only. The Classic UpSet plot has no unsorted mode, so it is ordered by frequency instead. Switch on Annotated UpSet plot to view intersections in unsorted order."))
-                        }
-                        if (min_size_val > 0L) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Minimum Intersection Size Does Not Reach the Classic UpSet Plot"),
-                                sprintf(.("Minimum intersection size is set to %d, but that filter is applied by the Annotated UpSet plot only. The Classic UpSet plot below still draws every intersection it finds, including ones with fewer than %d cases. Switch on Annotated UpSet plot to see the filtered version, or read the Classic UpSet bars as unfiltered."),
-                                        min_size_val, min_size_val))
-                        }
-                    }
-                    if (self$options$show_complexUpset) {
-                        self$results$plotComplexUpset$setState(plotDataUpset)
-                        # Minimum intersection size larger than any intersection in the
-                        # data makes ComplexUpset abort. .plotComplexUpsetHelper drops
-                        # the filter so a plot is still drawn; say so, or the filter
-                        # looks silently applied. Also warn when minSize exceeds every
-                        # positive intersection while remaining <= the all-negative bar
-                        # so the user knows why only 'Outside of known sets' appears.
-                        # Uses the already-compressed <=128 pattern counts in O(128).
-                        max_intersection <- if (length(plotDataVenn$counts) > 0L)
-                            max(plotDataVenn$counts) else 0L
-                        pos_pattern_mask <- if (nrow(plotDataVenn$patterns) > 0L)
-                            rowSums(plotDataVenn$patterns) > 0L else logical(0)
-                        max_pos_intersection <- if (any(pos_pattern_mask))
-                            max(plotDataVenn$counts[pos_pattern_mask]) else 0L
-                        # Count bars after the same filter (including its fallback) as the plot.
-                        effective_min <- if (min_size_val > max_intersection) 0L else min_size_val
-                        n_bars <- sum(plotDataVenn$counts >= effective_min)
-                        if (isTRUE(self$options$showAnnotations) && n_bars > 64L) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Percentage Labels May Overlap"),
-                                sprintf(.("The annotated UpSet plot shows %d bars. If the percentage labels overlap, widen the plot, turn off 'Intersection labels' or use 'Minimum intersection size' to hide smaller intersections."),
-                                        n_bars))
-                        }
-                        if (min_size_val > max_intersection) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Minimum Intersection Size Is Larger Than Any Intersection"),
-                                sprintf(.("Minimum intersection size is set to %d, but the largest group of cases sharing one membership pattern contains %d cases. Filtering at %d would leave nothing to draw, so the filter has been switched off and the Annotated UpSet plot below shows every intersection, unfiltered. Set the minimum intersection size to %d or less for it to take effect."),
-                                        min_size_val, max_intersection,
-                                        min_size_val, max_intersection))
-                        } else if (min_size_val > 0L &&
-                                   max_pos_intersection > 0L &&
-                                   min_size_val > max_pos_intersection) {
-                            private$.addNotice(
-                                "INFO",
-                                .("Minimum Intersection Size Hides All Positive Intersections"),
-                                sprintf(.("Minimum intersection size is set to %d, which exceeds the largest positive intersection (%d cases) while remaining at or below the all-negative cohort (%d cases). The Annotated UpSet plot below therefore displays only the 'Outside of known sets' bar. Set minimum intersection size to %d or less to show positive intersections."),
-                                        min_size_val, max_pos_intersection,
-                                        max_intersection, max_pos_intersection))
-                        }
-                        # An applied filter hides bars without saying how many; the bars
-                        # that remain keep percentages of all analyzed cases.
-                        hidden_mask <- plotDataVenn$counts < effective_min
-                        if (effective_min > 0L && any(hidden_mask)) {
-                            # The bars carry percentages only with 'Intersection labels' on.
-                            hidden_tpl <- if (!isTRUE(self$options$showAnnotations)) {
-                                if (sum(hidden_mask) == 1L)
-                                    .("Minimum intersection size is set to {min}, so 1 intersection holding {m} of the {n} analyzed cases is not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot.")
-                                else
-                                    .("Minimum intersection size is set to {min}, so {k} intersections holding {m} of the {n} analyzed cases are not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot.")
-                            } else if (sum(hidden_mask) == 1L) {
-                                .("Minimum intersection size is set to {min}, so 1 intersection holding {m} of the {n} analyzed cases is not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot, and the percentages on the remaining bars still use all {n} cases, so those bars do not add up to 100%.")
-                            } else {
-                                .("Minimum intersection size is set to {min}, so {k} intersections holding {m} of the {n} analyzed cases are not drawn in the annotated UpSet plot below. Every selected variable keeps its row in the plot, and the percentages on the remaining bars still use all {n} cases, so those bars do not add up to 100%.")
-                            }
-                            private$.addNotice(
-                                "INFO",
-                                .("Intersections Hidden by the Minimum Size"),
-                                .fmt(hidden_tpl, min = effective_min, k = sum(hidden_mask),
-                                     m = sum(plotDataVenn$counts[hidden_mask]),
-                                     n = sum(plotDataVenn$counts)))
-                        }
-                    }
-
-                    # Create summary statistics for each variable using helper function
-                    summaryData <- data.frame(
-                        Variable = character(),
-                        Level = character(),
-                        TrueCount = integer(),
-                        FalseCount = integer(),
-                        TotalCount = integer(),
-                        TruePercentage = numeric(),
-                        stringsAsFactors = FALSE
-                    )
-
-                    # Process each variable that was selected using helper function.
-                    # Each slot fills its own .init() row (rowKey "var1".."var7"). A slot
-                    # whose stats come back NULL keeps the blanked counts set by
-                    # .startRun(), so summaryData and the table rows are not assumed 1:1.
-                    variables <- list(var1, var2, var3, var4, var5, var6, var7)
-                    true_levels <- list(var1true, var2true, var3true, var4true,
-                                        var5true, var6true, var7true)
-                    for (vi in seq_along(variables)) {
-                        var <- variables[[vi]]
-                        if (!is.null(var)) {
-                            # Find the safe column name that corresponds to this variable
-                            safe_name <- safe_lookup[[var]]
-                            if (safe_name %in% names(mydata)) {
-                                varStats <- private$.calculateSummaryStats(
-                                    mydata, safe_name, var, true_levels[[vi]])
-                                if (!is.null(varStats)) {
-                                    summaryData <- rbind(summaryData, varStats)
-                                    self$results$summary$setRow(
-                                        rowKey = paste0("var", vi), values = list(
-                                            variable = .descriptivesCellText(varStats$Variable[1]),
-                                            trueCount = varStats$TrueCount[1],
-                                            falseCount = varStats$FalseCount[1],
-                                            totalCount = varStats$TotalCount[1],
-                                            truePercentage = varStats$TruePercentage[1]
-                                        ))
-                                }
-                            }
-                        }
-                    }
-
-                    # Set the summary results
-                    if (!is.null(self$results$summary)) {
-                        # "True" is whatever level the user nominated per variable, and
-                        # nothing else in the output records which level that was. The
-                        # word "positive" appears throughout the prose panels, so the
-                        # mapping has to be visible somewhere.
-                        if (nrow(summaryData) > 0 && !all(is.na(summaryData$Level)))
-                            self$results$summary$setNote("levels", .fmt(
-                                .("\"True\" means the variable equals the level selected for it: {levels}. Every count, percentage and sentence below calls that level positive."),
-                                levels = paste(sprintf("%s = %s",
-                                              .rocLabel(summaryData$Variable),
-                                              ifelse(is.na(summaryData$Level), .("(not set)"),
-                                                     .rocLabel(summaryData$Level))),
-                                      collapse = "; ")), init = FALSE)
-                    }
-
-                    # Small-sample / low-prevalence advisories go to the always-visible
-                    # notices panel, independently of the optional Clinical Summary.
-                    for (adv in private$.powerAdvisories(summaryData, nrow(mydata)))
-                        private$.addNotice("STRONG_WARNING", adv$title, adv$content)
-
-                    # Generate clinical interpretations if requested
-                    if (self$options$explanatory || self$options$clinicalSummary) {
-                        private$.generateClinicalSummary(mydata, list(var1, var2, var3, var4, var5, var6, var7), summaryData)
-                    }
-                    if (self$options$explanatory || self$options$reportSentences) {
-                        private$.generateReportSentences(summaryData, mydata)
-                    }
-
-                    # Generate set calculations if requested
-                    if (self$options$showSetCalculations) {
-                        private$.generateSetCalculations(mydata2, namescolumn2, summaryData)
-                    }
-
-                    # Generate membership table if requested.
-                    # Decoupled from showSetCalculations so the membership table / data output
-                    # can be produced independently (previously silently no-oped without it).
-                    if (self$options$showMembershipTable || self$options$membershipGroups) {
-                        private$.generateMembershipTable(mydata, names(mydata), private$.name_mapping, row_numbers)
-                    }
+                # Generate membership table if requested.
+                # Decoupled from showSetCalculations so the membership table / data output
+                # can be produced independently (previously silently no-oped without it).
+                if (self$options$showMembershipTable || self$options$membershipGroups) {
+                    private$.generateMembershipTable(mydata, names(mydata), private$.name_mapping, complete$row_numbers)
                 }
             },
 
@@ -1278,9 +1308,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                     )
                 }
                 
-                # Generate clinical interpretation and statistical warnings
+                # Small-sample and prevalence cautions are native notices (.powerAdvisories(), raised in .run()).
                 clinical_interpretation <- private$.generateClinicalInterpretation(summaryData, var_names, total_n)
-                statistical_warnings <- private$.validateStatisticalPower(summaryData, total_n)
 
                 clinical_summary <- paste0(
                     "<div style='background-color: rgba(33, 149, 236, 0.1); padding: 15px; border-radius: 5px; border-left: 4px solid #3498db; color: inherit;'>",
@@ -1304,8 +1333,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                     intersection_analysis,
                     "<p><em>", .("Tip: Use the Venn diagram to visualize overlap patterns and the UpSet plot for detailed intersection analysis."), "</em></p>",
                     "</div>",
-                    clinical_interpretation,
-                    statistical_warnings
+                    clinical_interpretation
                 )
 
                 self$results$clinicalSummary$setContent(clinical_summary)
@@ -2391,16 +2419,12 @@ vennClass <- if (requireNamespace('jmvcore'))
                                 union_text, "</p>")
                         }
                     } else if (!any(requested)) {
-                        html_content <- paste0(html_content,
-                            "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border: 1px solid #ffeaa7; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                            "<p><strong>", .("Enable calculations:"), "</strong></p>",
-                            "<p>", .("No set calculation is currently switched on. Tick one or more of:"), "</p>",
-                            "<ul>",
-                            "<li>", .("<strong>Overlap calculations:</strong> how many cases fall in every intersection of two or more sets"), "</li>",
-                            "<li>", .("<strong>Unique member calculations:</strong> how many cases are positive for exactly one set"), "</li>",
-                            "<li>", .("<strong>Union calculations:</strong> how many cases are positive for at least one set"), "</li>",
-                            "</ul>",
-                            "</div>")
+                        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a message is a native notice
+                        #   like every other one of this analysis, never an amber or red box in a panel.
+                        private$.addNotice("INFO", .("Set calculations"), paste0(
+                            .("No set calculation is currently switched on. Tick one or more of:"), " ",
+                            paste(.("Overlap calculations"), .("Unique member calculations"),
+                                  .("Union calculations"), sep = ", "), "."))
                     } else {
                         # Something WAS requested but produced nothing. Say which, instead
                         # of telling the user to switch on the option they already used.
@@ -2413,11 +2437,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                             reasons <- c(reasons, .("Unique-member calculations produced no result for these sets."))
                         if (requested[["unite"]])
                             reasons <- c(reasons, .("Union calculations produced no result for these sets."))
-                        html_content <- paste0(html_content,
-                            "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border: 1px solid #ffeaa7; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                            "<p><strong>", .("Requested calculations returned nothing:"), "</strong></p><ul>",
-                            paste0("<li>", htmltools::htmlEscape(reasons), "</li>", collapse = ""),
-                            "</ul></div>")
+                        private$.addNotice("WARNING", "", paste(c(
+                            .("Requested calculations returned nothing:"), reasons), collapse = " "))
                     }
 
                     html_content <- paste0(html_content, "</div>")
@@ -2426,15 +2447,11 @@ vennClass <- if (requireNamespace('jmvcore'))
                     self$results$setCalculations$setContent(html_content)
 
                 }, error = function(e) {
-                    # If calculations fail, show error message
-                    safe_error <- htmltools::htmlEscape(conditionMessage(e))
-                    error_html <- paste0(
-                        "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 12px; border-radius: 4px; color: inherit;'>",
-                        "<p><strong>", .("Set calculations could not be completed."), "</strong> ",
-                        .("The Venn and UpSet diagrams and the Summary of True Counts table are computed separately and are unaffected. Switch off 'Set calculations' to hide this panel, or select fewer variables and run again."), "</p>",
-                        "<p>", sprintf(.("Technical detail: %s"), safe_error), "</p>",
-                        "</div>")
-                    self$results$setCalculations$setContent(error_html)
+                    # The panel stays empty (.startRun() cleared it) and the notice says why.
+                    private$.addNotice("STRONG_WARNING", "", paste(
+                        .("Set calculations could not be completed."),
+                        .("The Venn and UpSet diagrams and the Summary of True Counts table are computed separately and are unaffected. Select fewer variables and run again, or switch off 'Set calculations'."),
+                        sprintf(.("Technical detail: %s"), conditionMessage(e))))
                 })
             },
 
@@ -2821,22 +2838,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                 advisories
             },
 
-            # HTML rendering of the same advisories for the Clinical Summary panel
-            .validateStatisticalPower = function(intersection_data, total_n) {
-                advisories <- private$.powerAdvisories(intersection_data, total_n)
-                if (length(advisories) == 0)
-                    return("")
-
-                items <- vapply(advisories, function(adv) paste0(
-                    "<strong>", htmltools::htmlEscape(adv$title), ":</strong> ",
-                    htmltools::htmlEscape(adv$content)), character(1))
-
-                paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 12px; border-left: 4px solid #ffc107; margin: 10px 0; border-radius: 4px; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit;'>", .("Statistical Considerations"), "</h6>",
-                    paste(items, collapse = "<br><br>"),
-                    "</div>")
-            },
 
             # Generate statistical glossary
             .generateGlossary = function() {

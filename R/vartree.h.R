@@ -407,7 +407,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Pattern Table",
                 rows=0,
                 columns=list(),
-                visible="(pattern && ptable)",
+                visible="(length(vars) > 0 && pattern && ptable)",
                 clearWith=list(
                     "vars",
                     "percvar",

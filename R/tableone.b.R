@@ -903,13 +903,13 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .buildDataQualityHtml = function(recommendations) {
-            # Recommendations only: the threshold warnings are native banners.
+            # Advice on how variables are stored only: every threshold message is a native banner.
             # The item title already names the panel, so no heading repeats it.
             html <- "<section>"
 
             if (length(recommendations) > 0) {
                 html <- paste0(html,
-                    "<div style='background:rgba(255,193,7,0.12);border-left:4px solid #ffc107;padding:12px;color:inherit;'>",
+                    "<div style='background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #8a9bac; padding: 12px; color:inherit;'>",
                     "<p><strong>", .("Recommendations"), ":</strong></p><ul>",
                     paste0("<li>", recommendations, "</li>", collapse = ""),
                     "</ul></div>"
@@ -942,11 +942,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         
         # `assumptions` is visible whenever variables are selected, so every
         # path that returns before .checkDataQuality() must give it a body or
-        # the heading sits there empty and reads as a glitch.
+        # the heading sits there empty and reads as a glitch. The callers raise the
+        # warning itself as a native notice, so this text carries no alarm colour.
         .setAssumptionsSkipped = function(reason) {
             self$results$assumptions$setContent(paste0(
-                "<div style='background: rgba(255, 202, 33, 0.23); color: inherit;",
-                "border-left:4px solid #ffc107;padding:10px;margin:10px 0;'><b>",
+                "<div style='background-color: rgba(138, 155, 172, 0.06); color: inherit; ",
+                "border-left: 4px solid #8a9bac; padding: 10px; margin: 10px 0;'><b>",
                 .("Data quality check not performed"), ":</b> ", reason, "</div>"))
         },
 
@@ -1077,8 +1078,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                            private$.formatText(excl_template,
                                                n = excluded_n, percent = excluded_pct_html,
                                                retained = n_final), "</p>",
-                           "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 8px; border-radius: 4px;'>",
-                           "<em>", private$.formatText(note_template, n = n_final), "</em></p>")
+                           "<p><em>", private$.formatText(note_template, n = n_final), "</em></p>")
                 } else {
                     sample_template <- if (n_final == 1L) {
                         .("{n} case (no exclusions applied)")
@@ -1107,16 +1107,19 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             self$results$summary$setContent(summary_text)
         },
         
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): every crossed sample-size, missing-data
+        #   or case-loss threshold is a native notice; the panel keeps the advice on variable storage.
         .checkDataQuality = function(data, vars, original_data, n_complete = NULL) {
             # Descriptive screening heuristics, not validated clinical cutoffs:
             # - Warning thresholds: N < 10, missing > 50%, exclusion > 30%
-            # - Recommendation thresholds: N < 30, missing > 20%, exclusion > 10%
+            # - Caution thresholds: N < 30, missing > 20%, exclusion > 10%
 
             # Check sample size on FINAL data (after exclusions)
             n_final <- nrow(data)
             n_original <- nrow(original_data)
 
             warnings <- c()
+            cautions <- c()
             recommendations <- c()
 
             # Check sample size (descriptive thresholds)
@@ -1125,7 +1128,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 warnings <- c(warnings, private$.formatText(.("Very small final sample size (N = {n}). With fewer than 10 cases, one case represents more than 10 percentage points of the total. Summaries can be sensitive to individual observations. Report counts and consider the risk of identifying individuals. This analysis is descriptive only; no test or confidence interval is computed."), n = n_final))
             } else if (n_final < 30) {
                 # WARNING: Small sample
-                recommendations <- c(recommendations, private$.formatText(.("Small final sample size (N = {n}). Each case represents more than 3 percentage points of the total. Percentages in sparse categories can be unstable and individual cases may be identifiable. Report counts alongside percentages."), n = n_final))
+                cautions <- c(cautions, private$.formatText(.("Small final sample size (N = {n}). Each case represents more than 3 percentage points of the total. Percentages in sparse categories can be unstable and individual cases may be identifiable. Report counts alongside percentages."), n = n_final))
             }
 
             # Check missing data from ORIGINAL dataset. The complete-case count is
@@ -1149,7 +1152,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     .("Moderate missing data after applying frequency weights. Before exclusions, {missing} weighted cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases.")
                 else
                     .("Moderate missing data in original dataset: {missing} cases have at least one missing value. Report missing-data patterns and compare complete with incomplete cases. This analysis does not impute values.")
-                recommendations <- c(recommendations, private$.formatText(template, missing = missing_label))
+                cautions <- c(cautions, private$.formatText(template, missing = missing_label))
             }
 
             # Warn if large proportion excluded
@@ -1162,7 +1165,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     warnings <- c(warnings, private$.formatText(.("Large case loss due to missing data: {excluded} cases excluded; {n} retained. Results may not represent the full sample. Review the missing-data strategy and consider a sensitivity analysis."), excluded = excluded_label, n = n_final))
                 } else if (n_excluded > n_original * 0.1) {
                     # WARNING: Notable exclusion
-                    recommendations <- c(recommendations, private$.formatText(.("Notable case loss: {excluded} cases excluded; {n} retained. Compare excluded with included cases to assess potential bias."), excluded = excluded_label, n = n_final))
+                    cautions <- c(cautions, private$.formatText(.("Notable case loss: {excluded} cases excluded; {n} retained. Compare excluded with included cases to assess potential bias."), excluded = excluded_label, n = n_final))
                 }
             }
 
@@ -1209,9 +1212,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             for (w in warnings) private$.addNotice("STRONG_WARNING", w)
+            for (w in cautions) private$.addNotice("WARNING", w)
             if (length(recommendations) > 0) {
                 self$results$assumptions$setContent(private$.buildDataQualityHtml(recommendations))
-            } else if (length(warnings) > 0) {
+            } else if (length(warnings) + length(cautions) > 0) {
                 self$results$assumptions$setContent(paste0(
                     "<p>", .("No data quality recommendation beyond the warnings at the top of the results."),
                     "</p><p><em>",

@@ -7,11 +7,13 @@ items:
 
     # library-audit 2026-11-20 jsurvival [HIGH] DONE: recode counts are a Table (rows from .init());
     # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
+    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
+    #   the condition is here and no code hides it (multistate coding has its own panel)
     - name: eventRecodeTable
       title: 'Outcome Recode'
       type: Table
       rows: 0
-      visible: (length(outcome) > 0)
+      visible: (length(outcome) > 0 && !analysistype:multistate)
       clearWith:
           - outcome
           - outcomeLevel

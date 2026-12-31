@@ -133,7 +133,7 @@ options:
               enough. Enter exactly one value per outcome level otherwise.
 
     - name: raters
-      title: raters
+      title: Number of raters
       type: List
       options:
         - "2"
@@ -165,7 +165,7 @@ options:
               lower bound uses qchisq(1 - 2*alpha, 1).
 
     - name: showExplanations
-      title: Methodology and study explanation
+      title: Explanations
       type: Bool
       default: false
       description:

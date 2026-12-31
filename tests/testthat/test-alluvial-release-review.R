@@ -236,7 +236,7 @@ test_that("NaN in a numeric axis variable is rejected rather than plotted as a l
   }
 })
 
-test_that("NaN in a numeric condensation variable hides plot2 with warning while keeping main plot", {
+test_that("NaN in a numeric condensation variable leaves plot2 undrawn with warning while keeping main plot", {
   d <- data.frame(
     A = factor(c("x", "x", "y", "y", "x", "y")),
     B = factor(c("p", "q", "p", "q", "q", "p")),
@@ -245,7 +245,7 @@ test_that("NaN in a numeric condensation variable hides plot2 with warning while
   res <- al(d, vars = c("A", "B"), condensationvar = "CondNum", showFlowTable = TRUE)
   expect_false(is.null(res$plot$state))
   expect_null(res$plot2$state)
-  expect_false(isTRUE(res$plot2$visible))
+  expect_true(isTRUE(res$plot2$visible))   # the plot area stays; the notice says why it is empty
   expect_true(.native_notice_has(res, "STRONG_WARNING", "Non-finite Condensation Variable"))
 })
 
@@ -264,7 +264,7 @@ test_that("state transitions A -> B match a fresh B instance and round-trip rend
   an <- ClinicoPath:::alluvialClass$new(options = opts_a, data = d)
   an$run()
   expect_true(.native_notice_has(an$results, "STRONG_WARNING", "Continuous Condensation Variable"))
-  expect_false(isTRUE(an$results$plot2$visible))
+  expect_null(an$results$plot2$state)
   expect_true(isTRUE(an$results$flowTable$getColumn("w")$visible))
 
   opts_b <- ClinicoPath:::alluvialOptions$new(

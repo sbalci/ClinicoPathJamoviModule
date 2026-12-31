@@ -116,6 +116,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         todo = function() private$.items[["todo"]],
         qualitySummary = function() private$.items[["qualitySummary"]],
         visualOverview = function() private$.items[["visualOverview"]],
+        visualCounts = function() private$.items[["visualCounts"]],
         text = function() private$.items[["text"]],
         summary = function() private$.items[["summary"]],
         recommendations = function() private$.items[["recommendations"]],
@@ -231,6 +232,32 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "plot_data_overview",
                     "plot_missing_patterns",
                     "plot_data_types")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="visualCounts",
+                title="Visual Analysis Counts",
+                rows=0,
+                visible="(length(vars) > 0 && (plot_data_overview || plot_missing_patterns || plot_data_types))",
+                columns=list(
+                    list(
+                        `name`="check", 
+                        `title`="Check", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="measure", 
+                        `title`="Measure", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer")),
+                clearWith=list(
+                    "vars",
+                    "plot_data_overview",
+                    "plot_missing_patterns",
+                    "plot_data_types",
+                    "missing_threshold_visual")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text",
@@ -387,6 +414,7 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qualitySummary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$visualOverview} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$visualCounts} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$recommendations} \tab \tab \tab \tab \tab a html \cr

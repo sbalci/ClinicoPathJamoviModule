@@ -280,7 +280,7 @@ Write `zto` only for a quantity that is **always** between 0 and 1. A mean, a di
 statistic, Cohen's d or their confidence limits have no `format:` at all: jamovi already applies the user's
 number format, and `zto` turns off scientific notation, which a value such as 0.00001 or 1200000 needs. This guide
 used to show `zto` as the standard number format, and `jjridges` was built that way (2026-12-29 jjstatsplot [LOW],
-11 columns). `check_zto_unbounded` (WARN).
+11 columns). `check_zto_unbounded` (**FAIL**).
 
 ##### `pc` - Percentage Format
 ```yaml
@@ -540,7 +540,7 @@ round to raise the class. The gate now fails on them. Lay the rows once, and fil
 - Group rows, and rows for pairs of groups, come from `levels()` of the grouping variable. jamovi calls `.init()` with
   the levels but no rows. An empty level keeps its row, blank, with a footnote. This guide used to call factor-level
   pairs a computed result; the reviewer disagreed (2026-12-29 jjstatsplot [MEDIUM], six analyses).
-  `check_level_rows_in_run` (WARN).
+  `check_level_rows_in_run` (**FAIL**).
 - Cap the number of rows where a user can pick an identifier as the group (200 in `raincloud` and `hullplot`), and
   list only the groups that have data above the cap.
 - A table whose rows really are computed says so at the call: `# rows-in-run: <why>`.
@@ -555,7 +555,7 @@ Give it a `type: Table` with a label column and one typed column for each kind o
 decimal and a name (degree 4, held by node B), use `count: integer`, `value: number` and `details: text`, and write `""`
 in the cells that do not apply. Sentences that interpret the numbers stay in an Html item below it. If the item keeps its
 name, a file saved by the old version opens with the table empty and fills it on the next run; scripts that read
-`$content` must change, so ask the author and write it in `NEWS.md`. `check_html_number_lists` (WARN;
+`$content` must change, so ask the author and write it in `NEWS.md`. `check_html_number_lists` (**FAIL**;
 2026-12-29 jjstatsplot [MEDIUM]).
 
 #### `deleteRows()` at the top of a population method is a tell

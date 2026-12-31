@@ -43,7 +43,7 @@ test_that("numeric YYYYMMDD dates are refused with the shared sentence (F1)", {
                     fu = c(20200115, 20210220, 20200611, 20220405, 20210512, 20230601),
                     e = c(1, 0, 1, 1, 0, 1))
     r <- .audit_failed_result("singlearm", data = d, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e")
-    expect_match(plain(r$errors$content),
+    expect_match(refusal_message(r),
                  "dx contains numbers that cannot be read as dates (for example 20190115). Numeric date columns must hold seconds since 1970.",
                  fixed = TRUE)
     expect_equal(nrow(r$survTable$asDF), 0)
@@ -57,7 +57,7 @@ test_that("years, day counts and Excel serials are refused, not reinterpreted (F
         excel = data.frame(dx = 43000 + 0:5, fu = 43400 + 0:5, e = c(1, 0, 1, 1, 0, 1)))
     for (d in fixtures) {
         r <- .audit_failed_result("singlearm", data = d, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e")
-        expect_match(plain(r$errors$content), "cannot be read as dates", fixed = TRUE)
+        expect_match(refusal_message(r), "cannot be read as dates", fixed = TRUE)
         expect_equal(nrow(r$medianTable$asDF), 0)
     }
 })
@@ -84,7 +84,7 @@ test_that("a registry placeholder date is refused with the shared sentence", {
                     fu = c(sprintf("2021-01-%02d", 1:5), "2199-12-31"),
                     e = c(1, 0, 1, 1, 0, 1))
     r <- .audit_failed_result("singlearm", data = d, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e", timetypedata = "ymd")
-    expect_match(plain(r$errors$content),
+    expect_match(refusal_message(r),
                  "1 dates in fu fall outside a plausible range (for example 2199-12-31). Replace placeholder dates before analyzing; a follow-up date such as 2199-01-01 is not a censoring date.",
                  fixed = TRUE)
     expect_equal(nrow(r$medianTable$asDF), 0)

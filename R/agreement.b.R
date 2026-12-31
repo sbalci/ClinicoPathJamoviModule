@@ -4870,10 +4870,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
                 )
             },
-            .populateAgreementHeatmapExplanation = function() {
-                # Provide educational content about Agreement Heatmap
-
-                html <- '<div class="agreement-explanation">'
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): one helper per section of the guide,
+            #   each returning its HTML; .populateAgreementHeatmapExplanation() joins them
+            .heatmapGuideFeatures = function() {
+                html <- ""
 
                 # What is Agreement Heatmap?
                 html <- paste0(html, paste0(
@@ -4926,6 +4926,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
+
+                html
+            },
+            .heatmapGuideReading = function() {
+                html <- ""
 
                 # How to Read the Heatmap
                 html <- paste0(html, paste0(
@@ -4983,6 +4988,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
+
+                html
+            },
+            .heatmapGuideExamples = function() {
+                html <- ""
 
                 # Clinical Examples
                 html <- paste0(html, paste0(
@@ -5133,6 +5143,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 html <- paste0(html, "</div>")
 
+                html
+            },
+            .heatmapGuideUse = function() {
+                html <- ""
+
                 # When to Use
                 html <- paste0(html, paste0(
                     "<h3>",
@@ -5204,6 +5219,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
+
+                html
+            },
+            .heatmapGuideColors = function() {
+                html <- ""
 
                 # Color Scheme Guide
                 html <- paste0(html, paste0(
@@ -5291,6 +5311,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 ))
                 html <- paste0(html, "</table>")
 
+                html
+            },
+            .heatmapGuideTechnical = function() {
+                html <- ""
+
                 # Technical Details
                 html <- paste0(html, paste0(
                     "<h3>",
@@ -5352,6 +5377,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
+
+                html
+            },
+            .populateAgreementHeatmapExplanation = function() {
+                # Provide educational content about Agreement Heatmap
+
+                html <- '<div class="agreement-explanation">'
+
+                html <- paste0(html,
+                               private$.heatmapGuideFeatures(),
+                               private$.heatmapGuideReading(),
+                               private$.heatmapGuideExamples(),
+                               private$.heatmapGuideUse(),
+                               private$.heatmapGuideColors(),
+                               private$.heatmapGuideTechnical())
 
                 # References
                 html <- paste0(html, paste0(

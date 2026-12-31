@@ -96,16 +96,12 @@ children:
                     name: landmark
                     format: number
                     enable: (uselandmark)
-      - type: Label
-        label: Calculated Time to Data
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: Output
-                name: calculatedtime
-                enable: (tint)
+          - type: Output
+            name: calculatedtime
+            enable: (tint)
   - type: CollapseBox
     label: Analysis with Multiple Outcomes
     collapsed: true
@@ -138,16 +134,12 @@ children:
           - type: ComboBox
             name: analysistype
             enable: (outcome && multievent)
-      - type: Label
-        label: Calculated Outcome to Data
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: Output
-                name: outcomeredefined
-                enable: (outcome && multievent)
+          - type: Output
+            name: outcomeredefined
+            enable: (outcome && multievent)
   - type: CollapseBox
     label: Observed-Time Competing Risks
     collapsed: true

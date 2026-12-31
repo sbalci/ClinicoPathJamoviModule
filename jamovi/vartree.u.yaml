@@ -213,9 +213,5 @@ children:
               row: 0
             stretchFactor: 1
             children:
-              - type: Label
-                label: Missing Data Handling
-                fitToGrid: true
-                children:
-                  - type: CheckBox
-                    name: excl
+              - type: CheckBox
+                name: excl

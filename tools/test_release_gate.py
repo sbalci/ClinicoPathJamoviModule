@@ -1302,10 +1302,12 @@ children:
     label: %s
     children:
       - {type: TextBox, name: alpha}
-%s''' % (('Hull Transparency', '') if is_bad else ('Hull', '      - {type: TextBox, name: size}\n')))
+%s''' % (('Hull Transparency', '') if is_bad else ('Hull', '      - {type: TextBox, name: size}\n'
+      '  - type: Label\n    label: Transparency is applied to the hull.\n    children:\n      - {type: TextBox, name: alpha}\n')))
         write(m, 'jamovi/%s.r.yaml' % name, '''
 items:
   - {name: plot, title: Plot, type: Image}
+  %s
   - name: stats
     title: Statistics
     type: Table
@@ -1314,7 +1316,7 @@ items:
       - {name: lower, title: Lower, type: number%s}
       - {name: auc, title: AUC, type: number, format: zto}
       - {name: aucLower, title: Lower, type: number, format: zto}
-''' % ((', format: zto',) * 2 if is_bad else ('', '')))
+''' % (('# no declaration' if is_bad else '# zto-bounded: stats.mean a mean of proportions',) + (', format: zto', ', format: zto' if is_bad else '')))
         write(m, 'R/%s.b.R' % name, '''
 %sClass <- R6::R6Class("%sClass", private = list(
     .init = function() {

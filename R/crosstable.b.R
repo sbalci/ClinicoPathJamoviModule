@@ -573,7 +573,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         tab$addRow(rowKey = key, values = list(variable = private$.cellText(key)))
                     }
                 }
-                private$.initFinalfitColumns()
+                private$.initFinalfitTable()
             },
 
             # A user's level label reaches a table cell or column title as HTML:
@@ -592,13 +592,34 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # data header, so the columns are laid down here and the table does not
             # restructure when the run finishes. .fillFinalfitTable() hides the column
             # of a level that has no rows left (empty group levels are dropped in .run()).
-            .initFinalfitColumns = function() {
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the rows are laid out here too, one
+            #   per level of a factor and one for any other variable. .run() lays them out again only when the
+            #   values change them: a coded number or text column shown by category, a variable left out.
+            .initFinalfitTable = function() {
+                table <- self$results$finalfitTable
+                .deleteTableRows(table)
                 group <- self$options$group
                 if (is.null(group) || !identical(self$options$sty, "finalfit") ||
                     !group %in% names(self$data))
                     return()
                 private$.finalfitGroupColumns(levels(self$data[[group]]))
+                keys <- private$.finalfitRowKey()
+                labels <- list(list(label = "Total N (%)", levels = ""))
+                for (v in intersect(self$options$vars, names(self$data))) {
+                    lv <- levels(self$data[[v]])
+                    lv <- lv[!is.na(lv)]
+                    keys <- c(keys, if (length(lv)) private$.finalfitRowKey(v, lv) else private$.finalfitRowKey(v))
+                    if (length(lv) == 0L) lv <- ""
+                    for (i in seq_along(lv))
+                        labels[[length(labels) + 1L]] <- list(label = if (i == 1L) private$.cellText(v) else "",
+                                                              levels = private$.cellText(lv[i]))
+                }
+                if (length(keys) > 1L) .layoutRows(table, keys, labels)
             },
+
+            # A row is named by its variable and level, so a restored row never lands on another one.
+            .finalfitRowKey = function(variable = "", level = NULL)
+                if (is.null(level)) variable else paste(variable, level, sep = "\n"),
 
             # Returns the column name of each level, adding the columns that are missing.
             .finalfitGroupColumns = function(level_names) {
@@ -627,7 +648,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # summary share one full-precision test result per variable.
             .fillFinalfitTable = function(df, pvalues, mydata, myvars, mygroup) {
                 table <- self$results$finalfitTable
-                .deleteTableRows(table)
                 level_idx <- setdiff(seq_len(ncol(df)), c(1L, 2L, ncol(df)))
                 groups <- names(df)[level_idx]
                 group_cols <- private$.finalfitGroupColumns(groups)
@@ -638,10 +658,20 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 var_rows <- setdiff(which(nzchar(df[[1]])), 1L)
                 valid_label <- .("{estimate} (n = {n})")
                 cat_missing_notes <- character(0)
+                owner <- cumsum(seq_len(nrow(df)) %in% var_rows)      # 0 is the row Total N (%)
+                keys <- vapply(seq_along(owner), function(i) {
+                    if (owner[i] == 0L) return(private$.finalfitRowKey())
+                    x <- mydata[[myvars[owner[i]]]]
+                    private$.finalfitRowKey(attr(x, "label", exact = TRUE),
+                                            if (.crosstableUsesCatTest(x, "finalfit")) df[[2]][i])
+                }, character(1))
+                .layoutRows(table, keys, vector("list", length(keys)))
+                blank <- stats::setNames(rep(list(""), length(table$columns)), names(table$columns))
                 for (i in seq_len(nrow(df))) {
-                    values <- list(label = private$.cellText(df[[1]][i]),
-                                   levels = private$.cellText(df[[2]][i]),
-                                   total = df[[ncol(df)]][i], p = "")
+                    values <- blank
+                    values$label <- private$.cellText(df[[1]][i])
+                    values$levels <- private$.cellText(df[[2]][i])
+                    values$total <- df[[ncol(df)]][i]
                     for (j in seq_along(level_idx))
                         values[[group_cols[j]]] <- df[[level_idx[j]]][i]
                     k <- match(i, var_rows)
@@ -675,9 +705,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                             }
                         }
                     }
-                    table$addRow(rowKey = i, values = values)
+                    table$setRow(rowNo = i, values = values)
                     if (!is.na(k))
-                        table$addFootnote(rowKey = i, col = "p",
+                        table$addFootnote(rowKey = keys[i], col = "p",
                             if (is.finite(pvalues$p[k])) pvalues$test[k]
                             else .("The requested test could not be computed for this variable."))
                 }
@@ -713,17 +743,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
                                "summary", "qvalueExplanation"))
                     self$results$get(name)$setContent(" ")
-                .deleteTableRows(self$results$finalfitTable)
+                # .fillFinalfitTable() reuses the rows of an accepted run.
+                if (clear_method_note || !identical(self$options$sty, "finalfit"))
+                    .deleteTableRows(self$results$finalfitTable)
                 self$results$finalfitTable$setNote("missing_n", NULL)
                 self$results$finalfitTable$setNote("precision", NULL)
-                # A partial selection or failed engine must not show empty table headings.
-                for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
-                               "summary", "finalfitTable", "smdTable"))
-                    self$results$get(name)$setVisible(FALSE)
-                if (clear_method_note) {
-                    self$results$todo2$setContent(" ")
-                    self$results$todo2$setVisible(FALSE)
-                }
+                if (clear_method_note) self$results$todo2$setContent(" ")
                 self$results$qvalueExplanation$setVisible(FALSE)
                 tab <- self$results$smdTable
                 for (key in unique(self$options$vars)) {
@@ -748,11 +773,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 super$.sourcifyOption(option)
             },
 
-            # .run ----
-            .run = function() {
-                # Reset notices so the same message is not appended once per run cycle
-                private$.noticeList <- list()
-
+            # A saved file can carry an option value the lists do not offer.
+            .checkOptions = function() {
                 sty <- self$options$sty
                 if (!is.character(sty) || length(sty) != 1L ||
                     !(sty %in% c("arsenal", "finalfit", "gtsummary", "nejm", "lancet", "hmisc")))
@@ -766,76 +788,52 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (!is.character(self$options$p_adjust) || length(self$options$p_adjust) != 1L ||
                     !(self$options$p_adjust %in% c("none", "bonferroni", "holm", "BH", "BY")))
                     jmvcore::reject(.("Invalid p-value adjustment method selected."))
-                # If required options are missing, show a welcome message with instructions.
-                if (length(self$options$vars) == 0 || length(self$options$group) == 0) {
-                    private$.checking <- FALSE
-                    private$.renderNotices()
-                    private$.clearComputedResults()
-                    # Reserve the welcome-only state for an untouched analysis.
-                    if (length(self$options$vars) || length(self$options$group)) {
-                        prompt <- if (length(self$options$vars))
-                            .("Select a Grouping Variable to compare the selected variables.")
-                        else .("Add at least one variable to Dependent Variables.")
-                        .renderNativeNotices(self, list(list(type = "INFO", content = prompt)))
-                    }
-                    todo <- paste0(
-                        "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; margin: 15px 0; border-radius: 8px; border-left: 5px solid #007bff; color: inherit;'>",
-                        "<h3 style='margin-top: 0; color: #007bff;'>", .("Welcome to Cross Table Analysis"), "</h3>",
-                        "<p>", .("Purpose: Compare distributions of clinical variables across groups with automatic test selection."), "</p>",
-                        "<h4 style='margin-top: 15px;'>", .("Quick Start:"), "</h4>",
-                        "<ol style='margin-left: 20px;'>",
-                        "<li>", .("Select dependent variables (rows) - continuous or categorical measures."), "</li>",
-                        "<li>", .("Select grouping variable (columns) - treatment groups, disease stages, etc."), "</li>",
-                        "<li>", .("Choose table style from Options (Publication-ready by default; Comprehensive comparison, Clinical summary, NEJM, Lancet and Hmisc are also available)."), "</li>",
-                        "</ol>",
-                        "<h4 style='margin-top: 15px;'>", .("Test Selection:"), "</h4>",
-                        "<ul style='margin-left: 20px;'>",
-                        "<li>", .("Categorical variables: Chi-square or Fisher's exact test, as chosen in Options (the Publication-ready style switches to Fisher automatically when an expected cell count is below 5)."), "</li>",
-                        "<li>", .("Continuous variables: ANOVA or Kruskal-Wallis, depending on the style and on whether means or medians are displayed; the Publication-ready style always uses a rank-based test."), "</li>",
-                        "<li>", .("Multiple testing correction: Benjamini-Hochberg (FDR) recommended for exploratory analysis."), "</li>",
-                        "</ul>",
-                        "<h4 style='margin-top: 15px;'>", .("Table Styles Available:"), "</h4>",
-                        "<ul style='margin-left: 20px;'>",
-                        "<li>", .("Publication-ready: Modern layout with optional adjusted p-values / q-values (recommended)."), "</li>",
-                        "<li>", .("NEJM / Lancet: Journal-specific formatting."), "</li>",
-                        "<li>", .("Clinical summary: Clinical research standard."), "</li>",
-                        "<li>", .("Comprehensive comparison: Comprehensive tables with many options."), "</li>",
-                        "</ul>",
-                        "<p style='margin-top: 15px;'><em>", .("Tip: Use the Publication-ready style and choose a P-value adjustment method under Advanced to add FWER-adjusted p-values or FDR q-values."), "</em></p>",
-                        "</div>"
-                    )
-                    self$results$todo$setContent(todo)
-                    self$results$todo$setVisible(TRUE)
-                    return()
-                } else {
-                    # Hide welcome message when analysis is running
-                    self$results$todo$setContent(" ")
-                    self$results$todo$setVisible(FALSE)
+            },
+
+            # Instructions, while the variables or the group are not chosen.
+            .showWelcome = function() {
+                private$.checking <- FALSE
+                private$.renderNotices()
+                private$.clearComputedResults()
+                # Reserve the welcome-only state for an untouched analysis.
+                if (length(self$options$vars) || length(self$options$group)) {
+                    prompt <- if (length(self$options$vars))
+                        .("Select a Grouping Variable to compare the selected variables.")
+                    else .("Add at least one variable to Dependent Variables.")
+                    .renderNativeNotices(self, list(list(type = "INFO", content = prompt)))
                 }
+                todo <- paste0(
+                    "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; margin: 15px 0; border-radius: 8px; border-left: 5px solid #007bff; color: inherit;'>",
+                    "<h3 style='margin-top: 0; color: #007bff;'>", .("Welcome to Cross Table Analysis"), "</h3>",
+                    "<p>", .("Purpose: Compare distributions of clinical variables across groups with automatic test selection."), "</p>",
+                    "<h4 style='margin-top: 15px;'>", .("Quick Start:"), "</h4>",
+                    "<ol style='margin-left: 20px;'>",
+                    "<li>", .("Select dependent variables (rows) - continuous or categorical measures."), "</li>",
+                    "<li>", .("Select grouping variable (columns) - treatment groups, disease stages, etc."), "</li>",
+                    "<li>", .("Choose table style from Options (Publication-ready by default; Comprehensive comparison, Clinical summary, NEJM, Lancet and Hmisc are also available)."), "</li>",
+                    "</ol>",
+                    "<h4 style='margin-top: 15px;'>", .("Test Selection:"), "</h4>",
+                    "<ul style='margin-left: 20px;'>",
+                    "<li>", .("Categorical variables: Chi-square or Fisher's exact test, as chosen in Options (the Publication-ready style switches to Fisher automatically when an expected cell count is below 5)."), "</li>",
+                    "<li>", .("Continuous variables: ANOVA or Kruskal-Wallis, depending on the style and on whether means or medians are displayed; the Publication-ready style always uses a rank-based test."), "</li>",
+                    "<li>", .("Multiple testing correction: Benjamini-Hochberg (FDR) recommended for exploratory analysis."), "</li>",
+                    "</ul>",
+                    "<h4 style='margin-top: 15px;'>", .("Table Styles Available:"), "</h4>",
+                    "<ul style='margin-left: 20px;'>",
+                    "<li>", .("Publication-ready: Modern layout with optional adjusted p-values / q-values (recommended)."), "</li>",
+                    "<li>", .("NEJM / Lancet: Journal-specific formatting."), "</li>",
+                    "<li>", .("Clinical summary: Clinical research standard."), "</li>",
+                    "<li>", .("Comprehensive comparison: Comprehensive tables with many options."), "</li>",
+                    "</ul>",
+                    "<p style='margin-top: 15px;'><em>", .("Tip: Use the Publication-ready style and choose a P-value adjustment method under Advanced to add FWER-adjusted p-values or FDR q-values."), "</em></p>",
+                    "</div>"
+                )
+                self$results$todo$setContent(todo)
+                self$results$todo$setVisible(TRUE)
+            },
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-                private$.checking <- TRUE
-                # jamovi restores the previous text but not that it was shown.
-                for (item in c("qvalueExplanation", "notes"))
-                    if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
-                        self$results[[item]]$setVisible(TRUE)
-
-                # Provide additional information when using 'finalfit' style.
-                if (sty == "finalfit") {
-                    # p_cont_para is hard-coded to "aov" in the summary_factorlist()
-                    # call below, so Welch's t-test is never run. Verified against
-                    # finalfit 1.1.0 on two groups of n = 30 with SD 1 vs SD 4:
-                    # finalfit p = 0.581 = aov = pooled t-test; Welch = 0.583.
-                    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: one sentence block with no layout in
-                    #   the msgid; the <br> and line breaks were translated along with the text.
-                    todo2 <- paste0("<br>", .("The <b>Clinical summary</b> style (finalfit) compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; a warning is shown when one group's standard deviation is more than twice another's or one group has no spread. When Median (Q1 to Q3) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings). Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables that take fewer than 5 distinct whole-number values, counting missing as one of them, are summarized as categories rather than as measurements. See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>."))
-                    self$results$todo2$setVisible(TRUE)
-                } else {
-                    todo2 <- " "
-                    self$results$todo2$setVisible(FALSE)
-                }
-
+            # Refuse data without rows, and say when a selection is large enough to be slow or hard to read.
+            .noteLargeSelection = function() {
                 # Check if data has complete rows.
                 if (nrow(self$data) == 0) {
                     private$.rejectTable("",
@@ -872,6 +870,281 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         )
                     )
                 }
+            },
+
+            .dropMissingRows = function(mydata, myvars, mygroup, name_mapping) {
+                # Exclude missing data if requested, and say how much went. A
+                # Table One that silently drops a quarter of the cohort is not
+                # something a clinician can report; the pre-exclusion data is kept
+                # so the missing-percentage check below still sees what was there.
+                # When excl = TRUE, drop variables that are completely missing
+                # (within non-missing group rows) BEFORE listwise deletion so one
+                # empty column does not wipe out the entire cohort.
+                full_data <- mydata
+                n_dropped <- 0L
+                n_missing_group <- 0L
+                all_missing_pre <- character(0)
+                if (self$options$excl) {
+                    non_na_grp <- !is.na(mydata[[mygroup]])
+                    n_distinct_pre <- vapply(myvars, function(v) {
+                        length(unique(stats::na.omit(mydata[[v]][non_na_grp])))
+                    }, integer(1))
+                    all_missing_pre <- myvars[n_distinct_pre == 0L]
+                    if (length(all_missing_pre) > 0L) {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Variables with no values were left out"),
+                            sprintf(
+                                .("These variables have no non-missing values among the rows being analyzed, so nothing can be tabulated for them and they were left out of the table: %s."),
+                                paste(vapply(all_missing_pre, function(v) .crosstableDisplayName(v, name_mapping), character(1)), collapse = ", ")
+                            )
+                        )
+                        myvars <- setdiff(myvars, all_missing_pre)
+                        if (length(myvars) == 0L) {
+                            private$.rejectTable(
+                                .("Nothing left to tabulate"),
+                                .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
+                            )
+                        }
+                        mydata <- mydata[, c(myvars, mygroup), drop = FALSE]
+                        for (nm in names(mydata)) {
+                            lbl <- attr(full_data[[nm]], "label", exact = TRUE)
+                            if (!is.null(lbl)) attr(mydata[[nm]], "label") <- lbl
+                        }
+                    }
+                    mydata <- jmvcore::naOmit(mydata)
+                    if (nrow(mydata) == 0L) {
+                        private$.rejectTable(
+                            .("No complete rows"),
+                            .("Every row has a missing value in at least one of the selected variables or the grouping variable, so missing-value exclusion leaves no rows to tabulate. Switch off Missing-value exclusion to summarize each variable on its own non-missing values, or remove the variables with the most missing values.")
+                        )
+                    }
+                    n_dropped <- nrow(full_data) - nrow(mydata)
+                    if (n_dropped > 0) {
+                        pct_dropped <- 100 * n_dropped / nrow(full_data)
+                        private$.addNotice(
+                            if (pct_dropped > 20) "WARNING" else "INFO",
+                            .("Rows excluded for missing values"),
+                            sprintf(
+                                .("Missing-value exclusion removed %d of %d rows (%s%%) that had a missing value in at least one of the selected variables. Every statistic in the table is computed on the remaining %d rows."),
+                                n_dropped, nrow(full_data),
+                                base::format(round(pct_dropped, 1), nsmall = 1), nrow(mydata)
+                            )
+                        )
+                    }
+                } else if (anyNA(mydata[[mygroup]])) {
+                    # Even without listwise exclusion, rows missing the grouping
+                    # variable cannot belong to any group column or test. Drop them
+                    # here so tangram's N column, summary N, and small-sample guards
+                    # agree with gtsummary, arsenal, and finalfit.
+                    n_missing_group <- sum(is.na(mydata[[mygroup]]))
+                    pct_mg <- 100 * n_missing_group / nrow(full_data)
+                    mydata <- mydata[!is.na(mydata[[mygroup]]), , drop = FALSE]
+                    for (nm in names(mydata)) {
+                        lbl <- attr(full_data[[nm]], "label", exact = TRUE)
+                        if (!is.null(lbl)) attr(mydata[[nm]], "label") <- lbl
+                    }
+                    private$.addNotice(
+                        if (pct_mg > 20) "WARNING" else "INFO",
+                        .("Rows excluded for missing grouping variable"),
+                        sprintf(
+                            .("%d of %d rows (%s%%) had a missing value in '%s' and were excluded from all group columns and hypothesis tests. Every statistic in the table is computed on the remaining %d rows."),
+                            n_missing_group, nrow(full_data),
+                            base::format(round(pct_mg, 1), nsmall = 1),
+                            .crosstableDisplayName(mygroup, name_mapping),
+                            nrow(mydata)
+                        )
+                    )
+                }
+
+                # Empty levels of the grouping variable would appear as an all-zero
+                # column in gtsummary, finalfit and the tangram layouts, and a
+                # chi-square on such a table is NaN. Drop them here. Row variables
+                # keep their empty levels: a "Grade 4: 0 (0%)" row is legitimate
+                # Table One content.
+                if (is.factor(mydata[[mygroup]])) {
+                    # droplevels() returns a fresh factor and silently discards
+                    # the variable label set in .labelData(); without it finalfit
+                    # prints the cleaned column name as its dependent label.
+                    group_label_attr <- attr(mydata[[mygroup]], "label", exact = TRUE)
+                    mydata[[mygroup]] <- droplevels(mydata[[mygroup]])
+                    attr(mydata[[mygroup]], "label") <- group_label_attr
+                }
+                list(mydata = mydata, myvars = myvars, n_dropped = n_dropped, n_missing_group = n_missing_group)
+            },
+
+            # Returns the variables the chosen style can tabulate, after naming the others in a notice.
+            .dropUntestable = function(mydata, myvars, mygroup, name_mapping, sty) {
+                # Variables no engine can tabulate. An all-missing column makes
+                # arsenal and finalfit fail with an internal contrasts/dplyr error;
+                # a single-valued or single-arm column makes finalfit fail the same
+                # way while the other engines show it without a p-value. Say so, and
+                # leave them out of the engines that cannot take them, instead of
+                # surfacing the engine's error as the whole table.
+                n_distinct <- vapply(myvars, function(v) length(unique(stats::na.omit(mydata[[v]]))), integer(1))
+                n_groups_present <- vapply(myvars, function(v) {
+                    ok <- !is.na(mydata[[v]]) & !is.na(mydata[[mygroup]])
+                    length(unique(mydata[[mygroup]][ok]))
+                }, integer(1))
+                all_missing <- myvars[n_distinct == 0]
+                constant <- myvars[n_distinct == 1]
+                n_total_groups <- length(unique(stats::na.omit(mydata[[mygroup]])))
+                one_arm_only <- if (n_total_groups >= 2) myvars[n_distinct > 1 & n_groups_present < 2] else character(0)
+                dropped_vars <- all_missing
+                if (identical(sty, "finalfit")) dropped_vars <- unique(c(dropped_vars, constant, one_arm_only))
+                if (length(all_missing) > 0) {
+                    private$.addNotice(
+                        "WARNING",
+                        .("Variables with no values were left out"),
+                        sprintf(
+                            .("These variables have no non-missing values among the rows being analyzed, so nothing can be tabulated for them and they were left out of the table: %s."),
+                            paste(vapply(all_missing, function(v) .crosstableDisplayName(v, name_mapping), character(1)), collapse = ", ")
+                        )
+                    )
+                }
+                if (length(constant) > 0) {
+                    constant_labels <- paste(vapply(constant, function(v) .crosstableDisplayName(v, name_mapping), character(1)), collapse = ", ")
+                    private$.addNotice(
+                        "WARNING",
+                        .("Single-valued variables cannot be compared"),
+                        if (identical(sty, "finalfit"))
+                            sprintf(.("These variables take a single value in the rows being analyzed, so no comparison between the groups is possible for them: %s. The Clinical summary style cannot build a table that contains them, so they were left out; choose another style to see their row."), constant_labels)
+                        else
+                            sprintf(.("These variables take a single value in the rows being analyzed, so no comparison between the groups is possible for them and their p-value is blank: %s."), constant_labels)
+                    )
+                }
+                if (length(one_arm_only) > 0) {
+                    one_arm_labels <- paste(vapply(one_arm_only, function(v) .crosstableDisplayName(v, name_mapping), character(1)), collapse = ", ")
+                    private$.addNotice(
+                        "WARNING",
+                        .("Variables present in only one group cannot be compared"),
+                        if (identical(sty, "finalfit"))
+                            sprintf(.("These variables have non-missing values in only one group, so no between-group test can be computed: %s. The Clinical summary style cannot build a table that contains them, so they were left out; choose another style to see their summaries."), one_arm_labels)
+                        else
+                            sprintf(.("These variables have non-missing values in only one group, so no between-group test can be computed and their p-value is blank: %s."), one_arm_labels)
+                    )
+                }
+                if (length(dropped_vars) > 0) {
+                    myvars <- setdiff(myvars, dropped_vars)
+                    if (length(myvars) == 0) {
+                        private$.rejectTable(
+                            .("Nothing left to tabulate"),
+                            .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
+                        )
+                    }
+                }
+                myvars
+            },
+
+            .requireTwoGroups = function(group_sizes, mygroup, name_mapping) {
+                # A grouping variable with fewer than two non-empty levels produces
+                # a table with no p-values at all; arsenal and tangram both return
+                # successfully after only a bare R warning, so without this the user
+                # sees a complete-looking table containing no comparison.
+                if (length(group_sizes) < 2) {
+                    group_label <- .crosstableDisplayName(mygroup, name_mapping)
+                    present <- if (length(group_sizes) == 1)
+                        sprintf(
+                            .("Only the level '%s' is left, holding all %d rows."),
+                            names(group_sizes)[1], as.integer(group_sizes)[1]
+                        )
+                    else
+                        .("No level of it has any rows left.")
+                    private$.rejectTable(
+                        .("Only one group - nothing to compare"),
+                        sprintf(
+                            .("The grouping variable '%s' has fewer than two groups among the rows being analyzed, so there is nothing to compare across and no significance test can be computed. %s Rows dropped by a row filter or by the missing-value setting are not counted here. Widen or remove the row filter, switch off missing-value exclusion, or choose a grouping variable that has at least two levels present in the data."),
+                            group_label, present
+                        )
+                    )
+                }
+            },
+
+            .engineTable = function(sty, mydata, myvars, mygroup, name_mapping, blocked) {
+                # Generate table based on selected style. Each engine lives in its
+                # own method and returns the rendered HTML plus the per-variable
+                # p-values it displayed, or NULL after reporting its error. The
+                # finalfit engine returns the data of its native Table instead of HTML.
+                switch(sty,
+                    arsenal   = private$.tableArsenal(mydata, myvars, mygroup, name_mapping, blocked),
+                    finalfit  = private$.tableFinalfit(mydata, myvars, mygroup, name_mapping, blocked),
+                    gtsummary = private$.tableGtsummary(mydata, myvars, mygroup, name_mapping),
+                    private$.tableTangram(mydata, myvars, mygroup, name_mapping)
+                )
+            },
+
+            .showTable = function(built, sty, mydata, myvars, mygroup) {
+                if (!is.null(built$qvalue)) {
+                    self$results$qvalueExplanation$setContent(built$qvalue)
+                    self$results$qvalueExplanation$setVisible(TRUE)
+                }
+                if (!identical(sty, "finalfit")) {
+                    table_item <- switch(sty, arsenal = "tablestyle1",
+                                         gtsummary = "tablestyle3", "tablestyle4")
+                    self$results$get(table_item)$setContent(built$html)
+                } else {
+                    private$.fillFinalfitTable(built$table, built$pvalues, mydata, myvars, mygroup)
+                }
+            },
+
+            .completionNotice = function(myvars, style_display) {
+                n_vars <- length(myvars)
+                group_display <- self$options$group
+
+                private$.addNotice(
+                    "INFO",
+                    .("Analysis completed"),
+                    paste(
+                        .fmt(if (n_vars == 1L)
+                                 .("{n} variable compared across the levels of {group} using the {style} style.")
+                             else
+                                 .("{n} variables compared across the levels of {group} using the {style} style."),
+                             n = n_vars, group = group_display, style = style_display),
+                        .("All hypothesis tests and SMDs are unweighted and assume independent observations (one row per subject); clustered pathology data such as multiple biopsy cores, blocks, or slides per patient require patient-level aggregation or clustered/mixed-effects models.")
+                    )
+                )
+            },
+
+            # .run ----
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases;
+            #   each phase is a helper of its own.
+            .run = function() {
+                # Reset notices so the same message is not appended once per run cycle
+                private$.noticeList <- list()
+
+                sty <- self$options$sty
+                private$.checkOptions()
+                # If required options are missing, show a welcome message with instructions.
+                if (length(self$options$vars) == 0 || length(self$options$group) == 0) {
+                    private$.showWelcome()
+                    return()
+                }
+                # Hide welcome message when analysis is running
+                self$results$todo$setContent(" ")
+                self$results$todo$setVisible(FALSE)
+
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                private$.checking <- TRUE
+                # jamovi restores the previous text but not that it was shown.
+                for (item in c("qvalueExplanation", "notes"))
+                    if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
+                        self$results[[item]]$setVisible(TRUE)
+
+                # Provide additional information when using 'finalfit' style.
+                if (sty == "finalfit") {
+                    # p_cont_para is hard-coded to "aov" in the summary_factorlist()
+                    # call below, so Welch's t-test is never run. Verified against
+                    # finalfit 1.1.0 on two groups of n = 30 with SD 1 vs SD 4:
+                    # finalfit p = 0.581 = aov = pooled t-test; Welch = 0.583.
+                    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: one sentence block with no layout in
+                    #   the msgid; the <br> and line breaks were translated along with the text.
+                    todo2 <- paste0("<br>", .("The <b>Clinical summary</b> style (finalfit) compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; a warning is shown when one group's standard deviation is more than twice another's or one group has no spread. When Median (Q1 to Q3) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings). Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables that take fewer than 5 distinct whole-number values, counting missing as one of them, are summarized as categories rather than as measurements. See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>."))
+                } else {
+                    todo2 <- " "
+                }
+
+                private$.noteLargeSelection()
 
                 # Read and label data with robust variable name handling.
                 cleaneddata <- private$.labelData()
@@ -903,163 +1176,11 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     )
                 }
 
-                # Exclude missing data if requested, and say how much went. A
-                # Table One that silently drops a quarter of the cohort is not
-                # something a clinician can report; the pre-exclusion data is kept
-                # so the missing-percentage check below still sees what was there.
-                # When excl = TRUE, drop variables that are completely missing
-                # (within non-missing group rows) BEFORE listwise deletion so one
-                # empty column does not wipe out the entire cohort.
-                data_before_exclusion <- mydata
-                n_dropped <- 0L
-                n_missing_group <- 0L
-                all_missing_pre <- character(0)
-                if (self$options$excl) {
-                    non_na_grp <- !is.na(mydata[[mygroup]])
-                    n_distinct_pre <- vapply(myvars, function(v) {
-                        length(unique(stats::na.omit(mydata[[v]][non_na_grp])))
-                    }, integer(1))
-                    all_missing_pre <- myvars[n_distinct_pre == 0L]
-                    if (length(all_missing_pre) > 0L) {
-                        private$.addNotice(
-                            "WARNING",
-                            .("Variables with no values were left out"),
-                            sprintf(
-                                .("These variables have no non-missing values among the rows being analyzed, so nothing can be tabulated for them and they were left out of the table: %s."),
-                                paste(vapply(all_missing_pre, function(v) .crosstableDisplayName(v, original_names_mapping), character(1)), collapse = ", ")
-                            )
-                        )
-                        myvars <- setdiff(myvars, all_missing_pre)
-                        if (length(myvars) == 0L) {
-                            private$.rejectTable(
-                                .("Nothing left to tabulate"),
-                                .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
-                            )
-                        }
-                        mydata <- mydata[, c(myvars, mygroup), drop = FALSE]
-                        for (nm in names(mydata)) {
-                            lbl <- attr(data_before_exclusion[[nm]], "label", exact = TRUE)
-                            if (!is.null(lbl)) attr(mydata[[nm]], "label") <- lbl
-                        }
-                    }
-                    mydata <- jmvcore::naOmit(mydata)
-                    if (nrow(mydata) == 0L) {
-                        private$.rejectTable(
-                            .("No complete rows"),
-                            .("Every row has a missing value in at least one of the selected variables or the grouping variable, so missing-value exclusion leaves no rows to tabulate. Switch off Missing-value exclusion to summarize each variable on its own non-missing values, or remove the variables with the most missing values.")
-                        )
-                    }
-                    n_dropped <- nrow(data_before_exclusion) - nrow(mydata)
-                    if (n_dropped > 0) {
-                        pct_dropped <- 100 * n_dropped / nrow(data_before_exclusion)
-                        private$.addNotice(
-                            if (pct_dropped > 20) "WARNING" else "INFO",
-                            .("Rows excluded for missing values"),
-                            sprintf(
-                                .("Missing-value exclusion removed %d of %d rows (%s%%) that had a missing value in at least one of the selected variables. Every statistic in the table is computed on the remaining %d rows."),
-                                n_dropped, nrow(data_before_exclusion),
-                                base::format(round(pct_dropped, 1), nsmall = 1), nrow(mydata)
-                            )
-                        )
-                    }
-                } else if (anyNA(mydata[[mygroup]])) {
-                    # Even without listwise exclusion, rows missing the grouping
-                    # variable cannot belong to any group column or test. Drop them
-                    # here so tangram's N column, summary N, and small-sample guards
-                    # agree with gtsummary, arsenal, and finalfit.
-                    n_missing_group <- sum(is.na(mydata[[mygroup]]))
-                    pct_mg <- 100 * n_missing_group / nrow(data_before_exclusion)
-                    mydata <- mydata[!is.na(mydata[[mygroup]]), , drop = FALSE]
-                    for (nm in names(mydata)) {
-                        lbl <- attr(data_before_exclusion[[nm]], "label", exact = TRUE)
-                        if (!is.null(lbl)) attr(mydata[[nm]], "label") <- lbl
-                    }
-                    private$.addNotice(
-                        if (pct_mg > 20) "WARNING" else "INFO",
-                        .("Rows excluded for missing grouping variable"),
-                        sprintf(
-                            .("%d of %d rows (%s%%) had a missing value in '%s' and were excluded from all group columns and hypothesis tests. Every statistic in the table is computed on the remaining %d rows."),
-                            n_missing_group, nrow(data_before_exclusion),
-                            base::format(round(pct_mg, 1), nsmall = 1),
-                            .crosstableDisplayName(mygroup, original_names_mapping),
-                            nrow(mydata)
-                        )
-                    )
-                }
-                
-                # Empty levels of the grouping variable would appear as an all-zero
-                # column in gtsummary, finalfit and the tangram layouts, and a
-                # chi-square on such a table is NaN. Drop them here. Row variables
-                # keep their empty levels: a "Grade 4: 0 (0%)" row is legitimate
-                # Table One content.
-                if (is.factor(mydata[[mygroup]])) {
-                    # droplevels() returns a fresh factor and silently discards
-                    # the variable label set in .labelData(); without it finalfit
-                    # prints the cleaned column name as its dependent label.
-                    group_label_attr <- attr(mydata[[mygroup]], "label", exact = TRUE)
-                    mydata[[mygroup]] <- droplevels(mydata[[mygroup]])
-                    attr(mydata[[mygroup]], "label") <- group_label_attr
-                }
-
-                # Variables no engine can tabulate. An all-missing column makes
-                # arsenal and finalfit fail with an internal contrasts/dplyr error;
-                # a single-valued or single-arm column makes finalfit fail the same
-                # way while the other engines show it without a p-value. Say so, and
-                # leave them out of the engines that cannot take them, instead of
-                # surfacing the engine's error as the whole table.
-                n_distinct <- vapply(myvars, function(v) length(unique(stats::na.omit(mydata[[v]]))), integer(1))
-                n_groups_present <- vapply(myvars, function(v) {
-                    ok <- !is.na(mydata[[v]]) & !is.na(mydata[[mygroup]])
-                    length(unique(mydata[[mygroup]][ok]))
-                }, integer(1))
-                all_missing <- myvars[n_distinct == 0]
-                constant <- myvars[n_distinct == 1]
-                n_total_groups <- length(unique(stats::na.omit(mydata[[mygroup]])))
-                one_arm_only <- if (n_total_groups >= 2) myvars[n_distinct > 1 & n_groups_present < 2] else character(0)
-                smd_vars <- myvars
-                dropped_vars <- all_missing
-                if (identical(sty, "finalfit")) dropped_vars <- unique(c(dropped_vars, constant, one_arm_only))
-                if (length(all_missing) > 0) {
-                    private$.addNotice(
-                        "WARNING",
-                        .("Variables with no values were left out"),
-                        sprintf(
-                            .("These variables have no non-missing values among the rows being analyzed, so nothing can be tabulated for them and they were left out of the table: %s."),
-                            paste(vapply(all_missing, function(v) .crosstableDisplayName(v, original_names_mapping), character(1)), collapse = ", ")
-                        )
-                    )
-                }
-                if (length(constant) > 0) {
-                    constant_labels <- paste(vapply(constant, function(v) .crosstableDisplayName(v, original_names_mapping), character(1)), collapse = ", ")
-                    private$.addNotice(
-                        "WARNING",
-                        .("Single-valued variables cannot be compared"),
-                        if (identical(sty, "finalfit"))
-                            sprintf(.("These variables take a single value in the rows being analyzed, so no comparison between the groups is possible for them: %s. The Clinical summary style cannot build a table that contains them, so they were left out; choose another style to see their row."), constant_labels)
-                        else
-                            sprintf(.("These variables take a single value in the rows being analyzed, so no comparison between the groups is possible for them and their p-value is blank: %s."), constant_labels)
-                    )
-                }
-                if (length(one_arm_only) > 0) {
-                    one_arm_labels <- paste(vapply(one_arm_only, function(v) .crosstableDisplayName(v, original_names_mapping), character(1)), collapse = ", ")
-                    private$.addNotice(
-                        "WARNING",
-                        .("Variables present in only one group cannot be compared"),
-                        if (identical(sty, "finalfit"))
-                            sprintf(.("These variables have non-missing values in only one group, so no between-group test can be computed: %s. The Clinical summary style cannot build a table that contains them, so they were left out; choose another style to see their summaries."), one_arm_labels)
-                        else
-                            sprintf(.("These variables have non-missing values in only one group, so no between-group test can be computed and their p-value is blank: %s."), one_arm_labels)
-                    )
-                }
-                if (length(dropped_vars) > 0) {
-                    myvars <- setdiff(myvars, dropped_vars)
-                    if (length(myvars) == 0) {
-                        private$.rejectTable(
-                            .("Nothing left to tabulate"),
-                            .("Every selected variable was left out for the reasons given in the other messages, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
-                        )
-                    }
-                }
+                full_data <- mydata
+                rows <- private$.dropMissingRows(mydata, myvars, mygroup, original_names_mapping)
+                mydata <- rows$mydata
+                smd_vars <- rows$myvars
+                myvars <- private$.dropUntestable(mydata, smd_vars, mygroup, original_names_mapping, sty)
 
                 # Validate analysis assumptions and data quality. The validator
                 # returns typed messages; severity is carried as data, not parsed
@@ -1069,7 +1190,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     myvars,
                     mygroup,
                     name_mapping = original_names_mapping,
-                    full_data = data_before_exclusion,
+                    full_data = full_data,
                     sty = sty,
                     pcat = self$options$pcat,
                     cont = self$options$cont
@@ -1077,38 +1198,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Each data-quality message is one banner of its own severity.
                 for (m in validation_results$messages)
                     private$.addNotice(m$type, "", m$text)
-
-                # A grouping variable with fewer than two non-empty levels produces
-                # a table with no p-values at all; arsenal and tangram both return
-                # successfully after only a bare R warning, so without this the user
-                # sees a complete-looking table containing no comparison.
-                group_sizes <- validation_results$group_sizes
-                if (length(group_sizes) < 2) {
-                    group_label <- .crosstableDisplayName(mygroup, original_names_mapping)
-                    present <- if (length(group_sizes) == 1)
-                        sprintf(
-                            .("Only the level '%s' is left, holding all %d rows."),
-                            names(group_sizes)[1], as.integer(group_sizes)[1]
-                        )
-                    else
-                        .("No level of it has any rows left.")
-                    private$.rejectTable(
-                        .("Only one group - nothing to compare"),
-                        sprintf(
-                            .("The grouping variable '%s' has fewer than two groups among the rows being analyzed, so there is nothing to compare across and no significance test can be computed. %s Rows dropped by a row filter or by the missing-value setting are not counted here. Widen or remove the row filter, switch off missing-value exclusion, or choose a grouping variable that has at least two levels present in the data."),
-                            group_label, present
-                        )
-                    )
-                }
+                private$.requireTwoGroups(validation_results$group_sizes, mygroup, original_names_mapping)
 
                 # Emit style-specific methodology INFO notes (coded categories,
                 # skewness, Hyndman-Fan quantile type, 2x2 Yates correction).
                 private$.emitStyleNotes(mydata, myvars, mygroup, original_names_mapping, sty)
 
-                # Generate table based on selected style. Each engine lives in its
-                # own method and returns the rendered HTML plus the per-variable
-                # p-values it displayed, or NULL after reporting its error. The
-                # finalfit engine returns the data of its native Table instead of HTML.
                 blocked <- validation_results$blocked_anova
                 anova_note <- NULL
                 if (length(blocked)) {
@@ -1119,12 +1214,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         variables = paste(labels, collapse = ", "))
                     private$.addNotice("STRONG_WARNING", "", anova_note)
                 }
-                built <- switch(sty,
-                    arsenal   = private$.tableArsenal(mydata, myvars, mygroup, original_names_mapping, blocked),
-                    finalfit  = private$.tableFinalfit(mydata, myvars, mygroup, original_names_mapping, blocked),
-                    gtsummary = private$.tableGtsummary(mydata, myvars, mygroup, original_names_mapping),
-                    private$.tableTangram(mydata, myvars, mygroup, original_names_mapping)
-                )
+                built <- private$.engineTable(sty, mydata, myvars, mygroup, original_names_mapping, blocked)
 
                 # The table is built: only now replace the previous results.
                 private$.checking <- FALSE
@@ -1132,42 +1222,11 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 private$.clearComputedResults(clear_method_note = FALSE)
                 self$results$todo2$setContent(todo2)
                 if (is.null(built)) return()
-                if (!is.null(built$qvalue)) {
-                    self$results$qvalueExplanation$setContent(built$qvalue)
-                    self$results$qvalueExplanation$setVisible(TRUE)
-                }
-                if (!identical(sty, "finalfit")) {
-                    table_item <- switch(sty, arsenal = "tablestyle1",
-                                         gtsummary = "tablestyle3", "tablestyle4")
-                    self$results$get(table_item)$setContent(built$html)
-                    self$results$get(table_item)$setVisible(TRUE)
-                } else {
-                    private$.fillFinalfitTable(built$table, built$pvalues, mydata, myvars, mygroup)
-                    self$results$finalfitTable$setVisible(TRUE)
-                }
-
-                # Completion note (INFO, rendered below the tables with the other notes)
-                n_vars <- length(myvars)
-                group_display <- self$options$group
-                style_display <- private$.styleTitle(self$options$sty)
-
+                private$.showTable(built, sty, mydata, myvars, mygroup)
+                style_display <- private$.styleTitle(sty)
                 private$.checkIgnoredOptions(style_display)
+                private$.completionNotice(myvars, style_display)
 
-                private$.addNotice(
-                    "INFO",
-                    .("Analysis completed"),
-                    paste(
-                        .fmt(if (n_vars == 1L)
-                                 .("{n} variable compared across the levels of {group} using the {style} style.")
-                             else
-                                 .("{n} variables compared across the levels of {group} using the {style} style."),
-                             n = n_vars, group = group_display, style = style_display),
-                        .("All hypothesis tests and SMDs are unweighted and assume independent observations (one row per subject); clustered pathology data such as multiple biopsy cores, blocks, or slides per patient require patient-level aggregation or clustered/mixed-effects models.")
-                    )
-                )
-
-                self$results$smdTable$setVisible(isTRUE(self$options$showSMD))
-                self$results$summary$setVisible(isTRUE(self$options$showSummary))
                 # Standardized mean differences (balance diagnostic, style-independent)
                 if (isTRUE(self$options$showSMD))
                     private$.populateSMD(
@@ -1183,15 +1242,14 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         mydata, myvars, mygroup, original_names_mapping,
                         group_sizes = validation_results$group_sizes,
                         sparse_pearson = validation_results$sparse_pearson,
-                        n_dropped = n_dropped,
-                        n_missing_group = n_missing_group,
+                        n_dropped = rows$n_dropped,
+                        n_missing_group = rows$n_missing_group,
                         style_display = style_display,
                         pvalues = built$pvalues,
                         method_note = c(anova_note, built$method_note),
                         blocked = blocked
                     ))
                 }
-
             },
 
             # ----------------------------------------------------------------

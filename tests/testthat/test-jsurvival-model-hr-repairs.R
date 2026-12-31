@@ -53,12 +53,22 @@ test_that("adjusted text clears after a missing or unusable grouping choice, and
     bad$.load()
     preview <- jsurv_engine_results(bad)
     expect_true(all(html(preview, panels) == "<div></div>"))
-    for (key in outputs) expect_true(preview[[key]]$visible %in% c(1L, 3L))
+    # Without a grouping variable the options hide the tables. A variable outside the model is
+    # only found in .run(): the tables stay, blank, with the reason.
+    shown <- if (is.null(group)) c(1L, 3L) else c(0L, 2L)
+    for (key in outputs) expect_true(preview[[key]]$visible %in% shown)
     bad$run()
     wire <- jsurv_engine_results(bad)
-    for (key in outputs) expect_true(wire[[key]]$visible %in% c(1L, 3L))
+    for (key in outputs) expect_true(wire[[key]]$visible %in% shown)
     expect_true(all(html(wire, panels) == "<div></div>"))
-    expect_equal(bad$results$adjustedCoxTable$rowCount, 0)
+    if (is.null(group)) {
+      expect_equal(bad$results$adjustedCoxTable$rowCount, 0)
+    } else for (key in setdiff(outputs, "plot_adj")) {
+      table <- bad$results[[key]]
+      expect_equal(table$rowCount, 1)
+      expect_true(all(vapply(table$columns, function(col) identical(col$cells[[1]]$value, ""), NA)))
+      expect_match(table$notes[["unavailable"]]$note, "not in the model")
+    }
     expect_null(bad$results$plot_adj$state$curves)
     expect_true(nchar(wire$multivariableCoxSummary$html$content) > 20)
   }

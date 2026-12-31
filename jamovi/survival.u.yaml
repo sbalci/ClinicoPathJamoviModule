@@ -305,15 +305,12 @@ children:
                 name: survivalTestType
                 enable: (pw)
                 label: Pairwise test type
-      - type: Label
-        label: Weighted Log-Rank Tests
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: weightedLogRank
-                label: Weighted log-rank tests
+          - type: CheckBox
+            name: weightedLogRank
+            label: Weighted log-rank tests
       - type: Label
         label: Restricted Mean Survival Time
         children:
@@ -397,17 +394,14 @@ children:
     label: Survival Tables
     collapsed: true
     children:
-      - type: Label
-        label: Table Configuration
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: TextBox
-                name: cutp
-                format: string
-                width: large
-                label: Time points for table
+          - type: TextBox
+            name: cutp
+            format: string
+            width: large
+            label: Time points for table
   - type: CollapseBox
     label: Person-Time Analysis
     collapsed: true

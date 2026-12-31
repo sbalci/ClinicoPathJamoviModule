@@ -453,7 +453,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="cifTable",
                 title="Observed-time cumulative incidence and follow-up support",
                 rows=0,
-                visible="(cif_all_causes && multievent && analysistype:compete)",
+                visible="(cif_all_causes && multievent && analysistype:compete && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 clearWith=list(
                     "cif_all_causes",
                     "show_followup_support",
@@ -504,8 +504,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="cause", 
                         `title`="State / event", 
@@ -545,7 +544,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="eventRecodeTable",
                 title="Outcome Recode",
                 rows=0,
-                visible="(showExplanations)",
+                visible="(showExplanations && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 clearWith=list(
                     "outcome",
                     "outcomeLevel",
@@ -832,8 +831,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="n.risk", 
                         `title`="Number at Risk", 
@@ -945,8 +943,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="person_time", 
                         `title`="Person-Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="rate", 
                         `title`="Crude Event Rate", 
@@ -1044,7 +1041,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 renderFun=".plot",
                 refs=list(
                     "KaplanMeier1958"),
-                visible="(sc && (!multievent || analysistype:overall || analysistype:cause || analysistype:dfs))",
+                visible="(sc && (!multievent || analysistype:overall || analysistype:cause || analysistype:dfs) && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 clearWith=list(
                     "sc",
                     "endplot",
@@ -1081,7 +1078,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "AalenJohansen1978",
                     "AustinLeeFine2016"),
-                visible="(sc && multievent && analysistype:compete)",
+                visible="(sc && multievent && analysistype:compete && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 clearWith=list(
                     "sc",
                     "endplot",
@@ -1251,8 +1248,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="hazard", 
                         `title`="Hazard Rate", 

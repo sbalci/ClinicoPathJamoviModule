@@ -471,68 +471,43 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             invisible(NULL)
         },
 
-        .run = function() {
-            private$.noticeList <- list()
-            private$.checking <- TRUE
+        # The guide shown until a variable is chosen.
+        .showWelcome = function() {
+            todo <- paste0(
+                "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; color: inherit;'>",
+                "<h3 style='color: inherit; margin-top: 0;'>", .("Welcome to Variable Tree Analysis"), "</h3>",
+                "<p>", .("This tool creates hierarchical visualizations of categorical variables to identify subgroups and clinical patterns."), "</p>",
 
-            # Initial check for variables
-            if (is.null(self$options$vars) || length(self$options$vars) == 0) {
-                private$.startRun()
-                todo <- paste0(
-                    "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; color: inherit;'>",
-                    "<h3 style='color: inherit; margin-top: 0;'>", .("Welcome to Variable Tree Analysis"), "</h3>",
-                    "<p>", .("This tool creates hierarchical visualizations of categorical variables to identify subgroups and clinical patterns."), "</p>",
+                "<h4 style='color: inherit;'>", .("Quick Start Guide:"), "</h4>",
+                "<ol>",
+                "<li><b>", .("Select Variables:"), "</b> ", .("Choose 2-4 categorical variables (diagnosis, treatment, stage, etc.)"), "</li>",
+                "<li><b>", .("Optional Summaries:"), "</b> ", .("Add a continuous variable for statistical summaries (mean/SD or median/IQR)"), "</li>",
+                "<li><b>", .("Choose Style:"), "</b> ", .("Default (colorful), Clean (white nodes), or Minimal (one flat tone per level)"), "</li>",
+                "<li><b>", .("Enable Interpretation:"), "</b> ", .("Get an automatic plain-language description of what the tree shows"), "</li>",
+                "</ol>",
 
-                    "<h4 style='color: inherit;'>", .("Quick Start Guide:"), "</h4>",
-                    "<ol>",
-                    "<li><b>", .("Select Variables:"), "</b> ", .("Choose 2-4 categorical variables (diagnosis, treatment, stage, etc.)"), "</li>",
-                    "<li><b>", .("Optional Summaries:"), "</b> ", .("Add a continuous variable for statistical summaries (mean/SD or median/IQR)"), "</li>",
-                    "<li><b>", .("Choose Style:"), "</b> ", .("Default (colorful), Clean (white nodes), or Minimal (one flat tone per level)"), "</li>",
-                    "<li><b>", .("Enable Interpretation:"), "</b> ", .("Get an automatic plain-language description of what the tree shows"), "</li>",
-                    "</ol>",
+                "<h4 style='color: inherit;'>", .("Typical Uses:"), "</h4>",
+                "<ul>",
+                "<li>", .("How cases are distributed across combinations of risk factors"), "</li>",
+                "<li>", .("How often each treatment-and-response combination occurs"), "</li>",
+                "<li>", .("Which combinations of candidate prognostic factors are well represented, and which are near-empty"), "</li>",
+                "<li>", .("Checking data completeness and coding before modeling"), "</li>",
+                "</ul>",
 
-                    "<h4 style='color: inherit;'>", .("Typical Uses:"), "</h4>",
-                    "<ul>",
-                    "<li>", .("How cases are distributed across combinations of risk factors"), "</li>",
-                    "<li>", .("How often each treatment-and-response combination occurs"), "</li>",
-                    "<li>", .("Which combinations of candidate prognostic factors are well represented, and which are near-empty"), "</li>",
-                    "<li>", .("Checking data completeness and coding before modeling"), "</li>",
-                    "</ul>",
+                "<p><b>", .("Tip:"), "</b> ", .("Start with 2-3 most important variables. You can always add more complexity later."), "</p>",
+                "</div>"
+            )
+            self$results$todo$setContent(todo)
+            self$results$todo$setVisible(TRUE)
+            self$results$text1$setVisible(FALSE)
+            # Their visible: bindings read options only, so they would show empty and titled.
+            self$results$reportSentence$setVisible(FALSE)
+            self$results$interpretation$setVisible(FALSE)
+        },
 
-                    "<p><b>", .("Tip:"), "</b> ", .("Start with 2-3 most important variables. You can always add more complexity later."), "</p>",
-                    "</div>"
-                )
-                self$results$todo$setContent(todo)
-                self$results$todo$setVisible(TRUE)
-                self$results$text1$setVisible(FALSE)
-                # Their visible: bindings read options only, so they would show empty and titled.
-                self$results$text2$setVisible(FALSE)
-                self$results$reportSentence$setVisible(FALSE)
-                self$results$interpretation$setVisible(FALSE)
-                return()
-            } else {
-                self$results$todo$setContent(" ")
-                self$results$todo$setVisible(FALSE)
-                self$results$text1$setVisible(TRUE)
-                self$results$reportSentence$setVisible(isTRUE(self$options$showInterpretation))
-                self$results$interpretation$setVisible(isTRUE(self$options$showInterpretation))
-            }
-
-            # Error Message - Check for empty dataset
-            if (nrow(self$data) == 0) {
-                jmvcore::reject(.('The dataset has no rows, so there is nothing to build a tree from. Check that a data file is loaded and that any row filters are not excluding every case.'))
-            }
-
-            # Read and label data
-            labeledData <- private$.labelData()
-            full_data <- labeledData$mydata
-            myvars <- labeledData$myvars
-            percvar <- labeledData$percvar
-            summaryvar <- labeledData$summaryvar
-            prunebelow <- labeledData$prunebelow
-            follow <- labeledData$follow
-            all_labels <- labeledData$all_labels
-
+        # Refuse a selection the tree cannot use. Returns TRUE when the reference-level
+        # percentage is drawn (variable, level and the Percentages option are all set).
+        .checkSelectedVariables = function(full_data, myvars, percvar, perc_level, summaryvar, prunebelow, follow) {
             # Validate requested tree variables exist
             if (!is.null(myvars)) {
                 for (i in seq_along(self$options$vars)) {
@@ -554,7 +529,6 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # actually active, so an inactive percvar (pct=FALSE or unset percvarLevel)
             # never causes jmvcore::naOmit() to silently drop cases.
             perc_active <- FALSE
-            perc_level <- self$options$percvarLevel
             if (!is.null(self$options$percvar)) {
                 if (is.null(percvar) || !percvar %in% names(full_data)) {
                     jmvcore::reject(.('Percentage variable not found in dataset. Please verify your variable selection.'))
@@ -604,16 +578,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$follow) && (is.null(follow) || !follow %in% names(full_data))) {
                 jmvcore::reject(.('Follow variable not found in dataset. Please verify your variable selection.'))
             }
+            perc_active
+        },
 
-            # Select ONLY columns that actively participate in the figure / summaries.
-            columns_to_select <- unique(c(
-                myvars,
-                if (isTRUE(perc_active)) percvar else NULL,
-                summaryvar
-            ))
-            mydata <- jmvcore::select(df = full_data, columnNames = columns_to_select)
-
-            # Read core display & mode options
+        # Display and mode options, with a usable value for each one an R caller left malformed.
+        .readTreeOptions = function() {
             horizontal <- isTRUE(self$options$horizontal)
             sline <- isTRUE(self$options$sline)
             raw_title <- self$options$mytitle
@@ -668,17 +637,27 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Visual styling arguments
+            list(
+                horizontal = horizontal, sline = sline, mytitle = mytitle,
+                use_pattern = use_pattern, use_sequence = use_sequence, pattern_mode = pattern_mode,
+                pctdigits = pctdigits, summarystat = summarystat, cdigits_mode = cdigits_mode,
+                style = style, palette = palette_opt, summarylocation = summarylocation,
+                prune_threshold = xprunesmaller   # NULL: nothing is hidden for its size
+            )
+        },
+
+        # The vtree() arguments that style the figure.
+        .treeColors = function(style, palette_opt, n_vars, pattern_mode) {
             xsplitspaces <- FALSE
             xfillcolor <- NULL
             xfillnodes <- TRUE
             xNAfillcolor <- "white"
             xrootfillcolor <- "#EFF3FF"
             # In pattern/sequence mode, vtree prepends a synthetic "pattern"/"sequence"
-            # layer, so xpalette needs length(myvars) + 1 entries to avoid falling back
+            # layer, so xpalette needs n_vars + 1 entries to avoid falling back
             # to vtree's default Greens on the final variable.
             xpalette <- if (identical(palette_opt, "colorblind")) {
-                rep_len(c(2L, 4L, 5L, 9L), length(myvars) + as.integer(pattern_mode))
+                rep_len(c(2L, 4L, 5L, 9L), n_vars + as.integer(pattern_mode))
             } else {
                 NULL
             }
@@ -702,7 +681,24 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 xcolorvarlabels <- FALSE
             }
 
-            # Missing value exclusion (on active columns only)
+            list(
+                splitspaces = xsplitspaces,
+                fillcolor = xfillcolor,
+                fillnodes = xfillnodes,
+                NAfillcolor = xNAfillcolor,
+                rootfillcolor = xrootfillcolor,
+                palette = xpalette,
+                gradient = xgradient,
+                revgradient = xrevgradient,
+                singlecolor = xsinglecolor,
+                colorvarlabels = xcolorvarlabels,
+                plain = xplain,
+                showroot = xshowroot
+            )
+        },
+
+        # Missing value exclusion (on active columns only).
+        .excludeIncompleteCases = function(mydata, myvars, percvar, perc_active, summaryvar) {
             original_n <- nrow(mydata)
             excl <- isTRUE(self$options$excl)
             excluded_n <- 0L
@@ -755,10 +751,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     n = nrow(mydata)))
             }
 
-            myvars1 <- myvars
+            list(data = mydata, original_n = original_n, excluded_n = excluded_n)
+        },
 
-            # Empty category names cannot serve as environment keys or visible
-            # node labels. Preserve their rows and keep them distinct from NA.
+        # Empty category names cannot serve as environment keys or visible
+        # node labels. Preserve their rows and keep them distinct from NA.
+        .nameBlankCategories = function(mydata, myvars1, percvar, perc_active, perc_level) {
             split_labels <- unique(unlist(lapply(mydata[myvars1], function(x) {
                 if (is.factor(x)) levels(x) else as.character(x)
             }), use.names = FALSE))
@@ -780,8 +778,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Empty text labels are shown as '{label}' and counted as a separate category. Missing values follow the missing-value exclusion setting."),
                     label = blank))
             }
+            list(data = mydata, perc_level = perc_level)
+        },
 
-            # Complexity & observed combinations (distinguishing real NA from literal "NA")
+        # Complexity & observed combinations (distinguishing real NA from literal "NA"), and
+        # the labels that stand for a missing value and for a recorded category called NA.
+        .countCombinations = function(mydata, myvars1, excl, all_labels) {
             encoded_all <- lapply(myvars1, function(v) private$.encodeKeyCol(mydata[[v]]))
             observed_levels <- lapply(encoded_all, unique)
             var_level_counts <- stats::setNames(lengths(observed_levels), myvars1)
@@ -827,7 +829,16 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     levels = paste(sprintf("'%s': %d", wide_labels, var_level_counts[wide_vars]), collapse = ", ")))
             }
 
-            # Resolve and validate prunebelow / follow options
+            list(
+                used_labels = used_labels,
+                literal_na = literal_na,
+                na_label = na_label,
+                observed = observed_combinations
+            )
+        },
+
+        # Resolve and validate prunebelow / follow options.
+        .pruneFollowRules = function(mydata, full_data, myvars1, prunebelow, follow, all_labels) {
             xprunebelow <- private$.buildConditionalOption(
                 prunebelow, self$options$pruneLevel1, self$options$pruneLevel2)
             xfollow <- private$.buildConditionalOption(
@@ -917,10 +928,16 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Continuous summary labels, non-finite check, and scale for auto decimal precision
-            summary_label <- if (!is.null(summaryvar)) private$.varLabel(all_labels, summaryvar) else NULL
-            perc_var_label <- if (isTRUE(perc_active)) private$.varLabel(all_labels, percvar) else NULL
+            list(
+                prunebelow = xprunebelow,
+                follow = xfollow,
+                eff_prunebelow = eff_prunebelow,
+                eff_follow = eff_follow
+            )
+        },
 
+        # Largest finite summary value, for auto decimal precision; discloses non-finite ones.
+        .summaryScale = function(mydata, summaryvar, summary_label) {
             col_scale <- 1
             if (!is.null(summaryvar)) {
                 sv_vals <- mydata[[summaryvar]]
@@ -937,25 +954,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 sv_fin <- sv_vals[is.finite(sv_vals)]
                 if (length(sv_fin) > 0L) col_scale <- max(abs(sv_fin))
             }
+            col_scale
+        },
 
-            # Single-pass analysis of surviving and pruned nodes across the displayed tree
-            tree_info <- private$.analyzeTreeStructure(
-                data = mydata,
-                vars = myvars1,
-                threshold = if (isTRUE(useprunesmaller)) xprunesmaller else NULL,
-                vp = isTRUE(self$options$vp),
-                pattern = pattern_mode,
-                prunebelow = eff_prunebelow,
-                follow = eff_follow,
-                summaryvar = summaryvar,
-                summarylocation = summarylocation,
-                literal_na = literal_na,
-                na_label = na_label
-            )
-            pruned <- if (isTRUE(useprunesmaller) && !is.null(xprunesmaller)) tree_info$pruned else NULL
-            metrics <- tree_info$metrics
-
-            # Small-subgroup warnings based on actual displayed nodes & finite summary counts
+        # Small-subgroup warnings based on actual displayed nodes & finite summary counts.
+        .noteSmallSummaries = function(metrics, summary_label, summarystat) {
             has_summary <- !metrics$all_hidden && !is.na(metrics$min_summary_n)
             missing_summary <- !metrics$all_hidden && isTRUE(metrics$empty_summary)
             if (missing_summary) {
@@ -975,9 +978,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         n = metrics$min_summary_n, variable = summary_label))
                 }
             }
+            list(drawn = has_summary, missing = missing_summary, small = small_summary_nodes)
+        },
 
-            # Pattern Table is gated on Pattern mode (matching .u.yaml enable and .r.yaml visible)
-            ptable_active <- use_pattern && isTRUE(self$options$ptable)
+        # Very small denominators, and which denominator each percentage uses.
+        .notePercentages = function(metrics, ptable_active, pattern_mode, perc_active, pctdigits, n_vars, n_cases) {
             shows_tree_pct <- isTRUE(self$options$pct)
             shows_ptable_pct <- ptable_active
             min_pct_n_eff <- if (shows_tree_pct || shows_ptable_pct) metrics$min_shown_pct_n else 0L
@@ -990,10 +995,10 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Accurate denominator explanation for tree and/or Pattern Table percentages
             if (shows_tree_pct) {
-                if (pattern_mode && length(myvars1) >= 2L) {
+                if (pattern_mode && n_vars >= 2L) {
                     denom_note <- .fmt(
                         .("In multi-variable pattern/sequence mode, the first split and the Pattern Table use the total sample size (N={n}), including combinations with missing values. Child nodes use their parent as the denominator and can show 100% when all its cases follow the same path. Decimal places used for percentages: {d}."),
-                        n = nrow(mydata), d = pctdigits)
+                        n = n_cases, d = pctdigits)
                 } else if (isTRUE(self$options$vp)) {
                     denom_note <- .fmt(
                         .("Node percentages use the count in the node directly above as the denominator (the root node at the first split). 'Valid percentages' is ON, so cases with a missing value on the splitting variable are left out of that denominator and appear in a separate missing-value node with no percentage. Decimal places used for percentages: {d}."),
@@ -1010,30 +1015,23 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 private$.addNotice('INFO', .('How the Percentages Are Calculated'), denom_note)
             } else if (shows_ptable_pct) {
-                if (length(myvars1) == 1L && isTRUE(self$options$vp)) {
+                if (n_vars == 1L && isTRUE(self$options$vp)) {
                     pt_denom_note <- .fmt(
                         .("Pattern Table percentages use the non-missing case count as the denominator because 'Valid percentages' is ON (missing rows appear without a percentage). Decimal places used for percentages: {d}."),
                         d = pctdigits)
                 } else {
                     pt_denom_note <- .fmt(
                         .("Pattern Table percentages use the total sample size (N={n}) as the denominator across all observed combinations (including missing-value combinations). Decimal places used for percentages: {d}."),
-                        n = nrow(mydata), d = pctdigits)
+                        n = n_cases, d = pctdigits)
                 }
                 private$.addNotice('INFO', .('How the Percentages Are Calculated'), pt_denom_note)
             }
+        },
 
-            # Prepare vtree_data safely:
-            #  0) Keep an untouched shadow copy of percvar (vt_perc_raw) so in-place
-            #     sentinel, NBSP, or markup mutations on vars never alter percvar matching.
-            #  1) Rename unique user columns named "pattern"/"sequence" in pattern_mode so
-            #     vtree's z$pattern <- PATTERN never overwrites user data.
-            #  2) Recode literal "NA" string levels to .LITERAL_NA_SENTINEL and restore
-            #     their display label via labelnode so vtree does not treat them as missing.
-            #  3) Prevent space-concatenation collisions in pattern_mode via NBSP.
-            #  4) Protect ~, *, ^, %% from vtree:::convertToHTML() markup stripping and
-            #     restore them on the DOT diagram right before Graphviz SVG layout.
+        # Steps 0 and 1 of .buildVtreeInput().
+        .renameReservedColumns = function(mydata, vars, percvar, perc_active, summaryvar, prunebelow, follow, pattern_mode) {
             vtree_data <- mydata
-            vtree_vars <- myvars1
+            vtree_vars <- vars
             vtree_perc_col <- NULL
             if (isTRUE(perc_active) && !is.null(percvar)) {
                 raw_perc_nm <- make.unique(c(names(vtree_data), "vt_perc_raw"))[ncol(vtree_data) + 1L]
@@ -1041,9 +1039,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 vtree_perc_col <- raw_perc_nm
             }
             vtree_sum_col <- summaryvar
-            vtree_prunebelow <- xprunebelow
-            vtree_follow <- xfollow
-            xlabelnode <- list()
+            vtree_prunebelow <- prunebelow
+            vtree_follow <- follow
 
             # (1) Protect unique reserved column names in pattern_mode
             if (pattern_mode) {
@@ -1063,20 +1060,13 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Build named character vector labelvar mapped to unique vtree_vars
-            uniq_idx <- !duplicated(vtree_vars)
-            xlabelvar <- stats::setNames(
-                vapply(myvars1[uniq_idx], function(v) {
-                    private$.protectVtreeMarkup(private$.varLabel(all_labels, v))
-                }, character(1)),
-                vtree_vars[uniq_idx]
-            )
-            # vtree adds a layer named "pattern" / "sequence" (a user column of that name was
-            # renamed above); label it so its heading is not that internal English word.
-            if (pattern_mode)
-                xlabelvar[[if (use_pattern) "pattern" else "sequence"]] <-
-                    if (use_pattern) .("Pattern") else .("Sequence")
+            list(data = vtree_data, vars = vtree_vars, perc_col = vtree_perc_col, sum_col = vtree_sum_col,
+                 prunebelow = vtree_prunebelow, follow = vtree_follow)
+        },
 
+        # Step 2 of .buildVtreeInput().
+        .labelMissingNodes = function(vtree_data, vtree_vars, vtree_prunebelow, vtree_follow, used_labels, literal_na, na_label) {
+            xlabelnode <- list()
             # (2) Protect literal string level "NA" in any tree variable
             lit_sent <- private$.LITERAL_NA_SENTINEL
             while (any(grepl(lit_sent, used_labels, fixed = TRUE)))
@@ -1115,8 +1105,14 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
+            list(data = vtree_data, prunebelow = vtree_prunebelow, follow = vtree_follow,
+                 labelnode = xlabelnode, lit_sent = lit_sent, any_lit_na = any_lit_na)
+        },
+
+        # Step 3 of .buildVtreeInput().
+        .separatePatternNames = function(vtree_data, vtree_vars, vtree_prunebelow, vtree_follow) {
             # (3) Guard against space-concatenation collisions in pattern_mode
-            if (pattern_mode && length(vtree_vars) >= 2L) {
+            if (length(vtree_vars) >= 2L) {
                 sp_keys <- do.call(paste, c(lapply(vtree_vars, function(vn) {
                     x <- vtree_data[[vn]]
                     ifelse(is.na(x), "NA", as.character(x))
@@ -1141,7 +1137,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
             }
+            list(data = vtree_data, prunebelow = vtree_prunebelow, follow = vtree_follow)
+        },
 
+        # Step 4 of .buildVtreeInput().
+        .protectTreeText = function(vtree_data, vtree_vars, vtree_prunebelow, vtree_follow) {
             # (4) Protect ~, *, ^, %% in tree levels, prune/follow specs, and title
             for (vn in unique(vtree_vars)) {
                 col_v <- vtree_data[[vn]]
@@ -1159,6 +1159,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     vtree_follow[[vn]] <- private$.protectVtreeMarkup(vtree_follow[[vn]])
                 }
             }
+            list(data = vtree_data, prunebelow = vtree_prunebelow, follow = vtree_follow)
+        },
+
+        # The protected title, never equal to the text of a node.
+        .rootTitle = function(mytitle, vtree_data, vtree_vars, pattern_mode) {
             protected_title <- private$.protectVtreeMarkup(mytitle)
             # vtree names the root entry by the title and places each node's extra text
             # with match(label, names(counts)), which finds the root first. A title equal
@@ -1178,181 +1183,180 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (protected_title %in% c(node_vals, "NA"))
                     protected_title <- paste0(protected_title, "\u200B")
             }
+            protected_title
+        },
 
-            # The synthetic "pattern"/"sequence" layer prints vtree's own combination
-            # strings. Show the missing-value label and the literal "NA" category there
-            # as everywhere else. Built per variable, so a level that merely contains
-            # the letters NA is never touched.
-            if (pattern_mode && (any_lit_na || !identical(na_label, "NA"))) {
-                pat_nm <- if (use_pattern) "pattern" else "sequence"
-                pat_cols <- lapply(vtree_vars, function(vn) as.character(vtree_data[[vn]]))
-                pat_raw <- do.call(paste, c(lapply(pat_cols, function(x)
-                    ifelse(is.na(x), "NA", x)), sep = " "))
-                pat_shown <- do.call(paste, c(lapply(pat_cols, function(x)
-                    ifelse(is.na(x), na_label, gsub(lit_sent, literal_na, x, fixed = TRUE))), sep = " "))
-                changed <- !duplicated(pat_raw) & pat_raw != pat_shown
-                if (any(changed)) {
-                    xlabelnode[[pat_nm]] <- stats::setNames(pat_raw[changed], pat_shown[changed])
-                }
-            }
+        # The synthetic "pattern"/"sequence" layer prints vtree's own combination
+        # strings. Show the missing-value label and the literal "NA" category there
+        # as everywhere else. Built per variable, so a level that merely contains
+        # the letters NA is never touched.
+        .patternLayerLabels = function(vtree_data, vtree_vars, lit_sent, literal_na, na_label) {
+            pat_cols <- lapply(vtree_vars, function(vn) as.character(vtree_data[[vn]]))
+            pat_raw <- do.call(paste, c(lapply(pat_cols, function(x)
+                ifelse(is.na(x), "NA", x)), sep = " "))
+            pat_shown <- do.call(paste, c(lapply(pat_cols, function(x)
+                ifelse(is.na(x), na_label, gsub(lit_sent, literal_na, x, fixed = TRUE))), sep = " "))
+            changed <- !duplicated(pat_raw) & pat_raw != pat_shown
+            if (any(changed)) stats::setNames(pat_raw[changed], pat_shown[changed]) else NULL
+        },
 
-            # Build custom nodefunc / nodeargs when percvar or summaryvar is active.
-            # This replaces vtree::parseSummary (avoiding underscore/space zeroing,
-            # @/# wildcard crashes, leafonly disappearance in pattern mode, pruned-leaf
-            # summary omission, and 1-sig-fig truncation on >=1e12 values).
-            xnodefunc <- NULL
-            xnodeargs <- NULL
-            xretain <- NULL
-            if (isTRUE(perc_active) || !is.null(summaryvar)) {
-                xretain <- unique(c(vtree_perc_col, vtree_sum_col))
-                xnodeargs <- list(
-                    perc_active = isTRUE(perc_active),
-                    perc_col = vtree_perc_col,
-                    perc_level = if (isTRUE(perc_active)) as.character(perc_level) else NULL,
-                    perc_level_disp = if (isTRUE(perc_active)) private$.protectVtreeMarkup(as.character(perc_level)) else NULL,
-                    perc_label = private$.protectVtreeMarkup(perc_var_label),
-                    pctdigits = pctdigits,
-                    sum_active = !is.null(summaryvar),
-                    sum_col = vtree_sum_col,
-                    sum_label = private$.protectVtreeMarkup(summary_label),
-                    summarystat = summarystat,
-                    summarylocation = summarylocation,
-                    digits_mode = cdigits_mode,
-                    col_scale = col_scale,
-                    pattern_mode = pattern_mode,
-                    prunebelow = vtree_prunebelow,
-                    follow = vtree_follow,
-                    prune_threshold = if (useprunesmaller) xprunesmaller else NULL,
-                    vp = isTRUE(self$options$vp),
-                    next_var = stats::setNames(as.list(c(vtree_vars[-1L], NA_character_)), vtree_vars),
-                    summary_sd = private$.summarySD,
-                    fmt_num = private$.formatSummaryNum,
-                    fmt_pct = private$.formatPct,
-                    lbl_mean = private$.protectVtreeMarkup(.("mean")),
-                    lbl_sd = private$.protectVtreeMarkup(.("SD")),
-                    lbl_median = private$.protectVtreeMarkup(.("median")),
-                    lbl_iqr = private$.protectVtreeMarkup(.("IQR"))
-                )
-                xnodefunc <- function(u, varname, value, args) {
-                    parts <- character(0)
-                    if (isTRUE(args$perc_active) && !is.null(args$perc_col)) {
-                        v <- u[[args$perc_col]]
-                        mv <- sum(is.na(v))
-                        den <- length(v) - mv
-                        k <- sum(as.character(v) == args$perc_level, na.rm = TRUE)
-                        if (den <= 0L) {
-                            npct_str <- if (mv > 0L) paste0("mv=", mv) else "NA"
-                        } else {
-                            p_str <- args$fmt_pct(k, den, args$pctdigits)
-                            npct_str <- paste0(k, " (", p_str, "%)", if (mv > 0L) paste0(" mv=", mv) else "")
-                        }
-                        parts <- c(parts, paste0("\n\n", args$perc_label, "=", args$perc_level_disp, ": ", npct_str))
-                    }
-                    if (isTRUE(args$sum_active) && !is.null(args$sum_col)) {
-                        show_here <- FALSE
-                        if (identical(args$summarylocation, "allnodes")) {
-                            show_here <- TRUE
-                        } else if (isTRUE(args$pattern_mode)) {
-                            show_here <- !isTRUE(args$root)
-                        } else {
-                            is_p_stop <- !is.na(value) && !is.null(args$prunebelow[[varname]]) &&
-                                (as.character(value) %in% args$prunebelow[[varname]])
-                            is_f_stop <- !is.null(args$follow[[varname]]) &&
-                                (is.na(value) || !(as.character(value) %in% args$follow[[varname]]))
-                            # A node whose children are all hidden by 'Prune counts <' is drawn
-                            # as a terminal node, so it carries the leaf summary too.
-                            nv <- args$next_var[[varname]]
-                            is_all_pruned <- !is.null(args$prune_threshold) &&
-                                !is.null(nv) && !is.na(nv) && !is.null(u[[nv]]) && {
-                                    ch <- u[[nv]]
-                                    n_na <- sum(is.na(ch))
-                                    ch_n <- table(as.character(ch[!is.na(ch)]))
-                                    all(ch_n < args$prune_threshold) &&
-                                        (n_na == 0L || (!isTRUE(args$vp) && n_na < args$prune_threshold))
-                                }
-                            show_here <- !isTRUE(args$root) &&
-                                (isTRUE(args$leaf) || is_p_stop || is_f_stop || is_all_pruned)
-                        }
-                        if (show_here) {
-                            w <- u[[args$sum_col]]
-                            w_fin <- w[is.finite(w)]
-                            node_scale <- if (length(w_fin) > 0L) max(abs(w_fin)) else args$col_scale
-                            mv <- sum(!is.finite(w))
-                            mv_sfx <- if (mv > 0L) paste0(" mv=", mv) else ""
-                            if (identical(args$summarystat, "medianiqr")) {
-                                med_v <- if (length(w_fin) > 0L) stats::median(w_fin) else NA_real_
-                                q25_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.25, names = FALSE)) else NA_real_
-                                q75_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.75, names = FALSE)) else NA_real_
-                                parts <- c(parts, paste0(
-                                    "\n\n", args$sum_label, "\n",
-                                    args$lbl_median, "=", args$fmt_num(med_v, args$digits_mode, node_scale), mv_sfx, "\n",
-                                    args$lbl_iqr, "=",
-                                    args$fmt_num(q25_v, args$digits_mode, node_scale), ", ",
-                                    args$fmt_num(q75_v, args$digits_mode, node_scale), mv_sfx
-                                ))
-                            } else {
-                                m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
-                                s_v <- args$summary_sd(w_fin)
-                                parts <- c(parts, paste0(
-                                    "\n\n", args$sum_label, "\n",
-                                    args$lbl_mean, "=", args$fmt_num(m_v, args$digits_mode, node_scale), mv_sfx,
-                                    if (length(w_fin) > 1L) paste0(
-                                        "\n", args$lbl_sd, "=", args$fmt_num(s_v, args$digits_mode, node_scale), mv_sfx)
-                                ))
-                            }
-                        }
-                    }
-                    if (length(parts) == 0L) "" else paste0(paste(parts, collapse = ""), "\n")
-                }
-            }
+        # Prepare vtree_data safely:
+        #  0) Keep an untouched shadow copy of percvar (vt_perc_raw) so in-place
+        #     sentinel, NBSP, or markup mutations on vars never alter percvar matching.
+        #  1) Rename unique user columns named "pattern"/"sequence" in pattern_mode so
+        #     vtree's z$pattern <- PATTERN never overwrites user data.
+        #  2) Recode literal "NA" string levels to .LITERAL_NA_SENTINEL and restore
+        #     their display label via labelnode so vtree does not treat them as missing.
+        #  3) Prevent space-concatenation collisions in pattern_mode via NBSP.
+        #  4) Protect ~, *, ^, %% from vtree:::convertToHTML() markup stripping and
+        #     restore them on the DOT diagram right before Graphviz SVG layout.
+        .buildVtreeInput = function(mydata, vars, percvar, perc_active, summaryvar, rules, combos, all_labels, opt) {
+            pattern_mode <- opt$pattern_mode
+            vt <- private$.renameReservedColumns(mydata, vars, percvar, perc_active, summaryvar,
+                                                 rules$prunebelow, rules$follow, pattern_mode)
 
-            # vtree:::labelsAndLegends wraps `if (showlegend)` inside `if (showvarnames)`,
-            # so auto-enable showvarnames whenever the user ticks Legend.
-            eff_showvarnames <- isTRUE(self$options$varnames) || isTRUE(self$options$legend)
-
-            # Run vtree function
-            private$.checkpoint()
-            vtree_args <- list(
-                z = vtree_data,
-                vars = vtree_vars,
-                sameline = sline,
-                title = protected_title,
-                horiz = horizontal,
-                showvarnames = eff_showvarnames,
-                showlegend = isTRUE(self$options$legend),
-                # The legend prints marginal percentages unless told not to; follow 'Percentages'.
-                showlpct = isTRUE(self$options$pct),
-                showpct = isTRUE(self$options$pct),
-                digits = pctdigits,
-                splitspaces = xsplitspaces,
-                prunebelow = if (is.null(vtree_prunebelow)) list() else vtree_prunebelow,
-                follow = if (is.null(vtree_follow)) list() else vtree_follow,
-                prunesmaller = xprunesmaller,
-                fillcolor = xfillcolor,
-                fillnodes = xfillnodes,
-                NAfillcolor = xNAfillcolor,
-                rootfillcolor = xrootfillcolor,
-                palette = xpalette,
-                gradient = xgradient,
-                revgradient = xrevgradient,
-                singlecolor = xsinglecolor,
-                colorvarlabels = xcolorvarlabels,
-                plain = xplain,
-                seq = use_sequence,
-                pattern = use_pattern,
-                showroot = xshowroot,
-                shownodelabels = isTRUE(self$options$nodelabel),
-                showcount = isTRUE(self$options$showcount),
-                vp = isTRUE(self$options$vp),
-                nodefunc = xnodefunc,
-                nodeargs = xnodeargs,
-                retain = xretain,
-                labelvar = xlabelvar,
-                labelnode = xlabelnode,
-                pngknit = FALSE,
-                ptable = FALSE
+            # Build named character vector labelvar mapped to unique vt$vars
+            uniq_idx <- !duplicated(vt$vars)
+            xlabelvar <- stats::setNames(
+                vapply(vars[uniq_idx], function(v) {
+                    private$.protectVtreeMarkup(private$.varLabel(all_labels, v))
+                }, character(1)),
+                vt$vars[uniq_idx]
             )
+            # vtree adds a layer named "pattern" / "sequence" (a user column of that name was
+            # renamed above); label it so its heading is not that internal English word.
+            if (pattern_mode)
+                xlabelvar[[if (opt$use_pattern) "pattern" else "sequence"]] <-
+                    if (opt$use_pattern) .("Pattern") else .("Sequence")
 
+            named <- private$.labelMissingNodes(vt$data, vt$vars, vt$prunebelow, vt$follow,
+                                                combos$used_labels, combos$literal_na, combos$na_label)
+            xlabelnode <- named$labelnode
+            step <- named[c("data", "prunebelow", "follow")]
+            if (pattern_mode)
+                step <- private$.separatePatternNames(step$data, vt$vars, step$prunebelow, step$follow)
+            step <- private$.protectTreeText(step$data, vt$vars, step$prunebelow, step$follow)
+            title <- private$.rootTitle(opt$mytitle, step$data, vt$vars, pattern_mode)
+
+            if (pattern_mode && (named$any_lit_na || !identical(combos$na_label, "NA")))
+                xlabelnode[[if (opt$use_pattern) "pattern" else "sequence"]] <- private$.patternLayerLabels(
+                    step$data, vt$vars, named$lit_sent, combos$literal_na, combos$na_label)
+
+            list(data = step$data, vars = vt$vars, perc_col = vt$perc_col, sum_col = vt$sum_col,
+                 prunebelow = step$prunebelow, follow = step$follow,
+                 labelvar = xlabelvar, labelnode = xlabelnode, title = title)
+        },
+
+        # What .nodeText() needs to know; vtree hands it on as `args`.
+        .nodeTextArgs = function(vt, perc_active, perc_level, perc_var_label, has_summary, summary_label, col_scale, opt) {
+            list(
+                perc_active = isTRUE(perc_active),
+                perc_col = vt$perc_col,
+                perc_level = if (isTRUE(perc_active)) as.character(perc_level) else NULL,
+                perc_level_disp = if (isTRUE(perc_active)) private$.protectVtreeMarkup(as.character(perc_level)) else NULL,
+                perc_label = private$.protectVtreeMarkup(perc_var_label),
+                pctdigits = opt$pctdigits,
+                sum_active = has_summary,
+                sum_col = vt$sum_col,
+                sum_label = private$.protectVtreeMarkup(summary_label),
+                summarystat = opt$summarystat,
+                summarylocation = opt$summarylocation,
+                digits_mode = opt$cdigits_mode,
+                col_scale = col_scale,
+                pattern_mode = opt$pattern_mode,
+                prunebelow = vt$prunebelow,
+                follow = vt$follow,
+                prune_threshold = opt$prune_threshold,
+                vp = isTRUE(self$options$vp),
+                next_var = stats::setNames(as.list(c(vt$vars[-1L], NA_character_)), vt$vars),
+                summary_sd = private$.summarySD,
+                fmt_num = private$.formatSummaryNum,
+                fmt_pct = private$.formatPct,
+                lbl_mean = private$.protectVtreeMarkup(.("mean")),
+                lbl_sd = private$.protectVtreeMarkup(.("SD")),
+                lbl_median = private$.protectVtreeMarkup(.("median")),
+                lbl_iqr = private$.protectVtreeMarkup(.("IQR"))
+            )
+        },
+
+        # Text vtree adds to one node when percvar or summaryvar is active.
+        # This replaces vtree::parseSummary (avoiding underscore/space zeroing,
+        # @/# wildcard crashes, leafonly disappearance in pattern mode, pruned-leaf
+        # summary omission, and 1-sig-fig truncation on >=1e12 values).
+        .nodeText = function(u, varname, value, args) {
+            parts <- character(0)
+            if (isTRUE(args$perc_active) && !is.null(args$perc_col)) {
+                v <- u[[args$perc_col]]
+                mv <- sum(is.na(v))
+                den <- length(v) - mv
+                k <- sum(as.character(v) == args$perc_level, na.rm = TRUE)
+                if (den <= 0L) {
+                    npct_str <- if (mv > 0L) paste0("mv=", mv) else "NA"
+                } else {
+                    p_str <- args$fmt_pct(k, den, args$pctdigits)
+                    npct_str <- paste0(k, " (", p_str, "%)", if (mv > 0L) paste0(" mv=", mv) else "")
+                }
+                parts <- c(parts, paste0("\n\n", args$perc_label, "=", args$perc_level_disp, ": ", npct_str))
+            }
+            if (isTRUE(args$sum_active) && !is.null(args$sum_col)) {
+                show_here <- FALSE
+                if (identical(args$summarylocation, "allnodes")) {
+                    show_here <- TRUE
+                } else if (isTRUE(args$pattern_mode)) {
+                    show_here <- !isTRUE(args$root)
+                } else {
+                    is_p_stop <- !is.na(value) && !is.null(args$prunebelow[[varname]]) &&
+                        (as.character(value) %in% args$prunebelow[[varname]])
+                    is_f_stop <- !is.null(args$follow[[varname]]) &&
+                        (is.na(value) || !(as.character(value) %in% args$follow[[varname]]))
+                    # A node whose children are all hidden by 'Prune counts <' is drawn
+                    # as a terminal node, so it carries the leaf summary too.
+                    nv <- args$next_var[[varname]]
+                    is_all_pruned <- !is.null(args$prune_threshold) &&
+                        !is.null(nv) && !is.na(nv) && !is.null(u[[nv]]) && {
+                            ch <- u[[nv]]
+                            n_na <- sum(is.na(ch))
+                            ch_n <- table(as.character(ch[!is.na(ch)]))
+                            all(ch_n < args$prune_threshold) &&
+                                (n_na == 0L || (!isTRUE(args$vp) && n_na < args$prune_threshold))
+                        }
+                    show_here <- !isTRUE(args$root) &&
+                        (isTRUE(args$leaf) || is_p_stop || is_f_stop || is_all_pruned)
+                }
+                if (show_here) {
+                    w <- u[[args$sum_col]]
+                    w_fin <- w[is.finite(w)]
+                    node_scale <- if (length(w_fin) > 0L) max(abs(w_fin)) else args$col_scale
+                    mv <- sum(!is.finite(w))
+                    mv_sfx <- if (mv > 0L) paste0(" mv=", mv) else ""
+                    if (identical(args$summarystat, "medianiqr")) {
+                        med_v <- if (length(w_fin) > 0L) stats::median(w_fin) else NA_real_
+                        q25_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.25, names = FALSE)) else NA_real_
+                        q75_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.75, names = FALSE)) else NA_real_
+                        parts <- c(parts, paste0(
+                            "\n\n", args$sum_label, "\n",
+                            args$lbl_median, "=", args$fmt_num(med_v, args$digits_mode, node_scale), mv_sfx, "\n",
+                            args$lbl_iqr, "=",
+                            args$fmt_num(q25_v, args$digits_mode, node_scale), ", ",
+                            args$fmt_num(q75_v, args$digits_mode, node_scale), mv_sfx
+                        ))
+                    } else {
+                        m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
+                        s_v <- args$summary_sd(w_fin)
+                        parts <- c(parts, paste0(
+                            "\n\n", args$sum_label, "\n",
+                            args$lbl_mean, "=", args$fmt_num(m_v, args$digits_mode, node_scale), mv_sfx,
+                            if (length(w_fin) > 1L) paste0(
+                                "\n", args$lbl_sd, "=", args$fmt_num(s_v, args$digits_mode, node_scale), mv_sfx)
+                        ))
+                    }
+                }
+            }
+            if (length(parts) == 0L) "" else paste0(paste(parts, collapse = ""), "\n")
+        },
+
+        # Run vtree() and put back the text it had to be protected from.
+        .drawVtree = function(vtree_args) {
             # vtree serializes numeric graph attributes in DOT, whose syntax
             # requires decimal points regardless of the user's display locale.
             old_decimal <- options(OutDec = ".")
@@ -1379,41 +1383,44 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     results$x$diagram <- gsub(", (<BR/>|>)", "\\1", results$x$diagram)
                     # vtree still prints the root count but drops its separator on one
                     # line: title "Cohort" and N = 150 read "Cohort150". Put ", " back.
-                    if (isTRUE(sline))
+                    if (vtree_args$sameline)
                         results$x$diagram <- gsub(
-                            paste0("(Node_1\\[label=<[^>]*?[^,> ])(", nrow(vtree_data), ")>"),
+                            paste0("(Node_1\\[label=<[^>]*?[^,> ])(", nrow(vtree_args$z), ")>"),
                             "\\1, \\2>", results$x$diagram)
                 }
             }
+            results
+        },
 
-            # Pruning disclosure notice
+        # Pruning disclosure notice.
+        .noteHiddenBranches = function(pruned, threshold, pattern_mode, n_vars, all_hidden) {
             if (!is.null(pruned) && pruned$nodes > 0L) {
                 shown <- pruned$labels
                 if (length(shown) > 8L)
                     shown <- c(shown[seq_len(8L)],
                                .fmt(.("{n} more hidden"), n = length(shown) - 8L))
                 if (pattern_mode) {
-                    if (length(myvars1) == 1L && isTRUE(self$options$vp)) {
+                    if (n_vars == 1L && isTRUE(self$options$vp)) {
                         hidden_lines <- c(
                             .fmt(.("'Prune counts <' is set to {threshold}, which hides part of the figure. Patterns not shown: {nodes}; cases they hold in total: {cases}."),
-                                 nodes = pruned$nodes, cases = pruned$cases, threshold = xprunesmaller),
+                                 nodes = pruned$nodes, cases = pruned$cases, threshold = threshold),
                             .("Percentages of remaining categories still use all non-missing cases in the denominator, so displayed percentages do not add up to 100%."))
                     } else {
                         hidden_lines <- c(
                             .fmt(.("'Prune counts <' is set to {threshold}, which hides part of the figure. Patterns not shown: {nodes}; cases they hold in total: {cases}. In pattern / sequence mode the setting removes every complete combination held by fewer cases than that, including combinations with a missing value."),
-                                 nodes = pruned$nodes, cases = pruned$cases, threshold = xprunesmaller),
+                                 nodes = pruned$nodes, cases = pruned$cases, threshold = threshold),
                             .("Percentages are still taken from the full N, so the displayed patterns do not add up to 100%."))
                     }
                 } else {
                     hidden_lines <- c(
                         .fmt(.("'Prune counts <' is set to {threshold}, which hides part of the figure. Branches not shown: {nodes}; cases they hold: {cases}."),
-                             nodes = pruned$nodes, cases = pruned$cases, threshold = xprunesmaller),
+                             nodes = pruned$nodes, cases = pruned$cases, threshold = threshold),
                         .("Counts within a branch will therefore not add up to the count above it."))
                 }
-                na_exempt_line <- if (((!pattern_mode) || length(myvars1) == 1L) &&
+                na_exempt_line <- if (((!pattern_mode) || n_vars == 1L) &&
                                       isTRUE(self$options$vp) &&
                                       pruned$min_shown > 0L &&
-                                      pruned$min_shown < xprunesmaller) {
+                                      pruned$min_shown < threshold) {
                     .("Missing-value nodes are exempt from the threshold while 'Valid percentages' is on, so a missing-value node holding fewer cases than the threshold is still drawn.")
                 } else {
                     NULL
@@ -1429,21 +1436,25 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         collapse = "\n"))
             }
 
-            if (isTRUE(metrics$all_hidden)) {
+            if (all_hidden) {
                 private$.addNotice(
                     "STRONG_WARNING",
                     .("All Branches Hidden"),
                     .fmt(.("Every top-level branch has fewer than {threshold} cases, so the figure is blank. Lower 'Prune counts <' or disable small-node pruning to display the tree."),
-                         threshold = xprunesmaller))
+                         threshold = threshold))
             }
+        },
 
+        # The drawn tree as a scrollable SVG, no wider than the Maximum width option.
+        .treeSvg = function(results) {
+            old_decimal <- options(OutDec = ".")   # as in .drawVtree()
+            on.exit(options(old_decimal), add = TRUE)
             # Export SVG
             results1 <- tryCatch(
                 DiagrammeRsvg::export_svg(gv = results),
                 error = function(e) jmvcore::reject(.fmt(
                     .("The variable tree could not be rendered to SVG: {reason}."),
                     reason = conditionMessage(e))))
-            options(old_decimal)
 
             # Cap rendered width proportionally (downward only)
             maxwidth <- suppressWarnings(as.integer(self$options$maxwidth))
@@ -1471,21 +1482,217 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            results1 <- paste0('<div style="width: 100%; overflow-x: auto; white-space: nowrap;">',
-                               results1,
-                               '</div>')
+            paste0('<div style="width: 100%; overflow-x: auto; white-space: nowrap;">',
+                   results1,
+                   '</div>')
+        },
+
+        # The plain-language panel and the copy-ready sentence.
+        .writeInterpretation = function(combos, excluded, rules, summaries, metrics, pruned, n_vars, perc_active, all_labels, opt) {
+            interpretation <- private$.generateInterpretation(
+                small_nodes = summaries$small,
+                perc_spec_drawn = isTRUE(perc_active),
+                summarystat = opt$summarystat,
+                pattern_mode = opt$pattern_mode,
+                has_summary_drawn = summaries$drawn,
+                missing_summary = summaries$missing
+            )
+            clinical_summary <- private$.generateClinicalSummary(
+                summarystat = opt$summarystat, has_summary_drawn = summaries$drawn)
+            about_section <- private$.generateAboutSection(summarystat = opt$summarystat)
+            glossary <- private$.generateTreeGlossary()
+
+            report_sentence <- private$.generateReportSentence(
+                n_vars = n_vars,
+                observed_combinations = combos$observed,
+                final_n = nrow(excluded$data),
+                original_n = excluded$original_n,
+                excluded_n = excluded$excluded_n,
+                pruned = pruned,
+                prune_threshold = opt$prune_threshold,
+                eff_prunebelow = rules$eff_prunebelow,
+                eff_follow = rules$eff_follow,
+                all_labels = all_labels,
+                use_pattern = opt$use_pattern,
+                use_sequence = opt$use_sequence,
+                summarystat = opt$summarystat,
+                all_hidden = isTRUE(metrics$all_hidden),
+                singleton = isTRUE(metrics$min_summary_n == 1L),
+                has_summary_drawn = summaries$drawn,
+                missing_summary = summaries$missing
+            )
+            self$results$reportSentence$setContent(report_sentence)
+
+            enhanced_content <- if (metrics$all_hidden) {
+                .("All branches are hidden. Lower the minimum count to see the tree and its interpretation.")
+            } else {
+                paste(about_section, clinical_summary, interpretation, glossary, sep = "<br><br>")
+            }
+            self$results$interpretation$setContent(enhanced_content)
+        },
+
+        .noteCompletion = function(n_vars, n_cases, observed_combinations, pruned, all_hidden, opt) {
+            # Analysis completion notice (INFO) - skipped when all branches are hidden
+            # so a blank 0-node figure does not carry a misleading completion banner below
+            # the Strong warning.
+            if (!all_hidden) {
+                complete_msg <- .fmt(
+                    .('Tree built from the selected categorical variables across N={n}. Number of variables: {nvars}; combinations of them that occur in the data: {combos}.'),
+                    nvars = n_vars, n = n_cases, combos = observed_combinations)
+                if (!is.null(pruned) && pruned$nodes > 0L)
+                    complete_msg <- paste(complete_msg, .fmt(
+                        .("Branches hidden by the minimum-size setting: {hidden}."), hidden = pruned$nodes))
+                private$.addNotice('INFO', .('Analysis Complete'), complete_msg)
+            }
+
+            # Accurate Pattern / Sequence mode explanations (mutually exclusive)
+            if (opt$use_pattern && !all_hidden) {
+                private$.addNotice('INFO', .('Pattern Mode'),
+                    .('Pattern mode orders visible combinations by frequency, without directional arrows. Enable Pattern table for a tabular listing.'))
+            } else if (opt$use_sequence && !all_hidden) {
+                private$.addNotice('INFO', .('Sequence Mode'),
+                    .('Sequence mode orders visible combinations by frequency. Arrows follow the selected variable order and do not establish a time sequence in the data.'))
+            }
+        },
+
+        .run = function() {
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
+            #   analysis; each one is a method of its own, with what it needs as arguments.
+            private$.noticeList <- list()
+            private$.checking <- TRUE
+
+            # Initial check for variables
+            if (is.null(self$options$vars) || length(self$options$vars) == 0) {
+                private$.startRun()
+                private$.showWelcome()
+                return()
+            } else {
+                self$results$todo$setContent(" ")
+                self$results$todo$setVisible(FALSE)
+                self$results$text1$setVisible(TRUE)
+                self$results$reportSentence$setVisible(isTRUE(self$options$showInterpretation))
+                self$results$interpretation$setVisible(isTRUE(self$options$showInterpretation))
+            }
+
+            # Error Message - Check for empty dataset
+            if (nrow(self$data) == 0) {
+                jmvcore::reject(.('The dataset has no rows, so there is nothing to build a tree from. Check that a data file is loaded and that any row filters are not excluding every case.'))
+            }
+
+            # Read and label data
+            labeledData <- private$.labelData()
+            full_data <- labeledData$mydata
+            myvars <- labeledData$myvars
+            percvar <- labeledData$percvar
+            summaryvar <- labeledData$summaryvar
+            prunebelow <- labeledData$prunebelow
+            follow <- labeledData$follow
+            all_labels <- labeledData$all_labels
+
+            perc_level <- self$options$percvarLevel
+            perc_active <- private$.checkSelectedVariables(
+                full_data, myvars, percvar, perc_level, summaryvar, prunebelow, follow)
+
+            # Select ONLY columns that actively participate in the figure / summaries.
+            columns_to_select <- unique(c(
+                myvars,
+                if (isTRUE(perc_active)) percvar else NULL,
+                summaryvar
+            ))
+            mydata <- jmvcore::select(df = full_data, columnNames = columns_to_select)
+
+            opt <- private$.readTreeOptions()
+            excluded <- private$.excludeIncompleteCases(mydata, myvars, percvar, perc_active, summaryvar)
+            named <- private$.nameBlankCategories(excluded$data, myvars, percvar, perc_active, perc_level)
+            mydata <- named$data
+            perc_level <- named$perc_level
+            combos <- private$.countCombinations(mydata, myvars, isTRUE(self$options$excl), all_labels)
+            rules <- private$.pruneFollowRules(mydata, full_data, myvars, prunebelow, follow, all_labels)
+
+            summary_label <- if (!is.null(summaryvar)) private$.varLabel(all_labels, summaryvar) else NULL
+            perc_var_label <- if (isTRUE(perc_active)) private$.varLabel(all_labels, percvar) else NULL
+            col_scale <- private$.summaryScale(mydata, summaryvar, summary_label)
+
+            # Single-pass analysis of surviving and pruned nodes across the displayed tree
+            tree_info <- private$.analyzeTreeStructure(
+                data = mydata,
+                vars = myvars,
+                threshold = opt$prune_threshold,
+                vp = isTRUE(self$options$vp),
+                pattern = opt$pattern_mode,
+                prunebelow = rules$eff_prunebelow,
+                follow = rules$eff_follow,
+                summaryvar = summaryvar,
+                summarylocation = opt$summarylocation,
+                literal_na = combos$literal_na,
+                na_label = combos$na_label
+            )
+            pruned <- if (!is.null(opt$prune_threshold)) tree_info$pruned else NULL
+            metrics <- tree_info$metrics
+            summaries <- private$.noteSmallSummaries(metrics, summary_label, opt$summarystat)
+
+            # Pattern Table is gated on Pattern mode (matching .u.yaml enable and .r.yaml visible)
+            ptable_active <- opt$use_pattern && isTRUE(self$options$ptable)
+            private$.notePercentages(metrics, ptable_active, opt$pattern_mode, perc_active, opt$pctdigits,
+                                     n_vars = length(myvars), n_cases = nrow(mydata))
+
+            vt <- private$.buildVtreeInput(mydata, myvars, percvar, perc_active, summaryvar,
+                                           rules, combos, all_labels, opt)
+            has_node_text <- isTRUE(perc_active) || !is.null(summaryvar)
+
+            # vtree:::labelsAndLegends wraps `if (showlegend)` inside `if (showvarnames)`,
+            # so auto-enable showvarnames whenever the user ticks Legend.
+            eff_showvarnames <- isTRUE(self$options$varnames) || isTRUE(self$options$legend)
+
+            # Run vtree function
+            private$.checkpoint()
+            vtree_args <- list(
+                z = vt$data,
+                vars = vt$vars,
+                sameline = opt$sline,
+                title = vt$title,
+                horiz = opt$horizontal,
+                showvarnames = eff_showvarnames,
+                showlegend = isTRUE(self$options$legend),
+                # The legend prints marginal percentages unless told not to; follow 'Percentages'.
+                showlpct = isTRUE(self$options$pct),
+                showpct = isTRUE(self$options$pct),
+                digits = opt$pctdigits,
+                prunebelow = if (is.null(vt$prunebelow)) list() else vt$prunebelow,
+                follow = if (is.null(vt$follow)) list() else vt$follow,
+                prunesmaller = opt$prune_threshold,
+                seq = opt$use_sequence,
+                pattern = opt$use_pattern,
+                shownodelabels = isTRUE(self$options$nodelabel),
+                showcount = isTRUE(self$options$showcount),
+                vp = isTRUE(self$options$vp),
+                nodefunc = if (has_node_text) private$.nodeText,
+                nodeargs = if (has_node_text) private$.nodeTextArgs(
+                    vt, perc_active, perc_level, perc_var_label, !is.null(summaryvar), summary_label, col_scale, opt),
+                retain = if (has_node_text) unique(c(vt$perc_col, vt$sum_col)),
+                labelvar = vt$labelvar,
+                labelnode = vt$labelnode,
+                pngknit = FALSE,
+                ptable = FALSE
+            )
+            vtree_args <- c(vtree_args, private$.treeColors(opt$style, opt$palette, length(myvars), opt$pattern_mode))
+            results <- private$.drawVtree(vtree_args)
+
+            private$.noteHiddenBranches(pruned, opt$prune_threshold, opt$pattern_mode, length(myvars),
+                                        all_hidden = isTRUE(metrics$all_hidden))
+            svg <- private$.treeSvg(results)
 
             # Build Pattern Table directly from mydata (Pattern mode only)
             if (ptable_active) {
                 private$.checkpoint()
                 ptable_df <- private$.buildPatternTable(
                     data = mydata,
-                    vars = myvars1,
-                    literal_na = literal_na,
-                    na_label = na_label,
+                    vars = myvars,
+                    literal_na = combos$literal_na,
+                    na_label = combos$na_label,
                     all_labels = all_labels,
-                    pctdigits = pctdigits,
-                    threshold = xprunesmaller,
+                    pctdigits = opt$pctdigits,
+                    threshold = opt$prune_threshold,
                     vp = isTRUE(self$options$vp),
                     perc_active = isTRUE(perc_active),
                     percvar = percvar,
@@ -1493,8 +1700,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     perc_label = perc_var_label,
                     summaryvar = summaryvar,
                     summary_label = summary_label,
-                    summarystat = summarystat,
-                    digits_mode = cdigits_mode,
+                    summarystat = opt$summarystat,
+                    digits_mode = opt$cdigits_mode,
                     col_scale = col_scale,
                     lbl_mean = .("mean"),
                     lbl_sd = .("SD"),
@@ -1506,78 +1713,15 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
             #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             private$.startRun()
-            self$results$text2$setVisible(ptable_active)
             if (ptable_active)
-                private$.populatePatternTable(ptable_df, pctdigits = pctdigits)
+                private$.populatePatternTable(ptable_df, pctdigits = opt$pctdigits)
+            self$results$text1$setContent(svg)
+            if (isTRUE(self$options$showInterpretation))
+                private$.writeInterpretation(combos, excluded, rules, summaries, metrics, pruned,
+                                             length(myvars), perc_active, all_labels, opt)
 
-            # Set main content & interpretation conditionally
-            if (isTRUE(self$options$showInterpretation)) {
-                interpretation <- private$.generateInterpretation(
-                    small_nodes = small_summary_nodes,
-                    perc_spec_drawn = isTRUE(perc_active),
-                    summarystat = summarystat,
-                    pattern_mode = pattern_mode,
-                    has_summary_drawn = has_summary,
-                    missing_summary = missing_summary
-                )
-                clinical_summary <- private$.generateClinicalSummary(
-                    summarystat = summarystat, has_summary_drawn = has_summary)
-                about_section <- private$.generateAboutSection(summarystat = summarystat)
-                glossary <- private$.generateTreeGlossary()
-
-                report_sentence <- private$.generateReportSentence(
-                    n_vars = length(myvars1),
-                    observed_combinations = observed_combinations,
-                    final_n = nrow(mydata),
-                    original_n = original_n,
-                    excluded_n = excluded_n,
-                    pruned = pruned,
-                    prune_threshold = xprunesmaller,
-                    eff_prunebelow = eff_prunebelow,
-                    eff_follow = eff_follow,
-                    all_labels = all_labels,
-                    use_pattern = use_pattern,
-                    use_sequence = use_sequence,
-                    summarystat = summarystat,
-                    all_hidden = isTRUE(metrics$all_hidden),
-                    singleton = isTRUE(metrics$min_summary_n == 1L),
-                    has_summary_drawn = has_summary,
-                    missing_summary = missing_summary
-                )
-                self$results$reportSentence$setContent(report_sentence)
-
-                enhanced_content <- if (metrics$all_hidden) {
-                    .("All branches are hidden. Lower the minimum count to see the tree and its interpretation.")
-                } else {
-                    paste(about_section, clinical_summary, interpretation, glossary, sep = "<br><br>")
-                }
-                self$results$interpretation$setContent(enhanced_content)
-                self$results$text1$setContent(results1)
-            } else {
-                self$results$text1$setContent(results1)
-            }
-
-            # Analysis completion notice (INFO) - skipped when all branches are hidden
-            # so a blank 0-node figure does not carry a misleading completion banner below
-            # the Strong warning.
-            if (!isTRUE(metrics$all_hidden)) {
-                complete_msg <- .fmt(
-                    .('Tree built from the selected categorical variables across N={n}. Number of variables: {nvars}; combinations of them that occur in the data: {combos}.'),
-                    nvars = length(myvars1), n = nrow(mydata), combos = observed_combinations)
-                if (!is.null(pruned) && pruned$nodes > 0L)
-                    complete_msg <- paste(complete_msg, .fmt(
-                        .("Branches hidden by the minimum-size setting: {hidden}."), hidden = pruned$nodes))
-                private$.addNotice('INFO', .('Analysis Complete'), complete_msg)
-            }
-
-            # Accurate Pattern / Sequence mode explanations (mutually exclusive)
-            if (use_pattern && !metrics$all_hidden) {
-                private$.addNotice('INFO', .('Pattern Mode'),
-                    .('Pattern mode orders visible combinations by frequency, without directional arrows. Enable Pattern table for a tabular listing.'))
-            } else if (use_sequence && !metrics$all_hidden) {
-                private$.addNotice('INFO', .('Sequence Mode'),
-                    .('Sequence mode orders visible combinations by frequency. Arrows follow the selected variable order and do not establish a time sequence in the data.'))
-            }
+            private$.noteCompletion(length(myvars), nrow(mydata), combos$observed, pruned,
+                                    all_hidden = isTRUE(metrics$all_hidden), opt)
         },
 
         # Enhanced interpretation generation grounded in the active options

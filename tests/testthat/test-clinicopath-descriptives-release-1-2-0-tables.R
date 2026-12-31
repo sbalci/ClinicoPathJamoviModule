@@ -328,7 +328,9 @@ test_that("chisqposttest: a table with more than 500 pairs says why no pairwise 
     expect_lt(stats::chisq.test(table(d$r, d$c))$p.value, 0.05)
     expect_gt(choose(40, 2) + choose(3, 2), 500)
     res <- .rel_get("chisqposttest")(data = d, rows = "r", cols = "c")
-    text <- .rel_text(res$multipleTestingInfo$content)
+    # The reason is a native notice, not an amber box in the Multiple Testing panel.
+    text <- paste(unlist(lapply(res$.__enclos_env__$private$.items, function(item)
+        if (inherits(item, "Notice") && isTRUE(item$visible)) item$content)), collapse = " ")
     expect_match(text, "would need more than 500", fixed = TRUE)
     expect_false(grepl("insufficient data in subtables", text, fixed = TRUE))
     summary <- NULL

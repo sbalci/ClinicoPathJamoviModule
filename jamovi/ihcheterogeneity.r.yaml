@@ -9,10 +9,12 @@ items:
       type: Html
       description: Welcome screen shown when no variables selected
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): results show once the selection is complete: two
+    #   different measurements, the reference counting as one. Declared here for every item, never set in the .b.R.
     - name: interpretation
       title: Clinical Interpretation and Analysis Summary
       type: Html
-      visible: (showInterpretation)
+      visible: (showInterpretation && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       clearWith:
         - showInterpretation
         - wholesection
@@ -33,7 +35,7 @@ items:
     - name: report_sentences
       title: Copy-Ready Report Sentences
       type: Html
-      visible: (showReportSentences)
+      visible: (showReportSentences && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Pre-formatted sentences ready for clinical reports and publications
       clearWith:
         - showReportSentences
@@ -52,7 +54,7 @@ items:
     - name: assumptions
       title: Methodology & Assumptions
       type: Html
-      visible: (showAssumptions)
+      visible: (showAssumptions && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Analysis assumptions, data requirements, and methodological considerations
       clearWith:
         - showAssumptions
@@ -73,7 +75,7 @@ items:
     - name: summary
       title: Summary (Plain-Language)
       type: Html
-      visible: (showSummary)
+      visible: (showSummary && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Natural-language summary of heterogeneity analysis results
       clearWith:
         - showSummary
@@ -99,6 +101,7 @@ items:
     - name: reproducibilitytable
       title: Reproducibility Assessment
       type: Table
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Correlation and reliability metrics
       clearWith:
         - wholesection
@@ -134,6 +137,7 @@ items:
     - name: samplingbiastable
       title: Sampling Bias Analysis
       type: Table
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Systematic bias assessment between methods
       clearWith:
         - wholesection
@@ -155,47 +159,38 @@ items:
         - name: mean_diff
           title: 'Mean Difference (Region - Reference)'
           type: number
-          format: zto
         - name: ci_lower
           title: 'Lower'
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: ci_upper
           title: 'Upper'
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: loa_lower
           title: 'Lower'
           superTitle: '95% Limits of Agreement'
           type: number
-          format: zto
         - name: loa_upper
           title: 'Upper'
           superTitle: '95% Limits of Agreement'
           type: number
-          format: zto
         - name: loa_lower_lcl
           title: 'Lower'
           superTitle: '95% CI of Lower Limit'
           type: number
-          format: zto
         - name: loa_lower_ucl
           title: 'Upper'
           superTitle: '95% CI of Lower Limit'
           type: number
-          format: zto
         - name: loa_upper_lcl
           title: 'Lower'
           superTitle: '95% CI of Upper Limit'
           type: number
-          format: zto
         - name: loa_upper_ucl
           title: 'Upper'
           superTitle: '95% CI of Upper Limit'
           type: number
-          format: zto
         - name: p_value
           title: 'p-value'
           type: number
@@ -203,12 +198,10 @@ items:
         - name: effect_size
           title: 'Hedges'' g (paired)'
           type: number
-          format: zto
         - name: slope
           title: 'Slope'
           superTitle: 'Proportional Bias'
           type: number
-          format: zto
         - name: slope_p
           title: 'p-value'
           superTitle: 'Proportional Bias'
@@ -221,7 +214,7 @@ items:
     - name: variancetable
       title: Variance Component Analysis
       type: Table
-      visible: (variance_components || analysis_type:variability || analysis_type:comprehensive)
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (variance_components || analysis_type:variability || analysis_type:comprehensive))
       description: Sources of measurement variability
       clearWith:
         - variance_components
@@ -240,7 +233,6 @@ items:
         - name: variance
           title: 'Variance'
           type: number
-          format: zto
         - name: percentage
           title: Percentage
           type: number
@@ -252,7 +244,7 @@ items:
     - name: samplesizetable
       title: Sample Size for ICC Precision
       type: Table
-      visible: (sample_size_planning || analysis_type:comprehensive)
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (sample_size_planning || analysis_type:comprehensive))
       description: Cases needed to estimate the ICC with a chosen 95 percent CI width (Bonett 2002)
       clearWith:
         - sample_size_planning
@@ -288,7 +280,7 @@ items:
     - name: spatialanalysistable
       title: Spatial Heterogeneity Analysis
       type: Table
-      visible: (length(spatial_id) > 0)
+      visible: (length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Variability across spatial regions
       clearWith:
         - wholesection
@@ -313,7 +305,6 @@ items:
         - name: mean_value
           title: 'Mean Value'
           type: number
-          format: zto
         - name: cv_percent
           title: CV
           type: number
@@ -325,7 +316,7 @@ items:
     - name: compartmentComparison
       title: Compartment Heterogeneity Comparison
       type: Table
-      visible: (compareCompartments && length(spatial_id) > 0)
+      visible: (compareCompartments && length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Statistical comparison of heterogeneity metrics between compartments
       clearWith:
         - compareCompartments
@@ -348,15 +339,12 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto
         - name: ci_lower
           title: '95% CI Lower'
           type: number
-          format: zto
         - name: ci_upper
           title: '95% CI Upper'
           type: number
-          format: zto
         - name: comparison
           title: 'Comparison to Other Compartments'
           type: text
@@ -364,7 +352,7 @@ items:
     - name: compartmentTests
       title: Statistical Tests for Compartment Differences
       type: Table
-      visible: (compartmentTests && length(spatial_id) > 0)
+      visible: (compartmentTests && length(spatial_id) > 0 && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       description: Formal statistical tests comparing heterogeneity across compartments
       clearWith:
         - compartmentTests
@@ -383,7 +371,6 @@ items:
         - name: statistic
           title: 'Statistic'
           type: number
-          format: zto
         - name: df1
           title: 'df1'
           type: integer
@@ -404,7 +391,7 @@ items:
       description: Distribution comparison across regional measurements and reference (if provided)
       width: 700
       height: 500
-      visible: (show_variability_plots || analysis_type:variability || analysis_type:comprehensive)
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))
       clearWith:
         - show_variability_plots
         - wholesection
@@ -423,7 +410,7 @@ items:
       description: Coefficient of variation by case
       width: 600
       height: 400
-      visible: (show_variability_plots || analysis_type:variability || analysis_type:comprehensive)
+      visible: (length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))
       clearWith:
         - show_variability_plots
         - wholesection
@@ -443,7 +430,7 @@ items:
       description: Spatial distribution of biomarker values
       width: 600
       height: 400
-      visible: (length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))
+      visible: (length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive) && length(unique(c(biopsy1, biopsy2, biopsy3, biopsy4, biopsies))) + (length(wholesection) > 0) >= 2)
       clearWith:
         - show_variability_plots
         - wholesection

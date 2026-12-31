@@ -2666,3 +2666,310 @@ test_that("result tables are titled and the module spells cutoff and Youden's in
   }
   audit_skip_absent(absent, root)
 })
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the rows and reference columns of
+#   decisioncompare's original-data tables are laid out in .init() from the factor levels
+test_that("decisioncompare lays out the original-data tables before any row is read", {
+  testthat::skip_if_not("decisioncompare" %in% audit_loaded("decisioncompare"), "decisioncompare not in this module")
+  d <- data.frame(
+    gold = factor(rep(c("Dis", "Ok"), each = 20), levels = c("Ok", "Dis", "Unk")),
+    a = factor(rep(c("Pos", "Neg", "Pos", "Neg"), c(16, 4, 3, 17)), levels = c("Neg", "Eq", "Pos")),
+    b = factor(rep(c("Pos", "Neg", "Pos", "Neg"), c(14, 6, 5, 15)), levels = c("Neg", "Pos")))
+  make <- function(data, gold_neg = "Ok") decisioncompareClass$new(options = decisioncompareOptions$new(
+    gold = "gold", goldPositive = "Dis", goldNegative = gold_neg,
+    test1 = "a", test1Positive = "Pos", test1Negative = "Neg",
+    test2 = "b", test2Positive = "Pos", test2Negative = "Neg", excludeIndeterminate = TRUE, od = TRUE), data = data)
+
+  empty <- make(d[0, ])   # what .init() gets in jamovi: levels, no rows
+  empty$init()
+  cross <- empty$results$originalCrossTab
+  keys <- c("1_1", "1_2", "1_3", "2_1", "2_2")
+  expect_identical(as.character(unlist(cross$rowKeys)), keys)
+  expect_identical(cross$getCell(rowKey = "1_2", col = "level")$value, "Eq")
+  expect_identical(vapply(cross$columns[c("gold_1", "gold_2", "gold_3")], function(x) x$title, ""),
+                   c(gold_1 = "Ok", gold_2 = "Dis", gold_3 = "Unk"))
+  expect_equal(empty$results$goldFrequency$rowCount, 3)
+
+  full <- make(d)
+  for (i in 1:2) { full$init(); full$run() }   # a rerun adds nothing
+  cross <- full$results$originalCrossTab
+  expect_identical(as.character(unlist(cross$rowKeys)), keys)
+  expect_equal(cross$getCell(rowKey = "1_3", col = "gold_2")$value, 16L)
+  expect_equal(cross$getCell(rowKey = "1_2", col = "gold_2")$value, 0L)   # an unused level keeps its row
+  expect_equal(full$results$goldFrequency$getCell(rowKey = 2L, col = "n")$value, 20L)
+
+  # A refused run leaves the filled table on screen.
+  refused <- full$options$option("goldNegative")
+  refused$value <- "Dis"
+  expect_error(full$run())
+  expect_true(cross$visible)
+  expect_equal(cross$getCell(rowKey = "1_3", col = "gold_2")$value, 16L)
+
+  # A variable that is not a factor has its levels in its values: rows in .run().
+  text <- d; text[] <- lapply(d, as.character)
+  text <- make(text); text$init()
+  expect_equal(text$results$originalCrossTab$rowCount, 0)
+  text$run()
+  expect_equal(text$results$originalCrossTab$rowCount, 4)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): n tests give 2^n result patterns, so
+#   nogoldstandard's cross-tabulation has its rows from .init()
+test_that("nogoldstandard lays out the test cross-tabulation in .init()", {
+  testthat::skip_if_not("nogoldstandard" %in% audit_loaded("nogoldstandard"), "nogoldstandard not in this module")
+  yn <- function(x) factor(x, levels = c("Neg", "Pos"))
+  d <- data.frame(a = yn(rep(c("Pos", "Neg"), c(18, 22))), b = yn(rep(c("Pos", "Neg"), c(15, 25))),
+                  c = yn(rep(c("Neg", "Pos", "Neg"), c(4, 12, 24))))
+  make <- function(data) nogoldstandardClass$new(options = nogoldstandardOptions$new(
+    test1 = "a", test1Positive = "Pos", test2 = "b", test2Positive = "Pos", test3 = "c", test3Positive = "Pos",
+    method = "all_positive"), data = data)
+  keys <- paste0("pattern_", 1:8)
+
+  empty <- make(d[0, ]); empty$init()
+  expect_identical(as.character(unlist(empty$results$crosstab$rowKeys)), keys)
+  expect_identical(empty$results$crosstab$getCell(rowKey = "pattern_1", col = "test_combination")$value, "")
+
+  full <- make(d)
+  for (i in 1:2) { full$init(); full$run() }
+  tab <- full$results$crosstab
+  expect_identical(as.character(unlist(tab$rowKeys)), keys)
+  n <- vapply(keys, function(k) as.numeric(tab$getCell(rowKey = k, col = "count")$value), 0)
+  expect_equal(sum(n), 40)
+  expect_false(is.unsorted(rev(n)))   # still ordered by count
+  expect_identical(tab$getCell(rowKey = "pattern_1", col = "test_combination")$value, "a-, b-, c-")
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a native notice, not an
+#   amber or red panel in decisioncompare's report, decisioncalculator's assumptions or cotest's welcome
+test_that("decisioncompare, decisioncalculator and cotest draw no warning as a coloured panel", {
+  wanted <- c("decisioncompare", "decisioncalculator", "cotest")
+  alarm <- "rgba\\((255, ?202, ?33|216, ?33, ?50|220, ?53, ?69|255, ?88, ?88|255, ?169, ?33|255, ?203, ?33)\\b|#c00"
+  done <- function(analysis) { analysis$init(); analysis$run(); analysis$results }
+
+  if ("decisioncompare" %in% audit_loaded(wanted)) {
+    yn <- function(...) factor(rep(c("Pos", "Neg", "Pos", "Neg", "Pos", "Neg"), c(...)), levels = c("Neg", "Pos"))
+    compare <- function(gold, a, b) done(decisioncompareClass$new(options = decisioncompareOptions$new(
+      gold = "gold", goldPositive = "Dis", goldNegative = "Ok",
+      test1 = "a<b", test1Positive = "Pos", test1Negative = "Neg",
+      test2 = "b", test2Positive = "Pos", test2Negative = "Neg", excludeIndeterminate = TRUE,
+      statComp = TRUE, showDescriptiveReport = TRUE, showExplanations = TRUE),
+      data = stats::setNames(data.frame(factor(gold), a, b), c("gold", "a<b", "b"))))
+    even <- rep(c("Dis", "Ok"), each = 30)
+    cases <- list(
+      "Tests Not Shown to Differ" = compare(even, yn(27, 3, 3, 27, 0, 0), yn(26, 4, 4, 26, 0, 0)),
+      "Tests Not Compared" = compare(even, yn(27, 3, 3, 27, 0, 0), yn(27, 3, 3, 27, 0, 0)),
+      # a finds every diseased case, b misses half but makes far fewer errors overall
+      "Ranking and Overall Accuracy Disagree" =
+        compare(rep(c("Dis", "Ok"), c(10, 190)), yn(10, 0, 40, 150, 0, 0), yn(5, 195, 0, 0, 0, 0)))
+    for (title in names(cases)) {
+      res <- cases[[title]]
+      expect_true(.native_notice_has(res, "WARNING", title), info = title)
+      expect_equal(sum(vapply(names(cases), function(t) .native_notice_has(res, "WARNING", t), logical(1))), 1, info = title)
+      expect_no_match(res$clinicalReport$content, "Caution:", fixed = TRUE, info = title)
+      expect_no_match(res$clinicalReport$content, alarm, info = title)
+      expect_no_match(res$aboutAnalysis$content, alarm, info = title)
+    }
+  }
+
+  if ("decisioncalculator" %in% audit_loaded(wanted)) {
+    calc <- function(TP, FP, TN, FN) done(decisioncalculatorClass$new(options = decisioncalculatorOptions$new(
+      TP = TP, FP = FP, TN = TN, FN = FN, showAbout = TRUE, fagan = TRUE), data = data.frame()))
+    few <- calc(90, 3, 97, 10); zero <- calc(45, 0, 50, 5); none <- calc(90, 20, 80, 10); inverted <- calc(20, 90, 30, 80)
+    expect_true(.native_notice_has(few, "WARNING", "Sparse cells: Very few errors were observed."))
+    expect_true(.native_notice_has(zero, "WARNING", "Estimates pinned at 0% or 100%"))
+    expect_false(.native_notice_has(none, "WARNING", "Sparse cells"))
+    expect_match(none$assumptions$content, "No obvious sparse-cell warning.", fixed = TRUE)
+    for (res in list(few, zero, none, inverted)) {
+      expect_no_match(res$assumptions$content, alarm)
+      expect_no_match(res$faganSummary$content, alarm)
+    }
+    for (res in list(few, zero)) expect_no_match(res$assumptions$content, "sparse-cell|Very few errors|zero cell")
+  }
+
+  if ("cotest" %in% audit_loaded(wanted)) {
+    res <- done(cotestClass$new(options = cotestOptions$new(preset = "hpv_pap"), data = data.frame()))
+    expect_match(res$instructions$content, "The worked examples are for demonstration only.", fixed = TRUE)
+    expect_no_match(res$instructions$content, alarm)
+    expect_true(.native_notice_has(res, "INFO", "Worked example in use"))
+  }
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): agreement's heatmap guide is one helper
+#   per section, and no method of it is over 350 lines
+test_that("agreement's heatmap guide keeps its sections in order and in helpers of its own", {
+  testthat::skip_if_not("agreement" %in% audit_loaded("agreement"), "agreement not in this module")
+  size <- vapply(agreementClass$private_methods, function(f) length(deparse(f)), integer(1))
+  expect_lt(size[[".populateAgreementHeatmapExplanation"]], 60)
+  d <- data.frame(r1 = factor(rep(c("A", "B"), 10)), r2 = factor(rep(c("A", "B", "B", "A"), 5)))
+  a <- agreementClass$new(options = agreementOptions$new(vars = c("r1", "r2"), showAgreementHeatmapGuide = TRUE), data = d)
+  a$init(); a$run()
+  html <- a$results$agreementHeatmapExplanation$content
+  heads <- regmatches(html, gregexpr("(?<=<h3>)[^<]+", html, perl = TRUE))[[1]]
+  expect_identical(heads, c("What is an Agreement Heatmap?", "Key Features", "How to Read the Heatmap",
+    "Pathology Examples", "When to Use Agreement Heatmap", "Choosing Color Schemes", "Technical Details", "References"))
+  count <- function(tag) lengths(regmatches(html, gregexpr(tag, html)))
+  for (tag in c("div", "ul", "li", "p", "table"))
+    expect_equal(count(paste0("<", tag, "[ >]")), count(paste0("</", tag, ">")), info = tag)
+})
+
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): zto is for a quantity between 0 and 1; it fixes the
+#   decimals, so a small or a large value of anything else is shown badly
+test_that("quantities that can exceed 1 do not use the zto format", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  free <- list(
+    lassologistic = c("variableImportance.importance_score"))
+  for (name in names(free)) {
+    file <- file.path(dir, paste0(name, ".r.yaml"))
+    if (!file.exists(file)) next
+    formats <- list()
+    visit <- function(item) {
+      for (col in item$columns) formats[[paste(item$name, col$name, sep = ".")]] <<- paste0("", col$format)
+      if (!is.null(item$template)) visit(item$template)
+      if (is.null(names(item$items))) for (child in item$items) if (is.list(child)) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+    expect_true(all(free[[name]] %in% names(formats)), info = name)
+    expect_false(any(grepl("zto", unlist(formats[free[[name]]]))), info = name)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): a Label heads a group of controls; it never repeats
+#   a single one. A Label that ends with a period is a sentence of guidance.
+test_that("no panel label repeats its only control", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir), "requires source tree")
+  words <- function(x) setdiff(sub("s$", "", regmatches(tolower(x), gregexpr("[a-z]+", tolower(x)))[[1]]),
+                               c("a", "add", "an", "and", "by", "for", "in", "of", "option", "or", "plot", "selection", "setting", "show", "the", "to", "type"))
+  for (name in c("cotest", "decisioncalculator", "decisioncompare", "kappaSizeCI", "kappaSizeFixedN", "kappaSizePower", "lassologistic", "sequentialtests")) {
+    file <- file.path(dir, paste0(name, ".u.yaml"))
+    if (!file.exists(file)) next
+    options <- yaml::read_yaml(sub(".u.yaml", ".a.yaml", file, fixed = TRUE))$options
+    titles <- stats::setNames(lapply(options, function(o) o$title), vapply(options, function(o) o$name, ""))
+    controls <- function(node) c(
+      if (isTRUE(node$type %in% c("CheckBox", "TextBox", "ComboBox", "RadioButton", "LevelSelector", "Output"))) list(node),
+      unlist(lapply(node$children, controls), recursive = FALSE))
+    visit <- function(node) {
+      inside <- controls(node)
+      if (identical(node$type, "Label") && length(inside) == 1L && !grepl("[.]$", node$label)) {
+        shown <- inside[[1]]$label
+        if (is.null(shown)) shown <- titles[[inside[[1]]$name]]
+        expect_length(intersect(words(node$label), words(paste0("", shown))), 0L)
+      }
+      for (child in node$children) visit(child)
+    }
+    visit(yaml::read_yaml(file))
+  }
+  succeed()
+  title <- function(name, opt) {
+    file <- file.path(dir, paste0(name, ".a.yaml"))
+    if (file.exists(file)) Filter(function(o) identical(o$name, opt), yaml::read_yaml(file)$options)[[1]]$title
+  }
+  # the same checkbox has the same name in every analysis
+  for (name in c("decisioncompare", "kappaSizeCI", "kappaSizeFixedN", "lassologistic", "psychopdaROC"))
+    expect_true(is.null(title(name, "showExplanations")) || title(name, "showExplanations") == "Explanations", info = name)
+  for (name in c("agreement", "decisioncalculator", "decisioncompare", "lassologistic", "nogoldstandard"))
+    expect_true(is.null(title(name, "showSummary")) || title(name, "showSummary") == "Plain-language summary", info = name)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the Multi-Class ROC Summary has one row per
+#   class or pair of classes from .init(), and a level without an analyzed case keeps its row, blank and explained
+test_that("enhancedROC lays out the multi-class rows from the outcome's levels", {
+  audit_skip_unloaded("enhancedROC")
+  set.seed(7)
+  d <- data.frame(grade = factor(rep(c("Low", "Mid", "High"), each = 20), levels = c("Low", "Mid", "Never", "High")),
+                  marker = rep(c(1, 2, 3), each = 20) + rnorm(60), other = rnorm(60))
+  make <- function(data, ...) {
+    op <- utils::modifyList(list(outcome = "grade", predictors = c("marker", "other"), multiClassROC = TRUE), list(...))
+    enhancedROCClass$new(options = do.call(enhancedROCOptions$new, op), data = data)
+  }
+  table_of <- function(a) a$results$results$multiClassAUC
+  cell <- function(a, row, col) table_of(a)$getCell(rowNo = row, col = col)
+  column <- function(a, col) vapply(seq_len(table_of(a)$rowCount), function(i) as.character(cell(a, i, col)$value), "")
+
+  empty <- make(d[0, ]); empty$init()   # what .init() gets in jamovi: levels, no rows
+  labels <- paste0(rep(c("marker: ", "other: "), each = 4), c("Low", "Mid", "Never", "High"))
+  expect_identical(column(empty, "class"), labels)
+  pairs <- make(d[0, ], multiClassStrategy = "ovo", predictors = "marker"); pairs$init()
+  expect_identical(column(pairs, "class"),
+    c("Low vs Mid", "Low vs Never", "Low vs High", "Mid vs Never", "Mid vs High", "Never vs High"))
+  keys <- table_of(pairs)$rowKeys
+  pairs <- make(d, multiClassStrategy = "ovo", predictors = "marker"); pairs$init(); pairs$run()
+  expect_identical(table_of(pairs)$rowKeys, keys)
+  expect_equal(cell(pairs, 1, "auc")$value,
+    as.numeric(pROC::auc(droplevels(d$grade[1:40]), d$marker[1:40], direction = "<", quiet = TRUE)))
+  expect_identical(cell(pairs, 2, "auc")$value, "")
+
+  full <- make(d)
+  for (i in 1:2) { full$init(); full$run() }   # a rerun adds nothing
+  expect_identical(column(full, "class"), labels)
+  expect_equal(cell(full, 1, "n_positive")$value, 20)
+  for (col in c("auc", "auc_lower", "auc_upper", "n_positive", "n_negative"))
+    expect_identical(cell(full, 3, col)$value, "")
+  expect_match(cell(full, 3, "auc")$footnotes, "no analyzed cases")
+  expect_length(cell(full, 4, "auc")$footnotes, 0)
+
+  # A refused run leaves the filled table on screen.
+  positive <- full$options$option("positiveClass"); positive$value <- "Never"
+  expect_error(full$run())
+  expect_identical(column(full, "class"), labels)
+  expect_equal(cell(full, 1, "n_positive")$value, 20)
+
+  # Rows of a run that cannot compare three classes stay, with the reason.
+  d$marker[d$grade == "High"] <- NA
+  two <- make(d, predictors = "marker", positiveClass = "Low"); two$init(); two$run()
+  expect_identical(column(two, "class"), c("Low", "Mid", "Never", "High"))
+  expect_identical(unique(column(two, "auc")), "")
+  expect_match(cell(two, 1, "auc")$footnotes, "3 or more levels")
+
+  # An outcome that is not a factor has its levels in its values: rows in .run().
+  d <- transform(d, marker = other, grade = as.character(grade))
+  text <- make(d, predictors = "marker"); text$.__enclos_env__$private$.data$grade <- d$grade
+  text$init(); expect_equal(table_of(text)$rowCount, 0)
+  text$run(); expect_equal(table_of(text)$rowCount, 3)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the Outcome Coding table lists the levels of
+#   the outcome from .init(); .run() adds the count and role of each
+test_that("enhancedROC and psychopdaROC list the outcome levels before any row is read", {
+  wanted <- c("enhancedROC", "psychopdaROC")
+  d <- data.frame(status = factor(rep(c("No", "Yes"), each = 20), levels = c("No", "Yes")),
+                  marker = c(1:20, 11:30) + 0.5)
+  options <- list(
+    enhancedROC = list(outcome = "status", positiveClass = "Yes", predictors = "marker"),
+    psychopdaROC = list(classVar = "status", positiveClass = "Yes", negativeClass = "No", dependentVars = "marker"))
+  for (analysis in audit_loaded(wanted)) {
+    make <- function(data) get(paste0(analysis, "Class"))$new(
+      options = do.call(get(paste0(analysis, "Options"))$new, options[[analysis]]), data = data)
+    coding <- function(a) if (analysis == "enhancedROC") a$results$results$outcomeCoding else a$results$outcomeCoding
+    empty <- make(d[0, ]); empty$init()
+    expect_equal(coding(empty)$rowCount, 2, info = analysis)
+    expect_identical(coding(empty)$getCell(rowNo = 2, col = "level")$value, "Yes", info = analysis)
+    full <- make(d)
+    for (i in 1:2) { full$init(); full$run() }
+    expect_identical(coding(full)$rowKeys, coding(empty)$rowKeys, info = analysis)
+    expect_equal(coding(full)$getCell(rowNo = 2, col = "n")$value, 20, info = analysis)
+  }
+  audit_skip_unloaded(wanted)
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): no phase of decisioncurve's and enhancedROC's
+#   .run(), and no layer of psychopdaROC's ROC plot, is hidden in one long method
+test_that("decisioncurve, enhancedROC and psychopdaROC run and draw as a sequence of steps", {
+  wanted <- c(decisioncurve = ".run", enhancedROC = ".run", psychopdaROC = ".plotROC")
+  for (analysis in audit_loaded(names(wanted))) {
+    methods <- get(paste0(analysis, "Class"))$private_methods
+    size <- function(f) length(deparse(f))
+    entry <- methods[[wanted[[analysis]]]]
+    expect_lt(size(entry), 150)
+    steps <- unlist(regmatches(deparse(entry), gregexpr("private\\$\\.[A-Za-z]+(?=\\()", deparse(entry), perl = TRUE)))
+    called <- setdiff(unique(sub("private$", "", steps, fixed = TRUE)), ".checkpoint")
+    expect_gt(length(called), 7)
+    expect_true(all(called %in% names(methods)), info = analysis)
+  }
+  audit_skip_unloaded(names(wanted))
+})

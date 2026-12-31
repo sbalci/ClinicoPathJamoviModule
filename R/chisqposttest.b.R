@@ -1854,6 +1854,11 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             .deleteTableRows(self$results$posthocTable)
             # Set again below by whichever branch leaves the table without rows.
             self$results$posthocTable$setNote("norows", NULL)
+            self$results$pairwiseCells$setNote("norows", NULL)
+            no_pairs <- function(why) {
+                for (name in c("posthocTable", "pairwiseCells"))
+                    self$results[[name]]$setNote("norows", why, init = FALSE)
+            }
 
             # CRITICAL FIX: Check if user wants to disable post-hoc tests entirely
             # When posthoc = "none", skip all pairwise testing
@@ -1865,13 +1870,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # be a one-line change (p.adjust(p, "none") returns p unchanged) but is
             # a design decision, not a defect fix.
             if (self$options$posthoc == "none") {
-                # Display post-hoc disabled guidance in multipleTestingInfo panel
+                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a message is a native notice
+                #   like every other one of this analysis, never an amber or red box in a panel.
                 message_text <- .("You selected 'None' for the post-hoc method, so no pairwise comparisons were performed. Pairwise comparisons without p-value adjustment are not offered. Select Bonferroni, Holm or FDR to run pairwise tests with a multiple-testing correction.")
-                self$results$multipleTestingInfo$setContent(
-                    paste0("<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border: 1px solid #f5c6cb; color: inherit;'>",
-                          "<strong>", .("Post-hoc Testing Disabled:"), "</strong> ",
-                          message_text,
-                          "</div>"))
+                private$.addNotice("INFO", "", paste(.("Post-hoc Testing Disabled:"), message_text))
                 # Visibility is declared in the .r.yaml
                 # (visible: (posthoc:bonferroni || posthoc:holm || posthoc:fdr)),
                 # so the table is gated by the option itself rather than by a
@@ -1884,30 +1886,25 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             overall_significant <- chiSqTest$omnibus_p < self$options$sig
 
             if (!overall_significant) {
-                # Display omnibus-gate guidance in multipleTestingInfo panel
                 message_text <- sprintf(
                     if (identical(chiSqTest$omnibus_method, "chisq"))
                         .("The overall chi-square test is not significant (p = %s \u2265 %g). This analysis's policy is to run pairwise comparisons only after a significant overall test. A non-significant overall result does not establish that all groups are equivalent or rule out prespecified contrasts with an appropriate multiple-testing correction.")
                     else
                         .("The overall Fisher's exact test is not significant (p = %s \u2265 %g). This analysis's policy is to run pairwise comparisons only after a significant overall test. A non-significant overall result does not establish that all groups are equivalent or rule out prespecified contrasts with an appropriate multiple-testing correction."),
                     format.pval(chiSqTest$omnibus_p, digits = 3), self$options$sig)
-                self$results$multipleTestingInfo$setContent(
-                    paste0("<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffc107; color: inherit;'>",
-                          "<strong>", .("Post-hoc Testing Not Performed:"), "</strong> ",
-                          message_text,
-                          "</div>"))
+                private$.addNotice("INFO", "", paste(.("Post-hoc Testing Not Performed:"), message_text))
                 if (isTRUE(self$options$showDetailedTables)) {
                     self$results$detailedComparisons$setContent(
                         paste0("<div style='padding: 12px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #6c757d; color: inherit;'>",
                                .("Detailed pairwise sub-tables are not shown because the overall test was not statistically significant."),
                                "</div>"))
                 }
-                # The table stays visible and empty, with the explanation above it.
-                # Hiding it here made visibility a function of the PREVIOUS run's
+                # Both tables stay visible and empty, with the explanation in the notice.
+                # Hiding one here made visibility a function of the PREVIOUS run's
                 # data: the pane collapsed and re-expanded as the user nudged the
                 # significance level across the omnibus p-value. The note says why
-                # it has no rows, so the header is not left standing unexplained.
-                self$results$posthocTable$setNote("norows", .("No pairwise comparisons were run because the overall test is not significant; see Multiple Testing Information above."), init = FALSE)
+                # there are no rows, so the header is not left standing unexplained.
+                no_pairs(.("No pairwise comparisons were run because the overall test is not significant."))
                 return(invisible(NULL))
             }
 
@@ -1962,10 +1959,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else if (!is.null(fisher_notice)) {
                     self$results$multipleTestingInfo$setContent(as.character(fisher_notice))
                 } else {
-                    # Authoritatively rewrite the panel on EVERY run. Without this
-                    # final else, a "Post-hoc Testing Not Performed" message written
-                    # on an earlier run stayed on screen above a fully populated
-                    # pairwise table once the user raised the significance level.
+                    # Authoritatively rewrite the panel on EVERY run, so nothing an
+                    # earlier run wrote stays above the pairwise table.
                     self$results$multipleTestingInfo$setContent("<div></div>")
                 }
 
@@ -2080,7 +2075,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         private$.fillCells(cells, pair$subtable, pair$expected, pair = pair)
                     }
                     private$.noteCellLimit(cells, sum(sizes))
-                    cells$setVisible(TRUE)
                     detailed_html <- private$.createDetailedComparisonHTML(pairwise_results, rows, cols)
                     self$results$detailedComparisons$setContent(detailed_html)
                 }
@@ -2089,15 +2083,16 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # table is left visible: this is a failure state, not an
                 # option-driven one, and hiding it makes the results pane
                 # collapse and re-expand while the user picks variables.
+                two_by_two <- nrow(contTable) < 3 && ncol(contTable) < 3
                 empty_message <- if (private$.pairwiseComparisonCount(contTable) > 500)
                     .("Pairwise comparisons were not run because this table would need more than 500 of them. Combine sparse levels, or group a continuous variable into a few categories, and run the analysis again.")
-                else if (nrow(contTable) < 3 && ncol(contTable) < 3)
-                    .("A 2x2 table has no pairwise sub-comparisons. Splitting either variable into a pair of levels reproduces the whole table, so the overall test reported above is already the only comparison there is. The residuals analysis shows which cells the association comes from.")
+                else if (two_by_two)
+                    .("A 2x2 table has no pairwise sub-comparisons. Splitting either variable into a pair of levels reproduces the whole table, so the overall test is already the only comparison there is. The residuals analysis shows which cells the association comes from.")
                 else
                     .("No valid pairwise comparisons could be performed. This may be due to insufficient data in subtables or table structure.")
-                self$results$multipleTestingInfo$setContent(
-                    paste0("<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; color: inherit;'>", empty_message, "</div>"))
-                self$results$posthocTable$setNote("norows", .("No pairwise comparisons could be made for this table; see Multiple Testing Information above."), init = FALSE)
+                # A 2x2 table has nothing to compare; the other two leave out what was asked for.
+                private$.addNotice(if (two_by_two) "INFO" else "WARNING", "", empty_message)
+                no_pairs(.("No pairwise comparisons could be made for this table; the notice above the results says why."))
                 if (isTRUE(self$options$showDetailedTables)) {
                     self$results$detailedComparisons$setContent(
                         paste0("<div style='padding: 12px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #6c757d; color: inherit;'>",
@@ -2350,7 +2345,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .deleteTableRows(self$results[[name]])
                 self$results[[name]]$setNote("displayLimit", NULL)
             }
-            self$results$pairwiseCells$setVisible(FALSE)
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options alone show or hide this table.
+            self$results$pairwiseCells$setNote("norows", NULL)
             self$results$posthocTable$setNote("sparse", NULL)
             self$results$posthocTable$setNote("phici", NULL)
             self$results$posthocTable$setNote("twolevel", NULL)
@@ -2599,6 +2595,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             
             # Handle post-hoc testing (reuses shared pairwise_results)
             private$.handlePostHocTesting(chiSqTest, contTable, rows, cols, pairwise_results)
+            # The panel holds text only for some results; without any it would be a heading over nothing.
+            info <- self$results$multipleTestingInfo
+            info$setVisible(!identical(info$content, "<div></div>"))
             
             # Detailed comparison tables are handled within post-hoc testing
             # No separate call needed as it's integrated into .handlePostHocTesting()
@@ -2683,30 +2682,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         
         # Display assumptions check results
         .displayAssumptionsCheck = function(assumptions, chiSqTest) {
-            # Translucent tints, not opaque pastels: each composites over white to
-            # exactly the old colour in the light theme, and tints instead of
-            # replacing the background in the dark theme, where an opaque pastel with
-            # no foreground colour left this whole panel light-on-light.
-            warning_colors <- list(
-                none = "rgba(33, 162, 64, 0.19)",
-                mild = "rgba(255, 202, 33, 0.23)",
-                moderate = "rgba(255, 202, 33, 0.4)",
-                severe = "rgba(216, 33, 50, 0.18)"
-            )
+            # Neutral: the warnings themselves are native notices (.assumptionNotices()). A translucent
+            # tint, not an opaque pastel, so the text stays readable in the dark theme.
+            style <- "padding: 15px; background-color: rgba(138, 155, 172, 0.06); color: inherit; border-left: 4px solid #6c757d; margin: 10px 0;"
 
-            border_colors <- list(
-                none = "#c3e6cb",
-                mild = "#ffeaa7",
-                moderate = "#fdcb6e",
-                severe = "#dc3545"
-            )
-            
-            style <- sprintf(
-                "padding: 15px; background-color: %s; color: inherit; border-left: 4px solid %s; margin: 10px 0;",
-                warning_colors[[assumptions$warning_level]],
-                border_colors[[assumptions$warning_level]]
-            )
-            
             title_text <- if (assumptions$warning_level == "none") {
                 .("Assumptions check: All conditions met")
             } else {

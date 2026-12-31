@@ -339,8 +339,9 @@ test_that("C25/C26: numerical stability under large offset, NaN/Inf handling, an
 test_that("C21/C22/C29: sample-size and missingness guard boundaries and repeated-call determinism", {
   # Oracle: exact inequality boundaries N<10, N<30, >20%, >50% and deterministic repeatability.
   expect_match(.native_notice_text(.val_tableone(data.frame(x = 1:9), "x")), "Very small final sample")
-  expect_match(.val_plain(.val_tableone(data.frame(x = 1:10), "x")$assumptions$content), "Small final sample")
-  expect_match(.val_plain(.val_tableone(data.frame(x = 1:29), "x")$assumptions$content), "Small final sample")
+  expect_match(.native_notice_text(.val_tableone(data.frame(x = 1:10), "x")), "Small final sample")
+  expect_match(.native_notice_text(.val_tableone(data.frame(x = 1:29), "x")), "Small final sample")
+  expect_no_match(.native_notice_text(.val_tableone(data.frame(x = 1:30), "x")), "Small final sample")
   expect_match(.val_plain(.val_tableone(data.frame(x = 1:30), "x")$assumptions$content), "Data Quality Check")
 
   d <- .val_tiny_fixture()

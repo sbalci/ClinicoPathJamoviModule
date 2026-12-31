@@ -52,11 +52,8 @@ children:
             name: alpha
             format: number
             enable: (penalty:elasticnet)
-      - type: Label
-        label: Lambda Selection
-        children:
-          - type: ComboBox
-            name: lambda
+      - type: ComboBox
+        name: lambda
       - type: Label
         label: Cross-validation
         children:

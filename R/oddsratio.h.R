@@ -267,7 +267,7 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=800,
                 height=600,
                 renderFun=".plot_nomogram",
-                visible="(showNomogram && !usePenalized)",
+                visible="(showNomogram && !usePenalized && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)",
                 clearWith=list(
                     "explanatory",
                     "outcome",
@@ -281,7 +281,7 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Diagnostic Contingency Table",
                 rows=0,
                 columns=list(),
-                visible="(showNomogram)",
+                visible="(showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)",
                 clearWith=list(
                     "explanatory",
                     "outcome",

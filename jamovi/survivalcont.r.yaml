@@ -206,15 +206,12 @@ items:
           - name: hr
             title: 'HR'
             type: number
-            format: zto
           - name: ci_lower
             title: 'Lower'
             type: number
-            format: zto
           - name: ci_upper
             title: 'Upper'
             type: number
-            format: zto
           - name: pvalue
             title: 'p'
             type: number
@@ -279,7 +276,6 @@ items:
         - name: person_time
           title: "Person-Time"
           type: number
-          format: zto
         - name: rate
           title: "Incidence Rate"
           type: number
@@ -287,12 +283,10 @@ items:
           title: "Lower"
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: rate_ci_upper
           title: "Upper"
           superTitle: '95% CI'
           type: number
-          format: zto
       clearWith:
         - rate_multiplier
         - time_intervals
@@ -377,25 +371,20 @@ items:
         - name: rmst
           title: "RMST"
           type: number
-          format: zto
         - name: se
           title: "SE"
           type: number
-          format: zto
         - name: ci_lower
           title: "Lower"
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: ci_upper
           title: "Upper"
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: tau
           title: "Time Horizon (τ)"
           type: number
-          format: zto
       clearWith:
         - rmst_analysis
         - rmst_tau
@@ -485,15 +474,12 @@ items:
         - name: martingale
           title: "Martingale"
           type: number
-          format: zto
         - name: deviance
           title: "Deviance"
           type: number
-          format: zto
         - name: score
           title: "Score"
           type: number
-          format: zto
       clearWith:
         - residual_diagnostics
         - contexpl
@@ -526,11 +512,9 @@ items:
         - name: event_time
           title: "Event Time"
           type: number
-          format: zto
         - name: residual
           title: "Schoenfeld Residual"
           type: number
-          format: zto
       clearWith:
         - residual_diagnostics
         - contexpl
@@ -865,7 +849,6 @@ items:
         - name: 'time'
           title: "Time"
           type: number
-          format: zto
         - name: n.risk
           title: "Number at Risk"
           type: integer
@@ -1376,7 +1359,6 @@ items:
         - name: time_point
           title: "Time"
           type: number
-          format: zto
         - name: n_risk
           title: "N at Risk"
           type: integer

@@ -482,7 +482,7 @@ Single selection from predefined options.
 **Rules for the titles** (2026-12-29 jjstatsplot [MEDIUM]):
 
 - A title is a choice in words. `bonferroni`, `everything`, `parametric` and `none` are arguments of an R function; write
-  "Bonferroni", "All comparisons", "Parametric (Welch's t-test)", "No correction". `check_raw_choices` (WARN).
+  "Bonferroni", "All comparisons", "Parametric (Welch's t-test)", "No correction". `check_raw_choices` (**FAIL**).
 - Two choices that give the same result say so: "Robust (same chi-squared test)", "False discovery rate (same as
   Benjamini-Hochberg)".
 - No divider lines. `title: "--- Prism ---"` is an ordinary entry that a user can select, and the code then receives

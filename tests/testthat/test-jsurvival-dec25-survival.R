@@ -65,7 +65,8 @@ test_that("age standardization needs person-time in every age band with events",
     )$ageStandardizationTable
     for (times in list(rep(0, nrow(d)), ifelse(d$age == 40, 0, d$t))) {
       tab <- rates(transform(d, t = times))
-      expect_equal(nrow(tab$asDF), 0L)
+      # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+      expect_true(all(is.na(tab$asDF[-1])))
       expect_true("support" %in% names(tab$notes))
     }
     expect_true(all(is.finite(rates(d)$asDF$smr)))
@@ -76,7 +77,8 @@ test_that("calibration cannot use the survival time via the spline predictor", {
   d <- dec25_km_data()
   res <- dec25_km_run(d, calibration_curves = TRUE, rcs_analysis = TRUE, rcs_variable = "t")
   expect_true(all(is.na(res$calibrationTable$asDF$value)))
-  expect_equal(nrow(res$calibrationGroupTable$asDF), 0L)
+  expect_true(all(is.na(res$calibrationGroupTable$asDF[-1])))
+  expect_true("unavailable" %in% names(res$calibrationGroupTable$notes))
   expect_null(res$calibrationPlot$state)
   expect_true("unavailable" %in% names(res$calibrationTable$notes))
   expect_equal(nrow(res$coxTable$asDF), 2L)
@@ -160,7 +162,8 @@ test_that("a divergent calibration model cannot grade apparent performance", {
   res <- dec25_km_run(d, calibration_curves = TRUE)
   expect_true(all(is.na(res$calibrationTable$asDF$value)))
   expect_true("unavailable" %in% names(res$calibrationTable$notes))
-  expect_equal(nrow(res$calibrationGroupTable$asDF), 0L)
+  expect_true(all(is.na(res$calibrationGroupTable$asDF[-1])))
+  expect_true("unavailable" %in% names(res$calibrationGroupTable$notes))
   expect_null(res$calibrationPlot$state)
 })
 

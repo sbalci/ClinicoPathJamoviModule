@@ -407,34 +407,34 @@ test_that("S3-3: decisioncombine heatmap colors exact-zero ratios at low pole an
     expect_false(grepl("have no estimate with a confidence interval", notices_zo, fixed = TRUE))
 })
 
-# ---- S3-4: decisioncalculator assumptions panel tailored to .diagRatioRules -
+# ---- S3-4: decisioncalculator zero-cell notice tailored to .diagRatioRules -
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the zero-cell warning is a native
+#   notice (its title says whether a correction was applied), not an amber box in the assumptions panel
 
-test_that("S3-4: decisioncalculator assumptions panel claims Haldane-Anscombe only when applied", {
+test_that("S3-4: decisioncalculator claims a continuity correction only when one was applied", {
     ns <- .r117_ns()
+    calc <- function(...) ns$decisioncalculator(..., showAbout = TRUE)
+    expect_zero_cell <- function(res, corrected) {
+        expect_identical(.native_notice_has(res, "WARNING", "Continuity correction applied: "), corrected)
+        expect_identical(.native_notice_has(res, "WARNING", "Zero cell in the table: "), !corrected)
+        expect_true(.native_notice_has(res, "WARNING", "Estimates pinned at 0% or 100%"))
+        expect_false(grepl("Haldane-Anscombe|zero cell", .r117_text(res$assumptions$content)))
+    }
 
     # TP = 0, FP = 1, FN = 10, TN = 99: LR+ and DOR are "zero", LR- is "raw" (no "corrected")
-    r_zero <- ns$decisioncalculator(TP = 0, FP = 1, FN = 10, TN = 99, showAbout = TRUE)
-    a_zero <- .r117_text(r_zero$assumptions$content)
-    expect_false(grepl("Haldane-Anscombe", a_zero, fixed = TRUE))
-    expect_match(a_zero, "reported as exactly 0 without point-estimate correction", fixed = TRUE)
+    r_zero <- calc(TP = 0, FP = 1, FN = 10, TN = 99)
+    expect_zero_cell(r_zero, corrected = FALSE)
 
     # TP = 1, FP = 0, FN = 99, TN = 1: LR+ and DOR are "undefined", LR- is "raw" (no "corrected")
-    r_undef <- ns$decisioncalculator(TP = 1, FP = 0, FN = 99, TN = 1, showAbout = TRUE)
-    a_undef <- .r117_text(r_undef$assumptions$content)
-    expect_false(grepl("Haldane-Anscombe", a_undef, fixed = TRUE))
-    expect_match(a_undef, "left blank as not estimable", fixed = TRUE)
+    r_undef <- calc(TP = 1, FP = 0, FN = 99, TN = 1)
+    expect_zero_cell(r_undef, corrected = FALSE)
+    expect_true(.native_notice_has(r_undef, "WARNING", "so it is left blank"))
 
     # TP = 45, FP = 0, FN = 5, TN = 50: LR+ and DOR are "corrected"
-    r_corr <- ns$decisioncalculator(TP = 45, FP = 0, FN = 5, TN = 50, showAbout = TRUE)
-    a_corr <- .r117_text(r_corr$assumptions$content)
-    expect_match(a_corr, "Haldane-Anscombe continuity correction (+0.5) was applied only to ratios", fixed = TRUE)
-    expect_false(grepl("reported as exactly 0", a_corr, fixed = TRUE))
+    expect_zero_cell(calc(TP = 45, FP = 0, FN = 5, TN = 50), corrected = TRUE)
 
     # TP = 50, FP = 5, FN = 0, TN = 45: DOR is "corrected", LR- is "zero"
-    r_both <- ns$decisioncalculator(TP = 50, FP = 5, FN = 0, TN = 45, showAbout = TRUE)
-    a_both <- .r117_text(r_both$assumptions$content)
-    expect_match(a_both, "Haldane-Anscombe continuity correction", fixed = TRUE)
-    expect_match(a_both, "reported as exactly 0 without point-estimate correction", fixed = TRUE)
+    expect_zero_cell(calc(TP = 50, FP = 5, FN = 0, TN = 45), corrected = TRUE)
 })
 
 # ---- S3-5: sequentialtests sensitivity analysis plot range [0.001, 0.999] --

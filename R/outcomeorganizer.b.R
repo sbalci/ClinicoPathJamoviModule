@@ -124,9 +124,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .init = function() {
             # Multistate coding has four states and its own panel, not an event/censored recode.
-            if (identical(self$options$analysistype, "multistate"))
-                self$results$eventRecodeTable$setVisible(FALSE)
-            else
+            if (!identical(self$options$analysistype, "multistate"))
                 .initEventRecodeTable(self$results$eventRecodeTable, self$options)
             # Initialize table structures
             if (self$options$outputTable) {

@@ -343,18 +343,15 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="CI Lower", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="CI Upper", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="P-value", 
@@ -384,18 +381,15 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="std_error", 
                         `title`="Std. Error", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="z_value", 
                         `title`="Z Value", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="P-value", 
@@ -423,8 +417,7 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="q_statistic", 
                         `title`="Q Statistic", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -442,8 +435,7 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="tau_squared", 
                         `title`="\u03C4\u00B2", 
-                        `type`="number", 
-                        `format`="zto"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="metaregression",
@@ -471,30 +463,25 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="std_error", 
                         `title`="Std. Error", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower", 
                         `type`="number", 
-                        `format`="zto", 
                         `superTitle`="Confidence interval"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper", 
                         `type`="number", 
-                        `format`="zto", 
                         `superTitle`="Confidence interval"),
                     list(
                         `name`="z_value", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="P-value", 
@@ -522,8 +509,7 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="statistic", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="P-value", 

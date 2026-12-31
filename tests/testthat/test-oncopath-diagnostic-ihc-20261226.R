@@ -77,8 +77,9 @@ local({
     r <- ClinicoPath::ihcheterogeneity(d, wholesection = "ref", biopsy1 = "a",
       spatial_id = "group", compareCompartments = TRUE, compartmentTests = TRUE)
     expect_match(.native_notice_text(r), "Ordinal score")
-    expect_equal(r$compartmentTests$rowCount, 0)
-    expect_match(r$compartmentTests$notes$ordinal_cv$note, "ordinal")
+    # The three test rows stay, blank, with the reason as a footnote (2026-12-31).
+    expect_true(all(is.na(r$compartmentTests$asDF$p_value)))
+    expect_match(.footnotes(r$compartmentTests), "ordinal")
     expect_false("cv_bands" %in% names(r$compartmentComparison$notes))
     expect_false("cv_bands" %in% names(r$spatialanalysistable$notes))
   })

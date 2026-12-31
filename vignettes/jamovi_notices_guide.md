@@ -3251,7 +3251,7 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
 ### Round 13 additions (2026-12-29 jjstatsplot [MEDIUM])
 
 - **An amber or red panel is a notice drawn by hand.** It does not matter that the item is called "Clinical Summary" or
-  "Diagnostics". The gate used to look at item names; `check_warning_boxes` (WARN) looks for warning colours in the
+  "Diagnostics". The gate used to look at item names; `check_warning_boxes` (**FAIL**) looks for warning colours in the
   HTML that a method builds. The reviewed build had 17 such methods, although every analysis already used notices.
 - **Sort each message by its reader.** A problem in the data is a notice. A caveat about one table is a note under
   that table. Instructions belong in the Interpretation Guide. A summary stays Html without a coloured box.

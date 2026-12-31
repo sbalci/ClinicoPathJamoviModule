@@ -805,52 +805,28 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 self$results$variancetable$addRow(
                     rowKey = r, values = private$.tableValues(list(component = variance_components[r])))
 
-            private$.syncOutputVisibility()
+            if (self$options$showGlossary) private$.populateGlossary()
+            private$.layoutCompartmentRows()
         },
 
-        .syncOutputVisibility = function() {
-            has_regional <- private$.hasRegionalMeasurement()
-            has_regional <- has_regional && (!is.null(self$options$wholesection) ||
-                length(unique(c(self$options$biopsy1, self$options$biopsy2,
-                    self$options$biopsy3, self$options$biopsy4, self$options$biopsies))) >= 2)
-
-            # Set conditional visibility based on options and analysis type.
-            # Until a regional measurement is selected only the welcome panel
-            # shows (empty tables and plot frames used to sit beneath it).
-            analysis_type <- self$options$analysis_type
-            self$results$interpretation$setVisible(has_regional && self$options$showInterpretation)
-            self$results$reproducibilitytable$setVisible(has_regional)
-            self$results$samplingbiastable$setVisible(has_regional)
-            show_plots <- has_regional && (self$options$show_variability_plots ||
-                         analysis_type == "variability" ||
-                         analysis_type == "comprehensive")
-
-            self$results$biopsyplot$setVisible(show_plots)
-            self$results$variabilityplot$setVisible(show_plots)
-            self$results$spatialplot$setVisible(
-                show_plots && !is.null(self$options$spatial_id)
-            )
-
-            # Sample-size planning (ICC precision) works in both designs.
-            show_sample_size <- has_regional && (self$options$sample_size_planning || analysis_type == "comprehensive")
-            show_variance <- has_regional && (self$options$variance_components ||
-                           analysis_type == "variability" ||
-                           analysis_type == "comprehensive")
-            self$results$samplesizetable$setVisible(show_sample_size)
-            self$results$variancetable$setVisible(show_variance)
-            self$results$spatialanalysistable$setVisible(has_regional && !is.null(self$options$spatial_id))
-            self$results$compartmentComparison$setVisible(
-                has_regional && self$options$compareCompartments && !is.null(self$options$spatial_id))
-            self$results$compartmentTests$setVisible(
-                has_regional && self$options$compartmentTests && !is.null(self$options$spatial_id))
-            # Filled in .run(): empty until a regional measurement is selected.
-            self$results$report_sentences$setVisible(has_regional && self$options$showReportSentences)
-            self$results$assumptions$setVisible(has_regional && self$options$showAssumptions)
-
-            self$results$summary$setVisible(has_regional && self$options$showSummary)
-            self$results$glossary$setVisible(self$options$showGlossary)
-            if (self$options$showGlossary) {
-                private$.populateGlossary()
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per level of the Spatial Region
+        #   ID, laid out in .init(); .run() only fills them, and a compartment that is too small keeps a blank row.
+        .layoutCompartmentRows = function() {
+            regions <- private$.compartmentLevels()
+            if (length(regions) == 0) return()
+            .layoutRows(self$results$spatialanalysistable, regions,
+                        lapply(regions, function(region) list(region = private$.cellSafe(region))))
+            if (self$options$compareCompartments) {
+                metrics <- private$.compartmentMetrics()
+                rows <- expand.grid(metric = names(metrics), region = regions, stringsAsFactors = FALSE)
+                .layoutRows(self$results$compartmentComparison, paste(rows$metric, rows$region, sep = "|"),
+                            Map(function(metric, region) list(metric = metrics[[metric]], compartment = private$.cellSafe(region)),
+                                rows$metric, rows$region))
+            }
+            if (self$options$compartmentTests) {
+                tests <- private$.compartmentTestLabels()
+                .layoutRows(self$results$compartmentTests, names(tests),
+                            lapply(tests, function(label) list(test_type = label)))
             }
         },
 
@@ -868,6 +844,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 .deleteTableRows(table)
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
+            private$.layoutCompartmentRows()
             self$results$biopsyplot$setState(NULL)
             self$results$variabilityplot$setState(NULL)
             self$results$spatialplot$setState(NULL)
@@ -1010,7 +987,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             private$.checking <- FALSE
 
             private$.clearRunResults()
-            private$.syncOutputVisibility()
             private$.renderNotices()
             # Unset Variable options cannot be tested reliably with a leading `!`
             # in r.yaml (the expression is silently treated as always visible).
@@ -1077,20 +1053,22 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 study_design = study_design
             )
 
-            # No case has a CV (e.g. every value is 0): the variability plot would
-            # stay visible and empty.
-            if (!any(!is.na(private$.repro_stats$case_cv))) {
-                self$results$variabilityplot$setVisible(FALSE)
-                if (self$options$show_variability_plots || self$options$analysis_type %in% c("variability", "comprehensive"))
-                    private$.addNotice("INFO", .("Variability plot not drawn"),
-                        .("No case has a computable coefficient of variation (every case mean is zero or near zero), so the variability plot is not shown."))
-            }
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide what is visible
+            #   (`visible:` in the .r.yaml). A plot the data cannot fill stays without an image, and a notice says why.
+            show_plots <- self$options$show_variability_plots ||
+                self$options$analysis_type %in% c("variability", "comprehensive")
+            if (show_plots && !any(!is.na(private$.repro_stats$case_cv)))
+                private$.addNotice("INFO", .("Variability plot not drawn"),
+                    .("No case has a computable coefficient of variation (every case mean is zero or near zero), so the variability plot is not shown."))
 
             # The spatial plot covers the compartments the tables cover; with
             # fewer than two of them there is nothing to draw.
-            if (!is.null(spatial_regions)) {
+            if (show_plots && !is.null(spatial_regions)) {
                 groups <- private$.compartments(spatial_regions)
-                if (length(groups$keep) < 2) self$results$spatialplot$setVisible(FALSE)
+                if (length(groups$keep) < 2)
+                    private$.addNotice("INFO", .("Spatial plot not drawn"), sprintf(
+                        .("Spatial analysis needs at least 2 compartments with %d or more cases each; the Spatial Region ID variable supplies %d."),
+                        groups$min_n, length(groups$keep)))
             }
 
             private$.generateHeterogeneityPlots(whole_section, biopsy_data, spatial_regions, study_design)
@@ -2160,6 +2138,34 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                  else NULL)
         },
 
+        # The compartments that have rows: every level, in the order set in jamovi.
+        # A blank label is a missing compartment.
+        .compartmentLevels = function() {
+            spatial_id <- self$options$spatial_id
+            if (is.null(spatial_id) || !(spatial_id %in% names(self$data))) return(character(0))
+            lv <- levels(as.factor(self$data[[spatial_id]]))
+            lv[!is.na(lv) & nzchar(trimws(lv))]
+        },
+
+        .compartmentMetrics = function() {
+            c(list(icc = .("ICC(2,1) - absolute agreement"), cv = .("Within-case CV (%)")),
+              if (!is.null(self$options$wholesection)) list(bias = .("Mean Bias (mean of regions - reference)")))
+        },
+
+        .compartmentTestLabels = function() {
+            list(cv = .("Kruskal-Wallis test (per-case CV)"),
+                 cv_spread = .("Brown-Forsythe test (spread of per-case CV)"),
+                 level = .("Kruskal-Wallis test (per-case means)"))
+        },
+
+        # Why a compartment keeps blank cells.
+        .notAnalyzedText = function(region, groups) {
+            if (region %in% groups$keep)
+                return(.("Not analyzed: no other compartment has enough cases to compare with."))
+            .fmt(.("Not analyzed: {n} usable case(s), fewer than the minimum of {min_n}."),
+                 n = sum(groups$labels == region, na.rm = TRUE), min_n = groups$min_n)
+        },
+
         # Cases without a Spatial Region ID are left out of every compartment
         # output; the count is stated where it happens.
         .missingCompartmentNote = function(table, groups) {
@@ -2169,18 +2175,15 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .analyzeSpatialHeterogeneity = function(whole_section, biopsy_data, spatial_regions) {
-            # Clear first: jamovi re-runs .run() on data-cell edits WITHOUT
-            # firing clearWith, so uncleared addRow() calls duplicate rows.
             spatial_table <- self$results$spatialanalysistable
-            .deleteTableRows(spatial_table)
 
             groups <- private$.compartments(spatial_regions)
             private$.missingCompartmentNote(spatial_table, groups)
-            if (!is.null(groups$skipped)) {
-                spatial_table$setNote("skipped_regions", private$.noteSafe(sprintf(
-                    .("Compartments with fewer than %d cases are not analyzed: %s."),
-                    groups$min_n, groups$skipped)))
-            }
+            analyzed <- if (length(groups$keep) >= 2) groups$keep
+            for (region in setdiff(private$.compartmentLevels(), analyzed))
+                .blankRow(spatial_table, region,
+                          list(region = private$.cellSafe(region), n_cases = sum(groups$labels == region, na.rm = TRUE)),
+                          "region", private$.notAnalyzedText(region, groups))
             if (length(groups$keep) < 2) {
                 spatial_table$setNote("too_few_regions", sprintf(
                     .("Spatial analysis needs at least 2 compartments with %d or more cases each; the Spatial Region ID variable supplies %d."),
@@ -2190,8 +2193,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
 
             has_reference <- !is.null(whole_section)
             cv_thr <- self$options$cv_threshold
-            for (i in seq_along(groups$keep)) {
-                region <- groups$keep[i]
+            for (region in groups$keep) {
                 mask <- !is.na(groups$labels) & groups$labels == region
                 region_ws <- if (has_reference) whole_section[mask] else NULL
                 region_bd <- biopsy_data[mask, , drop = FALSE]
@@ -2209,7 +2211,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     if (region_cv <= cv_thr / 2) .("Low") else
                     if (region_cv <= cv_thr) .("Moderate") else .("High")
 
-                spatial_table$addRow(rowKey = i, values = private$.tableValues(list(
+                spatial_table$setRow(rowKey = region, values = private$.tableValues(list(
                     region = private$.cellSafe(region),
                     n_cases = as.integer(sum(mask)),
                     n_cv = as.integer(sum(!is.na(case_cvs))),
@@ -3297,7 +3299,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 htmltools::htmlEscape(paste(c(correlation_sentence, metrics$inverse_text, icc_sentence, variability_sentence, bias_sentence, loa_sentence, quality_sentence), collapse = " ")),
                 "</p>",
                 "<h4>", .("Clinical Interpretation:"), "</h4>",
-                "<p style='font-family: monospace; background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-left: 4px solid #ffc107;'>",
+                "<p style='font-family: monospace; background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-left: 4px solid rgba(138, 155, 172, 0.85);'>",
                 htmltools::htmlEscape(clinical_sentence),
                 "</p>",
                 "</div>",
@@ -3368,7 +3370,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
 
             self$results$interpretation$setContent(
                 if (isTRUE(self$options$showInterpretation)) interpretation else "")
-            self$results$interpretation$setVisible(isTRUE(self$options$showInterpretation))
             self$results$report_sentences$setContent(report_sentences)
             self$results$assumptions$setContent(
                 if (isTRUE(self$options$showAssumptions)) private$.generateAssumptionsContent(metrics) else "")
@@ -3633,7 +3634,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 "<ul style='margin: 5px 0; padding-left: 20px; line-height: 1.6;'>",
                 agreement_sentence, variability_sentence, correlation_sentence,
                 "</ul></div>",
-                "<div style='background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid #ffc107;'>",
+                "<div style='background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 15px; border-radius: 6px; margin: 15px 0; border-left: 4px solid rgba(138, 155, 172, 0.85);'>",
                 "<h4 style='color: inherit; margin-top: 0;'> ", .("Interpretation:"), "</h4>",
                 "<p style='margin: 0; line-height: 1.6;'>", interpretation, "</p></div>",
                 "<div style='text-align: center; margin-top: 15px; font-size: 14px; color: inherit;'>",
@@ -3699,17 +3700,18 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .compareCompartments = function(whole_section, biopsy_data, spatial_regions) {
-            # Clear first: jamovi re-runs .run() on data-cell edits WITHOUT
-            # firing clearWith, so uncleared addRow() calls duplicate rows.
             comp_table <- self$results$compartmentComparison
-            .deleteTableRows(comp_table)
 
             groups <- private$.compartments(spatial_regions)
             private$.missingCompartmentNote(comp_table, groups)
-            if (!is.null(groups$skipped)) {
-                comp_table$setNote("skipped", private$.noteSafe(sprintf(
-                    .("Compartments with fewer than %d cases are not compared: %s."), groups$min_n, groups$skipped)))
-            }
+            metrics <- private$.compartmentMetrics()
+            blank_metric <- function(metric, region, note)
+                .blankRow(comp_table, paste(metric, region, sep = "|"),
+                          list(metric = metrics[[metric]], compartment = private$.cellSafe(region)), "compartment", note)
+            analyzed <- if (length(groups$keep) >= 2) groups$keep
+            for (region in setdiff(private$.compartmentLevels(), analyzed))
+                for (metric in names(metrics))
+                    blank_metric(metric, region, private$.notAnalyzedText(region, groups))
             if (length(groups$keep) < 2) {
                 comp_table$setNote("too_few", sprintf(
                     .("A comparison needs at least 2 compartments with %d or more cases each."), groups$min_n))
@@ -3769,7 +3771,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         sprintf("%s: %s", g, paste(stats_by[[g]]$icc_dropped, collapse = ", ")), ""), collapse = "; "))))
 
             band <- function(x) if (x <= cv_thr / 2) 1L else if (x <= cv_thr) 2L else 3L
-            row_key <- 1
             for (region in names(stats_by)) {
                 st <- stats_by[[region]]
                 others <- stats_by[names(stats_by) != region]
@@ -3802,17 +3803,15 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                                 collapse = "; ")
                         }
                     }
-                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        metric = .("ICC(2,1) - absolute agreement"), compartment = private$.cellSafe(region),
+                    comp_table$setRow(rowKey = paste("icc", region, sep = "|"), values = private$.tableValues(list(
+                        metric = metrics$icc, compartment = private$.cellSafe(region),
                         value = a$value, ci_lower = a$lower, ci_upper = a$upper,
                         comparison = private$.cellSafe(comparison))))
-                    row_key <- row_key + 1
                 } else {
-                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        metric = .("ICC(2,1) - absolute agreement"), compartment = private$.cellSafe(region),
+                    comp_table$setRow(rowKey = paste("icc", region, sep = "|"), values = private$.tableValues(list(
+                        metric = metrics$icc, compartment = private$.cellSafe(region),
                         value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
                         comparison = .("Not estimable - see note"))))
-                    row_key <- row_key + 1
                 }
 
                 # CV: compared by the user's CV bands with EACH other compartment,
@@ -3842,11 +3841,12 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             if (length(lower)) sprintf(.("Lower CV band than %s"), paste(lower, collapse = ", "))),
                             collapse = "; ")
                     }
-                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        metric = .("Within-case CV (%)"), compartment = private$.cellSafe(region),
+                    comp_table$setRow(rowKey = paste("cv", region, sep = "|"), values = private$.tableValues(list(
+                        metric = metrics$cv, compartment = private$.cellSafe(region),
                         value = st$cv, ci_lower = NA_real_, ci_upper = NA_real_,
                         comparison = private$.cellSafe(comparison))))
-                    row_key <- row_key + 1
+                } else {
+                    blank_metric("cv", region, .("No case in this compartment has a computable coefficient of variation."))
                 }
 
                 # Bias: sign and size relative to the reference mean. The label
@@ -3865,17 +3865,15 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     } else {
                         sprintf(.("%+.1f%% of the reference mean (other compartments: %+.1f%%)"), b$rel, mean(other_rel))
                     }
-                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        metric = .("Mean Bias (mean of regions - reference)"), compartment = private$.cellSafe(region),
+                    comp_table$setRow(rowKey = paste("bias", region, sep = "|"), values = private$.tableValues(list(
+                        metric = metrics$bias, compartment = private$.cellSafe(region),
                         value = b$mean_diff, ci_lower = b$ci[1], ci_upper = b$ci[2],
                         comparison = comparison)))
-                    row_key <- row_key + 1
                 } else if (has_reference) {
-                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        metric = .("Mean Bias (mean of regions - reference)"), compartment = private$.cellSafe(region),
+                    comp_table$setRow(rowKey = paste("bias", region, sep = "|"), values = private$.tableValues(list(
+                        metric = metrics$bias, compartment = private$.cellSafe(region),
                         value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
                         comparison = .("Too few cases with every selected region"))))
-                    row_key <- row_key + 1
                 }
             }
             if (has_reference)
@@ -3889,10 +3887,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .performCompartmentTests = function(whole_section, biopsy_data, spatial_regions) {
-            # Clear first: jamovi re-runs .run() on data-cell edits WITHOUT
-            # firing clearWith, so uncleared addRow() calls duplicate rows.
             test_table <- self$results$compartmentTests
-            .deleteTableRows(test_table)
+            labels <- private$.compartmentTestLabels()
+            blank_tests <- function(keys, note) for (key in keys)
+                .blankRow(test_table, key, list(test_type = labels[[key]]), "test_type", note)
 
             groups <- private$.compartments(spatial_regions)
             private$.missingCompartmentNote(test_table, groups)
@@ -3901,14 +3899,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     .("Compartments with fewer than %d cases are not tested: %s."), groups$min_n, groups$skipped)))
             }
             if (length(groups$keep) < 2) {
-                test_table$setNote("too_few", sprintf(
+                blank_tests(names(labels), sprintf(
                     .("Tests need at least 2 compartments with %d or more cases each."), groups$min_n))
                 return()
             }
 
             # Neither per-case means nor CVs have a defensible scale for ordinal codes.
             if (isTRUE(private$.ordinal)) {
-                test_table$setNote("ordinal_cv", .("Compartment tests were omitted because the measurements appear ordinal or coarsely binned. Compare category distributions or agreement instead."))
+                blank_tests(names(labels), .("Compartment tests were omitted because the measurements appear ordinal or coarsely binned. Compare category distributions or agreement instead."))
                 return()
             }
 
@@ -3959,15 +3957,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 mean_groups <- c(mean_groups, rep(region, length(case_means)))
             }
 
-            row_key <- 1
-            add_failed <- function(label, e) {
-                test_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                    test_type = label, statistic = NA_real_, df1 = NA_integer_, df2 = NA_integer_, p_value = NA_real_,
+            add_failed <- function(key, e) {
+                test_table$setRow(rowKey = key, values = private$.tableValues(list(
+                    test_type = labels[[key]], statistic = NA_real_, df1 = NA_integer_, df2 = NA_integer_, p_value = NA_real_,
                     interpretation = sprintf(.("Could not compute: %s"), conditionMessage(e)))))
             }
-            add_tied <- function(label, text) {
-                test_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                    test_type = label, statistic = NA_real_, df1 = NA_integer_, df2 = NA_integer_, p_value = NA_real_,
+            add_tied <- function(key, text) {
+                test_table$setRow(rowKey = key, values = private$.tableValues(list(
+                    test_type = labels[[key]], statistic = NA_real_, df1 = NA_integer_, df2 = NA_integer_, p_value = NA_real_,
                     interpretation = text)))
             }
 
@@ -3985,15 +3982,15 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             #    shown before compared the SPREAD of CVs and the mean LEVEL of the
             #    biomarker, neither of which answers that question.
             if (length(unique(cv_groups)) >= 2) {
-                label <- .("Kruskal-Wallis test (per-case CV)")
+                key <- "cv"
                 res <- tryCatch(stats::kruskal.test(cv_values, factor(cv_groups)), error = function(e) e)
                 # All values tied (every case agrees exactly, or an all-zero marker):
                 # kruskal.test returns NaN without an error, and the NaN used to
                 # reach if() below and abort the whole analysis.
-                if (inherits(res, "error")) add_failed(label, res) else if (!is.finite(res$p.value))
-                    add_tied(label, .("All per-case CVs are identical, so no test is possible.")) else
-                    test_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        test_type = label, statistic = unname(res$statistic),
+                if (inherits(res, "error")) add_failed(key, res) else if (!is.finite(res$p.value))
+                    add_tied(key, .("All per-case CVs are identical, so no test is possible.")) else
+                    test_table$setRow(rowKey = key, values = private$.tableValues(list(
+                        test_type = labels[[key]], statistic = unname(res$statistic),
                         df1 = as.integer(res$parameter), df2 = NA_integer_, p_value = res$p.value,
                         interpretation = if (res$p.value < 0.05 && levels_differ)
                             .("Per-case CV differs between compartments, but so does the mean level (per-case means test); a CV depends on the level, so this can reflect the level difference rather than a difference in heterogeneity")
@@ -4001,7 +3998,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             .("Per-case CV differs between compartments: at least one compartment is more heterogeneous than another")
                         else
                             .("No difference in per-case CV between compartments was detected; this does not establish that they are equally heterogeneous"))))
-                row_key <- row_key + 1
             }
 
             # 2. Brown-Forsythe (median-centred Levene) on per-case CV: whether
@@ -4009,7 +4005,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             #    formula.tools is loaded (via logistf) its as.character.formula
             #    method makes oneway.test reject every formula for the session.
             if (length(unique(cv_groups)) >= 2 && length(cv_values) > length(unique(cv_groups))) {
-                label <- .("Brown-Forsythe test (spread of per-case CV)")
+                key <- "cv_spread"
                 res <- tryCatch({
                     med <- tapply(cv_values, cv_groups, stats::median)
                     abs_dev <- abs(cv_values - med[cv_groups])
@@ -4028,39 +4024,37 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     }
                 }, error = function(e) e)
                 if (inherits(res, "error")) {
-                    add_failed(label, res)
+                    add_failed(key, res)
                 } else if (identical(res$kind, "equal_spread")) {
-                    add_tied(label, .("All per-case CVs are equally spread within compartments, so no test is possible."))
+                    add_tied(key, .("All per-case CVs are equally spread within compartments, so no test is possible."))
                 } else if (identical(res$kind, "zero_within_var")) {
-                    add_tied(label, .("Within-compartment spread of absolute deviations is zero (distinct constant spreads across compartments), so the F-test is undefined."))
+                    add_tied(key, .("Within-compartment spread of absolute deviations is zero (distinct constant spreads across compartments), so the F-test is undefined."))
                 } else {
                     tbl <- res$tbl
                     p <- tbl[["Pr(>F)"]][1]
-                    test_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        test_type = label, statistic = tbl[["F value"]][1],
+                    test_table$setRow(rowKey = key, values = private$.tableValues(list(
+                        test_type = labels[[key]], statistic = tbl[["F value"]][1],
                         df1 = as.integer(tbl[["Df"]][1]), df2 = as.integer(tbl[["Df"]][2]), p_value = p,
                         interpretation = if (is.finite(p) && p < 0.05)
                             .("The spread of per-case CVs differs between compartments (unequal variance of heterogeneity); this does not by itself mean one compartment is more heterogeneous on average")
                         else
                             .("No difference in the spread of per-case CVs between compartments was detected; this does not establish that they are the same"))))
                 }
-                row_key <- row_key + 1
             }
 
             # 3. Biomarker LEVEL by compartment: Kruskal-Wallis on per-case means.
             if (length(unique(mean_groups)) >= 2) {
-                label <- .("Kruskal-Wallis test (per-case means)")
+                key <- "level"
                 res <- means_res
-                if (inherits(res, "error")) add_failed(label, res) else if (!is.finite(res$p.value))
-                    add_tied(label, .("All per-case means are identical, so no test is possible.")) else
-                    test_table$addRow(rowKey = row_key, values = private$.tableValues(list(
-                        test_type = label, statistic = unname(res$statistic),
+                if (inherits(res, "error")) add_failed(key, res) else if (!is.finite(res$p.value))
+                    add_tied(key, .("All per-case means are identical, so no test is possible.")) else
+                    test_table$setRow(rowKey = key, values = private$.tableValues(list(
+                        test_type = labels[[key]], statistic = unname(res$statistic),
                         df1 = as.integer(res$parameter), df2 = NA_integer_, p_value = res$p.value,
                         interpretation = if (res$p.value < 0.05)
                             .("Significant difference in per-case mean biomarker levels across compartments")
                         else
                             .("No significant difference in per-case mean biomarker levels detected across compartments; this does not establish that the distributions are the same"))))
-                row_key <- row_key + 1
             }
 
             # Independence is an assumption the data layout cannot show: centre and
@@ -4085,7 +4079,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     .("Compartments with fewer than %d cases that have every measurement are not in the CV tests: %s."),
                     groups$min_n, paste(cv_small, collapse = ", "))))
             if (length(unique(cv_groups)) < 2)
-                test_table$setNote("cv_untested", .("No CV test: fewer than 2 compartments have cases with every measurement and a computable CV."))
+                blank_tests(c("cv", "cv_spread"), .("No CV test: fewer than 2 compartments have cases with every measurement and a computable CV."))
             if (n_no_cv > 0) {
                 test_table$setNote("no_cv", sprintf(
                     .("%d case(s) with a mean near zero have no CV and are not in the CV tests."), n_no_cv))

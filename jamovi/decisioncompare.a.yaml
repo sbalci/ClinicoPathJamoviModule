@@ -440,7 +440,7 @@ options:
             2013) or asymptotic (chi-squared without continuity correction).
 
     - name: showSummary
-      title: "Summary"
+      title: Plain-language summary
       type: Bool
       default: false
       description:

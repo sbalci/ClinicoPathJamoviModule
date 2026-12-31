@@ -364,18 +364,15 @@ lassocoxResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="coefficient", 
                         `title`="Penalized Coefficient", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="hazardRatio", 
                         `title`="Penalized Hazard Ratio", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="importance", 
                         `title`="Scale-Adjusted Magnitude |beta| x SD", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "outcome",
                     "outcomeLevel",
@@ -644,8 +641,7 @@ lassocoxResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="importance_score", 
                         `title`="Scale-Adjusted Magnitude |beta| x SD", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="selection_frequency", 
                         `title`="Path Inclusion Proportion", 
@@ -689,13 +685,11 @@ lassocoxResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="aic", 
                         `title`="Apparent AIC", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="log_likelihood", 
                         `title`="Apparent Log-Likelihood", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "showModelComparison",
                     "outcome",

@@ -81,6 +81,30 @@ items:
           - plot_missing_patterns
           - plot_data_types
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): counts belong in a native Table
+    - name: visualCounts
+      title: Visual Analysis Counts
+      type: Table
+      rows: 0
+      visible: (length(vars) > 0 && (plot_data_overview || plot_missing_patterns || plot_data_types))
+      columns:
+        - name: check
+          title: Check
+          type: text
+          combineBelow: true
+        - name: measure
+          title: Measure
+          type: text
+        - name: count
+          title: Count
+          type: integer
+      clearWith:
+          - vars
+          - plot_data_overview
+          - plot_missing_patterns
+          - plot_data_types
+          - missing_threshold_visual
+
     - name: text
       title: Data Quality Summary
       type: Html

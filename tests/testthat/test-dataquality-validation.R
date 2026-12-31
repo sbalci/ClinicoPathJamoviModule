@@ -357,13 +357,10 @@ test_that("C17: plot_data_types Type Detection Results accounts for Date and log
   skip_if_not_installed("visdat")
   dqt <- as.data.frame(ClinicoPath::dataquality_test)
   res <- dq_run(dqt, vars = names(dqt), plot_data_types = TRUE)
-  txt <- dq_strip(res$text$content)
-  m <- regexec(
-    "Character variables: ([0-9]+).*Numeric variables: ([0-9]+).*Factor variables: ([0-9]+).*Date/Time variables: ([0-9]+).*Logical variables: ([0-9]+)",
-    txt
-  )
-  g <- regmatches(txt, m)[[1]]
-  expect_identical(sum(as.integer(g[2:6])), ncol(dqt))
+  counts <- res$visualCounts$asDF
+  counts <- counts[counts$check == "Data Types", ]
+  expect_equal(nrow(counts), 5L)
+  expect_equal(sum(counts$count), ncol(dqt))
 })
 
 test_that("C19: small-sample recommendations do not prescribe predictor counts from total N/10 (conflating N with EPV)", {

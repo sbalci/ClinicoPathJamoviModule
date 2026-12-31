@@ -127,7 +127,7 @@ swimmerplot_glossary_html <- function(self) {
 #' @noRd
 swimmerplot_about_html <- function(self) {
     paste0(
-        "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-left: 4px solid #ffc107; border-radius: 8px; margin: 15px 0; font-family: system-ui, -apple-system, sans-serif; color: inherit;'>",
+        "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-left: 4px solid rgba(138, 155, 172, 0.85); border-radius: 8px; margin: 15px 0; font-family: system-ui, -apple-system, sans-serif; color: inherit;'>",
         "<h3 style='color: inherit; margin-top: 0;'>", .("About Swimmer Plot Analysis"), "</h3>",
 
         "<div style='margin: 15px 0;'>",

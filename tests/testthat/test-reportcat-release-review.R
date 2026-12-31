@@ -64,13 +64,13 @@ test_that("the sparse-category warning counts observed categories only", {
   # "3 categories with <5 cases. Consider combining rare categories."
   # Empty categories cannot be combined.
   f <- factor(rep(c("A", "B"), each = 30), levels = c("A", "B", "C", "D", "E"))
-  guidance <- as.character(reportcat(data = data.frame(g = f), vars = "g")$assumptions$content)
-  expect_false(grepl("Consider combining rare categories", guidance))
+  guidance <- .native_notice_text(reportcat(data = data.frame(g = f), vars = "g"))
+  expect_false(grepl("Fewer than 5 contributing rows", guidance, fixed = TRUE))
 
   # but genuinely rare observed categories are still flagged
   f2 <- factor(c(rep("A", 30), rep("B", 30), "C", "D"))
-  guidance2 <- as.character(reportcat(data = data.frame(g = f2), vars = "g")$assumptions$content)
-  expect_match(guidance2, "2 of 4 observed categories with fewer than 5 contributing rows")
+  guidance2 <- .native_notice_text(reportcat(data = data.frame(g = f2), vars = "g"))
+  expect_match(guidance2, "Fewer than 5 contributing rows in at least one category of g", fixed = TRUE)
 })
 
 test_that("counts and percentages match a hand-computed frequency table", {

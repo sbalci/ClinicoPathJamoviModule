@@ -87,17 +87,14 @@ children:
                 format: number
                 enable: (preset:custom && !indep)
 
-  - type: Label
-    label: Disease Prevalence
+  - type: LayoutBox
+    margin: large
     children:
-      - type: LayoutBox
-        margin: large
-        children:
-          - type: TextBox
-            name: prevalence
-            label: 'Prevalence (0.001–0.999)'
-            format: number
-            enable: (preset:custom)
+      - type: TextBox
+        name: prevalence
+        label: 'Disease prevalence (0.001–0.999)'
+        format: number
+        enable: (preset:custom)
 
   - type: CollapseBox
     label: Display Options

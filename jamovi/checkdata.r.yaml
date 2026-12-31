@@ -10,9 +10,12 @@ items:
       clearWith:
         - var
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide what is shown,
+    #   here and not with setVisible() in .run(), so a refused run leaves every table in place.
     - name: qualityText
       title: Quality Assessment Summary
       type: Preformatted
+      visible: (var)
       clearWith:
         - var
         - showOutliers
@@ -27,6 +30,7 @@ items:
     - name: missingVals
       title: Missing Data Analysis
       type: Table
+      visible: (var)
       clearWith:
         - var
       rows: 0
@@ -44,7 +48,7 @@ items:
     - name: noOutliers
       title: "Outlier Detection (Consensus: >=2 methods)"
       type: Html
-      visible: (showOutliers)
+      visible: (length(var) > 0 && showOutliers)
       clearWith:
         - var
         - showOutliers
@@ -54,7 +58,7 @@ items:
       title: "Outlier Detection (Consensus: >=2 methods)"
       type: Table
       description: "Shows outliers detected by at least 2 of the capable methods that ran (requires at least 4 complete values): Z-score (|z|>3, mathematically unreachable below n = 11 by Shiffler's bound), IQR (1.5x IQR rule), Modified Z-score (MAD-based |M|>3.5, unavailable when MAD is zero). Points flagged by only 1 method are not shown, except below n = 10 or when fewer than 2 capable methods remain, where single-method flags are shown, labeled informative-only in the table title and excluded from the quality grade."
-      visible: (showOutliers)
+      visible: (length(var) > 0 && showOutliers)
       clearWith:
         - var
         - showOutliers
@@ -90,7 +94,7 @@ items:
       title: "Outlier Detection Method Summary (Heuristic)"
       type: Table
       description: "Summary of each outlier detection method. These are heuristic approaches; consider skewness and sample size when interpreting."
-      visible: (showOutliers)
+      visible: (length(var) > 0 && showOutliers)
       clearWith:
         - var
         - showOutliers
@@ -113,7 +117,7 @@ items:
     - name: distribution
       title: Distribution Analysis
       type: Table
-      visible: (showDistribution)
+      visible: (length(var) > 0 && showDistribution)
       clearWith:
         - var
         - showDistribution
@@ -134,7 +138,7 @@ items:
     - name: duplicates
       title: Duplicate Values
       type: Table
-      visible: (showDuplicates)
+      visible: (length(var) > 0 && showDuplicates)
       clearWith:
         - var
         - showDuplicates
@@ -154,7 +158,7 @@ items:
     - name: patterns
       title: Data Patterns
       type: Table
-      visible: (showPatterns)
+      visible: (length(var) > 0 && showPatterns)
       clearWith:
         - var
         - showPatterns
@@ -178,7 +182,7 @@ items:
     - name: naturalSummary
       title: Natural-Language Summary
       type: Html
-      visible: (showSummary)
+      visible: (length(var) > 0 && showSummary)
       clearWith:
         - var
         - showSummary
@@ -190,7 +194,7 @@ items:
     - name: aboutAnalysis
       title: About This Analysis
       type: Html
-      visible: (showAbout)
+      visible: (length(var) > 0 && showAbout)
       clearWith:
         - var
         - showAbout
@@ -198,7 +202,7 @@ items:
     - name: caveatsAssumptions
       title: Caveats & Assumptions
       type: Html
-      visible: (showCaveats)
+      visible: (length(var) > 0 && showCaveats)
       clearWith:
         - var
         - showCaveats

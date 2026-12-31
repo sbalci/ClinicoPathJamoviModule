@@ -822,8 +822,7 @@ lassologisticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="importance_score", 
                         `title`="Importance Score", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="selection_frequency", 
                         `title`="Path Inclusion Proportion", 

@@ -99,7 +99,7 @@ options:
                   alpha level for significance testing
 
     - name: excl
-      title: Missing-value exclusion (always applied)
+      title: Missing values always excluded
       type: Bool
       default: true
       description: >

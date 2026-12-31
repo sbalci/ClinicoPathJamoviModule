@@ -162,10 +162,15 @@ test_that("CV tests between compartments use cases with every measurement (R32)"
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", biopsy3 = "b3", biopsy4 = "b4",
                spatial_id = "comp", compartmentTests = TRUE)
     expect_match(notes_of(res$compartmentTests), "The CV tests use only the cases with every measurement", fixed = TRUE)
-    # Invasive has no complete case, so no CV test can compare it
-    tests <- res$compartmentTests$asDF
-    expect_false(any(grepl("per-case CV", tests$test_type, fixed = TRUE)))
-    expect_match(notes_of(res$compartmentTests), "No CV test", fixed = TRUE)
+    # Invasive has no complete case, so no CV test can compare it: the CV rows stay blank, with the reason
+    table <- res$compartmentTests
+    tests <- table$asDF
+    cv_rows <- grepl("per-case CV", tests$test_type, fixed = TRUE)
+    expect_equal(sum(cv_rows), 2)
+    expect_true(all(is.na(tests$statistic[cv_rows])) && all(is.na(tests$p_value[cv_rows])))
+    for (key in c("cv", "cv_spread"))
+        expect_match(paste(unlist(lapply(table$columns, function(x) table$getCell(rowKey = key, col = x$name)$footnotes)), collapse = " "),
+                     "No CV test", fixed = TRUE)
     # with complete cases in both compartments the statistic is the complete-case one
     d2 <- d; d2[1:8, c("b2", "b3", "b4")] <- m[1:8, 2:4]
     res2 <- ihc(d2, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", biopsy3 = "b3", biopsy4 = "b4",

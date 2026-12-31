@@ -139,15 +139,12 @@ children:
                 name: calculatedtime
                 enable: (tint)
                 label: Calculated survival time
-      - type: Label
-        label: Time Unit of the Analysis
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: timetypeoutput
-                label: Time type in output
+          - type: ComboBox
+            name: timetypeoutput
+            label: Time type in output
       - type: Label
         label: Landmark Analysis
         children:

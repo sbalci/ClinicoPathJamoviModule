@@ -174,19 +174,19 @@ options:
       title: 'Input time type (e.g., YYYY-MM-DD)'
       type: List
       options:
-        - title: ymdhms
+        - title: 'YYYY-MM-DD HH:MM:SS'
           name: ymdhms
-        - title: ymd
+        - title: 'YYYY-MM-DD'
           name: ymd
-        - title: ydm
+        - title: 'YYYY-DD-MM'
           name: ydm
-        - title: mdy
+        - title: 'MM-DD-YYYY (or MM/DD/YYYY)'
           name: mdy
-        - title: myd
+        - title: 'MM-YYYY-DD'
           name: myd
-        - title: dmy
+        - title: 'DD-MM-YYYY (or DD/MM/YYYY)'
           name: dmy
-        - title: dym
+        - title: 'DD-YYYY-MM'
           name: dym
       default: ymd
       description:
@@ -197,13 +197,13 @@ options:
       title: Time Type in Output
       type: List
       options:
-        - title: days
+        - title: Days
           name: days
-        - title: weeks
+        - title: Weeks
           name: weeks
-        - title: months
+        - title: Months
           name: months
-        - title: years
+        - title: Years
           name: years
       default: months
       description: >-
@@ -429,13 +429,13 @@ options:
       title: Median survival line
       type: List
       options:
-        - title: none
+        - title: None
           name: none
-        - title: horizontal
+        - title: Horizontal
           name: h
-        - title: vertical
+        - title: Vertical
           name: v
-        - title: both
+        - title: Horizontal and vertical
           name: hv
       default: none
       description:

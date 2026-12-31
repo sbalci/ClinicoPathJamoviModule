@@ -9,7 +9,7 @@ items:
       title: Observed-time cumulative incidence and follow-up support
       type: Table
       rows: 0
-      visible: (cif_all_causes && multievent && analysistype:compete)
+      visible: (cif_all_causes && multievent && analysistype:compete && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       clearWith:
           - cif_all_causes
           - show_followup_support
@@ -59,7 +59,6 @@ items:
         - name: time
           title: "Time"
           type: number
-          format: zto
         - name: cause
           title: "State / event"
           type: text
@@ -95,7 +94,7 @@ items:
       title: 'Outcome Recode'
       type: Table
       rows: 0
-      visible: (showExplanations)
+      visible: (showExplanations && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       clearWith:
           - outcome
           - outcomeLevel
@@ -392,7 +391,6 @@ items:
         - name: 'time'
           title: "Time"
           type: number
-          format: zto
         - name: n.risk
           title: "Number at Risk"
           type: integer
@@ -502,7 +500,6 @@ items:
         - name: person_time
           title: "Person-Time"
           type: number
-          format: zto
         - name: rate
           title: "Crude Event Rate"
           type: number
@@ -604,7 +601,7 @@ items:
       # the heading never contradicts what is drawn. .run() re-asserts both
       # visibilities from the recode, which also catches a 0/1/2 outcome
       # arriving with multievent = FALSE (outcomeorganizer hand-off).
-      visible: (sc && (!multievent || analysistype:overall || analysistype:cause || analysistype:dfs))
+      visible: (sc && (!multievent || analysistype:overall || analysistype:cause || analysistype:dfs) && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       clearWith:
           - sc
           - endplot
@@ -647,7 +644,7 @@ items:
       refs:
           - AalenJohansen1978
           - AustinLeeFine2016
-      visible: (sc && multievent && analysistype:compete)
+      visible: (sc && multievent && analysistype:compete && length(outcome) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       clearWith:
           - sc
           - endplot
@@ -827,7 +824,6 @@ items:
         - name: time
           title: "Time"
           type: number
-          format: zto
         - name: hazard
           title: "Hazard Rate"
           type: number

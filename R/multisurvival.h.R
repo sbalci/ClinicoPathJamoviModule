@@ -1045,7 +1045,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="survMetricsSummary",
                 title="",
-                visible="(show_survmetrics && showSummaries)",
+                visible="(show_survmetrics && showSummaries && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "use_stratify",
                     "stratvar",
@@ -1077,7 +1077,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 width=600,
                 height=450,
                 renderFun=".plotSurvMetrics",
-                visible="(show_survmetrics && survmetrics_show_plots)",
+                visible="(show_survmetrics && survmetrics_show_plots && !(use_stratify && length(stratvar) > 0))",
                 refs="riskRegression",
                 clearWith=list(
                     "use_stratify",
@@ -1122,8 +1122,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="person_time", 
                         `title`="Person-Time", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="rate", 
                         `title`="Incidence Rate", 
@@ -1306,8 +1305,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="chisq", 
                         `title`="Chi-square", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -1321,7 +1319,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="cox_ph",
                 title="Proportional Hazards Diagnostics",
-                visible="(ph_cox)",
+                visible=FALSE,
                 clearWith=list(
                     "explanatory",
                     "contexpl",
@@ -1823,7 +1821,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 width=600,
                 height=450,
                 renderFun=".plot_adj",
-                visible="(ac)",
+                visible="(ac && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 refs="survminer",
                 clearWith=list(
                     "ac",
@@ -1862,7 +1860,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 height=600,
                 requiresData=TRUE,
                 renderFun=".plot_nomogram",
-                visible="(showNomogram)",
+                visible="(showNomogram && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "showNomogram",
                     "explanatory",
@@ -1891,7 +1889,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="nomogram_display",
                 title="Nomogram Scoring Guide",
-                visible="(showNomogram)",
+                visible="(showNomogram && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "showNomogram",
                     "cutp",
@@ -1921,7 +1919,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="nomogramPoints",
                 title="Input Variables",
                 rows=0,
-                visible="(showNomogram)",
+                visible="(showNomogram && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "showNomogram",
                     "cutp",
@@ -1965,7 +1963,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="nomogramRisk",
                 title="Risk Prediction",
                 rows=0,
-                visible="(showNomogram)",
+                visible="(showNomogram && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "showNomogram",
                     "cutp",
@@ -2039,7 +2037,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="adjustedSurvTable",
                 title="Adjusted Probability at Timepoints",
                 rows=0,
-                visible="(ac && ac_summary)",
+                visible="(ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 columns=list(
                     list(
                         `name`="strata", 
@@ -2133,7 +2131,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="adjustedMedianTable",
                 title="Adjusted Median Time to Event",
                 rows=0,
-                visible="(ac && ac_summary)",
+                visible="(ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 columns=list(
                     list(
                         `name`="factor", 
@@ -2223,7 +2221,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="adjustedCoxTable",
                 title="Adjusted Model Results",
                 rows=0,
-                visible="(ac && ac_summary)",
+                visible="(ac && ac_summary && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 columns=list(
                     list(
                         `name`="Variable", 
@@ -2331,7 +2329,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="adjustedCoxPHTable",
                 title="Proportional Hazards Test (Adjusted Cox)",
                 rows=0,
-                visible="(ac && ac_summary && ph_cox)",
+                visible="(ac && ac_summary && ph_cox && length(adjexplanatory) > 0 && length(outcome) > 0 && (length(explanatory) > 0 || length(contexpl) > 0) && ((!tint && length(elapsedtime) > 0) || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 refs="survival",
                 clearWith=list(
                     "ac",
@@ -2368,8 +2366,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="chisq", 
                         `title`="Chi-square", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -2383,7 +2380,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="adjustedCoxPH",
                 title="Proportional Hazards Test (Adjusted Cox)",
-                visible="(ac && ac_summary && ph_cox)",
+                visible=FALSE,
                 clearWith=list(
                     "ac",
                     "ac_summary",
@@ -2525,7 +2522,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="nomogramExplanation",
                 title="Understanding Nomograms",
-                visible="(showNomogram && showExplanations)",
+                visible="(showNomogram && showExplanations && !(use_stratify && length(stratvar) > 0))",
                 clearWith=list(
                     "showNomogram",
                     "explanatory",

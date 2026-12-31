@@ -30,6 +30,8 @@ cotestClass <- if (requireNamespace("jmvcore"))
             },
 
             .init = function() {
+                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): teaching text has a neutral box;
+                #   the warning about a worked example in use is the native notice in .run()
                 # Add welcome instructions
                 # The leading newline is layout, not message: keeping it out of the msgid
                 # stops the catalog entry starting with whitespace.
@@ -70,7 +72,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
 <li><strong>Chest radiograph + sputum microscopy</strong>: imaging plus microbiology (dependent)</li>
 </ul>
 
-<div style="background-color: rgba(220, 53, 69, 0.12); border-left: 3px solid rgba(220, 53, 69, 0.85); border-radius: 3px; padding: 10px 14px; margin: 12px 0; color: inherit;">
+<div style="background-color: rgba(138, 155, 172, 0.06); border-left: 3px solid rgba(138, 155, 172, 0.85); border-radius: 3px; padding: 10px 14px; margin: 12px 0; color: inherit;">
 <p style="margin: 0;"><strong>The worked examples are for demonstration only.</strong> Every sensitivity, specificity, prevalence and dependence value in them is a round illustrative number picked to show how the calculation behaves \u2014 how a sensitive test pairs with a specific one, how dependence pulls the answer back. They are <strong>not</strong> pooled estimates from the literature, they are <strong>not</strong> drawn from any guideline, and they have <strong>not</strong> been checked for clinical accuracy. Do not quote them, and do not make any clinical decision from a result computed with them. For real work select <em>Custom values</em> and enter sensitivity and specificity from a validation study in a population like yours, together with your own local prevalence.</p>
 </div>
 

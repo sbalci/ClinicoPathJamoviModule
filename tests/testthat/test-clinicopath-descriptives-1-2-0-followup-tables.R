@@ -64,7 +64,7 @@ test_that("crosstable finalfit: each p-value carries the name of the test that p
                                   sty = "finalfit")
     table <- res$finalfitTable
     df <- table$asDF
-    cell <- function(label) table$getCell(rowKey = which(df$label %in% label), "p")
+    cell <- function(label) table$getCell(rowNo = which(df$label %in% label), "p")
     expect_identical(cell("age")$footnotes,
                      "One-way ANOVA, which for two groups is the pooled-variance t-test")
     expect_equal(cell("age")$value,
@@ -379,6 +379,7 @@ test_that("tableone: the summary writes 'Categorical: 1' and one percentage prec
     expect_match(summary, "Variable types: Categorical: 1; Numeric: 1", fixed = TRUE)
     pct <- sprintf("%.1f%%", 100 * 27 / 150)
     expect_match(summary, sprintf("27 cases (%s) excluded", pct), fixed = TRUE)
-    expect_match(.fu_text(res$assumptions$content),
+    notices <- vapply(Filter(function(i) inherits(i, "Notice"), res$items), function(n) as.character(n$content), "")
+    expect_match(paste(notices, collapse = " "),
                  sprintf("Notable case loss: %s (27/150) cases excluded; 123 retained.", pct), fixed = TRUE)
 })

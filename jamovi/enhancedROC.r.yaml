@@ -175,6 +175,7 @@ items:
             description: Copy-ready clinical report sentences for publications and reports
 
           # AUC Summary Table
+          # zto-bounded: aucSummary.std_error standard error of an AUC
           - name: aucSummary
             title: Area Under the Curve (AUC) Summary
             type: Table
@@ -569,6 +570,8 @@ items:
                   type: text
 
           # Partial AUC Analysis
+          # zto-bounded: partialAucAnalysis.range_min a sensitivity or specificity
+          # zto-bounded: partialAucAnalysis.range_max a sensitivity or specificity
           - name: partialAucAnalysis
             title: Partial AUC Analysis
             type: Table

@@ -1931,6 +1931,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             # Identify discordant cases that distinguish style groups
+            # rows-in-run: discordantCasesTable one row per case whose score reaches the top fifth: the clustering decides.
             .identifyDiscordantCases = function(style_groups) {
                 discordant_table <- self$results$discordantCasesTable
                 .deleteTableRows(discordant_table)
@@ -2656,6 +2657,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 )
             },
 
+            # rows-in-run: outlierTable one row per case with a dissenting reader, at most 50: only the ratings show which.
             .performOutlierAnalysis = function() {
                 tbl <- self$results$outlierTable
                 .deleteTableRows(tbl)

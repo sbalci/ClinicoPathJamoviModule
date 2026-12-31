@@ -60,8 +60,6 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 for (item in c("text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
                     if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
                         self$results[[item]]$setVisible(TRUE)
-                if (self$results$frequencies$rowCount > 0L)
-                    self$results$frequencies$setVisible(TRUE)
 
                 # Fatal validation goes through jmvcore::reject(): jamovi greys
                 # the pane and shows the message with the previous results left
@@ -225,7 +223,6 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 summary_text <- paste(summaries, collapse = "<br><br>")
                 self$results$text$setContent(summary_text)
                 self$results$text$setVisible(TRUE)
-                tab$setVisible(TRUE)
 
                 # The gt render below is the heavier HTML step; let jamovi poll
                 # for option/data changes before committing to it.
@@ -248,21 +245,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 self$results$reportSentences$setContent(report_sentences)
                 self$results$reportSentences$setVisible(TRUE)
 
-                # Add assumptions and data quality guidance
-                assumptions_content <- private$.generateAssumptionsContent(weighted = isTRUE(wt$weighted))
-
-                # Add misuse detection
+                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a data problem is a native notice
+                #   (.buildNotices), never a coloured panel as well; the assumptions panel holds general guidance only.
                 misuse <- private$.detectMisusePatterns(mydata, myvars, wt = wt)
-                if (length(misuse$warnings) > 0) {
-                    warning_content <- glue::glue(
-                        "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 4px; color: inherit; margin-top: 10px;'>
-                        <strong>{title}:</strong><br>{warnings}</div>",
-                        title = .("Statistical Guidance"),
-                        warnings = paste(misuse$warnings, collapse = "<br>")
-                    )
-                    assumptions_content <- paste(assumptions_content, warning_content, sep = "<br>")
-                }
-
+                assumptions_content <- private$.generateAssumptionsContent(weighted = isTRUE(wt$weighted))
                 self$results$assumptions$setContent(assumptions_content)
                 self$results$assumptions$setVisible(TRUE)
 
@@ -275,6 +261,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     kept_inf_vars = kept_inf_vars,
                     misuse = misuse,
                     fallback_reason = table_res$fallback_reason,
+                    table_unavailable = isTRUE(table_res$unavailable),
                     wt = wt,
                     raw_n = nrow(mydata)
                 )
@@ -471,24 +458,20 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         private$.create_simple_cat_summary_table(mydata, myvars, reason, wt = wt)
                     }, error = function(e3) {
                         if (!is.null(e3$code)) stop(e3)
-                        htmltools::HTML(glue::glue(
-                            "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 4px; color: inherit;'><strong>{label}:</strong> {msg}</div>",
-                            label = .("Summary table unavailable"),
-                            msg = glue::glue(
-                                .("The summary table could not be produced ({detail}). The variable summaries above are unaffected."),
-                                detail = htmltools::htmlEscape(conditionMessage(e3))
-                            )
-                        ))
+                        NULL      # no table at all: .buildNotices() says so and why
                     })
                 })
-                list(html = html, fallback_reason = reason)
+                unavailable <- is.null(html)
+                if (unavailable)
+                    html <- paste0("<p>", .("Summary table unavailable"), "</p>")
+                list(html = html, fallback_reason = reason, unavailable = unavailable)
             })
         },
 
         # Assemble priority-ordered single-line plain-text native Notices
         # (STRONG_WARNING -> WARNING -> INFO).
         .buildNotices = function(empty_vars, kept_blank_vars, kept_inf_vars,
-                                 misuse, fallback_reason, wt, raw_n) {
+                                 misuse, fallback_reason, table_unavailable, wt, raw_n) {
             notices <- list()
             if (length(empty_vars) > 0L) {
                 excl_msg <- if (wt$weighted) {
@@ -575,12 +558,30 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     content = sp_msg
                 )
             }
+            if (length(misuse$constant_notes) > 0L) {
+                n_const <- length(misuse$constant_notes)
+                notices[[length(notices) + 1L]] <- list(
+                    name = "constantVariables",
+                    type = jmvcore::NoticeType$WARNING,
+                    content = if (n_const == 1L)
+                        misuse$constant_notes[[1L]]
+                    else
+                        .fmt(if (isTRUE(wt$weighted))
+                                 .("{n} variables have only 1 observed category among rows with positive weight: {vars}. They cannot distinguish groups within these rows.")
+                             else
+                                 .("{n} variables have only 1 observed category: {vars}. A constant (zero-variance) variable cannot stratify or serve as a predictor in downstream analyses."),
+                             n = n_const, vars = paste(names(misuse$constant_notes), collapse = ", "))
+                )
+            }
             if (!is.null(fallback_reason)) {
                 notices[[length(notices) + 1L]] <- list(
                     name = "summaryTableFallback",
                     type = jmvcore::NoticeType$WARNING,
                     content = .fmt(
-                        .("The visual summary table could not be produced ({reason}); a simplified counts table is shown below."),
+                        if (table_unavailable)
+                            .("The summary table could not be produced ({reason}). The other results are unaffected.")
+                        else
+                            .("The visual summary table could not be produced ({reason}); a simplified counts table is shown below."),
                         reason = gsub("[[:space:]]+", " ", trimws(fallback_reason))
                     )
                 )
@@ -634,6 +635,20 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Blank or whitespace-only strings were treated as missing values (NA) in: {vars}."),
                         vars = paste(kept_blank_vars, collapse = ", ")
                     )
+                )
+            }
+            if (length(misuse$many_levels) > 0L) {
+                n_many <- length(misuse$many_levels)
+                notices[[length(notices) + 1L]] <- list(
+                    name = "manyCategories",
+                    type = jmvcore::NoticeType$INFO,
+                    content = if (n_many == 1L)
+                        .fmt(.("Variable '{var}' has {n} observed categories. As a convention, variables with more than 20 categories are usually easier to interpret after recoding."),
+                             var = names(misuse$many_levels), n = misuse$many_levels[[1L]])
+                    else
+                        .fmt(.("{n} variables have more than 20 observed categories: {vars}. As a convention, such variables are usually easier to interpret after recoding."),
+                             n = n_many,
+                             vars = paste0(names(misuse$many_levels), " (", misuse$many_levels, ")", collapse = ", "))
                 )
             }
             notices
@@ -947,7 +962,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             htmltools::HTML(html_output)
         },
 
-        # Clear and hide every managed panel and any previously inserted dynamic
+        # Clear every output, and hide the managed panels and any previously inserted dynamic
         # notices (for reused R6 instances). Emptying content before hiding
         # prevents stale text from persisting in memory, while setVisible(FALSE)
         # prevents stray empty headings in jamovi.
@@ -957,7 +972,6 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             keys <- names(self$results$frequencies$notes)
             for (key in grep("^omitted:", keys, value = TRUE))
                 self$results$frequencies$setNote(key, NULL)
-            self$results$frequencies$setVisible(FALSE)
             for (item in c("todo", "text", "text1", "clinicalSummary",
                            "reportSentences", "assumptions")) {
                 self$results[[item]]$setContent("<div></div>")
@@ -966,7 +980,8 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             existing_names <- names(self$results)
             for (nm in c("excludedVars", "continuousDecimals", "infAdvisory",
                          "highMissing", "sparseCategories", "summaryTableFallback",
-                         ".weights", ".weightsMissing", "blankRecoded")) {
+                         ".weights", ".weightsMissing", "blankRecoded",
+                         "constantVariables", "manyCategories")) {
                 if (nm %in% existing_names) {
                     n_item <- self$results$get(nm)
                     n_item$setContent("")
@@ -1400,10 +1415,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Generate assumptions and data quality content
-        # (static guidance; dynamic checks live in .detectMisusePatterns)
+        # (static guidance, so no warning colours; dynamic checks live in .detectMisusePatterns)
         .generateAssumptionsContent = function(weighted = FALSE) {
             assumptions_content <- glue::glue(
-                "<div style='padding: 20px; background-color: rgba(255, 169, 33, 0.14); border-left: 4px solid #ff9800; margin: 10px 0; color: inherit;'>
+                "<div style='padding: 20px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid rgba(138, 155, 172, 0.85); margin: 10px 0; color: inherit;'>
                 <h4 style='margin-top: 0;'>{title}</h4>
 
                 <h5>{data_title}</h5>
@@ -1442,11 +1457,12 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(assumptions_content)
         },
 
-        # Detect common misuse / data-quality patterns (returns HTML warnings
-        # plus structured variable lists for top-level jmvcore::Notice banners)
+        # Detect common misuse / data-quality patterns. Returns the variables concerned, as plain text, for the
+        # native notices.
         .detectMisusePatterns = function(data, variables, wt = NULL) {
             if (is.null(wt)) wt <- private$.computeWeights(data)
-            warnings <- character(0)
+            many_levels <- integer(0)          # number of categories, named by variable
+            constant_notes <- character(0)     # one sentence each, named by variable
             decimal_vars <- character(0)
             high_missing_vars <- character(0)
             max_missing_rate <- 0
@@ -1472,66 +1488,49 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (all(!is.na(parsed_num) & is.finite(parsed_num)) &&
                         any(grepl("\\.", obs_lvs))) {
                         decimal_vars <- c(decimal_vars, var)
-                        warnings <- c(warnings, glue::glue(
-                            .("Variable '{var}' contains numeric decimal values that appear continuous. Categorical summaries treat each distinct number as a separate category; for continuous measurements, use continuous summary statistics instead."),
-                            var = htmltools::htmlEscape(var)
-                        ))
                     }
                 }
 
                 # Check for too many levels (> 20 observed categories convention)
-                if (n_levels > 20L) {
-                    warnings <- c(warnings, glue::glue(
-                        .("Variable '{var}' has {n} observed categories. As a convention, variables with more than 20 categories are usually easier to interpret after recoding."),
-                        var = htmltools::htmlEscape(var), n = n_levels
-                    ))
-                }
+                if (n_levels > 20L && !var %in% decimal_vars) many_levels[[var]] <- n_levels
 
                 # Check for constant / zero-variance variable (only 1 observed category)
                 if (n_levels == 1L) {
-                    esc_var <- htmltools::htmlEscape(var)
                     unwt_str <- private$.formatCount(n_valid_unwt, is_int = TRUE)
                     const_msg <- if (isTRUE(wt$weighted)) {
                         wt_n_str <- private$.formatCount(n_valid_wt, is_int = wt$is_int)
                         if (n_valid_unwt == 1L) {
-                            glue::glue(
+                            .fmt(
                                 .("Variable '{var}' has only 1 observed category among rows with positive weight (1 unweighted valid row; weighted total {wt_n}). It cannot distinguish groups within these rows."),
-                                var = esc_var, wt_n = wt_n_str
+                                var = var, wt_n = wt_n_str
                             )
                         } else {
-                            glue::glue(
+                            .fmt(
                                 .("Variable '{var}' has only 1 observed category among rows with positive weight ({n} unweighted valid rows; weighted total {wt_n}). It cannot distinguish groups within these rows."),
-                                var = esc_var, n = unwt_str, wt_n = wt_n_str
+                                var = var, n = unwt_str, wt_n = wt_n_str
                             )
                         }
                     } else if (n_valid_unwt == 1L) {
-                        glue::glue(
+                        .fmt(
                             .("Variable '{var}' has only 1 observed category (1 valid case). A constant (zero-variance) variable cannot stratify or serve as a predictor in downstream analyses."),
-                            var = esc_var
+                            var = var
                         )
                     } else {
-                        glue::glue(
+                        .fmt(
                             .("Variable '{var}' has only 1 observed category ({n} valid cases). A constant (zero-variance) variable cannot stratify or serve as a predictor in downstream analyses."),
-                            var = esc_var, n = unwt_str
+                            var = var, n = unwt_str
                         )
                     }
-                    warnings <- c(warnings, const_msg)
+                    constant_notes[[var]] <- const_msg
                 }
 
                 # Check for sparse observed categories (< 5 unweighted cases rule of thumb)
                 if (n_levels > 1L) {
                     freq_table <- table(obs_data, useNA = "no")
                     observed <- freq_table[freq_table > 0]
-                    sparse_categories <- sum(observed < 5)
-                    if (sparse_categories > 0L) {
+                    if (any(observed < 5)) {
                         sparse_vars <- c(sparse_vars, var)
                         min_support <- min(min_support, observed)
-                        warnings <- c(warnings, glue::glue(
-                            .("Variable '{var}' has {n} of {total} observed categories with fewer than 5 contributing rows (unweighted, positive weight only). Sparse cells can lead to low expected cell counts in downstream chi-square tests (Cochran, 1954) or unstable regression estimates; consider exact tests, penalized models, or combining rare categories where clinically appropriate."),
-                            var = htmltools::htmlEscape(var),
-                            n = sparse_categories,
-                            total = length(observed)
-                        ))
                     }
                 }
 
@@ -1540,16 +1539,12 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (missing_rate > 0.2) {
                     high_missing_vars <- c(high_missing_vars, var)
                     if (missing_rate > max_missing_rate) max_missing_rate <- missing_rate
-                    warnings <- c(warnings, glue::glue(
-                        .("Variable '{var}' has {rate} missing data (above the 20% rule-of-thumb threshold). High missing rates may indicate data quality issues or selection bias."),
-                        var = htmltools::htmlEscape(var),
-                        rate = private$.formatThresholdRate(missing_rate, threshold = 0.2, html = TRUE)
-                    ))
                 }
             }
 
             list(
-                warnings = warnings,
+                many_levels = many_levels,
+                constant_notes = constant_notes,
                 decimal_vars = decimal_vars,
                 high_missing_vars = high_missing_vars,
                 max_missing_rate = max_missing_rate,

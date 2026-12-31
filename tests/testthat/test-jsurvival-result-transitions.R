@@ -51,7 +51,7 @@ jsurv_transition_set <- function(model, name, value) {
   option$value <- value
 }
 
-test_that("cleared or invalid selections erase clinical HTML across a saved rerun", {
+test_that("cleared selections erase clinical HTML across a saved rerun", {
   jsurv_local_engine()
   for (name in c("survival", "oddsratio", "survivalcont")) {
     panels <- switch(name,
@@ -67,7 +67,7 @@ test_that("cleared or invalid selections erase clinical HTML across a saved reru
     optional <- if (name == "oddsratio") c("diagnosticContingency", "plot_nomogram")
     for (key in optional) expect_true(before[[key]]$visible %in% c(0L, 2L))
     for (panel in panels) expect_gt(nchar(before[[panel]]$html$content), 50L)
-    for (bad in if (name == "oddsratio") list(NULL, "1") else list(NULL)) {
+    for (bad in list(NULL)) {   # a refused choice keeps the results: next test
       initial$.save()
       invalid <- jsurv_transition_model(name, stats::setNames(list(bad), change), path)
       expect_equal(invalid$options$compProtoBuf(initial$options$asProtoBuf()), change)
@@ -102,6 +102,30 @@ test_that("cleared or invalid selections erase clinical HTML across a saved reru
       }
     }
   }
+})
+
+test_that("a refused odds-ratio run keeps the saved results, and correcting the choice restores them", {
+  jsurv_local_engine()
+  panels <- c("text", "text2", "diagnosticMetrics", "nomogram")
+  html <- function(results) vapply(panels, function(panel) results[[panel]]$html$content, "")
+  path <- tempfile()
+  initial <- jsurv_transition_model("oddsratio", path = path)
+  initial$run()
+  before <- jsurv_engine_results(initial)
+  initial$.save()
+  refused <- jsurv_transition_model("oddsratio", list(outcomeNegativeLevel = "1"), path)
+  refused$.load()
+  refused$run(noThrow = TRUE)
+  expect_identical(refused$status, "error")
+  after <- jsurv_engine_results(refused)
+  for (key in c(panels, "diagnosticContingency", "plot_nomogram"))
+    expect_true(after[[key]]$visible %in% c(0L, 2L), info = key)
+  expect_identical(html(after), html(before))
+  refused$.save()
+  corrected <- jsurv_transition_model("oddsratio", path = path)
+  corrected$.load()
+  corrected$run()
+  expect_identical(html(jsurv_engine_results(corrected)), html(before))
 })
 
 test_that("repeated survival runs drop obsolete notes, counts and images", {
@@ -151,19 +175,18 @@ test_that("summary group labels use translated templates and only translate gene
   }
 })
 
-test_that("a reused odds-ratio analysis drops model and diagnostic results before rejection", {
+test_that("a refused odds-ratio run keeps the earlier model and diagnostic results", {
   m <- jsurv_transition_model("oddsratio")
   m$run()
   r <- m$results
   panels <- c("text", "text2", "diagnosticMetrics", "nomogram")
+  before <- lapply(panels, function(panel) r[[panel]]$content)
   jsurv_transition_set(m, "outcomeNegativeLevel", "1")
   expect_error(m$run())
-  for (panel in panels) {
-    expect_false(r[[panel]]$visible)
-    expect_true(identical(r[[panel]]$content, "<div></div>"), info = panel)
-  }
-  expect_null(r$plot$state)
-  expect_null(r$plot_nomogram$state)
+  for (panel in panels) expect_true(r[[panel]]$visible, info = panel)
+  expect_identical(lapply(panels, function(panel) r[[panel]]$content), before)
+  expect_false(is.null(r$plot$state))
+  expect_false(is.null(r$plot_nomogram$state))
   jsurv_transition_set(m, "outcomeNegativeLevel", "0")
   jsurv_transition_set(m, "showNomogram", FALSE)
   m$run()

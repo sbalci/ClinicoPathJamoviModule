@@ -1199,22 +1199,12 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             .renderNativeNotices(self, ordered)
         },
 
-        .run = function() {
+        # The checks below return a named list of these; .renderNotices() puts them in order.
+        .noticeBox = function(level, msg) {
+            list(type = level, content = msg)
+        },
 
-            private$.resetOutput()
-
-            # Input Validation ----
-            if (is.null(self$options$var) || length(self$options$var) == 0) {
-                private$.showWelcome()
-                return()
-            }
-
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-
-            # Get data ----
-            varname <- self$options$var
-
+        .readColumn = function(varname) {
             if (!(varname %in% names(self$data))) {
                 jmvcore::reject(.fmt(
                     .("Variable '{var}' not found in dataset. Please select a valid variable from the data."),
@@ -1232,20 +1222,10 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Variable '{var}' is not numeric. Categorization requires a continuous numeric variable."),
                     var = varname))
             }
+            x
+        },
 
-            # Inf/-Inf cannot lie in any interval, and they made sd() return
-            # NaN, which crashed the variability check below with a raw
-            # "missing value where TRUE/FALSE needed". Treat them as missing
-            # and report the count further down.
-            n_nonfinite <- sum(is.infinite(x))
-            if (n_nonfinite > 0) x[is.infinite(x)] <- NA
-
-            # Break points are always computed on the non-missing values -
-            # .calculateBreaks() drops NA as its first statement either way.
-            # The `excl` option controls the DENOMINATOR of the frequency table
-            # instead (see below), which is the only place it can be observed.
-            x_clean <- x[!is.na(x)]
-
+        .checkValues = function(x_clean, varname) {
             # Basic sanity checks: enough observations, then variability
             if (length(x_clean) < 2) {
                 jmvcore::reject(.fmt(
@@ -1257,17 +1237,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Variable '{var}' has zero variability (constant value). Cannot create categories from a constant variable."),
                     var = varname))
             }
+        },
 
-            n_total <- length(x)
-            n_valid <- sum(!is.na(x))
-            n_missing <- sum(is.na(x))
-
-            # Calculate breaks ----
-            method <- self$options$method
-            nbins <- self$options$nbins
-            manual_breaks <- self$options$breaks
-            sdmult <- self$options$sdmult
-
+        .checkMethodOptions = function(method, nbins, sdmult) {
             # Defense-in-depth option backstops (e.g. direct R callers using
             # init(noThrow = TRUE); run(noThrow = TRUE) after bypassing schema checks).
             valid_methods <- c("equal", "quantile", "manual", "meansd", "median", "jenks")
@@ -1281,7 +1253,6 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     jmvcore::reject(
                         .("Number of categories must be an integer between 2 and 20."))
                 }
-                nbins <- as.integer(nbins)
             }
             if (method == "meansd") {
                 if (!is.numeric(sdmult) || length(sdmult) != 1L || !is.finite(sdmult) ||
@@ -1305,57 +1276,41 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 !(label_opt %in% valid_labels)) {
                 jmvcore::reject(.("Invalid category label style selected."))
             }
+        },
 
-            # Only the manual method can have break points that do not span the
-            # data; the computed methods build theirs from min(x)/max(x), so the
-            # switch is deliberately ignored for them.
-            exclude_oor <- isTRUE(self$options$excludeoutofrange) &&
-                identical(method, "manual")
-
-            # Checked before anything is computed: with an unparsable entry
-            # .calculateBreaks() returns NULL and .validateBreaks() would
-            # report the generic "Insufficient break points" instead.
-            if (method == "manual") {
-                if (is.null(manual_breaks) || (is.character(manual_breaks) &&
-                    length(manual_breaks) == 1L && !is.na(manual_breaks) &&
-                    !nzchar(trimws(manual_breaks)))) {
-                    private$.startResults(varname, x_clean, n_total, n_valid, n_missing)
-                    .renderNativeNotices(self, list(list(type = "INFO",
-                        content = .("Enter comma-separated numeric break points, for example 10, 20, 30."))))
-                    return()
-                }
-                manual_vals <- private$.parseManualBreaks(manual_breaks)
-                if (is.null(manual_vals)) {
-                    jmvcore::reject(
-                        .("Invalid manual break points. Please enter comma-separated numeric values (e.g., 0, 25, 50, 75, 100) and use a period as the decimal separator (2.5, not 2,5)."))
-                }
-                # One break point defines no interval once the data range is
-                # no longer added around it.
-                if (exclude_oor && length(unique(manual_vals)) < 2) {
-                    jmvcore::reject(
-                        .("Out-of-range value exclusion needs at least two distinct break points, because a single break point defines no interval. Enter two or more, or turn the exclusion off so the data minimum and maximum supply the outer bounds."))
-                }
+        .checkManualBreaks = function(manual_breaks, exclude_oor) {
+            manual_vals <- private$.parseManualBreaks(manual_breaks)
+            if (is.null(manual_vals)) {
+                jmvcore::reject(
+                    .("Invalid manual break points. Please enter comma-separated numeric values (e.g., 0, 25, 50, 75, 100) and use a period as the decimal separator (2.5, not 2,5)."))
             }
+            # One break point defines no interval once the data range is
+            # no longer added around it.
+            if (exclude_oor && length(unique(manual_vals)) < 2) {
+                jmvcore::reject(
+                    .("Out-of-range value exclusion needs at least two distinct break points, because a single break point defines no interval. Enter two or more, or turn the exclusion off so the data minimum and maximum supply the outer bounds."))
+            }
+            manual_vals
+        },
 
+        .checkMedianSplit = function(x_clean) {
             # A median equal to the minimum or maximum (zero-inflated counts:
             # positive nodes, mitoses per 10 HPF) makes .calculateBreaks()
             # return NULL, which .validateBreaks() could only report as
             # "Insufficient break points". Name the cause instead.
-            if (method == "median") {
-                med <- median(x_clean)
-                if (med == min(x_clean) || med == max(x_clean)) {
-                    tpl <- if (med == min(x_clean))
-                        .("Median split is not possible: the median ({median}) equals the minimum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly below the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary above the tied value.")
-                    else
-                        .("Median split is not possible: the median ({median}) equals the maximum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly above the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary below the tied value.")
-                    jmvcore::reject(.fmt(tpl,
-                        median = base::format(med),
-                        pct = round(100 * mean(x_clean == med), 1)))
-                }
+            med <- median(x_clean)
+            if (med == min(x_clean) || med == max(x_clean)) {
+                tpl <- if (med == min(x_clean))
+                    .("Median split is not possible: the median ({median}) equals the minimum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly below the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary above the tied value.")
+                else
+                    .("Median split is not possible: the median ({median}) equals the maximum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly above the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary below the tied value.")
+                jmvcore::reject(.fmt(tpl,
+                    median = base::format(med),
+                    pct = round(100 * mean(x_clean == med), 1)))
             }
+        },
 
-            private$.checkpoint()
-
+        .validBreaks = function(x_clean, method, nbins, manual_breaks, sdmult, exclude_oor) {
             breaks <- private$.calculateBreaks(
                 x_clean,
                 method,
@@ -1377,30 +1332,29 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Break point validation failed: {reason}"),
                     reason = validation$message))
             }
+            breaks
+        },
 
-            # Check if custom labels match number of categories
-            n_categories <- length(breaks) - 1
-
-            # Collect structured notices for prioritized native rendering.
-            notice_html <- list()
-            .noticeBox <- function(level, msg) {
-                list(type = level, content = msg)
-            }
-
+        .inputNotices = function(n_nonfinite, n_missing, n_total) {
+            notices <- list()
             # WARNING: Inf/-Inf were set to missing above
             if (n_nonfinite > 0) {
-                notice_html$nonFinite <- .noticeBox("WARNING", .fmt(
+                notices$nonFinite <- private$.noticeBox("WARNING", .fmt(
                     if (n_nonfinite == 1L) .("Infinite values: {n} observation is Inf or -Inf and was treated as missing; it is included in the missing count.") else .("Infinite values: {n} observations are Inf or -Inf and were treated as missing; they are included in the missing count."),
                     n = n_nonfinite))
             }
 
             # WARNING: more than a fifth of the rows take no part in the result (heuristic)
             if (n_missing / n_total > 0.20) {
-                notice_html$missingness <- .noticeBox("WARNING", .fmt(
+                notices$missingness <- private$.noticeBox("WARNING", .fmt(
                     .("Missing values: {nmissing} of {ntotal} observations ({pct}%) are missing (exceeding the >20% heuristic threshold) and take no part in the break points or the categories. Check whether they are missing at random before using the categories in a model."),
                     nmissing = n_missing, ntotal = n_total, pct = round(100 * n_missing / n_total, 1)))
             }
+            notices
+        },
 
+        .methodNotices = function(method, x_clean, nbins, n_categories, manual_breaks, manual_vals) {
+            notices <- list()
             # INFO: a space-delimited group containing a single unspaced comma
             # between plain digits ("2,5" or "2,5, 7.5") looks like a European
             # decimal-comma entry, whereas multi-break lists ("30,60,90") and
@@ -1408,7 +1362,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (method == "manual") {
                 raw_groups <- strsplit(trimws(manual_breaks), ",[[:space:]]+")[[1]]
                 if (any(grepl("^[+-]?[0-9]+,[0-9]+$", raw_groups))) {
-                    notice_html$manualParsed <- .noticeBox("INFO", .fmt(
+                    notices$manualParsed <- private$.noticeBox("INFO", .fmt(
                         .("Manual break points were read as {breaks}. If one of them was meant as a decimal number, use a period as the decimal separator (for example 2.5, not 2,5)."),
                         breaks = paste(sort(unique(manual_vals)), collapse = ", ")))
                 }
@@ -1416,7 +1370,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # WARNING: Jenks falls back to quantile
             if (method == "jenks" && !requireNamespace("classInt", quietly = TRUE)) {
-                notice_html$jenksFallback <- .noticeBox("WARNING",
+                notices$jenksFallback <- private$.noticeBox("WARNING",
                     .("Natural Breaks (Jenks) requires the 'classInt' package. Using quantile-based binning instead. Install classInt with install.packages('classInt') to enable true Jenks optimization."))
             }
 
@@ -1428,53 +1382,17 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     .("Natural breaks (Jenks) did not cluster the data: the variable has only {nuniq} distinct values for {nbins} requested categories, so each distinct value was placed in its own interval using midpoints between adjacent values anchored at the observed range. Reduce the number of categories below {nuniq} to cluster values.")
                 }
-                notice_html$jenksUnique <- .noticeBox("WARNING", .fmt(
+                notices$jenksUnique <- private$.noticeBox("WARNING", .fmt(
                     ju_tpl, nuniq = n_uniq, nbins = nbins))
             }
 
             # WARNING: Jenks breaks computed on a subsample (only when classInt
             # actually subsampled: length(x_clean) > 20000 and unique > 3000)
             if (method == "jenks" && isTRUE(private$.jenksSubsampled)) {
-                notice_html$jenksSubsample <- .noticeBox("WARNING", .fmt(
+                notices$jenksSubsample <- private$.noticeBox("WARNING", .fmt(
                     .("Natural-breaks approximation: with {n} observations ({nuniq} distinct values) the break points were computed on a random subsample of {nsub} values (plus the minimum and maximum) rather than the full data, because the exact algorithm is too slow at this size. The subsample is drawn with a fixed seed, so repeated runs give the same break points, but they are an approximation to the optimum. Quantile binning uses every observation if exact boundaries matter."),
                     n = length(x_clean), nuniq = length(unique(x_clean)), nsub = private$.jenksSubsampleN))
             }
-
-            # Custom labels: empty box (INFO), wrong count, blank entry or duplicates (WARNING)
-            if (label_opt == "custom") {
-                raw_custom <- self$options$customlabels
-                if (!is.character(raw_custom) || length(raw_custom) != 1L ||
-                    is.na(raw_custom) || !nzchar(trimws(raw_custom))) {
-                    notice_html$customEmpty <- .noticeBox("INFO",
-                        .("Custom labels were selected but none were entered, so generic 'Category 1, 2, ...' labels are used. Enter comma-separated labels, one per category."))
-                } else {
-                    custom_labels <- private$.splitCSV(raw_custom)
-                    if (length(custom_labels) != n_categories) {
-                        notice_html$labelMismatch <- .noticeBox("WARNING", .fmt(
-                            .("Custom labels mismatch: provided {nlabels} labels but have {ncat} categories. Using generic 'Category 1, 2, ...' labels instead."),
-                            nlabels = length(custom_labels), ncat = n_categories))
-                    } else if (any(!nzchar(custom_labels))) {
-                        notice_html$labelMismatch <- .noticeBox("WARNING",
-                            .("Custom labels contain one or more empty entries. Every category label must be non-empty; using generic 'Category 1, 2, ...' labels instead."))
-                    } else if (anyDuplicated(custom_labels) > 0) {
-                        notice_html$labelMismatch <- .noticeBox("WARNING",
-                            .("Custom labels contain duplicate values. Category labels must be unique; using generic 'Category 1, 2, ...' labels instead."))
-                    }
-                }
-            }
-
-            # INFO: Disclose fallback when semantic (>7) or lettered (>26) runs out of names
-            if (self$options$labels == "semantic" && n_categories > 7L) {
-                notice_html$semanticFallback <- .noticeBox("INFO", .fmt(
-                    .("Semantic labels ('Very Low' to 'Very High') are defined for up to 7 categories; using generic 'Level 1, 2, ...' labels for {ncat} categories."),
-                    ncat = n_categories))
-            }
-            if (self$options$labels == "lettered" && n_categories > length(LETTERS)) {
-                notice_html$letteredFallback <- .noticeBox("INFO", .fmt(
-                    .("Lettered labels ('A' to 'Z') support up to 26 categories; using generic 'Category 1, 2, ...' labels for {ncat} categories."),
-                    ncat = n_categories))
-            }
-
             # WARNING: Bin collapse
             if (method %in% c("equal", "quantile", "jenks") && n_categories != nbins) {
                 bc_tpl <- if (method == "quantile") {
@@ -1484,9 +1402,382 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     .("Bin collapse: requested {nbins} categories but only {ncat} distinct bins could be created due to tied values or limited range. Verify bin boundaries before use.")
                 }
-                notice_html$binCollapse <- .noticeBox("WARNING", .fmt(
+                notices$binCollapse <- private$.noticeBox("WARNING", .fmt(
                     bc_tpl, nbins = nbins, ncat = n_categories))
             }
+            notices
+        },
+
+        .labelNotices = function(n_categories) {
+            notices <- list()
+            # Custom labels: empty box (INFO), wrong count, blank entry or duplicates (WARNING)
+            if (self$options$labels == "custom") {
+                raw_custom <- self$options$customlabels
+                if (!is.character(raw_custom) || length(raw_custom) != 1L ||
+                    is.na(raw_custom) || !nzchar(trimws(raw_custom))) {
+                    notices$customEmpty <- private$.noticeBox("INFO",
+                        .("Custom labels were selected but none were entered, so generic 'Category 1, 2, ...' labels are used. Enter comma-separated labels, one per category."))
+                } else {
+                    custom_labels <- private$.splitCSV(raw_custom)
+                    if (length(custom_labels) != n_categories) {
+                        notices$labelMismatch <- private$.noticeBox("WARNING", .fmt(
+                            .("Custom labels mismatch: provided {nlabels} labels but have {ncat} categories. Using generic 'Category 1, 2, ...' labels instead."),
+                            nlabels = length(custom_labels), ncat = n_categories))
+                    } else if (any(!nzchar(custom_labels))) {
+                        notices$labelMismatch <- private$.noticeBox("WARNING",
+                            .("Custom labels contain one or more empty entries. Every category label must be non-empty; using generic 'Category 1, 2, ...' labels instead."))
+                    } else if (anyDuplicated(custom_labels) > 0) {
+                        notices$labelMismatch <- private$.noticeBox("WARNING",
+                            .("Custom labels contain duplicate values. Category labels must be unique; using generic 'Category 1, 2, ...' labels instead."))
+                    }
+                }
+            }
+
+            # INFO: Disclose fallback when semantic (>7) or lettered (>26) runs out of names
+            if (self$options$labels == "semantic" && n_categories > 7L) {
+                notices$semanticFallback <- private$.noticeBox("INFO", .fmt(
+                    .("Semantic labels ('Very Low' to 'Very High') are defined for up to 7 categories; using generic 'Level 1, 2, ...' labels for {ncat} categories."),
+                    ncat = n_categories))
+            }
+            if (self$options$labels == "lettered" && n_categories > length(LETTERS)) {
+                notices$letteredFallback <- private$.noticeBox("INFO", .fmt(
+                    .("Lettered labels ('A' to 'Z') support up to 26 categories; using generic 'Category 1, 2, ...' labels for {ncat} categories."),
+                    ncat = n_categories))
+            }
+            notices
+        },
+
+        .storePlotState = function(x_clean, breaks, method, varname, exclude_oor) {
+            # Cache the computed breaks in plot state so the render callback
+            # (.plot) draws them instead of recomputing from self$data /
+            # self$options. Set only after the last validation exit above:
+            # a state left behind by a rejected run would draw the very
+            # boundaries the notice says are not used. Only simple,
+            # serializable values are stored.
+            has_oor_tails <- isTRUE(exclude_oor) &&
+                (min(x_clean) < min(breaks) || max(x_clean) > max(breaks))
+            self$results$plot$setState(list(
+                breaks        = breaks,
+                method        = method,
+                varname       = varname,
+                exclude_oor   = exclude_oor,
+                has_oor_tails = has_oor_tails,
+                rightclosed   = isTRUE(self$options$rightclosed)
+            ))
+        },
+
+        .droppedNotices = function(x, x_cat, breaks) {
+            notices <- list()
+            # Report every non-missing case that did NOT land in a category.
+            # There are exactly two causes, and only the first used to be
+            # reported:
+            #  (1) "Out-of-range value exclusion" with manual breaks keeps the
+            #      break points as entered, so values beyond them are dropped;
+            #  (2) with 'Extreme boundary inclusion' OFF, cut() leaves one outer
+            #      break open - the lowest when intervals are right-closed, the
+            #      highest when they are left-closed - so every observation
+            #      exactly equal to that break is dropped. This happens for
+            #      EVERY method, because the computed methods put breaks[1] at
+            #      min(x) and breaks[length] at max(x), and it was silent.
+            # Cause (2) is a boundary case, not an out-of-range case, so the
+            # two are counted and worded separately.
+            n_dropped <- sum(!is.na(x) & is.na(x_cat))
+            if (n_dropped > 0) {
+                # A value inside [min(breaks), max(breaks)] can only be dropped
+                # by the open outer break; interior breaks always belong to one
+                # side or the other.
+                n_boundary <- sum(!is.na(x) & is.na(x_cat) &
+                                  x >= min(breaks) & x <= max(breaks))
+                n_outside <- n_dropped - n_boundary
+
+                if (n_outside > 0) {
+                    # Strict inequalities partition the strictly-outside cases
+                    # exactly, so below + above == n_outside by construction.
+                    below <- sum(!is.na(x) & is.na(x_cat) & x < min(breaks))
+                    above <- n_outside - below
+                    notices$outOfRange <- private$.noticeBox("WARNING", .fmt(
+                        if (n_outside == 1L) .("Excluded {n} observation ({pct}% of non-missing) that falls outside the break points ({lo} to {hi}): {below} below and {above} above. It is not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case.") else .("Excluded {n} observations ({pct}% of non-missing) that fall outside the break points ({lo} to {hi}): {below} below and {above} above. These are not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case."),
+                        n = n_outside,
+                        pct = round(100 * n_outside / sum(!is.na(x)), 1),
+                        lo = base::format(min(breaks)), hi = base::format(max(breaks)),
+                        below = below, above = above))
+                }
+
+                if (n_boundary > 0) {
+                    if (isTRUE(self$options$rightclosed)) {
+                        open_end <- base::format(min(breaks))
+                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the lowest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the lowest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
+                    } else {
+                        open_end <- base::format(max(breaks))
+                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the highest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the highest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
+                    }
+                    notices$boundaryDropped <- private$.noticeBox("STRONG_WARNING", .fmt(
+                        bd_tpl,
+                        n = n_boundary,
+                        pct = round(100 * n_boundary / sum(!is.na(x)), 1),
+                        value = open_end))
+                }
+            }
+            notices
+        },
+
+        .manualBoundaryNotices = function(x_clean, breaks) {
+            notices <- list()
+            # INFO: Remind clinicians when observations sit exactly on an
+            # interior manual break point, since default right-closed intervals
+            # assign boundary ties to the lower category (<= cut-off) rather
+            # than the upper category (>= cut-off). Also warn when derived
+            # floating-point values lie within numerical rounding precision of
+            # an interior manual break without exact equality (e.g. 0.1+0.2 vs 0.3).
+            if (length(breaks) > 2L) {
+                interior_breaks <- breaks[-c(1L, length(breaks))]
+                n_on_interior <- sum(x_clean %in% interior_breaks)
+                if (n_on_interior > 0L) {
+                    if (isTRUE(self$options$rightclosed)) {
+                        notices$manualBoundary <- private$.noticeBox("INFO", .fmt(
+                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off)."),
+                            n = n_on_interior))
+                    } else {
+                        notices$manualBoundary <- private$.noticeBox("INFO", .fmt(
+                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the upper interval (left-closed, >= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the upper interval (left-closed, >= cut-off)."),
+                            n = n_on_interior))
+                    }
+                }
+                near_mask <- rep(FALSE, length(x_clean))
+                for (ib in interior_breaks) {
+                    tol_near <- 64 * .Machine$double.eps * pmax(abs(ib), abs(x_clean))
+                    near_mask <- near_mask | (x_clean != ib & abs(x_clean - ib) <= tol_near)
+                }
+                n_near_interior <- sum(near_mask)
+                if (n_near_interior > 0L) {
+                    notices$manualNearBoundary <- private$.noticeBox("WARNING", .fmt(
+                        if (n_near_interior == 1L) .("Floating-point near-boundary values: {n} observation lies within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine its category; round derived values before categorizing if exact decimal thresholds are intended.") else .("Floating-point near-boundary values: {n} observations lie within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine their category; round derived values before categorizing if exact decimal thresholds are intended."),
+                        n = n_near_interior))
+                }
+            }
+            notices
+        },
+
+        .binNotices = function(x, x_cat, method) {
+            notices <- list()
+            # Clinical suitability checks ----
+            # Check bin balance and minimum counts
+            bin_counts <- table(x_cat, useNA = "no")
+            n_valid_for_check <- sum(bin_counts)
+
+            if (length(bin_counts) > 0 && n_valid_for_check > 0) {
+                # STRONG_WARNING: Very small bins - heuristic (< 5 cases or
+                # strictly < 2% of the sample, tested with exact integer
+                # scaling bin_counts * 50 < n_valid_for_check).
+                small_bins <- sum(bin_counts < 5L | (bin_counts * 50 < n_valid_for_check))
+                if (small_bins > 0) {
+                    # Quantile and median bins are already as even as the data
+                    # allow, so do not recommend them back to the user.
+                    small_advice <- if (method == "median") {
+                        .("A median split already gives the most even two groups that these values allow.")
+                    } else if (method == "quantile") {
+                        .("Consider reducing the number of categories.")
+                    } else {
+                        .("Consider reducing the number of categories or using quantile binning for more even group sizes.")
+                    }
+                    notices$smallBins <- private$.noticeBox("STRONG_WARNING", paste(.fmt(
+                        if (small_bins == 1L) .("Small bins detected: {nsmall} bin out of {nbins} falls below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such a group are very imprecise and tests involving it have little power.") else .("Small bins detected: {nsmall} bins out of {nbins} fall below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such groups are very imprecise and tests involving them have little power."),
+                        nsmall = small_bins, nbins = length(bin_counts), nmin = min(bin_counts)),
+                        small_advice))
+                }
+
+                # STRONG_WARNING: Severe imbalance (heuristic: one bin > 70%)
+                max_prop <- max(bin_counts) / n_valid_for_check
+                # A single interval the user defined (two manual break points with
+                # out-of-range exclusion) holds every categorized value by design.
+                if (max_prop > 0.70 && !(method == "manual" && length(bin_counts) == 1L)) {
+                    # Quantile bins can only be unbalanced when categorized
+                    # values are tied; tabulate x[!is.na(x_cat)] so dropped
+                    # boundary ties are not falsely blamed.
+                    advice <- if (method %in% c("quantile", "median")) {
+                        x_cat_vals <- x[!is.na(x_cat)]
+                        tab <- table(x_cat_vals)
+                        tie_pct <- round(100 * max(tab) / length(x_cat_vals), 1)
+                        tie_value <- names(tab)[which.max(tab)]
+                        if (method == "median")
+                            .fmt(.("A median split cannot separate tied values: {pct}% of the observations equal {value}. Use a clinically defined cut-off."),
+                                 pct = tie_pct, value = tie_value)
+                        else
+                            .fmt(.("Quantile binning cannot split tied values: {pct}% of the observations equal {value}. Use fewer categories or a clinically defined cut-off."),
+                                 pct = tie_pct, value = tie_value)
+                    } else {
+                        .("Consider quantile-based binning for balanced groups.")
+                    }
+                    notices$binImbalance <- private$.noticeBox("STRONG_WARNING", paste(.fmt(
+                        .("Severe bin imbalance: one bin contains {pct}% of observations (exceeding the >70% heuristic threshold). This may reduce statistical power and affect clinical interpretations."),
+                        pct = sprintf("%.1f", max_prop * 100)), advice))
+                }
+            }
+            notices
+        },
+
+        .meansdNotices = function(x_clean, sdmult, n_categories) {
+            notices <- list()
+            # STRONG_WARNING: a mean+/-SD boundary fell outside the data range
+            if (length(private$.meansdDropped) > 0) {
+                dropped <- private$.meansdDropped
+                if (all(c("lower", "upper") %in% dropped)) {
+                    notices$meansdCollapse <- private$.noticeBox("STRONG_WARNING", .fmt(
+                        .("Mean +/- SD boundary outside the data: both the lower and the upper boundary (mean +/- {k} SD) lie beyond the observed range, so those bands cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
+                } else if ("lower" %in% dropped) {
+                    notices$meansdCollapse <- private$.noticeBox("STRONG_WARNING", .fmt(
+                        .("Mean +/- SD boundary outside the data: the lower boundary (mean - {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
+                } else {
+                    notices$meansdCollapse <- private$.noticeBox("STRONG_WARNING", .fmt(
+                        .("Mean +/- SD boundary outside the data: the upper boundary (mean + {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
+                }
+            }
+
+            # WARNING: Outlier sensitivity for mean +/- SD method (Tukey 1977 outer fence)
+            q1 <- quantile(x_clean, 0.25)
+            q3 <- quantile(x_clean, 0.75)
+            iqr <- q3 - q1
+            outliers <- if (is.finite(iqr) && iqr > 0) {
+                sum(x_clean < (q1 - 3 * iqr) | x_clean > (q3 + 3 * iqr))
+            } else {
+                0L
+            }
+
+            if (outliers > 0) {
+                notices$outlierSensitivity <- private$.noticeBox("WARNING", .fmt(
+                    if (outliers == 1L) .("Outlier sensitivity: detected {n} extreme outlier beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods.") else .("Outlier sensitivity: detected {n} extreme outliers beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods."),
+                    n = outliers))
+            }
+            notices
+        },
+
+        .newName = function(varname) {
+            # Name for the categorised variable, shared by the dataset column
+            # and the generated R snippet so the two cannot disagree.
+            raw_new <- self$options$newvarname
+            new_name <- if (is.character(raw_new) && length(raw_new) == 1L && !is.na(raw_new)) {
+                trimws(raw_new)
+            } else {
+                ""
+            }
+            if (nzchar(new_name)) new_name else paste0(varname, "_cat")
+        },
+
+        .showCode = function(varname, new_name, method, nbins, manual_breaks, sdmult, labels_result, exclude_oor, n_values) {
+            code <- private$.generateRCode(
+                varname, method, nbins, manual_breaks, sdmult,
+                self$options$labels, labels_result, new_name,
+                self$options$includelowest, self$options$rightclosed,
+                self$options$ordered, exclude_oor, n_values,
+                jenks_subsampled = isTRUE(private$.jenksSubsampled),
+                jenks_unique = isTRUE(private$.jenksUniqueFallback)
+            )
+
+            code_html <- paste0(
+                "<div style='background-color: rgba(138, 155, 172, 0.06); color: inherit; padding: 15px; ",
+                "border-radius: 4px; font-family: monospace; white-space: pre-wrap;'>",
+                htmltools::htmlEscape(code),
+                "</div>"
+            )
+            self$results$rcode$setContent(code_html)
+        },
+
+        .completionNotice = function(n_valid_obs, n_categories, method) {
+            notices <- list()
+            # INFO: Analysis complete with methodological note
+            if (n_valid_obs == 0L) {
+                notices$analysisComplete <- private$.noticeBox("INFO", .fmt(
+                    .("No observations were placed into any category using the {method} method because all non-missing values were excluded by the current break-point or boundary settings."),
+                    method = private$.methodTitle(method)))
+            } else {
+                notices$analysisComplete <- private$.noticeBox("INFO", .fmt(
+                    .("Categorization completed using the {method} method (observations categorized: {nobs}; groups: {ncat}). Note: Categorization reduces statistical power and may obscure dose-response relationships (Altman & Royston, BMJ 2006;332:1080). Continuous analyses are generally preferred unless there is strong clinical justification."),
+                    nobs = n_valid_obs, ncat = n_categories, method = private$.methodTitle(method)))
+            }
+            notices
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases;
+        #   each phase is a helper of its own.
+        .run = function() {
+
+            private$.resetOutput()
+
+            # Input Validation ----
+            if (is.null(self$options$var) || length(self$options$var) == 0) {
+                private$.showWelcome()
+                return()
+            }
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+
+            # Get data ----
+            varname <- self$options$var
+
+            x <- private$.readColumn(varname)
+
+            # Inf/-Inf cannot lie in any interval, and they made sd() return
+            # NaN, which crashed the variability check below with a raw
+            # "missing value where TRUE/FALSE needed". Treat them as missing
+            # and report the count further down.
+            n_nonfinite <- sum(is.infinite(x))
+            if (n_nonfinite > 0) x[is.infinite(x)] <- NA
+
+            # Break points are always computed on the non-missing values -
+            # .calculateBreaks() drops NA as its first statement either way.
+            # The `excl` option controls the DENOMINATOR of the frequency table
+            # instead (see below), which is the only place it can be observed.
+            x_clean <- x[!is.na(x)]
+            private$.checkValues(x_clean, varname)
+
+            n_total <- length(x)
+            n_valid <- sum(!is.na(x))
+            n_missing <- sum(is.na(x))
+
+            # Calculate breaks ----
+            method <- self$options$method
+            nbins <- self$options$nbins
+            manual_breaks <- self$options$breaks
+            sdmult <- self$options$sdmult
+            private$.checkMethodOptions(method, nbins, sdmult)
+            if (method %in% c("equal", "quantile", "jenks")) nbins <- as.integer(nbins)
+
+            # Only the manual method can have break points that do not span the
+            # data; the computed methods build theirs from min(x)/max(x), so the
+            # switch is deliberately ignored for them.
+            exclude_oor <- isTRUE(self$options$excludeoutofrange) &&
+                identical(method, "manual")
+
+            manual_vals <- NULL
+            # Checked before anything is computed: with an unparsable entry
+            # .calculateBreaks() returns NULL and .validateBreaks() would
+            # report the generic "Insufficient break points" instead.
+            if (method == "manual") {
+                if (is.null(manual_breaks) || (is.character(manual_breaks) &&
+                    length(manual_breaks) == 1L && !is.na(manual_breaks) &&
+                    !nzchar(trimws(manual_breaks)))) {
+                    private$.startResults(varname, x_clean, n_total, n_valid, n_missing)
+                    .renderNativeNotices(self, list(list(type = "INFO",
+                        content = .("Enter comma-separated numeric break points, for example 10, 20, 30."))))
+                    return()
+                }
+                manual_vals <- private$.checkManualBreaks(manual_breaks, exclude_oor)
+            }
+            if (method == "median") private$.checkMedianSplit(x_clean)
+
+            private$.checkpoint()
+            breaks <- private$.validBreaks(x_clean, method, nbins, manual_breaks, sdmult, exclude_oor)
+            n_categories <- length(breaks) - 1
+
+            # Collect structured notices for prioritized native rendering.
+            notices <- c(
+                private$.inputNotices(n_nonfinite, n_missing, n_total),
+                private$.methodNotices(method, x_clean, nbins, n_categories, manual_breaks, manual_vals),
+                private$.labelNotices(n_categories))
 
             # Generate labels ----
             labels_result <- private$.generateLabels(
@@ -1522,204 +1813,19 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             private$.startResults(varname, x_clean, n_total, n_valid, n_missing)
+            if (self$options$showplot)
+                private$.storePlotState(x_clean, breaks, method, varname, exclude_oor)
 
-            # Cache the computed breaks in plot state so the render callback
-            # (.plot) draws them instead of recomputing from self$data /
-            # self$options. Set only after the last validation exit above:
-            # a state left behind by a rejected run would draw the very
-            # boundaries the notice says are not used. Only simple,
-            # serializable values are stored.
-            if (self$options$showplot) {
-                has_oor_tails <- isTRUE(exclude_oor) &&
-                    (min(x_clean) < min(breaks) || max(x_clean) > max(breaks))
-                self$results$plot$setState(list(
-                    breaks        = breaks,
-                    method        = method,
-                    varname       = varname,
-                    exclude_oor   = exclude_oor,
-                    has_oor_tails = has_oor_tails,
-                    rightclosed   = isTRUE(self$options$rightclosed)
-                ))
-            }
-
-            # Report every non-missing case that did NOT land in a category.
-            # There are exactly two causes, and only the first used to be
-            # reported:
-            #  (1) "Out-of-range value exclusion" with manual breaks keeps the
-            #      break points as entered, so values beyond them are dropped;
-            #  (2) with 'Extreme boundary inclusion' OFF, cut() leaves one outer
-            #      break open - the lowest when intervals are right-closed, the
-            #      highest when they are left-closed - so every observation
-            #      exactly equal to that break is dropped. This happens for
-            #      EVERY method, because the computed methods put breaks[1] at
-            #      min(x) and breaks[length] at max(x), and it was silent.
-            # Cause (2) is a boundary case, not an out-of-range case, so the
-            # two are counted and worded separately.
-            n_dropped <- sum(!is.na(x) & is.na(x_cat))
-            if (n_dropped > 0) {
-                # A value inside [min(breaks), max(breaks)] can only be dropped
-                # by the open outer break; interior breaks always belong to one
-                # side or the other.
-                n_boundary <- sum(!is.na(x) & is.na(x_cat) &
-                                  x >= min(breaks) & x <= max(breaks))
-                n_outside <- n_dropped - n_boundary
-
-                if (n_outside > 0) {
-                    # Strict inequalities partition the strictly-outside cases
-                    # exactly, so below + above == n_outside by construction.
-                    below <- sum(!is.na(x) & is.na(x_cat) & x < min(breaks))
-                    above <- n_outside - below
-                    notice_html$outOfRange <- .noticeBox("WARNING", .fmt(
-                        if (n_outside == 1L) .("Excluded {n} observation ({pct}% of non-missing) that falls outside the break points ({lo} to {hi}): {below} below and {above} above. It is not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case.") else .("Excluded {n} observations ({pct}% of non-missing) that fall outside the break points ({lo} to {hi}): {below} below and {above} above. These are not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case."),
-                        n = n_outside,
-                        pct = round(100 * n_outside / sum(!is.na(x)), 1),
-                        lo = base::format(min(breaks)), hi = base::format(max(breaks)),
-                        below = below, above = above))
-                }
-
-                if (n_boundary > 0) {
-                    if (isTRUE(self$options$rightclosed)) {
-                        open_end <- base::format(min(breaks))
-                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the lowest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the lowest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
-                    } else {
-                        open_end <- base::format(max(breaks))
-                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the highest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the highest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
-                    }
-                    notice_html$boundaryDropped <- .noticeBox("STRONG_WARNING", .fmt(
-                        bd_tpl,
-                        n = n_boundary,
-                        pct = round(100 * n_boundary / sum(!is.na(x)), 1),
-                        value = open_end))
-                }
-            }
-
-            # INFO: Remind clinicians when observations sit exactly on an
-            # interior manual break point, since default right-closed intervals
-            # assign boundary ties to the lower category (<= cut-off) rather
-            # than the upper category (>= cut-off). Also warn when derived
-            # floating-point values lie within numerical rounding precision of
-            # an interior manual break without exact equality (e.g. 0.1+0.2 vs 0.3).
-            if (method == "manual" && length(breaks) > 2L) {
-                interior_breaks <- breaks[-c(1L, length(breaks))]
-                n_on_interior <- sum(x_clean %in% interior_breaks)
-                if (n_on_interior > 0L) {
-                    if (isTRUE(self$options$rightclosed)) {
-                        notice_html$manualBoundary <- .noticeBox("INFO", .fmt(
-                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off)."),
-                            n = n_on_interior))
-                    } else {
-                        notice_html$manualBoundary <- .noticeBox("INFO", .fmt(
-                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the upper interval (left-closed, >= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the upper interval (left-closed, >= cut-off)."),
-                            n = n_on_interior))
-                    }
-                }
-                near_mask <- rep(FALSE, length(x_clean))
-                for (ib in interior_breaks) {
-                    tol_near <- 64 * .Machine$double.eps * pmax(abs(ib), abs(x_clean))
-                    near_mask <- near_mask | (x_clean != ib & abs(x_clean - ib) <= tol_near)
-                }
-                n_near_interior <- sum(near_mask)
-                if (n_near_interior > 0L) {
-                    notice_html$manualNearBoundary <- .noticeBox("WARNING", .fmt(
-                        if (n_near_interior == 1L) .("Floating-point near-boundary values: {n} observation lies within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine its category; round derived values before categorizing if exact decimal thresholds are intended.") else .("Floating-point near-boundary values: {n} observations lie within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine their category; round derived values before categorizing if exact decimal thresholds are intended."),
-                        n = n_near_interior))
-                }
-            }
-
-            # Clinical suitability checks ----
-            # Check bin balance and minimum counts
-            bin_counts <- table(x_cat, useNA = "no")
-            n_valid_for_check <- sum(bin_counts)
-
-            if (length(bin_counts) > 0 && n_valid_for_check > 0) {
-                # STRONG_WARNING: Very small bins - heuristic (< 5 cases or
-                # strictly < 2% of the sample, tested with exact integer
-                # scaling bin_counts * 50 < n_valid_for_check).
-                small_bins <- sum(bin_counts < 5L | (bin_counts * 50 < n_valid_for_check))
-                if (small_bins > 0) {
-                    # Quantile and median bins are already as even as the data
-                    # allow, so do not recommend them back to the user.
-                    small_advice <- if (method == "median") {
-                        .("A median split already gives the most even two groups that these values allow.")
-                    } else if (method == "quantile") {
-                        .("Consider reducing the number of categories.")
-                    } else {
-                        .("Consider reducing the number of categories or using quantile binning for more even group sizes.")
-                    }
-                    notice_html$smallBins <- .noticeBox("STRONG_WARNING", paste(.fmt(
-                        if (small_bins == 1L) .("Small bins detected: {nsmall} bin out of {nbins} falls below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such a group are very imprecise and tests involving it have little power.") else .("Small bins detected: {nsmall} bins out of {nbins} fall below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such groups are very imprecise and tests involving them have little power."),
-                        nsmall = small_bins, nbins = length(bin_counts), nmin = min(bin_counts)),
-                        small_advice))
-                }
-
-                # STRONG_WARNING: Severe imbalance (heuristic: one bin > 70%)
-                max_prop <- max(bin_counts) / n_valid_for_check
-                # A single interval the user defined (two manual break points with
-                # out-of-range exclusion) holds every categorized value by design.
-                if (max_prop > 0.70 && !(method == "manual" && length(bin_counts) == 1L)) {
-                    # Quantile bins can only be unbalanced when categorized
-                    # values are tied; tabulate x[!is.na(x_cat)] so dropped
-                    # boundary ties are not falsely blamed.
-                    advice <- if (method %in% c("quantile", "median")) {
-                        x_cat_vals <- x[!is.na(x_cat)]
-                        tab <- table(x_cat_vals)
-                        tie_pct <- round(100 * max(tab) / length(x_cat_vals), 1)
-                        tie_value <- names(tab)[which.max(tab)]
-                        if (method == "median")
-                            .fmt(.("A median split cannot separate tied values: {pct}% of the observations equal {value}. Use a clinically defined cut-off."),
-                                 pct = tie_pct, value = tie_value)
-                        else
-                            .fmt(.("Quantile binning cannot split tied values: {pct}% of the observations equal {value}. Use fewer categories or a clinically defined cut-off."),
-                                 pct = tie_pct, value = tie_value)
-                    } else {
-                        .("Consider quantile-based binning for balanced groups.")
-                    }
-                    notice_html$binImbalance <- .noticeBox("STRONG_WARNING", paste(.fmt(
-                        .("Severe bin imbalance: one bin contains {pct}% of observations (exceeding the >70% heuristic threshold). This may reduce statistical power and affect clinical interpretations."),
-                        pct = sprintf("%.1f", max_prop * 100)), advice))
-                }
-            }
-
-            # STRONG_WARNING: a mean+/-SD boundary fell outside the data range
-            if (method == "meansd" && length(private$.meansdDropped) > 0) {
-                dropped <- private$.meansdDropped
-                if (all(c("lower", "upper") %in% dropped)) {
-                    notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Mean +/- SD boundary outside the data: both the lower and the upper boundary (mean +/- {k} SD) lie beyond the observed range, so those bands cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
-                        k = sdmult, ncat = n_categories))
-                } else if ("lower" %in% dropped) {
-                    notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Mean +/- SD boundary outside the data: the lower boundary (mean - {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
-                        k = sdmult, ncat = n_categories))
-                } else {
-                    notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Mean +/- SD boundary outside the data: the upper boundary (mean + {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
-                        k = sdmult, ncat = n_categories))
-                }
-            }
-
-            # WARNING: Outlier sensitivity for mean +/- SD method (Tukey 1977 outer fence)
-            if (method == "meansd") {
-                q1 <- quantile(x_clean, 0.25)
-                q3 <- quantile(x_clean, 0.75)
-                iqr <- q3 - q1
-                outliers <- if (is.finite(iqr) && iqr > 0) {
-                    sum(x_clean < (q1 - 3 * iqr) | x_clean > (q3 + 3 * iqr))
-                } else {
-                    0L
-                }
-
-                if (outliers > 0) {
-                    notice_html$outlierSensitivity <- .noticeBox("WARNING", .fmt(
-                        if (outliers == 1L) .("Outlier sensitivity: detected {n} extreme outlier beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods.") else .("Outlier sensitivity: detected {n} extreme outliers beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods."),
-                        n = outliers))
-                }
-            }
+            notices <- c(
+                notices,
+                private$.droppedNotices(x, x_cat, breaks),
+                if (method == "manual") private$.manualBoundaryNotices(x_clean, breaks),
+                private$.binNotices(x, x_cat, method),
+                if (method == "meansd") private$.meansdNotices(x_clean, sdmult, n_categories))
 
             # Populate break points and frequency tables ----
             private$.populateBreakpointsTable(breaks, method)
             freq_info <- private$.populateFreqTable(x, x_clean, x_cat, breaks, n_categories)
-            n_valid_obs <- freq_info$n_valid_obs
 
             # Optional copy-ready report summary (hidden by default) ----
             if (isTRUE(self$options$showsummary)) {
@@ -1727,18 +1833,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     private$.buildReportSentenceHtml(varname, method, x_clean, freq_info, n_categories))
             }
 
-            # Name for the categorised variable, shared by the dataset column
-            # and the generated R snippet so the two cannot disagree.
-            raw_new <- self$options$newvarname
-            new_name <- if (is.character(raw_new) && length(raw_new) == 1L && !is.na(raw_new)) {
-                trimws(raw_new)
-            } else {
-                ""
-            }
-            if (!nzchar(new_name)) new_name <- paste0(varname, "_cat")
-
+            new_name <- private$.newName(varname)
             if (identical(new_name, varname)) {
-                notice_html$nameClash <- .noticeBox("STRONG_WARNING", .fmt(
+                notices$nameClash <- private$.noticeBox("STRONG_WARNING", .fmt(
                     .("The new variable name is the same as the source variable '{var}'. The generated R code would overwrite the source values with their categories. Choose a different name."),
                     var = htmltools::htmlEscape(new_name)))
             }
@@ -1746,7 +1843,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Add categorized variable to data ----
             out_err <- private$.writeOutputColumn(varname, new_name, method, x_cat)
             if (!is.null(out_err)) {
-                notice_html$outputSetFailed <- .noticeBox("WARNING", out_err)
+                notices$outputSetFailed <- private$.noticeBox("WARNING", out_err)
             }
 
             # INFO: Disclose sample-dependent cutpoint leakage risk when saving
@@ -1754,42 +1851,16 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # intervals, whose endpoints come from sample min/max).
             if (isTRUE(self$options$addtodata) &&
                 method %in% c("equal", "quantile", "meansd", "median", "jenks")) {
-                notice_html$dataDrivenLeakage <- .noticeBox("INFO",
+                notices$dataDrivenLeakage <- private$.noticeBox("INFO",
                     .("Sample-dependent cut points saved to dataset: break points were derived from the full active dataset. If this variable is used in predictive modeling or cross-validation, refit cut points inside each training fold to avoid data leakage."))
             }
 
-            # Generate R code ----
-            if (self$options$showcode) {
-                code <- private$.generateRCode(
-                    varname, method, nbins, manual_breaks, sdmult,
-                    self$options$labels, labels_result, new_name,
-                    self$options$includelowest, self$options$rightclosed,
-                    self$options$ordered, exclude_oor, length(x_clean),
-                    jenks_subsampled = isTRUE(private$.jenksSubsampled),
-                    jenks_unique = isTRUE(private$.jenksUniqueFallback)
-                )
+            if (self$options$showcode)
+                private$.showCode(varname, new_name, method, nbins, manual_breaks, sdmult,
+                                  labels_result, exclude_oor, length(x_clean))
 
-                code_html <- paste0(
-                    "<div style='background-color: rgba(138, 155, 172, 0.06); color: inherit; padding: 15px; ",
-                    "border-radius: 4px; font-family: monospace; white-space: pre-wrap;'>",
-                    htmltools::htmlEscape(code),
-                    "</div>"
-                )
-                self$results$rcode$setContent(code_html)
-            }
-
-            # INFO: Analysis complete with methodological note
-            if (n_valid_obs == 0L) {
-                notice_html$analysisComplete <- .noticeBox("INFO", .fmt(
-                    .("No observations were placed into any category using the {method} method because all non-missing values were excluded by the current break-point or boundary settings."),
-                    method = private$.methodTitle(method)))
-            } else {
-                notice_html$analysisComplete <- .noticeBox("INFO", .fmt(
-                    .("Categorization completed using the {method} method (observations categorized: {nobs}; groups: {ncat}). Note: Categorization reduces statistical power and may obscure dose-response relationships (Altman & Royston, BMJ 2006;332:1080). Continuous analyses are generally preferred unless there is strong clinical justification."),
-                    nobs = n_valid_obs, ncat = n_categories, method = private$.methodTitle(method)))
-            }
-
-            private$.renderNotices(notice_html)
+            private$.renderNotices(c(
+                notices, private$.completionNotice(freq_info$n_valid_obs, n_categories, method)))
         },
 
         .plot = function(image, ggtheme, theme, ...) {

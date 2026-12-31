@@ -193,8 +193,9 @@ test_that("dataquality: storage-type counts do not claim the variables are ready
     skip_if_not_installed("visdat")
     r <- .rel_get("dataquality")(data = data.frame(a = c(1:9, 1000), g = factor(rep(c("x", "y"), 5))),
                                  vars = c("a", "g"), plot_data_types = TRUE)
-    s <- .q_strip(r$text$content)
-    expect_match(s, "Numeric variables: 1", fixed = TRUE)
+    counts <- r$visualCounts$asDF
+    expect_equal(counts$count[counts$measure == "Numeric variables"], 1)
+    s <- paste(.q_strip(r$text$content), paste(unlist(counts), collapse = " "))
     expect_no_match(s, "ready for analysis", fixed = TRUE)
     expect_no_match(s, "categorical analysis ready", fixed = TRUE)
 })

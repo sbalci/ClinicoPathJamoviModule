@@ -500,7 +500,8 @@ test_that("C06/C22 (VAL-alluvial-19): onboarding todo and guarded condensation p
     d_bad <- data.frame(A = factor(rep(c("a", "b"), 13)), B = factor(rep(c("x", "y"), 13)), cont = 1:26)
     r_bad <- .val_al(d_bad, vars = c("A", "B"), condensationvar = "cont")
     expect_true(.native_notice_has(r_bad, "STRONG_WARNING", "no condensation plot was drawn"))
-    expect_false(isTRUE(r_bad$plot2$visible))
+    expect_true(isTRUE(r_bad$plot2$visible))   # the plot area stays; the notice explains it
+    expect_null(r_bad$plot2$state)
 })
 
 test_that("C17 (VAL-alluvial-20): marg=TRUE with default empty title does not render stray '-' header", {

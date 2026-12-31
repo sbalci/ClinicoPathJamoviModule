@@ -119,7 +119,8 @@ test_that("a refused crosstable run leaves the previous results in place", {
     refused_run_again(a, d, vars = NULL)
     item <- a$results[[shown[[sty]]]]
     if (sty == "finalfit") expect_equal(item$rowCount, 0) else expect_false(grepl("<table", item$content, fixed = TRUE))
-    expect_false(a$results$smdTable$visible)
+    # the options decide (.r.yaml), so the next analysis object hides it from the start
+    expect_false(run(d, vars = NULL, group = "g", sty = sty, showSMD = TRUE)$results$smdTable$visible)
   }
 })
 

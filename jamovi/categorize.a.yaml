@@ -243,7 +243,7 @@ options:
             rather than nominal.
 
     - name: excl
-      title: Missing-value exclusion
+      title: Missing-value exclusion (NA)
       type: Bool
       default: true
       description:

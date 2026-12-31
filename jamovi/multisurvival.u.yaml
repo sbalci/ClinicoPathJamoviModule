@@ -121,16 +121,12 @@ children:
                     name: landmark
                     format: number
                     enable: (uselandmark)
-      - type: Label
-        label: Calculated Time to Data
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: Output
-                name: calculatedtime
-                enable: (tint)
+          - type: Output
+            name: calculatedtime
+            enable: (tint)
   - type: CollapseBox
     label: Analysis with Multiple Outcomes
     collapsed: true
@@ -163,13 +159,9 @@ children:
           - type: ComboBox
             name: analysistype
             enable: (outcome && multievent)
-      - type: Label
-        label: Calculated Outcome to Data
-        fitToGrid: true
-        children:
-          - type: Output
-            name: outcomeredefined
-            enable: (outcome && multievent)
+      - type: Output
+        name: outcomeredefined
+        enable: (outcome && multievent)
   - type: CollapseBox
     label: Plots
     collapsed: true
@@ -190,24 +182,17 @@ children:
               - type: ComboBox
                 name: sty
                 enable: (hr)
-      - type: Label
-        label: Proportional Hazards Assumption
+      - type: LayoutBox
         fitToGrid: true
         children:
-          - type: LayoutBox
-            fitToGrid: true
-            children:
-              - type: CheckBox
-                name: ph_cox
-      - type: Label
-        label: Kaplan-Meier by 1 or 2 Categorical Variables
+          - type: CheckBox
+            name: ph_cox
+      - type: LayoutBox
         fitToGrid: true
         children:
-          - type: LayoutBox
-            fitToGrid: true
-            children:
-              - type: CheckBox
-                name: km
+          - type: CheckBox
+            name: km
+            label: Kaplan-Meier by 1 or 2 categorical variables
   - type: CollapseBox
     label: Plot Options
     collapsed: true
@@ -301,41 +286,27 @@ children:
     collapsed: true
     stretchFactor: 1
     children:
-      - type: Label
-        label: Adjusted Probability Curves
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         stretchFactor: 1
         children:
-          - type: LayoutBox
-            margin: large
-            stretchFactor: 1
-            children:
-              - type: CheckBox
-                name: ac
-                fitToGrid: true
-      - type: Label
-        label: Adjustment Method
-        children:
-          - type: ComboBox
-            name: ac_method
-            enable: (ac)
-      - type: Label
-        label: Adjusted Probability Tables
-        children:
           - type: CheckBox
-            name: ac_summary
-            enable: (ac)
+            name: ac
+            fitToGrid: true
+      - type: ComboBox
+        name: ac_method
+        enable: (ac)
+      - type: CheckBox
+        name: ac_summary
+        enable: (ac)
   - type: CollapseBox
     label: Stratification Variables
     collapsed: true
     children:
-      - type: Label
-        label: Stratification Variables
-        children:
-          - type: CheckBox
-            name: use_stratify
-            label: Variable stratification
-            fitToGrid: true
+      - type: CheckBox
+        name: use_stratify
+        label: Variable stratification
+        fitToGrid: true
   - type: CollapseBox
     label: Nomogram
     collapsed: true

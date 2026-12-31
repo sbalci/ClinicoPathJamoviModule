@@ -293,7 +293,7 @@ outcomeorganizerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 name="eventRecodeTable",
                 title="Outcome Recode",
                 rows=0,
-                visible="(length(outcome) > 0)",
+                visible="(length(outcome) > 0 && !analysistype:multistate)",
                 clearWith=list(
                     "outcome",
                     "outcomeLevel",

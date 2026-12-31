@@ -86,7 +86,7 @@ test_that("a landmark past the longest follow-up reports a configuration error, 
     res <- run_singlearm_failed(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", uselandmark = TRUE, landmark = 100)
 
-    msg <- strip_html(res$errors$content)
+    msg <- refusal_message(res)
     expect_match(msg, "No subjects remain after the landmark")
     expect_match(msg, "longest follow-up was 6")
 })
@@ -213,7 +213,7 @@ test_that("numeric day-count columns are refused, not read as seconds or as days
     res <- run_singlearm_failed(data = d, tint = TRUE, dxdate = "dxd", fudate = "fud",
                          outcome = "status", outcomeLevel = "Dead")
 
-    expect_match(res$errors$content, "cannot be read as dates", fixed = TRUE)
+    expect_match(refusal_message(res), "cannot be read as dates", fixed = TRUE)
     expect_equal(res$medianTable$rowCount, 0)
 })
 
@@ -260,7 +260,7 @@ test_that("an incomplete multievent mapping produces an actionable error, not a 
     res <- run_singlearm_failed(data = d, elapsedtime = "time", outcome = "st",
                          outcomeLevel = "DOD", multievent = TRUE, dod = "DOD")
 
-    expect_match(strip_html(res$errors$content), "not assigned to any category")
+    expect_match(refusal_message(res), "not assigned to any category")
 })
 
 

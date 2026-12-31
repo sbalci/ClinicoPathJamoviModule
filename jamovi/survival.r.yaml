@@ -7,6 +7,8 @@ jrs:   '1.1'
 
 items:
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide here; the code
+    #   overrides it only for an outcome variable that arrives with competing risks
     - name: cifTable
       title: Observed-time cumulative incidence and follow-up support
       type: Table
@@ -99,7 +101,6 @@ items:
         - name: time
           title: "Time"
           type: number
-          format: zto
         - name: cause
           title: "State / event"
           type: text
@@ -532,19 +533,15 @@ items:
         - name: coef
           title: "Coefficient"
           type: number
-          format: zto
         - name: hr
           title: "HR"
           type: number
-          format: zto
         - name: se
           title: "SE"
           type: number
-          format: zto
         - name: z
           title: "z"
           type: number
-          format: zto
         - name: pvalue
           title: "p-value"
           type: number
@@ -628,15 +625,12 @@ items:
         - name: hr
           title: "HR"
           type: number
-          format: zto
         - name: ci_lower
           title: "95% CI Lower"
           type: number
-          format: zto
         - name: ci_upper
           title: "95% CI Upper"
           type: number
-          format: zto
         - name: pvalue
           title: "p-value"
           type: number
@@ -709,7 +703,6 @@ items:
         - name: expected
           title: "Expected Events"
           type: number
-          format: zto
         - name: smr
           title: "SMR / Standardized Rate"
           type: number
@@ -974,7 +967,6 @@ items:
           - name: chisq
             title: 'Chi-square'
             type: number
-            format: zto
           - name: df
             title: 'df'
             type: integer
@@ -1165,7 +1157,6 @@ items:
         - name: person_time
           title: "Person-Time"
           type: number
-          format: zto
         - name: rate
           title: "Incidence Rate"
           type: number
@@ -1253,25 +1244,20 @@ items:
         - name: rmst
           title: "RMST"
           type: number
-          format: zto
         - name: se
           title: "SE"
           type: number
-          format: zto
         - name: ci_lower
           title: "Lower"
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: ci_upper
           title: "Upper"
           superTitle: '95% CI'
           type: number
-          format: zto
         - name: tau
           title: "Time Horizon (τ)"
           type: number
-          format: zto
       clearWith:
         - rmst_analysis
         - rmst_tau
@@ -1356,19 +1342,15 @@ items:
         - name: lp
           title: "Linear predictor"
           type: number
-          format: zto
         - name: martingale
           title: "Martingale"
           type: number
-          format: zto
         - name: deviance
           title: "Deviance"
           type: number
-          format: zto
         - name: score
           title: "Score"
           type: number
-          format: zto
       clearWith:
         - residual_diagnostics
         - explanatory
@@ -1969,6 +1951,8 @@ items:
         - rcs_analysis
         - age_adjustment
         - age_variable
+        - age_stratified_cox
+        - age_group_cutpoints
         - stratified_cox
         - strata_variable
 
@@ -2247,15 +2231,12 @@ items:
         - name: aic
           title: 'AIC'
           type: number
-          format: zto
         - name: bic
           title: 'BIC'
           type: number
-          format: zto
         - name: loglik
           title: 'Log-Likelihood'
           type: number
-          format: zto
         - name: df
           title: 'df'
           type: integer

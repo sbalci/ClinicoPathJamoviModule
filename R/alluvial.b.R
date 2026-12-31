@@ -888,11 +888,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             plot
         },
 
-        .prepareMainPlotState = function() {
-            vars_name <- self$options$vars
-            max_vars <- self$options$maxvars
-            plot_vars <- utils::head(vars_name, max_vars)
-
+        # Say which selected variables and settings do not reach the main diagram.
+        # Returns TRUE when marginal histograms leave the styling options out.
+        .noteMainPlotOptions = function(vars_name, plot_vars, max_vars, engine) {
             # head() silently discards everything past `maxvars`. A user who
             # selects twelve time points and sees a diagram of eight has no way to
             # tell which stages are missing - the only hint was the flow-count
@@ -911,8 +909,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Raise 'Maximum variables' to include them, or deselect the ones you do not need."),
                         sep = "\n"))
             }
-            engine <- self$options$engine
-            weight_var <- self$options$weight
 
             # ggalluvial is an optional dependency. Detect it here, during .run,
             # so the user gets an actionable notice instead of a raw package
@@ -954,18 +950,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Plot orientation overrides Flow direction"),
                     .("'Plot orientation' is set to Horizontal, so the diagram is drawn from top to bottom although 'Flow direction' shows Left to Right. Set 'Plot orientation' to Vertical and choose the direction under 'Flow direction'."))
             }
+            marg_suppresses_styling
+        },
 
-            has_weight <- !is.null(weight_var) && length(weight_var) > 0 &&
-                nzchar(weight_var)
-            weighted <- engine == "ggalluvial" && has_weight
-            # Validate weight type / NaN / Inf / negative / positive on self$data
-            # first, deferring the partial missing-weight warning until after
-            # missing-value partitioning so excluded rows are never overcounted.
-            if (weighted &&
-                    !private$.validateWeightVariable(self$data, weight_var)) {
-                return(NULL)
-            }
-
+        # The variable that colors the flows, checked before anything is drawn.
+        .resolveFillVariable = function(plot_vars, engine) {
             fill_var <- plot_vars[1]
             requested_fill <- self$options$fillGgalluvial
             if (engine == "ggalluvial" && !is.null(requested_fill) &&
@@ -999,42 +988,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 fill_var <- requested_fill
             }
+            fill_var
+        },
 
-            if (weighted &&
-                    weight_var %in% unique(c(plot_vars, fill_var))) {
-                private$.reject(
-                    .("Weight Variable Reused"),
-                    .fmt(.("Weight variable '{weight}' must be different from the axis and fill variables."),
-                                    weight = weight_var)
-                )
-            }
-
-            vars_to_select <- plot_vars
-            if (engine == "ggalluvial") {
-                vars_to_select <- unique(c(vars_to_select, fill_var))
-                if (has_weight)
-                    vars_to_select <- unique(c(vars_to_select, weight_var))
-            } else if (has_weight) {
-                private$.addNotice(
-                    "STRONG_WARNING",
-                    .("Weight Variable Ignored"),
-                    paste(
-                        .("The weight variable is only supported by the GG Alluvial engine."),
-                        .("Switch to the GG Alluvial engine to use weighted flows."),
-                        sep = "\n")
-                )
-            }
-
-            mydata <- jmvcore::select(self$data, vars_to_select)
-            if (weighted)
-                mydata[[weight_var]] <- jmvcore::toNumeric(mydata[[weight_var]])
-            row_idx <- seq_len(nrow(mydata))
-            missing_vars <- plot_vars
-            if (engine == "ggalluvial")
-                missing_vars <- unique(c(missing_vars, fill_var))
-
-            mydata <- private$.normalizeMissingFactors(mydata, missing_vars)
-
+        # Numeric columns drawn with their own recorded values as categories.
+        .numericAsCategories = function(mydata, missing_vars, engine) {
             # easyalluvial re-bins every NUMERIC column before drawing; convert
             # categorical numeric columns (<= 20 distinct values) so their own
             # recorded values become the strata in both engines.
@@ -1057,12 +1015,65 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         sep = "\n")
                 )
             }
+            mydata
+        },
 
+        # Leave out the rows a weighted diagram cannot draw: weight missing, or weight 0.
+        # `complete_axes`: rows with a missing axis value are gone already (named in the notice).
+        .dropUnweightedRows = function(mydata, row_idx, weight_var, complete_axes) {
+            keep_w <- !is.na(mydata[[weight_var]])
+            n_weight_dropped <- sum(!keep_w)
+            if (n_weight_dropped > 0) {
+                pct_na <- round(100 * n_weight_dropped / nrow(mydata), 1)
+                private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
+                    if (n_weight_dropped == 1L && complete_axes) {
+                        .("1 of {total} rows complete on all plotted axes ({pct}%) has a missing weight and is excluded.")
+                    } else if (n_weight_dropped == 1L) {
+                        .("1 of {total} input rows ({pct}%) has a missing weight and is excluded.")
+                    } else if (complete_axes) {
+                        .("{n} of {total} rows complete on all plotted axes ({pct}%) have missing weights and are excluded.")
+                    } else {
+                        .("{n} of {total} input rows ({pct}%) have missing weights and are excluded.")
+                    },
+                    n = n_weight_dropped, total = nrow(mydata), pct = pct_na))
+            }
+            mydata <- mydata[keep_w, , drop = FALSE]
+            row_idx <- row_idx[keep_w]
+            if (nrow(mydata) == 0) {
+                private$.reject(
+                    .("No Valid Weights"),
+                    .("No observations with non-missing weights remain.")
+                )
+            }
+            if (!any(mydata[[weight_var]] > 0, na.rm = TRUE)) {
+                private$.reject(
+                    .("No Positive Weights"),
+                    .("The weight variable must contain at least one positive value among the remaining observations.")
+                )
+            }
+            pos_w <- mydata[[weight_var]] > 0
+            n_weight_zero <- sum(!pos_w)
+            if (n_weight_zero > 0) {
+                private$.addNotice(
+                    "INFO",
+                    .("Zero-weight rows excluded"),
+                    .fmt(
+                        .("Rows excluded for a weight of 0 in '{weight}': {n}. A zero-weight flow has zero width and is not drawn."),
+                        n = n_weight_zero, weight = weight_var)
+                )
+                mydata <- mydata[pos_w, , drop = FALSE]
+                row_idx <- row_idx[pos_w]
+            }
+            list(data = mydata, row_idx = row_idx, n_weight_zero = n_weight_zero)
+        },
+
+        # The rows the main diagram draws, and how many were left out for which reason.
+        .excludeMainPlotRows = function(mydata, plot_vars, missing_vars, weight_var, weighted, excl) {
+            row_idx <- seq_len(nrow(mydata))
             # Partition missingness across plotted variables, missing weights, and
             # zero weights into mutually exclusive counts BEFORE filtering so
             # notices never claim a "(Missing)" stratum that was dropped for
             # missing or zero weight and never double-count overlapping exclusions.
-            excl <- isTRUE(self$options$excl)
             n_rows_before <- nrow(mydata)
             var_incomplete <- !stats::complete.cases(mydata[, missing_vars, drop = FALSE])
             w_missing <- if (weighted) is.na(mydata[[weight_var]]) else rep(FALSE, n_rows_before)
@@ -1087,90 +1098,20 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
                 if (weighted) {
-                    keep_w <- !is.na(mydata[[weight_var]])
-                    n_weight_dropped <- sum(!keep_w)
-                    if (n_weight_dropped > 0) {
-                        pct_na <- round(100 * n_weight_dropped / nrow(mydata), 1)
-                        private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            if (n_weight_dropped == 1L) {
-                                .("1 of {total} rows complete on all plotted axes ({pct}%) has a missing weight and is excluded.")
-                            } else {
-                                .("{n} of {total} rows complete on all plotted axes ({pct}%) have missing weights and are excluded.")
-                            },
-                            n = n_weight_dropped, total = nrow(mydata), pct = pct_na))
-                    }
-                    mydata <- mydata[keep_w, , drop = FALSE]
-                    row_idx <- row_idx[keep_w]
-                    if (nrow(mydata) == 0) {
-                        private$.reject(
-                            .("No Valid Weights"),
-                            .("No observations with non-missing weights remain.")
-                        )
-                    }
-                    if (!any(mydata[[weight_var]] > 0, na.rm = TRUE)) {
-                        private$.reject(
-                            .("No Positive Weights"),
-                            .("The weight variable must contain at least one positive value among the remaining observations.")
-                        )
-                    }
-                    pos_w <- mydata[[weight_var]] > 0
-                    n_weight_zero <- sum(!pos_w)
-                    if (n_weight_zero > 0) {
-                        private$.addNotice(
-                            "INFO",
-                            .("Zero-weight rows excluded"),
-                            .fmt(
-                                .("Rows excluded for a weight of 0 in '{weight}': {n}. A zero-weight flow has zero width and is not drawn."),
-                                n = n_weight_zero, weight = weight_var)
-                        )
-                        mydata <- mydata[pos_w, , drop = FALSE]
-                        row_idx <- row_idx[pos_w]
-                    }
+                    kept <- private$.dropUnweightedRows(mydata, row_idx, weight_var, complete_axes = TRUE)
+                    mydata <- kept$data
+                    row_idx <- kept$row_idx
+                    n_weight_zero <- kept$n_weight_zero
                 }
             } else {
                 # Under weighted ggalluvial, remove NA-weight and zero-weight rows
                 # BEFORE relabelling missing plotted variables so dropped rows
                 # never fabricate an empty "(Missing)" category or footnote.
                 if (weighted) {
-                    keep_w <- !is.na(mydata[[weight_var]])
-                    n_weight_dropped <- sum(!keep_w)
-                    if (n_weight_dropped > 0) {
-                        pct_na <- round(100 * n_weight_dropped / n_rows_before, 1)
-                        private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            if (n_weight_dropped == 1L) {
-                                .("1 of {total} input rows ({pct}%) has a missing weight and is excluded.")
-                            } else {
-                                .("{n} of {total} input rows ({pct}%) have missing weights and are excluded.")
-                            },
-                            n = n_weight_dropped, total = n_rows_before, pct = pct_na))
-                    }
-                    mydata <- mydata[keep_w, , drop = FALSE]
-                    row_idx <- row_idx[keep_w]
-                    if (nrow(mydata) == 0) {
-                        private$.reject(
-                            .("No Valid Weights"),
-                            .("No observations with non-missing weights remain.")
-                        )
-                    }
-                    if (!any(mydata[[weight_var]] > 0, na.rm = TRUE)) {
-                        private$.reject(
-                            .("No Positive Weights"),
-                            .("The weight variable must contain at least one positive value among the remaining observations.")
-                        )
-                    }
-                    pos_w <- mydata[[weight_var]] > 0
-                    n_weight_zero <- sum(!pos_w)
-                    if (n_weight_zero > 0) {
-                        private$.addNotice(
-                            "INFO",
-                            .("Zero-weight rows excluded"),
-                            .fmt(
-                                .("Rows excluded for a weight of 0 in '{weight}': {n}. A zero-weight flow has zero width and is not drawn."),
-                                n = n_weight_zero, weight = weight_var)
-                        )
-                        mydata <- mydata[pos_w, , drop = FALSE]
-                        row_idx <- row_idx[pos_w]
-                    }
+                    kept <- private$.dropUnweightedRows(mydata, row_idx, weight_var, complete_axes = FALSE)
+                    mydata <- kept$data
+                    row_idx <- kept$row_idx
+                    n_weight_zero <- kept$n_weight_zero
                 }
                 # Track whether any DRAWN row actually has a missing value in an
                 # axis variable (plot_vars) rather than only in a separate fill var.
@@ -1182,12 +1123,24 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            private$.mainPlotRows <- nrow(mydata)
-            private$.mainPlotRowIdx <- row_idx
+            list(
+                data = mydata,
+                row_idx = row_idx,
+                has_axis_missing_drawn = has_axis_missing_drawn,
+                counts = list(
+                    n_rows_before = n_rows_before,
+                    n_incomplete = n_incomplete,
+                    n_var_only = n_var_only,
+                    n_weight_only = n_weight_only,
+                    n_both_na = n_both_na,
+                    n_var_zero = n_var_zero,
+                    n_weight_zero = n_weight_zero
+                )
+            )
+        },
 
-            # Flow table and the top path, built from the exact drawn rows before
-            # weight aggregation so `n` counts drawn rows and `w` sums weights.
-            flow_rows <- mydata
+        # One row per distinct path through the drawn rows, commonest (or heaviest) first.
+        .tabulateFlows = function(flow_rows, plot_vars, weight_var, weighted) {
             # Integer category codes form an unambiguous tuple key. Display text
             # may itself contain the arrow separator and must not identify a group.
             path_key <- do.call(paste, c(lapply(plot_vars, function(v) {
@@ -1223,63 +1176,49 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             flows$pct <- flows$n / sum(flows$n)
             private$.topFlow <- flows[1, , drop = FALSE]
-            private$.startRun()
+            list(flows = flows, group_id = group_id, first_rows = first_rows)
+        },
 
-            # Count the distinct observed paths that will actually be drawn
-            # (after dropping NA-weight and zero-weight rows).
-            n_distinct_paths <- nrow(flows)
-            if (n_distinct_paths > 100) {
-                private$.addNotice(
-                    "STRONG_WARNING",
-                    .("Complex Visualization"),
-                    paste(
-                        .fmt(
-                            .("The data contain {n} distinct paths through the selected variables. This may produce an overcrowded plot."),
-                            n = n_distinct_paths),
-                        .("Reduce the number of variables or group infrequent categories."),
-                        sep = "\n")
+        .fillFlowTable = function(flows, weighted, missing_drawn) {
+            tbl <- self$results$flowTable
+            # Weight columns belong to the engine that uses the weight,
+            # not to the mere presence of a weight selection. Under weights
+            # (including aggregated frequency tables), label row counts as
+            # "Rows" rather than "Cases" so cell rows are not conflated with
+            # patient counts.
+            tbl$getColumn("n")$setTitle(if (weighted) .("Rows") else .("Cases"))
+            tbl$getColumn("pct")$setTitle(if (weighted) .("Percent of rows") else .("Percent of cases"))
+            tbl$getColumn("w")$setVisible(weighted)
+            tbl$getColumn("wpct")$setVisible(weighted)
+            # Data-shaped rows: not an .init() row set, so clear before adding
+            # (addRow() never checks for an existing rowKey).
+            .deleteTableRows(tbl)
+            for (i in seq_len(nrow(flows))) {
+                if (i %% 100L == 0L)
+                    private$.checkpoint()
+                tbl$addRow(rowKey = i, values = list(
+                    path = .descriptivesCellText(flows$path[i]), n = flows$n[i],
+                    pct = flows$pct[i], w = flows$w[i], wpct = flows$wpct[i]))
+            }
+            base_note <- if (weighted) {
+                .("One row per drawn path through the plotted variables, largest weight first. Rows and Percent of rows count positive-weight rows; Weight total and Percent of weight summarize the weight variable, which sets ribbon width.")
+            } else {
+                .("One row per path through the plotted variables, commonest first. Percentages are of all plotted rows.")
+            }
+            if (missing_drawn) {
+                base_note <- paste(
+                    base_note,
+                    .fmt(.("Paths containing '{label}' are included in the percentage denominator."),
+                         label = private$.naLabel)
                 )
             }
+            tbl$setNote("base", base_note, init = FALSE)
+        },
 
-            if (isTRUE(self$options$showFlowTable)) {
-                tbl <- self$results$flowTable
-                # Weight columns belong to the engine that uses the weight,
-                # not to the mere presence of a weight selection. Under weights
-                # (including aggregated frequency tables), label row counts as
-                # "Rows" rather than "Cases" so cell rows are not conflated with
-                # patient counts.
-                tbl$getColumn("n")$setTitle(if (weighted) .("Rows") else .("Cases"))
-                tbl$getColumn("pct")$setTitle(if (weighted) .("Percent of rows") else .("Percent of cases"))
-                tbl$getColumn("w")$setVisible(weighted)
-                tbl$getColumn("wpct")$setVisible(weighted)
-                # Data-shaped rows: not an .init() row set, so clear before adding
-                # (addRow() never checks for an existing rowKey).
-                .deleteTableRows(tbl)
-                for (i in seq_len(nrow(flows))) {
-                    if (i %% 100L == 0L)
-                        private$.checkpoint()
-                    tbl$addRow(rowKey = i, values = list(
-                        path = .descriptivesCellText(flows$path[i]), n = flows$n[i],
-                        pct = flows$pct[i], w = flows$w[i], wpct = flows$wpct[i]))
-                }
-                base_note <- if (weighted) {
-                    .("One row per drawn path through the plotted variables, largest weight first. Rows and Percent of rows count positive-weight rows; Weight total and Percent of weight summarize the weight variable, which sets ribbon width.")
-                } else {
-                    .("One row per path through the plotted variables, commonest first. Percentages are of all plotted rows.")
-                }
-                if (!excl && has_axis_missing_drawn) {
-                    base_note <- paste(
-                        base_note,
-                        .fmt(.("Paths containing '{label}' are included in the percentage denominator."),
-                             label = private$.naLabel)
-                    )
-                }
-                tbl$setNote("base", base_note, init = FALSE)
-            }
-
-            # How many groups the fill scale has to colour. Counted here, from the
-            # drawn rows, rather than guessed at render time.
-            n_fill_groups <- if (engine == "ggalluvial") {
+        # How many groups the fill scale has to colour. Counted here, from the
+        # drawn rows, rather than guessed at render time.
+        .countFillGroups = function(mydata, flows, plot_vars, fill_var, engine) {
+            if (engine == "ggalluvial") {
                 private$.countCategories(mydata[[fill_var]])
             } else {
                 switch(self$options$fill,
@@ -1291,7 +1230,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     all_flows = nrow(flows),
                     private$.countCategories(mydata[[plot_vars[1]]]))
             }
+        },
 
+        .noteFillGroups = function(n_fill_groups, fill_var, plot_vars, engine, marg_suppresses_styling) {
             # A separate fill variable with many levels (a patient ID, a site)
             # colours the flows in that many shades and gives an unreadable
             # legend. The axis variables are already checked by
@@ -1322,7 +1263,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         sep = "\n")
                 )
             }
+        },
 
+        # The small frame plot$state keeps: one row per path, with its weight or row count.
+        .compactPlotData = function(mydata, plot_vars, fill_var, weight_var, weighted, engine, first_rows, group_id) {
             count_var <- NULL
             if (engine == "ggalluvial") {
                 private$.checkpoint()
@@ -1357,29 +1301,118 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 mydata <- mydata[first_rows, plot_vars, drop = FALSE]
                 mydata[[count_var]] <- tabulate(group_id)
             }
+            list(data = mydata, count_var = count_var)
+        },
 
-            private$.addReadingNotice(
-                engine = engine,
-                has_weight = weighted,
-                weight_var = weight_var,
-                excl = excl,
-                n_rows_before = n_rows_before,
-                n_incomplete = n_incomplete,
-                n_var_only = n_var_only,
-                n_weight_only = n_weight_only,
-                n_both_na = n_both_na,
-                n_var_zero = n_var_zero,
-                n_weight_zero = n_weight_zero
-            )
+        .prepareMainPlotState = function() {
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this method only orders the phases;
+            #   each one is a method of its own, with what it needs as arguments.
+            vars_name <- self$options$vars
+            max_vars <- self$options$maxvars
+            plot_vars <- utils::head(vars_name, max_vars)
+            engine <- self$options$engine
+            weight_var <- self$options$weight
+            marg_suppresses_styling <- private$.noteMainPlotOptions(vars_name, plot_vars, max_vars, engine)
+
+            has_weight <- !is.null(weight_var) && length(weight_var) > 0 &&
+                nzchar(weight_var)
+            weighted <- engine == "ggalluvial" && has_weight
+            # Validate weight type / NaN / Inf / negative / positive on self$data
+            # first, deferring the partial missing-weight warning until after
+            # missing-value partitioning so excluded rows are never overcounted.
+            if (weighted &&
+                    !private$.validateWeightVariable(self$data, weight_var)) {
+                return(NULL)
+            }
+
+            fill_var <- private$.resolveFillVariable(plot_vars, engine)
+
+            if (weighted &&
+                    weight_var %in% unique(c(plot_vars, fill_var))) {
+                private$.reject(
+                    .("Weight Variable Reused"),
+                    .fmt(.("Weight variable '{weight}' must be different from the axis and fill variables."),
+                                    weight = weight_var)
+                )
+            }
+
+            vars_to_select <- plot_vars
+            if (engine == "ggalluvial") {
+                vars_to_select <- unique(c(vars_to_select, fill_var))
+                if (has_weight)
+                    vars_to_select <- unique(c(vars_to_select, weight_var))
+            } else if (has_weight) {
+                private$.addNotice(
+                    "STRONG_WARNING",
+                    .("Weight Variable Ignored"),
+                    paste(
+                        .("The weight variable is only supported by the GG Alluvial engine."),
+                        .("Switch to the GG Alluvial engine to use weighted flows."),
+                        sep = "\n")
+                )
+            }
+
+            mydata <- jmvcore::select(self$data, vars_to_select)
+            if (weighted)
+                mydata[[weight_var]] <- jmvcore::toNumeric(mydata[[weight_var]])
+            missing_vars <- plot_vars
+            if (engine == "ggalluvial")
+                missing_vars <- unique(c(missing_vars, fill_var))
+
+            mydata <- private$.normalizeMissingFactors(mydata, missing_vars)
+
+            mydata <- private$.numericAsCategories(mydata, missing_vars, engine)
+
+            excl <- isTRUE(self$options$excl)
+            drawn <- private$.excludeMainPlotRows(mydata, plot_vars, missing_vars, weight_var, weighted, excl)
+            mydata <- drawn$data
+
+            private$.mainPlotRows <- nrow(mydata)
+            private$.mainPlotRowIdx <- drawn$row_idx
+
+            # Flow table and the top path, built from the exact drawn rows before
+            # weight aggregation so `n` counts drawn rows and `w` sums weights.
+            paths <- private$.tabulateFlows(mydata, plot_vars, weight_var, weighted)
+            flows <- paths$flows
+            private$.startRun()
+
+            # Count the distinct observed paths that will actually be drawn
+            # (after dropping NA-weight and zero-weight rows).
+            n_distinct_paths <- nrow(flows)
+            if (n_distinct_paths > 100) {
+                private$.addNotice(
+                    "STRONG_WARNING",
+                    .("Complex Visualization"),
+                    paste(
+                        .fmt(
+                            .("The data contain {n} distinct paths through the selected variables. This may produce an overcrowded plot."),
+                            n = n_distinct_paths),
+                        .("Reduce the number of variables or group infrequent categories."),
+                        sep = "\n")
+                )
+            }
+
+            if (isTRUE(self$options$showFlowTable))
+                private$.fillFlowTable(flows, weighted, missing_drawn = !excl && drawn$has_axis_missing_drawn)
+
+            n_fill_groups <- private$.countFillGroups(mydata, flows, plot_vars, fill_var, engine)
+            private$.noteFillGroups(n_fill_groups, fill_var, plot_vars, engine, marg_suppresses_styling)
+
+            compact <- private$.compactPlotData(mydata, plot_vars, fill_var, weight_var, weighted, engine,
+                                                paths$first_rows, paths$group_id)
+
+            do.call(private$.addReadingNotice, c(
+                list(engine = engine, has_weight = weighted, weight_var = weight_var, excl = excl),
+                drawn$counts))
 
             list(
-                data = mydata,
+                data = compact$data,
                 vars = plot_vars,
                 engine = engine,
                 fill_var = fill_var,
                 n_fill_groups = n_fill_groups,
                 weight_var = if (weighted) weight_var else NULL,
-                count_var = count_var
+                count_var = compact$count_var
             )
         },
 
@@ -1572,6 +1605,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                paste(lines, collapse = "\n"))
         },
 
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): `visible: (condensationvar)` alone shows the
+        #   panel. Data that cannot be condensed leave it without an image, with a notice that says why.
         .prepareCondensationState = function() {
             cond_var <- self$options$condensationvar
             if (is.null(cond_var) || length(cond_var) == 0 || !nzchar(cond_var)) {
@@ -1582,7 +1617,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.addNotice("STRONG_WARNING", .("Variable Not Found"), .fmt(
                     .("Condensation variable '{variable}' does not exist in the data. Select a valid variable from the available list."),
                     variable = cond_var))
-                self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
 
@@ -1604,7 +1638,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Condensation variable '{variable}' contains non-finite numeric values (NaN or Inf), so no condensation plot was drawn."),
                         variable = cond_var),
                     .("Select a categorical variable, or clean the values before plotting.")))
-                self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
 
@@ -1618,7 +1651,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Condensation variable '{variable}' has {n} distinct numeric values and appears continuous, so no condensation plot was drawn."),
                         variable = cond_var, n = unique_values),
                     .("Select a categorical variable, or group the values with Data > Transform first.")))
-                self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
             private$.warnHighCardinality(cond_var, cond_data)
@@ -1640,7 +1672,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (nrow(mydata) == 0) {
                 private$.addNotice("STRONG_WARNING", "",
                                    .("No complete observations remain for the condensation plot."))
-                self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
 
@@ -1679,7 +1710,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             cond_data <- private$.computeCondensationData(mydata, cond_var)
-            self$results$plot2$setVisible(TRUE)
             list(
                 cond_data = cond_data,
                 condensation_var = cond_var,

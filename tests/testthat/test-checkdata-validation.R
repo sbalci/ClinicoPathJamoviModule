@@ -641,7 +641,10 @@ test_that("C25/C29/C33/C34 explicit ASCII unit-token override, visibility contra
   expect_false(r_out$noOutliers$visible)
 
   r_no <- .cd_call(data.frame(x = 1:20), var = "x", showOutliers = TRUE)
-  expect_false(r_no$outliers$visible)
+  # tables without rows stay in place and say why
+  expect_true(r_no$outliers$visible)
+  expect_equal(r_no$outliers$rowCount, 0)
+  expect_gt(length(r_no$outliers$notes), 0L)
   expect_true(r_no$outlierMethodSummary$visible)
   expect_true(r_no$noOutliers$visible)
 

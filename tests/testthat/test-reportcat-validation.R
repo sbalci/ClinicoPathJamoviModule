@@ -72,7 +72,7 @@ test_that("C01-C06, C13-C16, C18-C19: known-answer tiny nominal with tie, unused
   p <- val_parse_text(res$text$content)[[1]]
   cs <- val_strip_html(res$clinicalSummary$content)
   rs <- val_strip_html(res$reportSentences$content)
-  as_txt <- val_strip_html(res$assumptions$content)
+  as_txt <- .native_notice_text(res)
 
   expect_identical(p$total_rows, 10L)
   expect_identical(p$n_levels, 4L)
@@ -86,8 +86,8 @@ test_that("C01-C06, C13-C16, C18-C19: known-answer tiny nominal with tie, unused
   expect_match(cs, "Missing values: 20\\.0% of cases\\.")
   expect_match(rs, "'Low', 'High' were equally the most frequent categories \\(n = 3 of 8 valid cases each, 37\\.5% each\\)")
   expect_match(rs, "Missing data: 2 of 10 cases \\(20\\.0%\\)\\.")
-  expect_match(as_txt, "Variable 'Status' has 3 of 3 observed categories with fewer than 5 contributing rows")
-  expect_false(grepl("High missing rates", as_txt))
+  expect_match(as_txt, "Fewer than 5 contributing rows in at least one category of Status", fixed = TRUE)
+  expect_false(grepl("missing data (above", as_txt, fixed = TRUE))
 })
 
 test_that("C03, C05, C06, C15, C16: known-answer ordered factor preserves natural order in Variable Summaries", {
@@ -223,18 +223,18 @@ test_that("C17, C18, C19: guard threshold boundaries (threshold - 1, threshold, 
   # Oracle: exact strict inequalities (> 20 observed categories, < 5 observed cells, > 20% missing)
   for (k in c(19L, 20L, 21L)) {
     dk <- data.frame(HC = factor(rep(paste0("L", seq_len(k)), each = 5)))
-    txt <- val_strip_html(val_rc_call(dk, "HC")$assumptions$content)
+    txt <- .native_notice_text(val_rc_call(dk, "HC"))
     expect_identical(grepl("more than 20 categories are usually easier", txt), k > 20L)
   }
   for (mc in c(4L, 5L, 6L)) {
     ds <- data.frame(SP = factor(c(rep("A", 20), rep("B", mc))))
-    txt <- val_strip_html(val_rc_call(ds, "SP")$assumptions$content)
-    expect_identical(grepl("observed categories with fewer than 5 contributing rows", txt), mc < 5L)
+    txt <- .native_notice_text(val_rc_call(ds, "SP"))
+    expect_identical(grepl("Fewer than 5 contributing rows", txt), mc < 5L)
   }
   for (mn in c(19L, 20L, 21L)) {
     dm <- data.frame(MS = factor(c(rep(NA, mn), rep("A", 100L - mn))))
-    txt <- val_strip_html(val_rc_call(dm, "MS")$assumptions$content)
-    expect_identical(grepl("High missing rates", txt), mn > 20L)
+    txt <- .native_notice_text(val_rc_call(dm, "MS"))
+    expect_identical(grepl("missing data (above the 20%", txt, fixed = TRUE), mn > 20L)
   }
 })
 
@@ -399,8 +399,7 @@ test_that("C08, C10 (VAL-reportcat-06): text1 reconciles observed vs declared co
 test_that("C19 (VAL-reportcat-07): missingness guard at 20.01% displays '20.01%' rather than '20%'", {
   # Oracle: 2001/10000 = 20.01% > 20%; displayed rate must show >20%
   d <- data.frame(MS = factor(c(rep(NA, 2001L), rep("A", 7999L))))
-  txt <- val_strip_html(val_rc_call(d, "MS")$assumptions$content)
-  expect_match(txt, "High missing rates")
+  txt <- .native_notice_text(val_rc_call(d, "MS"))
   expect_match(txt, "20\\.01% missing data")
   expect_false(grepl("has 20(\\.0)?% missing data", txt))
 })
@@ -430,7 +429,7 @@ test_that("C04, C13, C20 (VAL-reportcat-10, VAL-reportcat-11 & recommendations):
   expect_match(val_strip_html(res1$clinicalSummary$content), "from 1 case\\.")
   expect_match(val_strip_html(res1$text$content), "of 1 valid case\\.")
   expect_match(val_strip_html(res1$reportSentences$content), "all observed cases fell in 'A' \\(n = 1 of 1 valid case, 100\\.0%\\)")
-  expect_match(val_strip_html(res1$assumptions$content), "only 1 observed category")
+  expect_match(.native_notice_text(res1), "only 1 observed category")
   expect_match(val_strip_html(res1$assumptions$content), "Cochran, 1954")
   expect_match(val_strip_html(res1$assumptions$content), "multiple biopsies, blocks, slides, or lesions")
   expect_match(val_strip_html(res1$aboutAnalysis$content), "without confidence intervals")
@@ -503,7 +502,7 @@ test_that("C12 (REV-reportcat-03): legitimate 'Inf' factor levels are accepted w
   expect_error(val_rc_call(data.frame(x = c(1, 2, -Inf)), "x"), "Non-finite numeric values")
 
   r_dec <- val_rc_call(data.frame(Age = c(45.2, 62.7, 51.0, 73.4)), "Age")
-  expect_match(val_strip_html(r_dec$assumptions$content), "numeric decimal values that appear continuous")
+  expect_match(.native_notice_text(r_dec), "numeric decimal values that appear continuous")
 })
 
 test_that("C20 (REV-reportcat-04): reportcat.b.R has no unqualified head() or bare NSE desc(n)", {
@@ -575,8 +574,7 @@ test_that("Full-audit: integer weights emit top .weights Notice, disclose weight
   cs <- val_strip_html(res$clinicalSummary$content)
   expect_match(cs, "3 rows \\(weighted total 30\\)")
 
-  as_txt <- val_strip_html(res$assumptions$content)
-  expect_match(as_txt, "3 unweighted valid rows; weighted total 30")
+  expect_match(.native_notice_text(res), "3 unweighted valid rows; weighted total 30")
 
   # Unnamed integer weights also emit .weights Notice cleanly
   d_un <- data.frame(grp = factor(c("A", "B", "C")))
@@ -656,8 +654,10 @@ test_that("Review refactor: extracted .summarizeVariable() and .buildNotices() h
     kept_blank_vars = character(0),
     kept_inf_vars = character(0),
     misuse = list(decimal_vars = character(0), high_missing_vars = character(0),
-                  max_missing_rate = 0, sparse_vars = "grade"),
+                  max_missing_rate = 0, sparse_vars = "grade",
+                  many_levels = integer(0), constant_notes = character(0)),
     fallback_reason = "simulated\nline break",
+    table_unavailable = FALSE,
     wt = list(weighted = TRUE, is_int = TRUE, total = 30, name = "freq_w"),
     raw_n = 3L
   )

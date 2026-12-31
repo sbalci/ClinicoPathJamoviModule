@@ -46,11 +46,8 @@ children:
     collapsed: true
     stretchFactor: 1
     children:
-      - type: Label
-        label: Lambda selection
-        children:
-          - type: ComboBox
-            name: lambda
+      - type: ComboBox
+        name: lambda
       - type: Label
         label: Cross-validation
         children:

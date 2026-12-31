@@ -43,7 +43,7 @@ options:
     # ==========================================
 
     - name: showExplanations
-      title: Interpretation and procedure notes
+      title: Explanations
       type: Bool
       default: false
       description:
