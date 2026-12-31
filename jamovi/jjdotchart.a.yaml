@@ -230,7 +230,7 @@ options:
             intervals in Bayesian mode.
 
     - name: resultssubtitle
-      title: Statistical results in plot
+      title: Statistical results
       type: Bool
       # Deliberately NOT default:false: this subtitle carries the entire
       # one-sample statistical test of the k group summaries against the
@@ -317,7 +317,7 @@ options:
             the k plotted group summaries.
 
     - name: originaltheme
-      title: Original ggstatsplot theme
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:

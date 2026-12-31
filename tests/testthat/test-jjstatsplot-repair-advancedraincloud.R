@@ -17,7 +17,8 @@ test_that("clearing an axis clears the entire Advanced Raincloud report; a rejec
                   visit = factor(rep(c("Pre", "Post"), each = 12)),
                   score = c(1:12, 3:13, 16) - 2)
   r <- draw(data = d, x_var = "visit", y_var = "score", id_var = "id",
-            show_change_scores = TRUE, show_statistics = TRUE, show_comparisons = TRUE,
+            # library-audit 2026-12-29: without a baseline the change panel stays blank (a notice says why)
+            show_change_scores = TRUE, baseline_group = "Pre", show_statistics = TRUE, show_comparisons = TRUE,
             show_interpretation = TRUE, show_effect_size = TRUE, generate_report = TRUE,
             include_methods = TRUE, show_missing_info = TRUE)
   a <- r$plot$analysis

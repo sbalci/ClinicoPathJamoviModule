@@ -99,8 +99,10 @@ test_that("an ITT label on a complete-case analysis is contradicted out loud", {
     t <- arc_txt(res$clinical_report$content)
     expect_match(t, "as declared")
     expect_match(t, "51 of 60 supplied rows analyzed")
-    expect_match(t, "were excluded before analysis")
-    expect_match(t, "COMPLETE-CASE")
+    # library-audit 2026-12-29: the contradiction is a native notice, not a box in the report
+    n <- .native_notice_text(res)
+    expect_match(n, "9 of 60 supplied row(s) (15.0%) were excluded", fixed = TRUE)
+    expect_match(n, "complete-case analysis rather than strict ITT", fixed = TRUE)
 })
 
 test_that("with no rows dropped the ITT contradiction is not raised", {
@@ -143,15 +145,15 @@ test_that("group comparisons stay non-parametric and disclose the omnibus limit"
                 data.frame(y = rnorm(30, 14, 2), g = factor(rep("Third", 30))))
     d3$g <- factor(d3$g)
     res <- advancedraincloud(data = d3, y_var = "y", x_var = "g", show_comparisons = TRUE)
-    t <- arc_txt(res$comparisons$content)
-    expect_match(t, "Kruskal-Wallis")
-    expect_match(t, "omnibus test only")
-    expect_match(t, "multiplicity")
+    row <- res$comparisonTable$asDF
+    expect_match(row$method, "Kruskal-Wallis")
+    notes <- .jj_notes(res$comparisonTable)
+    expect_match(notes, "omnibus test only")
+    expect_match(notes, "multiplicity")
 
     kw <- stats::kruskal.test(y ~ g, data = d3)
-    expect_true(any(arc_cells(res$comparisons$content) ==
-                    paste0("χ² = ", round(unname(kw$statistic), 4),
-                           ", df = ", unname(kw$parameter))))
+    expect_equal(row$statistic, unname(kw$statistic))
+    expect_equal(as.numeric(row$df), unname(kw$parameter))
 })
 
 test_that("two groups use Wilcoxon and match stats::wilcox.test", {

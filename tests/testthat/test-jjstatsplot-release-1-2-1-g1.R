@@ -42,7 +42,7 @@ test_that("jjbetweenstats: robust two-group AKP no longer depends on the factor-
       t = as.numeric(sub(".*t_Yuen\\([0-9.]+\\) = (-?[0-9.]+),.*", "\\1", txt)),
       d = as.numeric(sub(".*d_AKP \\(pooled winsorized SD\\) = (-?[0-9.]+),.*", "\\1", txt)),
       sub = g1_render(res$plot)$labels$subtitle,
-      diag = g1_text(res$diagnostics$content))
+      diag = g1_text(res$clinicalSummary$content))
   }
   a <- run(d)
   b <- run(d_rev)
@@ -70,7 +70,7 @@ test_that("jjbetweenstats: a journal palette smaller than the group count falls 
   p <- suppressWarnings(g1_render(res$ggpubrPlot, ".plotGGPubr"))
   b <- suppressWarnings(ggplot2::ggplot_build(p))
   expect_false(anyNA(b$data[[1]]$colour))
-  expect_match(g1_text(res$diagnostics$content), "uses the jamovi palette instead", fixed = TRUE)
+  expect_match(paste(g1_notices(res), collapse = " "), "uses the jamovi palette instead", fixed = TRUE)
 })
 
 test_that("jjbetweenstats: Split-By panels with 3+ groups carry the Bayes factor caption", {
@@ -146,9 +146,9 @@ test_that("jjarcdiagram: distance mode labels the summed distance and the report
   res <- ClinicoPath::jjarcdiagram(data = d, source = "source", target = "target",
                                    weight = "weight", group = "pathway",
                                    weightMode = "distance", showStats = TRUE)
-  stats <- g1_text(res$networkStats$content)
-  expect_match(stats, "Largest Summed Edge Distance:", fixed = TRUE)
-  expect_false(grepl("Highest Degree:", stats, fixed = TRUE))
+  measures <- res$networkStats$asDF$measure
+  expect_true("Largest Summed Edge Distance" %in% measures)
+  expect_false("Highest Degree" %in% measures)
   res2 <- ClinicoPath::jjarcdiagram(data = d, source = "source", target = "target",
                                     group = "pathway")
   rep2 <- g1_text(res2$reportSentence$content)

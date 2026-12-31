@@ -108,7 +108,9 @@ test_that("a group emptied by missing data stops being counted as a group", {
     expect_equal(levels(hp_plot_data(a)$group), "A")
     expect_equal(nrow(hp_plot_data(a)), 20L)
     expect_match(hp_text(a$results$interpretation$content), "Groups: 1 group defined by")
-    expect_false(grepl(" B:", hp_text(a$results$outliers$content), fixed = TRUE))
+    # library-audit 2026-12-29: one row per level, laid out in .init(); a group without rows is blank and says so
+    expect_true(is.na(.jj_outliers(a$results)[["B"]]))
+    expect_true(nzchar(.footnotes(a$results$outliers)))
 
     # a colour variable emptied the same way must not keep a phantom level either
     d2 <- hp_data()
@@ -127,7 +129,7 @@ test_that("excluded rows are disclosed", {
     not_txt <- hp_text(.native_notice_text(a$results))
     int_txt <- hp_text(a$results$interpretation$content)
     expect_match(not_txt, "5 of 40 rows", fixed = TRUE)
-    expect_match(not_txt, "35 rows were plotted", fixed = TRUE)
+    expect_match(not_txt, "35 rows were analyzed", fixed = TRUE)
     expect_match(int_txt, "Observations: 35 data points", fixed = TRUE)
 
     # infinite values are called out separately, because they signal a data
@@ -232,13 +234,12 @@ test_that("outlier counts match the 1.5 x IQR rule", {
     q <- stats::quantile(sub$x, c(0.25, 0.75))
     iqr <- q[2] - q[1]
     expect_true(sub$x[1] > q[2] + 1.5 * iqr)
-    expect_match(hp_text(a$results$outliers$content), "A: 1 potential outlier detected")
+    expect_equal(.jj_outliers(a$results)[["A"]], 1L)
 
     # groups too small for quartiles are reported as such, not as zero
     small <- rbind(d[d$group == "A", ][1:4, ], d[d$group == "B", ])
     small$group <- droplevels(small$group)
-    expect_match(hp_text(hp_run(small)$results$outliers$content),
-                 "A: n too small for reliable outlier detection")
+    expect_true(is.na(.jj_outliers(hp_run(small)$results)[["A"]]))
 })
 
 

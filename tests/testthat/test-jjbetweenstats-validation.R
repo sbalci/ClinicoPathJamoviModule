@@ -229,7 +229,7 @@ test_that("Guards, Inf/NaN filtering, Jamovi Nominal-integer factors, non-ASCII 
   expect_error(ClinicoPath::jjbetweenstats(data = d[1:6, , drop = FALSE], dep = "y", group = "g"),
                "at least 2 levels|at least 2 groups")
 
-  # Inf explicitly refused by OptionVariables; NaN + NA excluded with count in diagnostics
+  # Inf explicitly refused by OptionVariables; NaN + NA excluded with count in a notice
   d_inf <- d[1:12, ]
   d_inf$y[1] <- Inf
   expect_error(ClinicoPath::jjbetweenstats(data = d_inf, dep = "y", group = "g"),
@@ -241,7 +241,7 @@ test_that("Guards, Inf/NaN filtering, Jamovi Nominal-integer factors, non-ASCII 
   res_nan <- suppressWarnings(ClinicoPath::jjbetweenstats(
     data = d_nan, dep = "y", group = "g", resultssubtitle = TRUE, k = 5
   ))
-  expect_match(val_jb_strip_html(res_nan$diagnostics$content),
+  expect_match(val_jb_strip_html(.native_notice_text(res_nan)),
                "2 rows with missing or non-finite values")
 
   # Jamovi Nominal-integer factor carrying underlying `values` attribute
@@ -367,7 +367,7 @@ test_that("VAL-jjbetweenstats-06: multi-dep diagnostics probes every dependent v
     g  = factor(rep(c("Ctrl", "Trt"), each = 6))
   )
   res <- ClinicoPath::jjbetweenstats(data = d, dep = c("y1", "y2"), group = "g", resultssubtitle = TRUE)
-  expect_match(val_jb_strip_html(res$diagnostics$content), "y2|subtitle|constant|could not be computed")
+  expect_match(val_jb_strip_html(.native_notice_text(res)), "y2|subtitle|constant|could not be computed")
 })
 
 # Release review 2026-12-06 [LOW]: the panels now carry the main figure's effect size, so there is
@@ -382,7 +382,7 @@ test_that("VAL-jjbetweenstats-07: default effsizetype='biased' with grvar no lon
     data = d, dep = "y", group = "g", grvar = "s",
     typestatistics = "parametric", effsizetype = "biased", resultssubtitle = TRUE
   )
-  expect_no_match(val_jb_strip_html(res$diagnostics$content), "Grouped \\('Split By'\\) plots")
+  expect_no_match(val_jb_strip_html(.native_notice_text(res)), "Grouped \\('Split By'\\) plots")
 })
 
 test_that("VAL-jjbetweenstats-08: plot2 (Split By) applies colorblindSafe palette and custom axis/plot titles", {
@@ -410,7 +410,7 @@ test_that("VAL-jjbetweenstats-09: outlier detection conditions on group rather t
     g = factor(c(rep("Healthy", 30), rep("Disease", 5)))
   )
   res <- ClinicoPath::jjbetweenstats(data = d, dep = "y", group = "g")
-  expect_no_match(val_jb_strip_html(res$diagnostics$content), "potential outlier")
+  expect_no_match(val_jb_strip_html(.native_notice_text(res)), "potential outlier")
 })
 
 test_that("VAL-jjbetweenstats-10: assumption checks test groups with n>=3 even if one arm has n=2, and flag zero variance", {
@@ -420,7 +420,7 @@ test_that("VAL-jjbetweenstats-10: assumption checks test groups with n>=3 even i
     g = factor(c(rep("Skewed50", 50), rep("Tight50", 50), rep("Tiny2", 2)))
   )
   res <- ClinicoPath::jjbetweenstats(data = d, dep = "y", group = "g", typestatistics = "parametric")
-  expect_match(val_jb_strip_html(res$diagnostics$content), "Unequal variances|Non-normal")
+  expect_match(val_jb_strip_html(.native_notice_text(res)), "Unequal variances|Non-normal")
 })
 
 test_that("VAL-jjbetweenstats-11: n_g=1 group with empty subtitle does not claim Welch stats are shown", {
@@ -446,7 +446,7 @@ test_that("VAL-jjbetweenstats-12: Bayesian mode does not emit frequentist FWER, 
     data = d, dep = c("y1", "y2"), group = "g",
     typestatistics = "bayes", resultssubtitle = TRUE, showexplanations = TRUE
   )
-  expect_no_match(val_jb_strip_html(res$mecGuidance$content), "family-wise error rate")
+  expect_no_match(val_jb_strip_html(.native_notice_text(res)), "family-wise error rate")
   expect_no_match(val_jb_strip_html(res$report$content), "p = \\[value\\]")
   expect_no_match(val_jb_strip_html(res$clinicalSummary$content), "p-value")
 })
@@ -553,10 +553,7 @@ test_that("Release checklist: Bool options default to FALSE, jmv-welcome renders
   # the welcome is cleared with blank markup, not "": the jamovi client skips an empty Html update
   # and left the welcome on screen (module audit 2026-12-07 [MEDIUM])
   expect_identical(res_full$todo$content, "<div></div>")
-  # diagnostics has nothing to report here since the Split By disclosure was retired (release
-  # review 2026-12-06 [LOW]); it is sent as blank markup so the client clears the previous run's text
-  expect_true(nzchar(res_full$diagnostics$content))
-  for (nm in c("mecGuidance", "clinicalSummary",
+  for (nm in c("clinicalSummary",
                "about", "summary", "assumptions", "interpretation", "report")) {
     expect_true(nzchar(val_jb_strip_html(res_full[[nm]]$content)), info = paste("HTML output", nm, "populated"))
   }
@@ -627,7 +624,7 @@ test_that("Review fixes: safe seed fallback, column-scoped hash, backslash names
   expect_no_error(a1$.__enclos_env__$private$.run())
   expect_true(length(a1$.__enclos_env__$private$.statsCache) >= 1L)
 
-  # 3. Backslash in column name is preserved in diagnostics without sub() backreference stripping
+  # 3. Backslash in column name is preserved in the notices without sub() backreference stripping
   d_bs <- stats::setNames(d[, c("y", "g")], c("Ratio\\1\\Log", "Arm"))
   res_bs <- ClinicoPath::jjbetweenstats(
     data = d_bs, dep = "Ratio\\1\\Log", group = "Arm",
@@ -639,8 +636,8 @@ test_that("Review fixes: safe seed fallback, column-scoped hash, backslash names
     data = rbind(d_bs_na, d_bs), dep = c("Ratio\\1\\Log"), group = "Arm",
     typestatistics = "parametric", varequal = TRUE
   )
-  expect_no_error(res_bs$diagnostics$content)
-  expect_no_error(res_bs2$diagnostics$content)
+  expect_no_error(.native_notice_text(res_bs))
+  expect_no_error(.native_notice_text(res_bs2))
 
   # 4. Auto-filled numeric report sentences when resultssubtitle = TRUE (frequentist & Bayesian)
   res_rep <- ClinicoPath::jjbetweenstats(
@@ -661,7 +658,7 @@ test_that("Review fixes: safe seed fallback, column-scoped hash, backslash names
   expect_match(rep_bf_txt, "log_e\\(BF_01\\) = ")
   expect_match(rep_bf_txt, "95% ETI:")
 
-  # 5. Heteroscedastic data with varequal = TRUE emits STRONG_WARNING Notice + Critical Validity HTML
+  # 5. Heteroscedastic data with varequal = TRUE emits a STRONG_WARNING notice
   set.seed(42)
   d_het <- data.frame(
     y = c(rnorm(30, 10, 0.4), rnorm(30, 12, 3.5)),
@@ -670,9 +667,7 @@ test_that("Review fixes: safe seed fallback, column-scoped hash, backslash names
   res_het <- ClinicoPath::jjbetweenstats(
     data = d_het, dep = "y", group = "g", typestatistics = "parametric", varequal = TRUE
   )
-  item_names <- vapply(res_het$items, function(it) it$name, character(1))
-  expect_true("validityWarning" %in% item_names)
-  expect_match(val_jb_strip_html(res_het$diagnostics$content), "Critical Statistical Validity Warnings")
+  expect_true(.native_notice_has(res_het, "STRONG_WARNING", "'Equal variances' is enabled despite"))
 
   # 6. Sparse Split-By stratum (< 2 groups in S_sparse, 2 groups in S_valid) renders & discloses
   d_sp <- rbind(
@@ -683,7 +678,7 @@ test_that("Review fixes: safe seed fallback, column-scoped hash, backslash names
   res_sp <- ClinicoPath::jjbetweenstats(
     data = d_sp, dep = "y", group = "g", grvar = "s", addGGPubrPlot = TRUE
   )
-  expect_match(val_jb_strip_html(res_sp$diagnostics$content), "S_sparse")
+  expect_match(val_jb_strip_html(.native_notice_text(res_sp)), "S_sparse")
   expect_s3_class(val_jb_render(res_sp$plot2)$plot, "ggplot")
   expect_s3_class(val_jb_render(res_sp$ggpubrPlot2)$plot, "ggplot")
 })

@@ -145,7 +145,6 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "dark2",
                     "clinical",
                     "pastel",
-                    "separator_prism",
                     "prism_floral",
                     "prism_candy_bright",
                     "prism_office",
@@ -164,7 +163,6 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "classic",
                     "publication",
                     "tidyquant",
-                    "separator_theme",
                     "prism_default",
                     "prism_white",
                     "prism_publication"),
@@ -448,15 +446,29 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="kurtosis", 
                         `title`="Kurtosis", 
                         `type`="number"))))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="outliers",
                 title="Outlier Analysis",
+                rows=0,
                 visible="(show_outliers)",
                 clearWith=list(
                     "dep_var",
                     "group_var",
-                    "outlier_method")))
+                    "outlier_method"),
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Group", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="outliers", 
+                        `title`="Outliers", 
+                        `type`="integer"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="normality",
@@ -661,7 +673,7 @@ raincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$statistics} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$outliers} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$outliers} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$normality} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$comparison} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$pairwise} \tab \tab \tab \tab \tab a table \cr

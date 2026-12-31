@@ -230,9 +230,12 @@ test_that("fewer than three groups is warned about, and one group is rejected", 
 test_that("empty factor levels do not become phantom points", {
     d <- dc_many()
     levels(d$g) <- c(levels(d$g), "NeverUsed")
-    tab <- jjdotchart(data = d, dep = "v", group = "g", testvalue = 10)$summary$asDF
-    expect_equal(nrow(tab), 10L)
-    expect_false("NeverUsed" %in% tab$grp)
+    res <- jjdotchart(data = d, dep = "v", group = "g", testvalue = 10)
+    tab <- res$summary$asDF
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: every level keeps a table row, blank when it is empty
+    expect_equal(nrow(tab), 11L)
+    expect_identical(res$summary$getCell(rowKey = which(tab$grp == "NeverUsed"), col = "value")$value, "")
+    expect_false(grepl("NeverUsed", dc_render(res)$svg, fixed = TRUE))
 })
 
 test_that("results are reproducible across identical runs", {
@@ -892,7 +895,7 @@ test_that("security hardening: syntax codegen, non-finite testvalue, self-refere
         expect_error(an_tv$run(),
                      "Reference value must be a finite number.", fixed = TRUE)
         res_tv <- an_tv$results
-        expect_equal(res_tv$summary$rowCount, 0L)
+        expect_true(all(is.na(res_tv$summary$asDF$value)))
         expect_false(isTRUE(res_tv$plot$state))
         expect_false(grepl("zero discrepancy", dc_notices(res_tv), fixed = TRUE))
     }
@@ -999,7 +1002,7 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
     })
     expect_length(warns, 0L)
     for (r_dup in list(r_dup1, r_dup2, r_dup3)) {
-        expect_equal(r_dup$summary$rowCount, 0L)
+        expect_true(all(is.na(r_dup$summary$asDF$value)))
         expect_false(isTRUE(r_dup$plot$state))
     }
 

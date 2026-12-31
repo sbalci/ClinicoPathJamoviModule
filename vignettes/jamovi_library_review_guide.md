@@ -22,6 +22,7 @@ reviewer against this project's submodules, with external learning sources ident
 | `jamovi-library-audit/2026-12-05 jjstatsplot.md` | jjstatsplot 1.1.9 (round 10; "on its way" email on `cfe895f`, eight findings: 1 HIGH, 1 MEDIUM, 6 LOW; report dated 2026-12-03) | 2026-12-03 / 2026-12-05 |
 | `jamovi-library-audit/2026-12-29 meddecide.md` | meddecide 1.2.2 (round 11; "on its way" email on `c7e89a6`, fifteen findings: 1 HIGH, 3 MEDIUM, 10 LOW, 1 INFO, on a build the gate read as 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
 | `jamovi-library-audit/2026-12-29 OncoPath.md` | OncoPath 1.2.2 (round 12; "on its way" email on `16aa9b7`, twelve findings: 2 MEDIUM, 10 LOW, most of them about the new `pathagreement`; the gate read 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
+| `jamovi-library-audit/2026-12-29 jjstatsplot.md` | jjstatsplot 1.2.2 (round 13; audited at `8eda266`, ten findings: 5 MEDIUM, 4 LOW, 1 INFO; **the update was rejected**) | 2026-12-29 |
 | User-supplied `2026-10-03 jYS.md` and `MODIFICATIONS_REPORT_EN.md` | external jYS 1.1.5; audit plus remediation account, not our closure evidence | 2026-10-03 / 2026-10-10 |
 
 Every rule below is something the reviewer *actually raised*, on real files, with
@@ -213,7 +214,6 @@ Plus the cheap metadata gates the reviewer checks first:
   OncoPath: three failing tests). No personal config either: `.claude/settings.local.json` holds
   a local absolute path, and it was tracked in all five siblings. A `.gitignore` entry does not
   untrack a file; `git rm --cached` does. `check_artifacts` FAILs on all three (since 2026-10-24,
-  when all six repositories were cleaned).
   when all six repositories were cleaned). The same goes for internal reviews under `docs/audit/`:
   `docs/` is the published website, and one old review with a local path was still tracked
   in OncoPath after the folder had been ignored (2026-12-29 [LOW]; `check_artifacts` WARN).
@@ -228,6 +228,13 @@ Plus the cheap metadata gates the reviewer checks first:
 - Nothing hidden or blanked on the way to `reject()`; one report per error; a failed optional
   sub-analysis is a WARNING notice ([section 5](#5-rule-setvisiblefalse-is-not-an-error-mechanism),
   [section 13](#13-notices-the-native-element-and-the-insert-trap)).
+- Every list item is a choice in words, no list holds a divider line, a `Label` never repeats the control
+  under it, and a shared option has one title in every analysis ([section 12](#12-rule-ui-label-conventions),
+  round 13).
+- A warning is a notice or a table note, never an amber or red box
+  ([section 13](#13-notices-the-native-element-and-the-insert-trap)); a figure per group is a Table, never
+  a bullet list ([section 26](#26-rule-tabular-data-belongs-in-a-table-result)); one row per group is laid
+  out in `.init()` ([section 6](#6-rule-row-structure-that-isnt-result-dependent-belongs-in-init)).
 - Data in a `Table`, numbers in `number` columns, headings as `Group` titles, help only in the
   empty state, and `ggtheme` rather than a module theme option (sections 6, 11, 23, 25, 26).
   Every one of these is a `release_gate.py` WARN since round 8 (2026-10-24): read them for the
@@ -340,6 +347,15 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 51 | One state handed to several plots | OP 1 (12 plots, round 12) → 0 shipped, 4 unshipped; `check_shared_plot_state` **FAIL** | LOW |
 | 52 | Two tables or plots with the same title apart from a plural | OP 1 (round 12), JS 1, JJ 1 → 0 (2026-12-31); `check_twin_titles` **FAIL** | LOW |
 | 53 | Numbered sections or a table drawn in a panel label | OP 4 (round 12) → 0 shipped, 3 unshipped; `check_panel_text` **FAIL** | LOW |
+| 54 | A plot or table hidden from the code, so a refused run leaves an empty pane | JJ 3 analyses (round 13) → 0; JS 4, OP 1, CPD 5; `check_hidden_plots` WARN | MEDIUM |
+| 55 | List items that are R argument values (`biased`, `everything`) | JJ 4 lists (round 13) → 0; JS 12; `check_raw_choices` WARN | MEDIUM |
+| 56 | One figure per group written as an HTML list | JJ 6 methods (round 13) → 0; MD 1, CPD 2; `check_html_number_lists` WARN | MEDIUM |
+| 57 | One row per factor level added in `.run()` | JJ 6 tables, 5 detected (round 13) → 0; JS 2, OP 3, MD 3, CPD 1; `check_level_rows_in_run` WARN | MEDIUM |
+| 58 | A warning drawn as an amber or red box beside native notices | JJ 17 methods (round 13) → 0; JS 1, OP 3, MD 3, CPD 13; `check_warning_boxes` WARN | MEDIUM |
+| 59 | `zto` on a value that can exceed 1 | JJ 11 columns (round 13) → 0; JS 32, OP 27, MD 3; `check_zto_unbounded` WARN | LOW |
+| 60 | A divider line that can be selected | JJ 2 (round 13) → 0 everywhere; `check_divider_choices` **FAIL** | LOW |
+| 61 | A `Label` that repeats its only control; one option with several titles | JJ 11 panels and 5 titles (round 13) → 0; JS 5 and 0, MD 8 and 2, CPD 2 and 1; `check_label_repeats_control`, `check_shared_option_titles` WARN | LOW |
+| 62 | A method over 350 lines | JJ 5 (round 13) → 0; JS 3, OP 1, MD 4, CPD 9; `check_method_length` WARN | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -734,6 +750,20 @@ Traps met on the way:
 
 ---
 
+### Round 13: hidden in one method, refused in another (2026-12-29 jjstatsplot [MEDIUM])
+
+`jjwithinstats` hid its two plots in `.clearResults()` and showed them again after validation. A refused run
+therefore removed the plot instead of greying it. `check_error_presentation` read 0, because it wanted the
+hiding and the `reject()` in one method. `raincloud` did the same to its pairwise table when only two groups were left.
+
+Rule: `visible:` in the `.r.yaml` decides from the options, and the code does not call `setVisible()` on a plot or
+table. When a table has nothing to say, keep it, leave the cells blank and say why in a note. If only the data can
+give the reason to hide, write `# hidden-result: <item> <why>` in the `.b.R`.
+
+**Enforce it:** `check_hidden_plots` (WARN; other modules still have hits).
+
+---
+
 ## 6. Rule: row structure that isn't result-dependent belongs in `.init()`
 
 ### Why
@@ -753,7 +783,8 @@ structure up front means the table appears complete and only the values fill in.
 | Nothing — always the same rows | `.init()` (or `rows: N` in `.r.yaml`) |
 | Option values (one row per selected variable) | `.init()` |
 | Data shape (numeric vs categorical variable) | `.init()` |
-| A computed result (discovered factor-level pairs, computed bins, RECIST categories actually present) | `.run()` — correct as is |
+| Factor levels, or pairs of levels, of a chosen variable | `.init()` — `self$data` has no rows there, but its columns keep their levels |
+| A computed result (computed bins, RECIST categories actually present, rows ranked by the result) | `.run()` — correct as is |
 
 ### The pattern
 
@@ -846,8 +877,8 @@ empty on **every** re-run, display toggle or not.
 in round 8. So should we: round 8 fixed eight named tables and wrote that a static rule cannot see the
 rest. It can see most of them. `check_option_rows_in_run` (**FAIL**) asks what the loop around the
 `addRow()` runs over: an option, a list held per selected variable, or pairs of them. On the audited build it
-finds 25 tables. Lists drawn from the data (factor levels, thresholds, cases) are left alone. What the
-conversion taught:
+finds 25 tables. Thresholds and cases are drawn from the data and are left alone. Factor levels were
+left alone too, which was wrong (round 13 below). What the conversion taught:
 
 - **A row that cannot be computed stays.** Give it `""` in every value cell and a footnote on its label
   with the reason, instead of leaving it out and raising a banner. A reader then sees which marker failed.
@@ -855,6 +886,23 @@ conversion taught:
   "no analyzed observations".
 - **Use one function for the keys**, called from `.init()` and again wherever the run clears its tables.
 - **An order that depends on the result** (a ranking by kappa) stays in `.run()`.
+
+**Round 13 (2026-12-29 jjstatsplot [MEDIUM]): factor levels are known before the run.** `raincloud`,
+`hullplot`, `jjcorrmat`, `jjdotchart` and `jjridges` added one row per group, or per pair of groups, in `.run()`.
+Our own table above called that correct, so round 11's check skipped it. In `.init()` jamovi gives `self$data`
+with zero rows and full factor levels, and one row per level can be laid out there. What the conversion taught:
+
+- **A level without rows keeps its row**, with blank cells (`""`, never `NA`) and a footnote. This changes what an
+  R script reads, so ask the author and write it in `NEWS.md`.
+- **Fill with `setRow(rowKey = )`, and use one type for the key.** `setRow()` compares keys with `identical()`, so `1`
+  and `1L` are different rows.
+- **Limit the rows** when the variable can have hundreds of levels. `raincloud` and `hullplot` lay out at most 200
+  and above that add only the groups that have data.
+- **A text or numeric grouping variable has no levels in `.init()`.** Fall back to adding the rows in `.run()`.
+- Rows that only the computation can decide stay in `.run()`, with `# rows-in-run: <table> <why>` in the code.
+
+**Enforce it:** `check_level_rows_in_run` (WARN). It missed `hullplot`, whose level list came through a helper's
+argument, so a 0 is not proof.
 
 ### Related: don't push numbers through a text column
 
@@ -1518,6 +1566,25 @@ several. The project writes **cutoff** and **Youden's index**. Other points from
 **Enforce it:** `check_untitled_tables` (**FAIL**) and `check_term_variants` (WARN, reads the msgids of the
 catalog). The unit and repeated-label points need a reader.
 
+### Round 13: the panel read as R code (2026-12-29 jjstatsplot [MEDIUM], [LOW])
+
+| Convention | Wrong | Right |
+|---|---|---|
+| A list item is a choice in words; `name:` keeps the R value | `biased`, `everything`, `fdr` | "Cohen's d", "All comparisons", "Benjamini-Hochberg (FDR)" |
+| No divider lines in a list | "--- Prism palettes ---", which can be selected | a prefix in the titles, or a shorter list |
+| A `Label` is a heading for several controls | "Hull Transparency" above "Hull transparency" | the control alone, or one heading for the group |
+| One option, one title | "ggstatsplot theme", "Original ggstatsplot theme", "GGStatsPlot theme layer" | "ggstatsplot theme" |
+
+- Changing a `title:` breaks nothing. Removing a list item does: an old file or script still sends its `name`, and jamovi
+  refuses the unknown value. `raincloud` maps the two divider values to a real one in a public `initialize(...)`
+  before the options are checked.
+- Before giving a shared option one title, read the history of the title you are about to drop. "Bayes factor for the
+  null (BF01)" looked like a stray variant of "Bayes factor message". It was a correction from an earlier review,
+  and an older test caught the change back.
+
+**Enforce it:** `check_divider_choices` (**FAIL**), `check_raw_choices`, `check_label_repeats_control` and
+`check_shared_option_titles` (WARN).
+
 ### Native controls for the value's shape (2026-10-23 meddecide [MEDIUM]/[LOW])
 
 The panel is part of the analysis. The reviewer's stance, stated once in the report: if the native
@@ -1841,6 +1908,15 @@ notice. "These results are from the previous run" is a WARNING, never a plain li
 The same report found the opposite split in `decisioncompare`: the notice held the useful sentence and the
 error said "Validation failed". jamovi prints the error text over the greyed results, so the sentence belongs in
 `jmvcore::reject()` and the notice goes. `check_generic_error_text` (**FAIL**).
+
+**Round 13 (2026-12-29 jjstatsplot [MEDIUM]).** `jjbetweenstats` and `advancedraincloud` raised native notices and also
+drew amber panels for other warnings. `check_boxed_status` wants the word "Warning" in bold, and these had none. The
+colour is the steadier sign: `check_warning_boxes` (WARN) looks for the amber and red backgrounds outside
+help methods. The audited build had 17 such methods.
+
+- A statement about the whole result becomes a notice. A statement about one table becomes a note under it.
+- A caution about the data belongs in the same notice list as the other warnings, so it appears once.
+- Advice that is always true ("check the assumptions") is help. Put it in the help panel or drop it.
 
 **Empirical `jmvcore::Group` hazards when updating native notices across reruns (2026-12-05):**
 - `jmvcore::Group$remove(name)` has an off-by-one bug (`after <- private$.items[index:length(private$.items)]` retains the target item instead of removing it). Do **not** call `$remove()` to clear stale `.notice*` slots on rerun; instead update existing slots in place via `Notice$set()` / `$setContent()` / `$setVisible(TRUE)` and hide unused slots via `$setVisible(FALSE)`.
@@ -3092,6 +3168,37 @@ Four lessons:
    installed module, and the first in-app check passed on the old code. Require a result that only the new code can
    produce. The setup is in section 14.
 
+### Round 13 (2026-12-29 jjstatsplot, release 1.2.2, rejected)
+
+Ten findings, none above MEDIUM, on a build the gate read as 0 blocking. The library
+rejected the update.
+
+| Finding | Class | Why it was there |
+|---|---|---|
+| 1. Plots hidden on a refusal [MEDIUM] | RECURRED / INSTANCE | Rounds 8 and 11 fixed other modules. The check wanted both steps in one method. |
+| 2. Figures in HTML lists [MEDIUM] | NEW / NO-CHECK | The check looked for `<table>`. |
+| 3. R values as choices [MEDIUM] | NEW / NO-CHECK | Section 12 covered labels, not list items. |
+| 4. Rows added in `.run()` [MEDIUM] | RECURRED / TAUGHT | Our own table in section 6 called factor-level rows correct. |
+| 5. Warnings in amber panels [MEDIUM] | RECURRED / INSTANCE | Round 10 converted the notices and left the panels. |
+| 6. Formats [LOW] | RECURRED / TAUGHT | The tables guide showed `zto` as the standard number format, on means and confidence limits. |
+| 7. Divider lines [LOW] | NEW / NO-RULE | Never raised before. |
+| 8. Double labels [LOW] | NEW / NO-RULE | The case and wording checks read one label at a time. |
+| 9. Long functions [LOW] | Standing, now DONE | Deferred round after round, and the functions kept growing. |
+| 10. No `NEWS.md` section for 1.2.2 [INFO] | RECURRED / WARN-SKIMMED | Same cause as round 12. The updater refuses such a version now. |
+
+Four lessons:
+
+1. **Low findings add up to a rejection.** Nothing here was wrong statistically. The reviewer had raised six of the
+   ten classes before, in this module or in a sibling. After each round, run the new checks on all five modules and fix the hits.
+2. **A rule we wrote can protect the fault.** Finding 4 was exempt by our own table. When the reviewer names something
+   the guide calls correct, test the guide's reason first. Here one line of code (`levels(self$data$g)` in `.init()`) settled it.
+3. **A deferral needs an end.** "Long functions" was a standing decision with no limit, so nothing stopped the growth.
+   `check_method_length` (WARN) sets one: 350 lines of code. Split along the phases (validate, compute, fill the
+   tables, build the plot, write the text). Then run old and new code on the same configurations and compare every
+   cell, note and plot. That comparison covered more than 500 configurations here and found no unintended difference.
+4. **Run the older tests of the umbrella too.** The module's own suite was green, while an older test in the umbrella
+   showed that one new label undid an earlier correction.
+
 ---
 
 ## 19. Rule: a bare symbol must be importable from the submodule's own namespace
@@ -3348,6 +3455,11 @@ in `vignettes/jamovi_tables_guide.md` → *The token grammar*.
 not "82.5% (70.1, 91.3)" in one cell: the estimate and its limits are three columns. A single value column that mixes
 percentages with counts can have one format only, so it keeps 82.5. This changes the number that scripts read, so it
 goes into `NEWS.md` and needs the author's consent on a published analysis.
+
+**`zto` is for a value between 0 and 1.** It fixes the number of decimals, so a mean of 0.0004 prints as 0.000. It fits a
+p-value, a correlation or a proportion. It does not fit a mean, an SD, a test statistic or a ratio. The first sweep
+removed only `dp:` and `sf:` from `jjridges` and left eleven plain `zto` (2026-12-29 jjstatsplot [LOW]).
+`check_zto_unbounded` (WARN) reads the column's name and title.
 
 ### Enforce it
 
@@ -3757,6 +3869,22 @@ variable's name as `superTitle`. The recipe is in the
 [tables guide](jamovi_tables_guide.md#counts-by-two-factors-one-integer-column-per-level).
 
 **Enforce it:** `check_joined_counts` (**FAIL**).
+
+### Round 13: a list is a table too (2026-12-29 jjstatsplot [MEDIUM])
+
+`raincloud` and `hullplot` listed the outliers per group as `<li>A: 2 outliers detected</li>`, and `jjarcdiagram`
+listed the network statistics the same way. `check_html_tables` looks for `<table>`, so it read 0. The figures could not
+be formatted, sorted or pasted as a grid.
+
+- Keep the result's name and change its type, when the author agrees. In a saved file, the old Html text is not put
+  into the new Table; the table fills on the next run. Test that with a file saved by the old version.
+- A statistic with a whole number, a decimal and a name (degree 4, held by "B") needs three columns: `count`
+  (integer), `value` (number) and `details` (text).
+- Sentences that interpret the figures move to an Html item of their own.
+- Tests that parsed the list read cells now (`tests/testthat/helper-jjstatsplot-tables.R`).
+
+**Enforce it:** `check_html_number_lists` (WARN). Sentences per group that are not figures stay, with
+`# html-list: <method> <why>`.
 
 ### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits
 

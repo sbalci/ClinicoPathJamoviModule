@@ -255,7 +255,8 @@ test_that("C-04 raincloud log guidance follows the plotted cohort", {
     opts <- list(dep_var = "y", group_var = "g", facet_var = "f", color_var = NULL,
         show_outliers = FALSE, show_statistics = FALSE, normality_test = FALSE,
         comparison_test = FALSE, log_transform = TRUE)
-    env <- .audit_c_env("raincloud", opts, c(".prepare_data", ".clearTable", ".run"))
+    env <- .audit_c_env("raincloud", opts, c(".prepare_data", ".clearTable", ".run",
+        ".listedGroups", ".groupPairs", ".layoutGroupRows", ".layoutRows"))
     env$requireNamespace <- function(...) TRUE  # Package availability is outside this fixture.
     env$private$.generate_interpretation_guide <- function(...) "guide"
     outputs <- c("todo", "interpretation", "plot", "statistics", "normality", "pairwise",
@@ -263,13 +264,16 @@ test_that("C-04 raincloud log guidance follows the plotted cohort", {
     env$self$results <- setNames(lapply(outputs, function(...) .audit_c_sink()), outputs)
     env$self$data <- data.frame(y = c(1, 2, 3, -1), g = factor(c("A", "A", "B", "B")),
         f = factor(c("site", "site", "site", NA)))
+    env$.renderNativeNotices <- function(self, notices, ...) env$shown <- vapply(notices, function(n) n$content, "")
     env$private$.run()
     html <- env$self$results$interpretation$content
     expect_match(html, "Y-axis uses a log10 scale", fixed = TRUE)
-    expect_false(grepl("log scale was skipped", html, fixed = TRUE))
+    expect_false(any(grepl("log scale was skipped", env$shown, fixed = TRUE)))
     env$self$data$f[4] <- "site"
     env$private$.run()
-    expect_match(env$self$results$interpretation$content, "log scale was skipped", fixed = TRUE)
+    expect_identical(env$self$results$interpretation$content, "guide")
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: said in a notice, not in the interpretation panel
+    expect_match(env$shown, "log scale was skipped", fixed = TRUE, all = FALSE)
 })
 
 test_that("C-05 segmented fatal configured inputs reject before normal completion", {
@@ -285,7 +289,8 @@ test_that("C-05 segmented fatal configured inputs reject before normal completio
 test_that("C-05 automatic configured comparisons reject before plot generation", {
     for (case in c("one group", "constant outcome")) {
         opts <- list(showExplanations = FALSE, showSummary = FALSE, seed = 42)
-        env <- .audit_c_env("statsplot2", opts, c(".run", ".validatePlotData"))
+        env <- .audit_c_env("statsplot2", opts, c(".run", ".validatePlotData", ".noticeMissingPackages",
+                                                  ".countUsedRows", ".requireVariation"))
         data <- data.frame(y = factor(c("no", "yes", "no", "yes")),
             g = factor(c("A", "A", "B", "B")))
         if (case == "one group") data$g <- factor(rep("A", 4))

@@ -58,8 +58,38 @@ items:
           - plotTitle
           - analysisPreset
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: network statistics are a native table with
+    #   unrounded values in typed columns; the interpretation prose is its own item
     - name: networkStats
       title: Network Statistics
+      type: Table
+      visible: (showStats)
+      clearWith:
+          - showStats
+          - source
+          - target
+          - weight
+          - group
+          - directed
+          - aggregateEdges
+          - weightMode
+          - analysisPreset
+      columns:
+          - name: measure
+            title: Measure
+            type: text
+          - name: count
+            title: Count
+            type: integer
+          - name: value
+            title: Value
+            type: number
+          - name: details
+            title: Details
+            type: text
+
+    - name: networkInterpretation
+      title: Network Interpretation
       type: Html
       visible: (showStats)
       clearWith:

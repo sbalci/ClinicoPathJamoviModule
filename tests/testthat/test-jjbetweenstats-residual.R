@@ -63,7 +63,7 @@ test_that("a Bayesian test that yields no subtitle is disclosed, not announced",
         error = function(e) NULL))
     expect_identical(unavailable, is.null(rendered))
 
-    diag <- jbr_text(a$results$diagnostics$content)
+    diag <- jbr_text(.native_notice_text(a$results))
     summ <- jbr_text(a$results$clinicalSummary$content)
     if (unavailable) {
         # user-visible text, not the flag
@@ -84,7 +84,7 @@ test_that("a Bayesian test that DOES compute is left alone", {
     a <- jbr_run(jbr_2group(), typestatistics = "bayes", resultssubtitle = TRUE)
     expect_false(a$.__enclos_env__$private$.bayesNoStatistic)
     expect_false(grepl("Bayesian test could not be computed",
-                       jbr_text(a$results$diagnostics$content), fixed = TRUE))
+                       jbr_text(.native_notice_text(a$results)), fixed = TRUE))
     expect_true(grepl("See the plot subtitle for the test statistic",
                       jbr_text(a$results$clinicalSummary$content), fixed = TRUE))
 })

@@ -35,8 +35,10 @@ test_that("Raincloud ordinary ANOVA needs positive pooled within-group variation
   expect_match(r$comparison$asDF$method, "Not testable")
   expect_false(any(is.finite(r$comparison$asDF$statistic)))
   expect_false(any(is.finite(r$comparison$asDF$p)))
-  expect_false(isTRUE(r$pairwise$visible))
-  expect_equal(nrow(r$pairwise$asDF), 0L)
+  expect_true(r$pairwise$visible)
+  expect_equal(nrow(r$pairwise$asDF), 3L)
+  expect_true(all(is.na(r$pairwise$asDF$p)))
+  expect_match(r$pairwise$notes$status$note, "Every group is constant", fixed = TRUE)
   expect_false(grepl("significant|ANOVA|p =", r$comparisonReport$content))
 
   for (x in list(d$varied, ifelse(d$g == "1", d$fixed, d$varied))) {

@@ -11,7 +11,7 @@ arc_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.charact
 # jmvcore::reject(); arc_refusal() returns that message, or "" when the analysis ran.
 arc_notices <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
 arc_refusal <- function(expr) tryCatch({ force(expr); "" }, error = conditionMessage)
-arc_stats <- function(res) arc_txt(res$networkStats$content)
+arc_stats <- function(res) arc_txt(.arc_stats_text(res))
 
 # A 7-node network with a deliberate spread of weights.
 arc_net <- function(w = c(10, 10, 7, 1, 4, 6, 2, 9, 3, 5)) {
@@ -81,11 +81,12 @@ test_that("Strength mode uses the reciprocal, matching igraph directly", {
     btw <- igraph::betweenness(g, weights = 1 / igraph::E(g)$weight)
     str_ <- igraph::strength(g, weights = igraph::E(g)$weight)
 
-    t <- arc_stats(jjarcdiagram(data = d, source = "from", target = "to",
-                                weight = "w", showStats = TRUE, weightMode = "strength"))
-    expect_match(t, sprintf("Highest Betweenness: %s", names(which.max(btw))))
-    expect_match(t, sprintf("Highest Degree: %s", names(which.max(str_))))
-    expect_match(t, as.character(round(max(btw), 0)))
+    res <- jjarcdiagram(data = d, source = "from", target = "to",
+                        weight = "w", showStats = TRUE, weightMode = "strength")
+    expect_identical(.arc_row(res, "betweenness")$details, names(which.max(btw)))
+    expect_equal(.arc_row(res, "betweenness")$value, max(btw))
+    expect_match(.arc_row(res, "weighted")$details, sprintf("^%s \\(", names(which.max(str_))))
+    expect_equal(.arc_row(res, "weighted")$value, max(str_))
 })
 
 test_that("the reciprocal and the old reflection genuinely disagree", {
@@ -111,11 +112,11 @@ test_that("the reciprocal and the old reflection genuinely disagree", {
 test_that("density matches igraph::edge_density", {
     d <- arc_net()
     g <- igraph::graph_from_data_frame(d[, c("from", "to")], directed = FALSE)
-    t <- arc_stats(jjarcdiagram(data = d, source = "from", target = "to",
-                                weight = "w", showStats = TRUE))
-    expect_match(t, sprintf("Network Density: %s", round(igraph::edge_density(g), 4)))
-    expect_match(t, sprintf("Number of Nodes: %d", igraph::vcount(g)))
-    expect_match(t, sprintf("Number of Edges: %d", igraph::ecount(g)))
+    res <- jjarcdiagram(data = d, source = "from", target = "to",
+                        weight = "w", showStats = TRUE)
+    expect_equal(.arc_row(res, "density")$value, igraph::edge_density(g))
+    expect_equal(.arc_row(res, "nodes")$count, igraph::vcount(g))
+    expect_equal(.arc_row(res, "edges")$count, igraph::ecount(g))
 })
 
 
@@ -215,20 +216,22 @@ arc_bridge <- function() data.frame(
 test_that("reciprocal weighting makes strong ties the short path", {
     # Hand-derived: reciprocal distances are 0.1, 0.1, 1. S->T via M costs 0.2
     # against 1 direct, so M lies on the only shortest path: betweenness(M) = 1.
-    n <- arc_stats(jjarcdiagram(data = arc_bridge(), source = "from", target = "to",
-                                weight = "w", showStats = TRUE, weightMode = "strength"))
-    expect_match(n, "Highest Betweenness:\\s*M")
+    res <- jjarcdiagram(data = arc_bridge(), source = "from", target = "to",
+                        weight = "w", showStats = TRUE, weightMode = "strength")
+    expect_identical(.arc_row(res, "betweenness")$details, "M")
+    expect_equal(.arc_row(res, "betweenness")$value, 1)
 })
 
 test_that("distance mode routes over the short direct edge instead", {
     # Distances 10, 10, 1. S->T direct costs 1 against 20 via M, so M lies on no
     # shortest path: betweenness(M) = 0 and no node bridges anything.
-    n <- arc_stats(jjarcdiagram(data = arc_bridge(), source = "from", target = "to",
-                                weight = "w", showStats = TRUE, weightMode = "distance"))
+    res <- jjarcdiagram(data = arc_bridge(), source = "from", target = "to",
+                        weight = "w", showStats = TRUE, weightMode = "distance")
+    n <- arc_stats(res)
     # Betweenness is 0 for every node here. which.max() still returns one, and the
     # panel used to name it and call it "an important bridge between different
     # network regions" -- about a node with betweenness exactly 0.
-    expect_match(n, "Highest Betweenness:\\s*none")
+    expect_match(.arc_row(res, "betweenness")$details, "^none")
     expect_match(n, "no entity acts as a bridge")
     expect_false(grepl("important bridge between different network regions", n, fixed = TRUE))
 })
@@ -272,14 +275,17 @@ test_that("edge count and density state which edge set each uses", {
     # without saying so left the density irreproducible by the reader.
     dup <- data.frame(from = factor(c("A", "A", "A", "B")),
                       to   = factor(c("B", "B", "B", "C")))
-    n <- arc_stats(jjarcdiagram(data = dup, source = "from", target = "to",
-                                aggregateEdges = FALSE, showStats = TRUE))
-    expect_match(n, "Number of Edges:\\s*4 \\(2 distinct node pairs")
-    expect_match(n, "Network Density:\\s*0.6667")
-    # aggregated, the two coincide and the parenthetical is dropped
-    expect_match(arc_stats(jjarcdiagram(data = dup, source = "from", target = "to",
-                                        aggregateEdges = TRUE, showStats = TRUE)),
-                 "Number of Edges:\\s*2 ")
+    res <- jjarcdiagram(data = dup, source = "from", target = "to",
+                        aggregateEdges = FALSE, showStats = TRUE)
+    expect_equal(.arc_row(res, "edges")$count, 4)
+    expect_equal(.arc_row(res, "pairs")$count, 2)
+    expect_match(.arc_row(res, "pairs")$details, "Density is computed on the distinct pairs", fixed = TRUE)
+    expect_equal(.arc_row(res, "density")$value, 2 / 3)
+    # aggregated, the two coincide and the remark is dropped
+    agg <- jjarcdiagram(data = dup, source = "from", target = "to",
+                        aggregateEdges = TRUE, showStats = TRUE)
+    expect_equal(.arc_row(agg, "edges")$count, 2)
+    expect_identical(.arc_row(agg, "pairs")$details, "")
 })
 
 test_that("undirected reciprocal duplicates are reported without aggregation", {

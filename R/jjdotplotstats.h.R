@@ -167,6 +167,7 @@ jjdotplotstatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             private$..centralityparameter <- jmvcore::OptionList$new(
                 "centralityparameter",
                 centralityparameter,
+                hidden=TRUE,
                 options=list(
                     "mean",
                     "median",
@@ -328,7 +329,6 @@ jjdotplotstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "conflevel",
                     "k",
                     "testvalueline",
-                    "centralityparameter",
                     "centralityk",
                     "pairwisedisplay",
                     "padjustmethod",
@@ -484,7 +484,7 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   below -2.30 strong evidence, BF_10 > 10), and positive values favor the
 #'   null hypothesis of no difference (above +1.10 moderate; above +2.30 strong;
 #'   Jeffreys, 1961; Lee & Wagenmakers, 2014). Applies only when Statistical
-#'   Test Type is parametric and Statistical results in plot is enabled.
+#'   Test Type is parametric and Statistical results is enabled.
 #' @param conflevel At 0.95, a frequentist confidence procedure aims to cover
 #'   the true parameter in 95 percent of repeated samples under its assumptions.
 #'   In a Bayesian analysis, a 95 percent credible interval contains 95 percent
@@ -496,13 +496,10 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param testvalueline Draw a dashed vertical line at 'Reference Line Value'.
 #'   Useful for marking a clinical threshold or a normal reference limit. This
 #'   is a visual annotation only.
-#' @param centralityparameter Whether a central tendency line is drawn. Only
-#'   'none' has an effect of its own: it suppresses the line. 'mean' and
-#'   'median' both simply allow the line, and which statistic it marks is
-#'   decided by 'Central Tendency Measure' (centralitytype), not here -
-#'   selecting 'mean' while centralitytype is 'nonparametric' still draws the
-#'   median, and the analysis says so. Retained with all three levels so
-#'   existing scripts keep running.
+#' @param centralityparameter No longer used. Accepted so that existing
+#'   scripts keep running, but it has no effect: centralityplotting decides
+#'   whether the central tendency line is drawn, and centralitytype which
+#'   statistic it marks.
 #' @param centralityk Deprecated and ignored. The statistics package no longer
 #'   accepts a separate precision for the centrality labels; they follow
 #'   'Statistical Precision (Decimal Places)'. Retained so existing scripts keep

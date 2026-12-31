@@ -57,7 +57,8 @@
 | `instructions` | `Html` | `Instructions` |  |
 | `todo` | `Html` | `Status` |  |
 | `plot` | `Image` | `Arc Diagram` |  |
-| `networkStats` | `Html` | `Network Statistics` |  |
+| `networkStats` | `Table` | `Network Statistics` | Measure, Count, Value, Details |
+| `networkInterpretation` | `Html` | `Network Interpretation` |  |
 | `assumptions` | `Html` | `Analysis Assumptions & Guidelines` |  |
 | `reportSentence` | `Html` | `Copy-Ready Summary` |  |
 | `glossary` | `Html` | `Network Analysis Glossary` |  |

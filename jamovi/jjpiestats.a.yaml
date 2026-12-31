@@ -96,13 +96,13 @@ options:
       title: 'Type of statistic'
       type: List
       options:
-        - title: Parametric
+        - title: Frequentist (chi-squared)
           name: parametric
-        - title: Nonparametric
+        - title: Nonparametric (same chi-squared test)
           name: nonparametric
-        - title: Robust
+        - title: Robust (same chi-squared test)
           name: robust
-        - title: Bayes
+        - title: Bayesian
           name: bayes
       default: parametric
       description:
@@ -128,7 +128,7 @@ options:
             fixed seed the same analysis now gives the same numbers on every run.
 
     - name: originaltheme
-      title: Add GGStatsPlot layer
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:

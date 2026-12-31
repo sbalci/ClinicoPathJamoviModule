@@ -68,7 +68,7 @@ All 40 non-data `.a.yaml` options bind 1:1 to controls in `jamovi/jjhistostats.u
 | Plot Labels | `TextBox` `xlab` | X-axis label | `xlab` | `String`, `default: ''` | Always enabled |
 | Plot Size and Theme | `TextBox` `plotwidth` | Plot width | `plotwidth` | `Integer`, `default: 600`, `[300, 1200]` | `change: onChange_plotwidth` |
 | Plot Size and Theme | `TextBox` `plotheight` | Plot height | `plotheight` | `Integer`, `default: 450`, `[300, 800]` | `change: onChange_plotheight` |
-| Plot Size and Theme | `CheckBox` `originaltheme` | Original ggstatsplot theme | `originaltheme` | `Bool`, `default: false` | Always enabled |
+| Plot Size and Theme | `CheckBox` `originaltheme` | ggstatsplot theme | `originaltheme` | `Bool`, `default: false` | Always enabled |
 | Publication-Ready Plots (ggpubr) | `CheckBox` `addGGPubrPlot` | Publication-ready histogram | `addGGPubrPlot` | `Bool`, `default: false` | Gates ggpubr histogram options |
 | Publication-Ready Plots (ggpubr) | `TextBox` `ggpubrPalette` | Fill color | `ggpubrPalette` | `String`, `default: '#0073C2FF'` | `enable: (addGGPubrPlot)` |
 | Publication-Ready Plots (ggpubr) | `CheckBox` `ggpubrAddDensity` | Density curve | `ggpubrAddDensity` | `Bool`, `default: false` | `enable: (addGGPubrPlot)` |

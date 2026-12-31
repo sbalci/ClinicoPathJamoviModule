@@ -1358,7 +1358,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     full_interpretation <- paste0(
                         "<div style='background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; padding: 15px; margin: 10px 0; color: inherit;'>",
                         "<h3>", .("Clinical Interpretation"), "</h3>",
-                        "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 3px solid #ffc107; padding: 10px; margin: 10px 0; color: inherit;'>",
+                        "<div>",
                         "<strong>", .("Note"), ":</strong> ",
                         .("Normality is judged by the Shapiro-Wilk test (p &gt; 0.05 and |skewness| &lt; 1) whenever it is applicable (3 to 5000 observations); outside that range the skewness <strong>rule-of-thumb</strong> (|skewness| &lt; 0.5 and n at least 30) is used instead and the bullet says so. A significant Shapiro-Wilk test on a large sample can flag departures too small to matter clinically, so read it alongside the histogram and your expert judgment rather than as a formal decision rule."),
                         "</div>",
@@ -1366,7 +1366,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         "<hr><h4>", .("Recommendations"), "</h4><ul>",
                         "<li>", .("Review distribution shapes to select appropriate statistical tests."), "</li>",
                         "<li>", .("Consider outliers and their clinical significance."), "</li>",
-                        "<li>", .("For biomarker data, evaluate reference ranges and clinical cut-offs."), "</li>",
+                        "<li>", .("For biomarker data, evaluate reference ranges and clinical cutoffs."), "</li>",
                         "<li>", .("Use a Split by variable to compare distributions between clinical subgroups."), "</li>",
                         "<li>", .("Judge normality from the histogram and the shape of the data rather than from a significance test alone; with moderate samples the t-test tolerates mild departures, and a markedly skewed variable is better summarized by its median and IQR."), "</li>",
                         "</ul></div>"
@@ -1502,7 +1502,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     "<li>", .("<strong>Optional grouping:</strong> add a Split by variable to compare distributions between groups."), "</li>",
                     "<li>", .("<strong>Choose an analysis type:</strong> use a clinical preset, or set the statistical options yourself."), "</li>",
                     "</ol></div>",
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; margin: 15px 0; color: inherit;'>",
+                    "<div>",
                     "<h4 style='margin-top: 0;'>", .("Clinical examples"), "</h4>",
                     "<ul style='margin: 10px 0; padding-left: 20px;'>",
                     "<li>", .("<strong>Lab values:</strong> cholesterol levels, blood glucose, biomarker concentrations."), "</li>",

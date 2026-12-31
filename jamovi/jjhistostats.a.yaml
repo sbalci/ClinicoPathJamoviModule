@@ -568,7 +568,7 @@ options:
 
 
     - name: originaltheme
-      title: Original ggstatsplot theme
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:

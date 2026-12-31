@@ -51,6 +51,7 @@ items:
     - name: interpretation
       title: Clinical Interpretation
       type: Html
+      visible: (length(dep1) > 0 && length(dep2) > 0)
       clearWith:
         - dep1
         - dep2
@@ -66,9 +67,11 @@ items:
       clearWith:
         - showExplanations
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: visibility is declared here, never set in the backend
     - name: plot
       title: 'Violin Plots'
       type: Image
+      visible: (length(dep1) > 0 && length(dep2) > 0)
       width:  600
       height: 450
       renderFun: .plot
@@ -163,6 +166,7 @@ items:
     - name: summary
       title: Analysis Summary
       type: Html
+      visible: (length(dep1) > 0 && length(dep2) > 0)
       clearWith:
         - dep1
         - dep2
@@ -181,7 +185,7 @@ items:
       height: 450
       renderFun: .plotGGPubr
       requiresData: true
-      visible: (addGGPubrPlot)
+      visible: (length(dep1) > 0 && length(dep2) > 0 && addGGPubrPlot)
       clearWith:
         - dep1
         - dep2

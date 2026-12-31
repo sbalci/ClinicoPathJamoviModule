@@ -352,7 +352,7 @@ test_that("B05 valid-invalid-valid dotchart runs keep validity and rows through 
   data <- data.frame(value = 1:8, group = factor(rep(c("A", "B"), each = 4)))
   m <- jjb_model("jjdotchart", data,
                  list(dep = "value", group = "group", resultssubtitle = FALSE))
-  for (nm in c(".syncTableTitles", ".syncPlotSizes", ".validateSplitBy"))
+  for (nm in c(".syncTableTitles", ".syncPlotSizes", ".validateSplitBy", ".layoutSummary"))
     m$private[[nm]] <- function(...) invisible(NULL)
   m$private$.clearTableRows <- function(table) { table$rows <- 0L; invisible(NULL) }
   m$private$.resetWeightedTable <- function(...) { m$self$results$weightsensitivity$rows <- 0L }

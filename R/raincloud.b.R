@@ -11,7 +11,6 @@
 #' @importFrom dplyr group_by summarise mutate n
 #' @importFrom RColorBrewer brewer.pal
 #' @importFrom scales alpha
-#' @importFrom stringr str_to_title
 #' @importFrom htmltools HTML
 #' @importFrom moments skewness kurtosis
 #' @importFrom viridis viridis
@@ -52,6 +51,10 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
 
             private$.initNativeTables()
+
+            if (!is.null(self$options$dep_var) && !is.null(self$options$group_var) &&
+                is.factor(self$data[[self$options$group_var]]))
+                private$.layoutGroupRows()
         },
 
         # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: scaffold fixed single-row comparison table in .init()
@@ -67,6 +70,62 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     effect_size = ""
                 ))
             }
+        },
+
+        # Every group a per-group table lists: all levels of a factor, in the order .prepare_data()
+        # keeps, or the distinct values of any other column (known only once the rows are).
+        # ponytail: Table$addRow() re-encodes every key, so 1770 rows take a minute. When the groups
+        # (or, with size = 2, their pairs) need more than 200 rows, only the `used` ones are listed.
+        .listedGroups = function(used, size = 1L) {
+            values <- .jjNormalizeFactorNA(self$data[[self$options$group_var]])
+            groups <- levels(if (is.factor(values)) values else as.factor(values[!is.na(values)]))
+            as.character(if (choose(length(groups), size) <= 200) groups else used)
+        },
+
+        # The pairs in the order, and with the names, of the pairwise.*.test() p-value matrix.
+        .groupPairs = function(groups) {
+            later <- seq_len(max(length(groups) - 1L, 0L))
+            first <- groups[sequence(later)]
+            second <- rep(groups[-1L], times = later)
+            data.frame(first = first, second = second, stringsAsFactors = FALSE,
+                       key = if (length(later) > 0L) paste0(second, " vs ", first) else character())
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the rows follow from the grouping
+        #   levels: .init() lays them out, .run() fills them with setRow(), and a level without
+        #   usable cases keeps a blank row with a footnote.
+        # `used` holds the groups that have data; NULL in .init(), where that is not known yet.
+        .layoutGroupRows = function(used = NULL) {
+            groups <- private$.listedGroups(used)
+            pairs <- private$.groupPairs(private$.listedGroups(NULL, size = 2L))
+            unused <- function(x) if (is.null(used)) rep(FALSE, length(x)) else !x %in% used
+
+            shown <- c(statistics = isTRUE(self$options$show_statistics),
+                       outliers = isTRUE(self$options$show_outliers),
+                       normality = isTRUE(self$options$normality_test))
+            for (item in names(shown))
+                private$.layoutRows(self$results[[item]], "group", if (shown[[item]]) groups,
+                                    unused(groups), .("This group has no usable values."))
+            pairwise <- isTRUE(self$options$comparison_test) && !identical(self$options$adjust_method, "none")
+            private$.layoutRows(self$results$pairwise, "comparison", if (pairwise) pairs$key,
+                                unused(pairs$first) | unused(pairs$second),
+                                .("At least one of these two groups has no usable values."))
+        },
+
+        # One blank row per key. Existing rows are blanked in place when the keys have not changed.
+        .layoutRows = function(table, label, keys, unused = logical(length(keys)), note = NULL) {
+            blank <- lapply(table$columns, function(column) "")
+            names(blank) <- vapply(table$columns, function(column) column$name, "")
+            if (!identical(table$rowKeys, as.list(keys))) {
+                private$.clearTable(table)
+                for (key in keys) table$addRow(rowKey = key)
+            }
+            for (i in seq_along(keys)) {
+                blank[[label]] <- private$.safeCellText(keys[i])
+                table$setRow(rowNo = i, values = blank)
+                if (unused[i]) table$addFootnote(rowNo = i, col = label, note = note)
+            }
+            invisible(table)
         },
 
         .clearTable = function(table) {
@@ -294,24 +353,30 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Native notices persist across option changes, including when the
             # comparison is disabled and its generator does not run.
             private$.clearComparisonNotices()
+            .renderNativeNotices(self, NULL, prefix = ".dataNotice")
 
             self$results$plot$setState(NULL)
-            for (name in c("statistics", "normality", "pairwise"))
-                private$.clearTable(self$results[[name]])
-            for (name in c("outliers", "comparisonReport", "interpretation"))
+            if (configured) {
+                private$.layoutGroupRows(used = levels(prep$stats_data[[self$options$group_var]]))
+            } else {
+                for (name in c("statistics", "outliers", "normality", "pairwise", "comparison"))
+                    private$.clearTable(self$results[[name]])
+            }
+            for (name in c("comparisonReport", "interpretation"))
                 self$results[[name]]$setContent("<div></div>")
             for (key in c("variance", "auto", "independence", "adjust_info"))
                 self$results$comparison$setNote(key, NULL, init = FALSE)
             self$results$statistics$setNote("definitions", NULL, init = FALSE)
             self$results$normality$setNote("shapiro", NULL, init = FALSE)
-            self$results$pairwise$setNote("adjust", NULL, init = FALSE)
+            for (key in c("adjust", "status"))
+                self$results$pairwise$setNote(key, NULL, init = FALSE)
+            for (key in c("method", "total", "samuelson"))
+                self$results$outliers$setNote(key, NULL, init = FALSE)
             if ("test" %in% self$results$comparison$rowKeys)
                 self$results$comparison$setRow(rowKey = "test", values = list(
                     method = "", statistic = "", df1 = "", df2 = "", p = "", effect_size = ""))
 
             if (!configured) {
-                private$.clearTable(self$results$comparison)
-
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                     "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Raincloud Plot Visualization!"), "</h3>",
@@ -370,43 +435,43 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             group_counts <- table(analysis_data[[group_var]])
             min_group <- min(group_counts)
             max_group <- max(group_counts)
-            imbalance_note <- if (max_group / min_group > 5)
-                paste0(" <span style='color:#d9534f'>", .("(unbalanced groups; interpret comparisons cautiously)"), "</span>")
-            else ""
+            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: cautions are native notices, not red text in the summary
+            cautions <- c(
+                if (max_group / min_group > 5)
+                    .("The largest group is more than five times the size of the smallest; interpret the comparisons cautiously."),
+                if (min_group < 10)
+                    .("Some groups have fewer than 10 observations; estimates may be imprecise and assumptions need careful assessment."),
+                # Guard against a near-continuous grouping variable (permitted: numeric)
+                # that coerces to hundreds of factor levels/palette colors.
+                if (length(group_counts) > 20)
+                    .fmt(.("The grouping variable has {n} levels. A near-continuous grouping variable yields an unreadable plot and unreliable tests; consider a categorical grouping variable."),
+                         n = length(group_counts)),
+                # Faceting by the grouping variable puts exactly one group in each panel. It is accepted,
+                # but the user is told why the plot looks degenerate.
+                if (has_facet && facet_var == group_var)
+                    .("The faceting variable is the same as the grouping variable, so each panel contains a single group and the groups can no longer be compared side by side."),
+                if (n_nonfinite > 0)
+                    .fmt(.("{n} further row(s) were removed for non-finite or non-numeric values in {var}."),
+                         n = n_nonfinite, var = dep_var),
+                # Checked here, never in the render function: a non-positive value cannot be shown on a log scale.
+                if (isTRUE(self$options$log_transform) && !private$.logScaleAllowed(plot_data, dep_var))
+                    .("Log transform was requested but the dependent variable contains non-positive values; the log scale was skipped.")
+            )
+            .renderNativeNotices(self, lapply(cautions, function(x) list(type = "WARNING", content = x)), prefix = ".dataNotice")
 
             missing_counts <- sapply(required_vars, function(v) sum(is.na(raw_subset[[v]])))
-            missing_msg <- paste0(
-                "<ul style='margin:6px 0;'>",
-                paste0("<li>", htmltools::htmlEscape(required_vars), ": ", missing_counts, " ", .("missing"), "</li>", collapse = ""),
-                "</ul>"
-            )
-            # Guard against a near-continuous grouping variable (permitted: numeric)
-            # that coerces to hundreds of factor levels/palette colors.
-            high_cardinality_note <- if (length(group_counts) > 20)
-                paste0(" <span style='color:#d9534f'>",
-                       .fmt(.("(the grouping variable has {n} levels; a near-continuous grouping variable yields an unreadable plot and unreliable tests - consider a categorical grouping variable)"),
-                            n = length(group_counts)),
-                       "</span>")
-            else ""
-
-            # Faceting by the grouping variable puts exactly one group in each
-            # panel, which destroys the side-by-side comparison the plot exists
-            # to make. It is accepted, but the user is told why the plot looks
-            # degenerate instead of being left to guess.
-            redundant_role_note <- if (has_facet && facet_var == group_var)
-                paste0(" <span style='color:#d9534f'>", .("(the faceting variable is the same as the grouping variable, so each panel contains a single group and the groups can no longer be compared side by side)"), "</span>")
-            else ""
+            missing_msg <- paste0(htmltools::htmlEscape(required_vars), " (", missing_counts, ")", collapse = ", ")
 
             visual_drop_note <- ""
             if (nrow(plot_data) < nrow(stats_data)) {
                 visual_drop_note <- paste0(
-                    " <span style='color:#856404'>",
+                    " <span>",
                     .fmt(.("({dropped} row(s) omitted from the plot due to missing facet/color values; summary statistics and group comparisons use all {total} complete cases and are pooled across facets)"),
                          dropped = nrow(stats_data) - nrow(plot_data), total = nrow(stats_data)),
                     "</span>")
             } else if (has_facet && facet_var != group_var) {
                 visual_drop_note <- paste0(
-                    " <span style='color:#6c757d'>",
+                    " <span>",
                     .fmt(.("(summary statistics and group comparisons are grouped by {grp} and pooled across {facet})"),
                          grp = htmltools::htmlEscape(group_var), facet = htmltools::htmlEscape(facet_var)),
                     "</span>")
@@ -418,15 +483,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 .fmt(.("{n} complete rows (removed {miss} with missing values). {k} groups:"),
                      n = nrow(analysis_data), miss = n_missing_rows, k = length(group_counts)), " ",
                 paste(paste0(htmltools::htmlEscape(names(group_counts)), " (n=", group_counts, ")"), collapse = ", "),
-                ".", imbalance_note, high_cardinality_note, redundant_role_note,
-                if (n_nonfinite > 0) paste0(
-                    " <span style='color:#d9534f'>",
-                    .fmt(.("({n} further row(s) removed for non-finite or non-numeric values in {var})"),
-                         n = n_nonfinite, var = htmltools::htmlEscape(dep_var)),
-                    "</span>") else "",
+                ".",
                 visual_drop_note,
-                "<br><strong>", .("Missing by variable:"), "</strong>", missing_msg,
-                if (min_group < 10) paste0(" <span style='color:#d9534f'>", .("(some groups have n < 10; estimates may be imprecise and assumptions need careful assessment)"), "</span>") else "",
+                "<br><strong>", .("Missing by variable:"), "</strong> ", missing_msg,
                 "</div>"
             )
             self$results$todo$setContent(summary_msg)
@@ -440,8 +499,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Generate outlier analysis if requested
             if (self$options$show_outliers) {
                 private$.checkpoint()  # Checkpoint before outlier detection
-                outlier_html <- private$.generate_outlier_analysis(analysis_data, dep_var, group_var)
-                self$results$outliers$setContent(outlier_html)
+                private$.generate_outlier_analysis(analysis_data, dep_var, group_var)
             }
 
             # Generate normality tests if requested
@@ -460,29 +518,18 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             interpretation_html <- private$.generate_interpretation_guide(
                 analysis_data, dep_var, group_var, n_plotted = nrow(plot_data)
             )
-            # Log-transform validation lives in .run() (never in the render function):
-            # a non-positive dependent variable cannot be shown on a log scale.
-            if (isTRUE(self$options$log_transform)) {
-                if (!private$.logScaleAllowed(plot_data, dep_var)) {
-                    interpretation_html <- paste0(
-                        interpretation_html,
-                        "<div style='background-color: rgba(216, 33, 50, 0.18);color: inherit;padding:12px;border-radius:8px;margin-top:12px;'>",
-                        .("Log transform was requested but the dependent variable contains non-positive values; the log scale was skipped."),
-                        "</div>"
-                    )
+            if (private$.logScaleAllowed(plot_data, dep_var)) {
+                log_note <- if (identical(self$options$orientation, "horizontal")) {
+                    .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
                 } else {
-                    log_note <- if (identical(self$options$orientation, "horizontal")) {
-                        .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
-                    } else {
-                        .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
-                    }
-                    interpretation_html <- paste0(
-                        interpretation_html,
-                        "<div style='background-color: rgba(33, 152, 239, 0.10);color: inherit;padding:10px;border-radius:6px;margin-top:12px;font-size:12px;'>",
-                        log_note,
-                        "</div>"
-                    )
+                    .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
                 }
+                interpretation_html <- paste0(
+                    interpretation_html,
+                    "<div style='margin-top:12px;font-size:12px;'>",
+                    log_note,
+                    "</div>"
+                )
             }
             self$results$interpretation$setContent(interpretation_html)
 
@@ -640,11 +687,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
         .get_color_palette = function(n_colors) {
             palette_name <- self$options$color_palette
-            # `separator_prism` is the "--- GraphPad Prism Palettes ---" divider,
-            # which the List makes selectable. It is not a palette; name it as the
-            # default rather than letting it fall through the else branch unnamed.
-            if (identical(palette_name, "separator_prism")) palette_name <- "default"
-            
+
             if (palette_name == "viridis") {
                 if (requireNamespace("viridis", quietly = TRUE)) {
                     return(viridis::viridis(n_colors))
@@ -730,8 +773,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
         .get_plot_theme = function(ggtheme = NULL) {
             theme_name <- self$options$plot_theme
-            # As above: the "--- GraphPad Prism Themes ---" divider is selectable.
-            if (identical(theme_name, "separator_theme")) theme_name <- "clinical"
 
             if (identical(theme_name, "jamovi")) {
                 # Theme elements only: jamovi's ggtheme also carries colour scales, which
@@ -860,10 +901,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             table <- if (!is.null(self$results)) self$results$statistics else NULL
             if (!is.null(table)) {
-                private$.clearTable(table)
                 for (i in seq_len(nrow(stats_summary))) {
                     grp_key <- as.character(stats_summary$.group[i])
-                    table$addRow(
+                    table$setRow(
                         rowKey = grp_key,
                         values = list(
                             group = private$.safeCellText(grp_key),
@@ -913,97 +953,55 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             rep(FALSE, length(group_data))
         },
 
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: per-group counts are a native Table; the
+        #   method, the total and the caveats are its notes.
         .generate_outlier_analysis = function(data, dep_var, group_var) {
-            # Detect and analyze outliers
-            
-            outlier_method <- tryCatch(self$options$outlier_method, error = function(...) NULL)
-            if (is.null(outlier_method)) outlier_method <- "iqr"
-            outliers_list <- list()
-            
+            outlier_method <- self$options$outlier_method
+            table <- self$results$outliers
+            total_outliers <- 0L
+            small_z_groups <- character(0)
+
             for (group in levels(data[[group_var]])) {
                 private$.checkpoint(flush = FALSE)  # Poll for changes without re-pushing results
                 group_data <- data[data[[group_var]] == group, dep_var]
                 flags <- private$.detect_outliers(group_data, outlier_method)
+                count <- if (is.null(flags)) "" else sum(flags, na.rm = TRUE)
+                table$setRow(rowKey = group, values = list(
+                    group = private$.safeCellText(group),
+                    n = length(group_data),
+                    outliers = count
+                ))
                 if (is.null(flags)) {
-                    outliers_list[[group]] <- NA_integer_
+                    table$addFootnote(rowKey = group, col = "outliers", note =
+                        .("not testable - the spread used by this method is zero (too many identical values); try the IQR method"))
                 } else {
-                    outliers_list[[group]] <- sum(flags, na.rm = TRUE)
+                    total_outliers <- total_outliers + count
                 }
-            }
-            
-            outlier_method_label <- switch(outlier_method,
-                "iqr" = .("IQR"),
-                "zscore" = .("Z-Score"),
-                "modified_zscore" = .("Modified Z-Score"),
-                stringr::str_to_title(gsub("_", " ", outlier_method))
-            )
-            small_z_groups <- character(0)
-            if (identical(outlier_method, "zscore")) {
-                for (group in levels(data[[group_var]])) {
-                    if (sum(is.finite(data[data[[group_var]] == group, dep_var])) <= 10L) {
-                        small_z_groups <- c(small_z_groups, group)
-                    }
-                }
-            }
-            samuelson_note <- if (length(small_z_groups) > 0L) {
-                paste0(
-                    " ",
-                    sprintf(
-                        .("Note: by Samuelson's inequality, |Z| cannot exceed (n - 1) / sqrt(n) <= 3 when n <= 10, so no observation can be flagged by |Z| > 3 in group(s): %s. Use IQR or Modified Z-Score for small groups."),
-                        htmltools::htmlEscape(paste(small_z_groups, collapse = ", "))
-                    )
-                )
-            } else {
-                ""
+                if (identical(outlier_method, "zscore") && length(group_data) <= 10L)
+                    small_z_groups <- c(small_z_groups, group)
             }
 
-            outlier_html <- paste0(
-                "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #856404; margin-top: 0;'>", jmvcore::format(.("Outlier Detection ({method} Method)"), method = outlier_method_label), "</h3>",
-                "<ul>"
+            method_note <- switch(outlier_method,
+                "iqr" = .("IQR Method: Values beyond 1.5 \u00d7 IQR from Q1/Q3."),
+                "zscore" = .("Z-Score Method: |Z| > 3."),
+                "modified_zscore" = .("Modified Z-Score Method: |Modified Z| > 3.5.")
             )
-            
-            total_outliers <- 0
-            for (group in names(outliers_list)) {
-                count <- outliers_list[[group]]
-                if (is.na(count)) {
-                    outlier_html <- paste0(outlier_html,
-                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ",
-                        .("not testable - the spread used by this method is zero (too many identical values); try the IQR method"),
-                        "</li>")
-                    next
-                }
-                total_outliers <- total_outliers + count
-                outlier_html <- paste0(outlier_html,
-                    "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", jmvcore::format(.("{n} outliers detected"), n = count), "</li>"
-                )
+            table$setNote("method", paste(method_note,
+                .("Consider investigating these points for data quality or interesting patterns.")), init = FALSE)
+            table$setNote("total", paste(.("Total potential outliers in assessed groups:"), total_outliers), init = FALSE)
+            if (length(small_z_groups) > 0L) {
+                table$setNote("samuelson", sprintf(
+                    .("Note: by Samuelson's inequality, |Z| cannot exceed (n - 1) / sqrt(n) <= 3 when n <= 10, so no observation can be flagged by |Z| > 3 in group(s): %s. Use IQR or Modified Z-Score for small groups."),
+                    .safeNoteText(paste(small_z_groups, collapse = ", "))
+                ), init = FALSE)
             }
-            
-            outlier_html <- paste0(outlier_html,
-                "</ul>",
-                "<p><strong>", .("Total potential outliers in assessed groups:"), "</strong> ", total_outliers, "</p>",
-                "<p style='font-size: 12px; color: #856404; margin-top: 15px;'>",
-                "<em>",
-                switch(outlier_method,
-                    "iqr" = .("IQR Method: Values beyond 1.5 \u00d7 IQR from Q1/Q3."),
-                    "zscore" = .("Z-Score Method: |Z| > 3."),
-                    "modified_zscore" = .("Modified Z-Score Method: |Modified Z| > 3.5.")
-                ),
-                " ", .("Consider investigating these points for data quality or interesting patterns."),
-                samuelson_note,
-                "</em>",
-                "</p></div>"
-            )
-            
-            return(outlier_html)
+            invisible(table)
         },
 
         # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native normality Table with unrounded W and zto,pvalue p
         .generate_normality_tests = function(data, dep_var, group_var) {
             table <- if (!is.null(self$results)) self$results$normality else NULL
             if (is.null(table)) return(invisible(NULL))
-
-            private$.clearTable(table)
 
             for (group in levels(data[[group_var]])) {
                 private$.checkpoint(flush = FALSE)  # Poll for changes without re-pushing results
@@ -1031,7 +1029,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     interpretation <- .("Sample size not suitable")
                 }
 
-                table$addRow(
+                table$setRow(
                     rowKey = group,
                     values = list(
                         group = private$.safeCellText(group),
@@ -1084,69 +1082,39 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             tryCatch(stats::shapiro.test(x)$p.value, error = function(e) NA_real_)
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native comparison and pairwise Tables with unrounded numbers
-        .generate_group_comparisons = function(data, dep_var, group_var) {
-            comp_tbl <- if (!is.null(self$results)) self$results$comparison else NULL
-            pw_tbl <- if (!is.null(self$results)) self$results$pairwise else NULL
-            report_item <- if (!is.null(self$results)) self$results$comparisonReport else NULL
+        # The comparison is one row; the pairwise table the user asked for stays, blank, and a note says why.
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: never hide the pairwise table here; only the
+        #   .r.yaml decides its visibility.
+        .writeUntestable = function(status_label, notice_msg) {
+            comp_tbl <- self$results$comparison
+            comp_tbl$getColumn("statistic")$setTitle(.("Statistic"))
+            comp_tbl$getColumn("df1")$setTitle(.("df"))
+            comp_tbl$getColumn("df1")$setVisible(TRUE)
+            comp_tbl$getColumn("df2")$setVisible(FALSE)
+            .fillRow(comp_tbl, "test", list(
+                method = status_label,
+                statistic = "",
+                df1 = "",
+                df2 = "",
+                p = "",
+                effect_size = ""
+            ))
+            if (self$options$adjust_method != "none")
+                self$results$pairwise$setNote("status", .safeNoteText(.noticeText(notice_msg)), init = FALSE)
+            self$results$comparisonReport$setContent("<div></div>")
+            private$.setComparisonNotice(".comparisonNotice", notice_msg, type = jmvcore::NoticeType$WARNING)
+            invisible(NULL)
+        },
 
-            if (!is.null(comp_tbl)) {
-                for (nk in c("variance", "auto", "independence", "adjust_info")) {
-                    comp_tbl$setNote(nk, NULL, init = FALSE)
-                }
-            }
-            if (!is.null(pw_tbl)) {
-                private$.clearTable(pw_tbl)
-                pw_tbl$setNote("adjust", NULL, init = FALSE)
-            }
-
-            set_comp_row <- function(values) {
-                if (is.null(comp_tbl)) return(invisible(NULL))
-                if ("test" %in% unlist(comp_tbl$rowKeys)) {
-                    comp_tbl$setRow(rowKey = "test", values = values)
-                } else {
-                    private$.clearTable(comp_tbl)
-                    comp_tbl$addRow(rowKey = "test", values = values)
-                }
-            }
-
-            write_untestable <- function(status_label, notice_msg) {
-                if (!is.null(comp_tbl)) {
-                    comp_tbl$getColumn("statistic")$setTitle(.("Statistic"))
-                    comp_tbl$getColumn("df1")$setTitle(.("df"))
-                    comp_tbl$getColumn("df1")$setVisible(TRUE)
-                    comp_tbl$getColumn("df2")$setVisible(FALSE)
-                    set_comp_row(list(
-                        method = status_label,
-                        statistic = "",
-                        df1 = "",
-                        df2 = "",
-                        p = "",
-                        effect_size = ""
-                    ))
-                }
-                if (!is.null(pw_tbl)) pw_tbl$setVisible(FALSE)
-                if (!is.null(report_item)) report_item$setContent("<div></div>")
-                private$.setComparisonNotice(".comparisonNotice", notice_msg, type = jmvcore::NoticeType$WARNING)
-                invisible(NULL)
-            }
-
-            n_groups <- length(levels(data[[group_var]]))
-            comparison_method <- tryCatch(self$options$comparison_method, error = function(...) NULL)
-            if (is.null(comparison_method)) comparison_method <- "auto"
-            adjust_method <- tryCatch(self$options$adjust_method, error = function(...) NULL)
-            if (is.null(adjust_method)) adjust_method <- "none"
-            effect_size_flag <- isTRUE(tryCatch(self$options$effect_size, error = function(...) FALSE))
-
-            if (n_groups < 2) {
-                return(write_untestable(
-                    .("Not testable (fewer than two groups)"),
-                    .("At least two groups are required for comparisons.")
+        # Why these groups cannot be compared by any test, or NULL when they can.
+        .comparisonProblem = function(data, dep_var, group_var) {
+            if (nlevels(data[[group_var]]) < 2) {
+                return(list(
+                    label = .("Not testable (fewer than two groups)"),
+                    notice = .("At least two groups are required for comparisons.")
                 ))
             }
 
-            # Determine an UNTRANSLATED test key so branch dispatch is
-            # locale-independent. Group sizes decide what can be run at all.
             group_ns <- as.integer(table(data[[group_var]]))
             names(group_ns) <- levels(data[[group_var]])
             if (any(group_ns < 2)) {
@@ -1154,10 +1122,10 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     sprintf("%s (n=%d)", names(group_ns)[group_ns < 2], group_ns[group_ns < 2]),
                     collapse = ", "
                 )
-                return(write_untestable(
-                    .("Not testable (group size < 2)"),
+                return(list(
+                    label = .("Not testable (group size < 2)"),
                     # module audit 2026-12-07 [LOW]: .fmt() - a level containing "{groups}" looped jmvcore::format()
-                    .fmt(
+                    notice = .fmt(
                         .("A group comparison needs at least two observations in every group. The following groups have fewer: {groups}."),
                         groups = bad_groups
                     )
@@ -1166,69 +1134,217 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             # Every value identical: wilcox.test() returns p = 1 for a test that cannot be run.
             if (length(unique(data[[dep_var]])) < 2L) {
-                return(write_untestable(
-                    .("Not testable (all values identical)"),
-                    .("All values of the dependent variable are identical, so there is no variability to compare between groups and no test was run.")
+                return(list(
+                    label = .("Not testable (all values identical)"),
+                    notice = .("All values of the dependent variable are identical, so there is no variability to compare between groups and no test was run.")
                 ))
             }
+            NULL
+        },
 
-            # Variance homogeneity via median-centered Levene / Brown-Forsythe test.
-            grp_vars <- vapply(levels(data[[group_var]]), function(g) {
+        # Group variances, and their homogeneity via the median-centered Levene / Brown-Forsythe test.
+        .groupVariances = function(data, dep_var, group_var) {
+            vars <- vapply(levels(data[[group_var]]), function(g) {
                 v <- data[data[[group_var]] == g, dep_var]
                 stats::var(v, na.rm = TRUE)
             }, numeric(1))
-            has_zero_var <- any(is.finite(grp_vars) & grp_vars == 0)
 
-            var_p <- NA_real_
-            if (n_groups >= 2) {
-                var_p <- tryCatch({
-                    y_vec <- jmvcore::toNumeric(data[[dep_var]])
-                    g_fac <- droplevels(as.factor(data[[group_var]]))
-                    meds <- stats::ave(y_vec, g_fac, FUN = function(x) stats::median(x, na.rm = TRUE))
-                    z_dev <- abs(y_vec - meds)
-                    if (stats::var(z_dev, na.rm = TRUE) == 0) {
-                        1.0
-                    } else {
-                        fit_bf <- stats::lm(z_dev ~ g_fac)
-                        an_bf <- stats::anova(fit_bf)
-                        as.numeric(an_bf[["Pr(>F)"]][1])
-                    }
-                }, error = function(e) NA_real_)
-            }
-            unequal_var <- !is.na(var_p) && var_p < 0.05
-
-            if (comparison_method == "auto") {
-                if (n_groups == 2) {
-                    group1_data <- data[data[[group_var]] == levels(data[[group_var]])[1], dep_var]
-                    group2_data <- data[data[[group_var]] == levels(data[[group_var]])[2], dep_var]
-
-                    sw1 <- private$.safe_shapiro_p(group1_data)
-                    sw2 <- private$.safe_shapiro_p(group2_data)
-                    use_parametric <- (!has_zero_var && !is.na(sw1) && !is.na(sw2) && sw1 > 0.05 && sw2 > 0.05)
-
-                    test_key <- if (use_parametric) "ttest" else "wilcoxon"
+            bf_p <- tryCatch({
+                y_vec <- jmvcore::toNumeric(data[[dep_var]])
+                g_fac <- droplevels(as.factor(data[[group_var]]))
+                meds <- stats::ave(y_vec, g_fac, FUN = function(x) stats::median(x, na.rm = TRUE))
+                z_dev <- abs(y_vec - meds)
+                if (stats::var(z_dev, na.rm = TRUE) == 0) {
+                    1.0
                 } else {
-                    sw_ps <- vapply(levels(data[[group_var]]), function(group) {
-                        private$.checkpoint(flush = FALSE)
-                        group_data <- data[data[[group_var]] == group, dep_var]
-                        private$.safe_shapiro_p(group_data)
-                    }, numeric(1))
-                    sw_valid <- sw_ps[!is.na(sw_ps)]
-                    any_testable <- length(sw_valid) > 0
-                    sw_alpha <- if (unequal_var) 0.005 / max(1L, length(sw_valid)) else 0.05 / max(1L, length(sw_valid))
-                    overall_normal <- !has_zero_var && any_testable && all(sw_valid > sw_alpha)
-                    test_key <- if (overall_normal) {
-                        if (unequal_var) "welch" else "anova"
-                    } else {
-                        "kruskal"
-                    }
+                    fit_bf <- stats::lm(z_dev ~ g_fac)
+                    an_bf <- stats::anova(fit_bf)
+                    as.numeric(an_bf[["Pr(>F)"]][1])
                 }
-            } else {
-                test_key <- comparison_method
+            }, error = function(e) NA_real_)
+
+            list(vars = vars, bf_p = bf_p,
+                 has_zero = any(is.finite(vars) & vars == 0),
+                 unequal = !is.na(bf_p) && bf_p < 0.05)
+        },
+
+        # An UNTRANSLATED test key, so branch dispatch is locale-independent.
+        .chooseComparisonTest = function(data, dep_var, group_var, variances) {
+            if (self$options$comparison_method != "auto") return(self$options$comparison_method)
+
+            sw_ps <- vapply(levels(data[[group_var]]), function(group) {
+                private$.checkpoint(flush = FALSE)
+                private$.safe_shapiro_p(data[data[[group_var]] == group, dep_var])
+            }, numeric(1))
+
+            if (length(sw_ps) == 2) {
+                use_parametric <- !variances$has_zero && !anyNA(sw_ps) && all(sw_ps > 0.05)
+                return(if (use_parametric) "ttest" else "wilcoxon")
             }
+
+            sw_valid <- sw_ps[!is.na(sw_ps)]
+            sw_alpha <- (if (variances$unequal) 0.005 else 0.05) / max(1L, length(sw_valid))
+            overall_normal <- !variances$has_zero && length(sw_valid) > 0 && all(sw_valid > sw_alpha)
+            if (!overall_normal) "kruskal" else if (variances$unequal) "welch" else "anova"
+        },
+
+        # What every test helper below returns. `p` stays NA when the test could not be computed;
+        # `problem` (label, notice) is set instead when the data rule the chosen test out.
+        .testResult = function(method, statistic = NA_real_, df1 = NA_real_, df2 = NA_real_, p = NA_real_,
+                               effect_size = NA_real_, stat_title = .("Statistic"), df1_title = .("df"),
+                               show_df1 = TRUE, show_df2 = FALSE, details = NULL, stat_footnote = NULL,
+                               es_footnote = NULL, variance_note = NULL, problem = NULL) {
+            list(method = method, statistic = private$.safeNum(statistic), df1 = private$.safeNum(df1),
+                 df2 = private$.safeNum(df2), p = private$.safeNum(p), effect_size = private$.safeNum(effect_size),
+                 stat_title = stat_title, df1_title = df1_title, show_df1 = show_df1, show_df2 = show_df2,
+                 details = details, stat_footnote = stat_footnote, es_footnote = es_footnote,
+                 variance_note = variance_note, problem = problem)
+        },
+
+        .compareWelchT = function(data, dep_var, group_var) {
+            method <- .("Welch's t-test")
+            group_levels <- levels(data[[group_var]])
+            group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
+            group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
+
+            test_result <- tryCatch(stats::t.test(group1_data, group2_data), error = function(e) NULL)
+            if (is.null(test_result)) return(private$.testResult(method))
+
+            d <- NA_real_
+            es_footnote <- NULL
+            if (self$options$effect_size) {
+                # t.test() defaults to var.equal = FALSE (Welch's t), so pair it with
+                # the unpooled-SD standardiser rather than Student's pooled SD.
+                sd_unpooled <- sqrt((stats::var(group1_data) + stats::var(group2_data)) / 2)
+                if (is.finite(sd_unpooled) && sd_unpooled > 0)
+                    d <- private$.safeNum((mean(group1_data) - mean(group2_data)) / sd_unpooled)
+                es_footnote <- if (is.na(d)) {
+                    .("Cohen's d is not estimable (zero variance).")
+                } else {
+                    # module audit 2026-12-07 [LOW]: .fmt() - user levels are brace-guarded
+                    .fmt(
+                        .("Cohen's d uses unpooled SD matching Welch's t ({g1} - {g2})."),
+                        g1 = group_levels[1],
+                        g2 = group_levels[2]
+                    )
+                }
+            }
+
+            private$.testResult(
+                method, statistic = test_result$statistic, df1 = test_result$parameter, p = test_result$p.value,
+                effect_size = d, stat_title = .("t"), es_footnote = es_footnote,
+                details = .fmt(.("t = {t}, df = {df}"), t = round(private$.safeNum(test_result$statistic), 4),
+                               df = round(private$.safeNum(test_result$parameter), 1)))
+        },
+
+        .compareWilcoxon = function(data, dep_var, group_var) {
+            method <- .("Wilcoxon rank-sum test")
+            group_levels <- levels(data[[group_var]])
+            group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
+            group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
+
+            test_result <- tryCatch(stats::wilcox.test(group1_data, group2_data), error = function(e) NULL)
+            if (is.null(test_result)) return(private$.testResult(method))
+
+            w_mode <- if (grepl("continuity correction", test_result$method, fixed = TRUE))
+                .("normal approx., continuity-corrected") else .("exact")
+            private$.testResult(
+                method, statistic = test_result$statistic, p = test_result$p.value,
+                stat_title = .("W"), show_df1 = FALSE,
+                stat_footnote = jmvcore::format(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode),
+                es_footnote = .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented."),
+                details = .fmt(.("W = {w} ({mode})"), w = round(private$.safeNum(test_result$statistic), 4), mode = w_mode))
+        },
+
+        .compareWelchAnova = function(data, dep_var, group_var, variances) {
+            method <- .("Welch's ANOVA")
+            if (variances$has_zero) {
+                return(private$.testResult(method, problem = list(
+                    label = .("Not testable (zero variance in a group)"),
+                    notice = .("Welch's ANOVA is undefined when one or more groups have zero variance (identical values). Use Kruskal-Wallis or Automatic selection instead.")
+                )))
+            }
+            fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
+            ow <- tryCatch(withBaseFormulaChar(
+                stats::oneway.test(fml, data = data, var.equal = FALSE)), error = function(e) NULL)
+            if (is.null(ow)) return(private$.testResult(method))
+
+            private$.testResult(
+                method, statistic = ow$statistic, df1 = ow$parameter[1], df2 = ow$parameter[2], p = ow$p.value,
+                stat_title = .("F"), df1_title = .("df1"), show_df2 = TRUE,
+                es_footnote = private$.anovaEffectSizeNote(data, group_var),
+                details = .fmt(.("F({df1},{df2}) = {f}"), df1 = round(private$.safeNum(ow$parameter[1]), 0),
+                               df2 = round(private$.safeNum(ow$parameter[2]), 2),
+                               f = round(private$.safeNum(ow$statistic), 4)))
+        },
+
+        .compareAnova = function(data, dep_var, group_var, variances) {
+            method <- .("one-way ANOVA")
+            # Check the observed groups before aov() can turn exact zero
+            # residual variance into tiny nonzero floating-point residuals.
+            if (all(is.finite(variances$vars) & variances$vars == 0)) {
+                return(private$.testResult(method, problem = list(
+                    label = .("Not testable (zero within-group variance)"),
+                    notice = .("Every group is constant. Ordinary ANOVA and pooled pairwise tests require positive within-group variation. Only descriptive summaries are available.")
+                )))
+            }
+            variance_note <- NULL
+            if (variances$unequal) {
+                variance_note <- jmvcore::format(
+                    .("Equal variances are doubtful (Brown-Forsythe {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
+                    p = private$.fmtPClause(variances$bf_p)
+                )
+                private$.setComparisonNotice(".varianceNotice", variance_note, type = jmvcore::NoticeType$WARNING)
+            }
+            fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
+            fit <- tryCatch(summary(stats::aov(fml, data = data))[[1]], error = function(e) NULL)
+            if (is.null(fit)) return(private$.testResult(method))
+
+            private$.testResult(
+                method, statistic = fit[["F value"]][1], df1 = fit$Df[1], df2 = fit$Df[2], p = fit[["Pr(>F)"]][1],
+                stat_title = .("F"), df1_title = .("df1"), show_df2 = TRUE, variance_note = variance_note,
+                es_footnote = private$.anovaEffectSizeNote(data, group_var),
+                details = .fmt(.("F({df1},{df2}) = {f}"), df1 = fit$Df[1], df2 = fit$Df[2],
+                               f = round(private$.safeNum(fit[["F value"]][1]), 4)))
+        },
+
+        .anovaEffectSizeNote = function(data, group_var) {
+            if (nlevels(data[[group_var]]) == 2)
+                .("Cohen's d is reported only with the t-test. Select t-test (or Automatic for normal groups) to display Cohen's d.")
+        },
+
+        .compareKruskal = function(data, dep_var, group_var, variances) {
+            method <- .("Kruskal-Wallis test")
+            fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
+            kw_result <- tryCatch(stats::kruskal.test(fml, data = data), error = function(e) NULL)
+            if (is.null(kw_result)) return(private$.testResult(method))
+
+            private$.testResult(
+                method, statistic = kw_result$statistic, df1 = kw_result$parameter, p = kw_result$p.value,
+                stat_title = "\u03c7\u00b2",
+                variance_note = if (variances$unequal) jmvcore::format(
+                    .("Group variances appear unequal (Brown-Forsythe {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
+                    p = private$.fmtPClause(variances$bf_p)
+                ),
+                es_footnote = if (nlevels(data[[group_var]]) == 2)
+                    .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for Kruskal-Wallis is not implemented."),
+                details = .fmt(.("\u03c7\u00b2 = {chisq}, df = {df}"),
+                               chisq = round(private$.safeNum(kw_result$statistic), 4), df = kw_result$parameter))
+        },
+
+        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native comparison and pairwise Tables with unrounded numbers
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: one helper per test family; this function only
+        #   picks the test and passes its result on.
+        .generate_group_comparisons = function(data, dep_var, group_var) {
+            n_groups <- nlevels(data[[group_var]])
+            problem <- private$.comparisonProblem(data, dep_var, group_var)
+            if (!is.null(problem)) return(private$.writeUntestable(problem$label, problem$notice))
+
+            variances <- private$.groupVariances(data, dep_var, group_var)
+            test_key <- private$.chooseComparisonTest(data, dep_var, group_var, variances)
 
             if (test_key %in% c("ttest", "wilcoxon") && n_groups != 2) {
-                return(write_untestable(
+                return(private$.writeUntestable(
                     .("Not testable (selected test requires two groups)"),
                     jmvcore::format(
                         .("The selected test (t-test or Wilcoxon) requires exactly two groups, but the grouping variable has {n} levels. Choose ANOVA or Kruskal-Wallis, or use Automatic selection."),
@@ -1237,298 +1353,148 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 ))
             }
 
-            # Human-readable (possibly translated) label, for DISPLAY only.
-            test_method <- switch(test_key,
-                "ttest" = .("Welch's t-test"),
-                "wilcoxon" = .("Wilcoxon rank-sum test"),
-                "anova" = .("one-way ANOVA"),
-                "welch" = .("Welch's ANOVA"),
-                "kruskal" = .("Kruskal-Wallis test"),
-                test_key
+            result <- switch(test_key,
+                "ttest" = private$.compareWelchT(data, dep_var, group_var),
+                "wilcoxon" = private$.compareWilcoxon(data, dep_var, group_var),
+                "anova" = private$.compareAnova(data, dep_var, group_var, variances),
+                "welch" = private$.compareWelchAnova(data, dep_var, group_var, variances),
+                "kruskal" = private$.compareKruskal(data, dep_var, group_var, variances)
             )
+            if (is.null(result$problem) && is.na(result$p)) {
+                result$problem <- list(
+                    label = .("Not testable"),
+                    notice = .("The group comparison could not be computed for this data. Check that every group has at least two distinct values.")
+                )
+            }
+            if (!is.null(result$problem))
+                return(private$.writeUntestable(result$problem$label, result$problem$notice))
 
-            stat_title <- .("Statistic")
-            df1_title <- .("df")
-            show_df1 <- TRUE
-            show_df2 <- FALSE
-            stat_val <- NA_real_
-            df1_val <- NA_real_
-            df2_val <- NA_real_
-            p_value <- NA_real_
-            es_val <- NA_real_
-            stat_footnote <- NULL
-            es_footnote <- NULL
-            variance_note <- NULL
-            test_details <- NULL
+            private$.writeComparison(result, n_groups)
+            if (self$options$adjust_method != "none")
+                private$.writePairwise(data, dep_var, group_var, test_key)
+            self$results$comparisonReport$setContent(private$.generate_report_sentence(
+                result$method, result$p, levels(data[[group_var]]), nrow(data),
+                result$details, test_key = test_key
+            ))
+            invisible(NULL)
+        },
 
-            run <- function(expr) tryCatch(expr, error = function(e) e)
-
-            if (test_key == "ttest") {
-                group_levels <- levels(data[[group_var]])
-                group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
-                group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
-
-                test_result <- run(stats::t.test(group1_data, group2_data))
-                if (!inherits(test_result, "condition")) {
-                    stat_title <- .("t")
-                    df1_title <- .("df")
-                    stat_val <- private$.safeNum(test_result$statistic)
-                    df1_val <- private$.safeNum(test_result$parameter)
-                    p_value <- private$.safeNum(test_result$p.value)
-                    test_details <- .fmt(.("t = {t}, df = {df}"), t = round(stat_val, 4), df = round(df1_val, 1))
-                    if (effect_size_flag) {
-                        # t.test() defaults to var.equal = FALSE (Welch's t), so pair it with
-                        # the unpooled-SD standardiser rather than Student's pooled SD.
-                        sd_unpooled <- sqrt((stats::var(group1_data) + stats::var(group2_data)) / 2)
-                        d <- if (is.finite(sd_unpooled) && sd_unpooled > 0)
-                            (mean(group1_data) - mean(group2_data)) / sd_unpooled else NA_real_
-                        es_val <- private$.safeNum(d)
-                        es_footnote <- if (is.na(es_val)) {
-                            .("Cohen's d is not estimable (zero variance).")
-                        } else {
-                            # module audit 2026-12-07 [LOW]: .fmt() - user levels are brace-guarded
-                            .fmt(
-                                .("Cohen's d uses unpooled SD matching Welch's t ({g1} - {g2})."),
-                                g1 = group_levels[1],
-                                g2 = group_levels[2]
-                            )
-                        }
-                    }
-                }
-
-            } else if (test_key == "wilcoxon") {
-                group_levels <- levels(data[[group_var]])
-                group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
-                group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
-
-                test_result <- run(stats::wilcox.test(group1_data, group2_data))
-                if (!inherits(test_result, "condition")) {
-                    stat_title <- .("W")
-                    show_df1 <- FALSE
-                    stat_val <- private$.safeNum(test_result$statistic)
-                    p_value <- private$.safeNum(test_result$p.value)
-                    w_mode <- if (grepl("continuity correction", test_result$method, fixed = TRUE))
-                        .("normal approx., continuity-corrected") else .("exact")
-                    stat_footnote <- jmvcore::format(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode)
-                    test_details <- .fmt(.("W = {w} ({mode})"), w = round(stat_val, 4), mode = w_mode)
-                    if (effect_size_flag) {
-                        es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented.")
-                    }
-                }
-
-            } else if (test_key %in% c("anova", "welch")) {
-                fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
-                stat_title <- .("F")
-                df1_title <- .("df1")
-                show_df2 <- TRUE
-
-                if (test_key == "welch") {
-                    if (has_zero_var) {
-                        return(write_untestable(
-                            .("Not testable (zero variance in a group)"),
-                            .("Welch's ANOVA is undefined when one or more groups have zero variance (identical values). Use Kruskal-Wallis or Automatic selection instead.")
-                        ))
-                    }
-                    ow <- run(withBaseFormulaChar(
-                        stats::oneway.test(fml, data = data, var.equal = FALSE)))
-                    if (!inherits(ow, "condition")) {
-                        stat_val <- private$.safeNum(ow$statistic)
-                        df1_val <- private$.safeNum(ow$parameter[1])
-                        df2_val <- private$.safeNum(ow$parameter[2])
-                        p_value <- private$.safeNum(ow$p.value)
-                        test_details <- .fmt(.("F({df1},{df2}) = {f}"), df1 = round(df1_val, 0),
-                                             df2 = round(df2_val, 2), f = round(stat_val, 4))
-                    }
+        # The omnibus row with its column titles, footnotes and notes.
+        .writeComparison = function(result, n_groups) {
+            comp_tbl <- self$results$comparison
+            comp_tbl$getColumn("statistic")$setTitle(result$stat_title)
+            comp_tbl$getColumn("df1")$setTitle(result$df1_title)
+            comp_tbl$getColumn("df1")$setVisible(result$show_df1)
+            comp_tbl$getColumn("df2")$setVisible(result$show_df2)
+            .fillRow(comp_tbl, "test", list(
+                method = result$method,
+                statistic = private$.cellNum(result$statistic),
+                df1 = private$.cellNum(result$df1),
+                df2 = private$.cellNum(result$df2),
+                p = private$.cellNum(result$p),
+                effect_size = private$.cellNum(result$effect_size)
+            ))
+            if (!is.null(result$stat_footnote))
+                comp_tbl$addFootnote(rowKey = "test", col = "statistic", note = result$stat_footnote)
+            if (self$options$effect_size) {
+                es_footnote <- if (n_groups > 2) {
+                    .("Cohen's d compares two groups, so it is not reported when there are more than two groups.")
                 } else {
-                    # Check the observed groups before aov() can turn exact zero
-                    # residual variance into tiny nonzero floating-point residuals.
-                    if (all(is.finite(grp_vars) & grp_vars == 0)) {
-                        return(write_untestable(
-                            .("Not testable (zero within-group variance)"),
-                            .("Every group is constant. Ordinary ANOVA and pooled pairwise tests require positive within-group variation. Only descriptive summaries are available.")
-                        ))
-                    }
-                    aov_result <- run(stats::aov(fml, data = data))
-                    if (!inherits(aov_result, "condition")) {
-                        summary_aov <- summary(aov_result)
-                        stat_val <- private$.safeNum(summary_aov[[1]][["F value"]][1])
-                        df1_val <- private$.safeNum(summary_aov[[1]]$Df[1])
-                        df2_val <- private$.safeNum(summary_aov[[1]]$Df[2])
-                        p_value <- private$.safeNum(summary_aov[[1]][["Pr(>F)"]][1])
-                        test_details <- .fmt(.("F({df1},{df2}) = {f}"), df1 = summary_aov[[1]]$Df[1],
-                                             df2 = summary_aov[[1]]$Df[2], f = round(stat_val, 4))
-                    }
-                    if (unequal_var) {
-                        variance_note <- jmvcore::format(
-                            .("Equal variances are doubtful (Brown-Forsythe {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
-                            p = private$.fmtPClause(var_p)
-                        )
-                        private$.setComparisonNotice(".varianceNotice", variance_note, type = jmvcore::NoticeType$WARNING)
-                    }
+                    result$es_footnote
                 }
-                if (effect_size_flag && n_groups == 2) {
-                    es_footnote <- .("Cohen's d is reported only with the t-test. Select t-test (or Automatic for normal groups) to display Cohen's d.")
-                }
-
-            } else if (test_key == "kruskal") {
-                fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
-                kw_result <- run(stats::kruskal.test(fml, data = data))
-                if (!inherits(kw_result, "condition")) {
-                    stat_title <- "\u03c7\u00b2"
-                    df1_title <- .("df")
-                    stat_val <- private$.safeNum(kw_result$statistic)
-                    df1_val <- private$.safeNum(kw_result$parameter)
-                    p_value <- private$.safeNum(kw_result$p.value)
-                    test_details <- .fmt(.("\u03c7\u00b2 = {chisq}, df = {df}"), chisq = round(stat_val, 4), df = kw_result$parameter)
-                }
-                if (unequal_var) {
-                    variance_note <- jmvcore::format(
-                        .("Group variances appear unequal (Brown-Forsythe {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
-                        p = private$.fmtPClause(var_p)
+                comp_tbl$addFootnote(rowKey = "test", col = "effect_size", note = es_footnote)
+            }
+            if (!is.null(result$variance_note))
+                comp_tbl$setNote("variance", result$variance_note, init = FALSE)
+            if (self$options$comparison_method == "auto") {
+                auto_note <- if (n_groups == 2) {
+                    jmvcore::format(
+                        .("{method} was selected automatically from the normality check (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
+                        method = result$method
+                    )
+                } else {
+                    jmvcore::format(
+                        .("{method} was selected automatically from the normality and equal-variance checks: Welch's ANOVA or ANOVA when every group passes Shapiro-Wilk at alpha = 0.05 divided by the number of tested groups (0.005 divided by it when the Brown-Forsythe test is significant at 0.05), otherwise Kruskal-Wallis. Data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance."),
+                        method = result$method
                     )
                 }
-                if (effect_size_flag && n_groups == 2) {
-                    es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for Kruskal-Wallis is not implemented.")
-                }
+                comp_tbl$setNote("auto", auto_note, init = FALSE)
             }
+            comp_tbl$setNote(
+                "independence",
+                .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data."),
+                init = FALSE
+            )
+        },
 
-            if (effect_size_flag && n_groups > 2 && is.null(es_footnote)) {
-                es_footnote <- .("Cohen's d compares two groups, so it is not reported when there are more than two groups.")
-            }
+        # Post-hoc pairwise comparisons in their own dedicated native Table, matched to the omnibus test.
+        .writePairwise = function(data, dep_var, group_var, test_key) {
+            pw_tbl <- self$results$pairwise
+            adjust_method <- self$options$adjust_method
+            used <- levels(data[[group_var]])
 
-            if (is.na(p_value) || !is.finite(p_value)) {
-                return(write_untestable(
-                    .("Not testable"),
-                    .("The group comparison could not be computed for this data. Check that every group has at least two distinct values.")
-                ))
-            }
-
-            if (!is.null(comp_tbl)) {
-                comp_tbl$getColumn("statistic")$setTitle(stat_title)
-                comp_tbl$getColumn("df1")$setTitle(df1_title)
-                comp_tbl$getColumn("df1")$setVisible(show_df1)
-                comp_tbl$getColumn("df2")$setVisible(show_df2)
-                set_comp_row(list(
-                    method = test_method,
-                    statistic = private$.cellNum(stat_val),
-                    df1 = private$.cellNum(df1_val),
-                    df2 = private$.cellNum(df2_val),
-                    p = private$.cellNum(p_value),
-                    effect_size = private$.cellNum(es_val)
-                ))
-                if (!is.null(stat_footnote)) {
-                    comp_tbl$addFootnote(rowKey = "test", col = "statistic", note = stat_footnote)
-                }
-                if (!is.null(es_footnote) && effect_size_flag) {
-                    comp_tbl$addFootnote(rowKey = "test", col = "effect_size", note = es_footnote)
-                }
-                if (!is.null(variance_note)) {
-                    comp_tbl$setNote("variance", variance_note, init = FALSE)
-                }
-                if (comparison_method == "auto") {
-                    auto_note <- if (n_groups == 2) {
-                        jmvcore::format(
-                            .("{method} was selected automatically from the normality check (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
-                            method = test_method
-                        )
-                    } else {
-                        jmvcore::format(
-                            .("{method} was selected automatically from the normality and equal-variance checks: Welch's ANOVA or ANOVA when every group passes Shapiro-Wilk at alpha = 0.05 divided by the number of tested groups (0.005 divided by it when the Brown-Forsythe test is significant at 0.05), otherwise Kruskal-Wallis. Data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance."),
-                            method = test_method
-                        )
-                    }
-                    comp_tbl$setNote("auto", auto_note, init = FALSE)
-                }
-                comp_tbl$setNote(
-                    "independence",
-                    .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data."),
+            if (length(used) == 2) {
+                pw_tbl$setNote(
+                    "status",
+                    .("Only two groups have data, so the group comparison test is the only comparison and no separate pairwise test was run."),
                     init = FALSE
                 )
-            }
-
-            # Post-hoc pairwise comparisons in their own dedicated native Table.
-            if (n_groups > 2 && adjust_method != "none") {
-                pw <- run(if (test_key == "kruskal")
-                              stats::pairwise.wilcox.test(data[[dep_var]], data[[group_var]],
-                                                          p.adjust.method = adjust_method, exact = FALSE)
-                          else
-                              stats::pairwise.t.test(data[[dep_var]], data[[group_var]],
-                                                     p.adjust.method = adjust_method,
-                                                     pool.sd = (test_key == "anova")))
-                pw_method_label <- if (test_key == "kruskal") {
-                    .("Pairwise Wilcoxon rank-sum tests (normal approximation with continuity correction)")
-                } else if (test_key == "anova") {
-                    .("Pairwise pooled-SD t-tests")
-                } else {
-                    .("Pairwise Welch's t-tests (unpooled SD)")
-                }
-                adjust_label <- switch(adjust_method,
-                    "holm" = .("Holm"),
-                    "bonferroni" = .("Bonferroni"),
-                    "BH" = .("Benjamini-Hochberg (FDR)"),
-                    adjust_method
+                self$results$comparison$setNote(
+                    "adjust_info",
+                    .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups."),
+                    init = FALSE
                 )
-                if (!inherits(pw, "condition") && !is.null(pw$p.value) && !is.null(pw_tbl)) {
-                    pw_tbl$setVisible(TRUE)
-                    m <- pw$p.value
-                    # Lower triangle (i >= j) holds all k*(k-1)/2 valid pairs;
-                    # upper triangle (i < j) is structural NA. Retaining i >= j
-                    # keeps NaN pairs visible as a blank cell ("") with a footnote.
-                    for (i in seq_len(nrow(m))) {
-                        for (j in seq_len(ncol(m))) {
-                            if (i < j) next
-                            pair_key <- paste0(rownames(m)[i], " vs ", colnames(m)[j])
-                            p_ij <- private$.safeNum(m[i, j])
-                            pw_tbl$addRow(
-                                rowKey = pair_key,
-                                values = list(
-                                    comparison = private$.safeCellText(pair_key),
-                                    p = private$.cellNum(p_ij)
-                                )
-                            )
-                            if (is.na(p_ij)) {
-                                pw_tbl$addFootnote(
-                                    rowKey = pair_key,
-                                    col = "p",
-                                    note = .("Not estimable (identical values in both groups).")
-                                )
-                            }
-                        }
-                    }
-                    pw_tbl$setNote(
-                        "adjust",
-                        jmvcore::format(
-                            .("P-values adjusted using the {method} method ({posthoc})."),
-                            method = adjust_label,
-                            posthoc = pw_method_label
-                        ),
-                        init = FALSE
-                    )
-                } else if (!is.null(pw_tbl)) {
-                    pw_tbl$setVisible(FALSE)
-                }
-            } else if (adjust_method != "none") {
-                if (!is.null(pw_tbl)) pw_tbl$setVisible(FALSE)
-                if (!is.null(comp_tbl)) {
-                    comp_tbl$setNote(
-                        "adjust_info",
-                        .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups."),
-                        init = FALSE
-                    )
-                }
-            } else if (!is.null(pw_tbl)) {
-                pw_tbl$setVisible(FALSE)
+                return(invisible(NULL))
             }
 
-            if (!is.null(report_item)) {
-                report_sentence <- private$.generate_report_sentence(
-                    test_method, p_value, levels(data[[group_var]]), nrow(data),
-                    test_details, test_key = test_key
-                )
-                report_item$setContent(report_sentence)
+            pw <- tryCatch(
+                if (test_key == "kruskal")
+                    stats::pairwise.wilcox.test(data[[dep_var]], data[[group_var]],
+                                                p.adjust.method = adjust_method, exact = FALSE)
+                else
+                    stats::pairwise.t.test(data[[dep_var]], data[[group_var]],
+                                           p.adjust.method = adjust_method,
+                                           pool.sd = (test_key == "anova")),
+                error = function(e) NULL)
+            m <- pw$p.value
+            if (is.null(m)) {
+                pw_tbl$setNote("status", .("The pairwise comparisons could not be computed for this data."), init = FALSE)
+                return(invisible(NULL))
             }
 
-            invisible(NULL)
+            pairs <- private$.groupPairs(private$.listedGroups(used, size = 2L))
+            # Too many pairs were not laid out beforehand (see .listedGroups()).
+            if (pw_tbl$rowCount == 0L) private$.layoutRows(pw_tbl, "comparison", pairs$key)
+            for (i in which(pairs$first %in% used & pairs$second %in% used)) {
+                # match(), because a level may be the empty string, which cannot index by name.
+                p_ij <- private$.safeNum(
+                    m[match(pairs$second[i], rownames(m)), match(pairs$first[i], colnames(m))])
+                pw_tbl$setCell(rowNo = i, col = "p", value = private$.cellNum(p_ij))
+                if (is.na(p_ij))
+                    pw_tbl$addFootnote(rowNo = i, col = "p", note = .("Not estimable (identical values in both groups)."))
+            }
+
+            pw_method_label <- if (test_key == "kruskal") {
+                .("Pairwise Wilcoxon rank-sum tests (normal approximation with continuity correction)")
+            } else if (test_key == "anova") {
+                .("Pairwise pooled-SD t-tests")
+            } else {
+                .("Pairwise Welch's t-tests (unpooled SD)")
+            }
+            adjust_label <- switch(adjust_method,
+                "holm" = .("Holm"),
+                "bonferroni" = .("Bonferroni"),
+                "BH" = .("Benjamini-Hochberg (FDR)")
+            )
+            pw_tbl$setNote(
+                "adjust",
+                jmvcore::format(
+                    .("P-values adjusted using the {method} method ({posthoc})."),
+                    method = adjust_label,
+                    posthoc = pw_method_label
+                ),
+                init = FALSE
+            )
         },
 
         .generate_interpretation_guide = function(data, dep_var, group_var, n_plotted = NULL) {
@@ -1661,6 +1627,17 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
     ), # End of private list
     public = list(
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: the list dividers are no longer choices. Files
+        #   and scripts that saved one still open: it becomes what it drew before the options are checked.
+        initialize = function(...) {
+            super$initialize(...)
+            for (retired in list(c("color_palette", "separator_prism", "default"),
+                                 c("plot_theme", "separator_theme", "clinical"))) {
+                option <- self$options$option(retired[1L])
+                if (identical(option$value, retired[2L])) option$value <- retired[3L]
+            }
+        },
+
         #' @description
         #' Generate R source code for Raincloud Plot analysis
         #' @return Character string with R syntax for reproducible analysis

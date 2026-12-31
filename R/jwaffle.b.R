@@ -548,7 +548,8 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(caption_text)
         },
         
-        .validateInputs = function() {
+        # The chosen options are usable and name columns of the data.
+        .validateSelection = function() {
             groups_opt <- private$.optVar("groups")
             counts_opt <- private$.optVar("counts")
             facet_opt  <- private$.optVar("facet")
@@ -593,7 +594,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Grouping variable and Facet variable cannot be the same ('{}'). Please select two different variables."),
                     groups_opt)
             }
+        },
 
+        # The grouping column as a factor with genuine missing values.
+        .validateGroups = function() {
             # Validate data types and normalize labelled / explicit-NA factors
             groups_data <- self$data[[self$options$groups]]
 
@@ -613,52 +617,51 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Grouping variable '{}' must be categorical (factor, character, or logical), not {}"),
                     self$options$groups, class(groups_data)[1])
             }
-            groups_data <- private$.normalizeFactorNA(groups_data)
+            private$.normalizeFactorNA(groups_data)
+        },
 
-            has_counts <- !is.null(self$options$counts) && self$options$counts != ""
-            has_facet  <- !is.null(self$options$facet) && self$options$facet != ""
-
-            # Validate counts variable type and domain (negative / Inf) before filtering
-            if (has_counts) {
-                counts_data <- self$data[[self$options$counts]]
-                if (!is.numeric(counts_data)) {
-                    jmvcore::reject(
-                        code = NULL,
-                        .("Counts variable '{}' must be numeric, not {}"),
-                        self$options$counts, class(counts_data)[1])
-                }
-                if (any(counts_data < 0, na.rm = TRUE)) {
-                    n_negative <- sum(counts_data < 0, na.rm = TRUE)
-                    jmvcore::reject(
-                        code = NULL,
-                        .("Counts variable '{}' contains {} negative value(s). All counts must be non-negative for waffle charts. Please check your data."),
-                        self$options$counts, n_negative)
-                }
-                n_nonfinite <- sum(!is.finite(counts_data) & !is.na(counts_data))
-                if (n_nonfinite > 0) {
-                    jmvcore::reject(
-                        code = NULL,
-                        .("Counts variable '{}' contains {} non-finite value(s) (Inf or -Inf). All counts must be finite numbers. Please check your data."),
-                        self$options$counts, n_nonfinite)
-                }
-                if (all(is.na(counts_data))) {
-                    jmvcore::reject(
-                        code = NULL,
-                        .("Counts variable '{}' has no observed values. Check missing values and active row filters."),
-                        self$options$counts)
-                }
-                if (sum(counts_data, na.rm = TRUE) <= 0) {
-                    jmvcore::reject(
-                        code = NULL,
-                        .("Counts variable '{}' sums to zero, so there is nothing to draw. Please check your data."),
-                        self$options$counts)
-                }
+        # Type and domain (negative / Inf) of the counts column, before missing rows are dropped.
+        .validateCounts = function() {
+            counts_data <- self$data[[self$options$counts]]
+            if (!is.numeric(counts_data)) {
+                jmvcore::reject(
+                    code = NULL,
+                    .("Counts variable '{}' must be numeric, not {}"),
+                    self$options$counts, class(counts_data)[1])
             }
+            if (any(counts_data < 0, na.rm = TRUE)) {
+                n_negative <- sum(counts_data < 0, na.rm = TRUE)
+                jmvcore::reject(
+                    code = NULL,
+                    .("Counts variable '{}' contains {} negative value(s). All counts must be non-negative for waffle charts. Please check your data."),
+                    self$options$counts, n_negative)
+            }
+            n_nonfinite <- sum(!is.finite(counts_data) & !is.na(counts_data))
+            if (n_nonfinite > 0) {
+                jmvcore::reject(
+                    code = NULL,
+                    .("Counts variable '{}' contains {} non-finite value(s) (Inf or -Inf). All counts must be finite numbers. Please check your data."),
+                    self$options$counts, n_nonfinite)
+            }
+            if (all(is.na(counts_data))) {
+                jmvcore::reject(
+                    code = NULL,
+                    .("Counts variable '{}' has no observed values. Check missing values and active row filters."),
+                    self$options$counts)
+            }
+            if (sum(counts_data, na.rm = TRUE) <= 0) {
+                jmvcore::reject(
+                    code = NULL,
+                    .("Counts variable '{}' sums to zero, so there is nothing to draw. Please check your data."),
+                    self$options$counts)
+            }
+        },
 
-            # Build normalized working frame of active analysis variables so every
-            # structural refusal and data-quality notice below evaluates the EXACT
-            # complete-case sample that .prepareData(), .generateSummary(), and .plot()
-            # actually analyse (never raw unfiltered self$data).
+        # Normalized working frame of the active analysis variables, so every
+        # structural refusal and data-quality notice evaluates the EXACT
+        # complete-case sample that .prepareData(), .generateSummary(), and .plot()
+        # actually analyse (never raw unfiltered self$data). Reports the rows left out.
+        .completeCases = function(groups_data, has_counts, has_facet) {
             miss_vars <- self$options$groups
             clean_df <- data.frame(groups_col = groups_data)
             if (has_counts) {
@@ -697,8 +700,12 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<br>"
                 ))
             }
+            clean_df
+        },
 
-            # Post-filtering structural guards
+        # There is something to compare: rows, at least two categories, and positive totals.
+        # Returns the grouping factor, its number of categories, their counts and the total.
+        .validateCategories = function(groups_data, clean_df, has_counts, has_facet) {
             if (all(is.na(groups_data))) {
                 jmvcore::reject(
                     code = NULL,
@@ -772,9 +779,12 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Only one category with positive counts found in '{}'. Waffle charts require at least two categories with positive counts to show proportions."),
                     self$options$groups)
             }
+            list(groups = clean_groups, n = n_categories, counts = category_counts, total = n_total)
+        },
 
-            # Large-scale discretization notice evaluated on actual complete-case total
-            # (or largest panel total when faceted) so weighted data and NA exclusions are accurate.
+        # Large-scale discretization notice evaluated on actual complete-case total
+        # (or largest panel total when faceted) so weighted data and NA exclusions are accurate.
+        .noteLargeDataset = function(clean_df, has_counts, has_facet, n_total) {
             effective_large_n <- if (has_facet) {
                 clean_facet_l <- droplevels(as.factor(clean_df$facet_col))
                 p_tots <- if (has_counts) tapply(clean_df$counts_col, clean_facet_l, sum) else table(clean_facet_l)
@@ -817,7 +827,9 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     notice_type = "WARNING"
                 )
             }
+        },
 
+        .noteManyCategories = function(n_categories) {
             # User-controlled identifiers (column names, factor labels) must be HTML-escaped
             # before flowing into setContent on Html outputs.
             groups_name_safe <- htmltools::htmlEscape(self$options$groups)
@@ -842,139 +854,133 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<br>"
                 ))
             }
+        },
 
-            # Check sample size adequacy and rare categories (per panel when faceted, overall otherwise)
-            # A weight sum counts observations only for case frequencies. The
-            # same shares can be supplied on any scale, including fractions.
-            if (has_counts) {
-                private$.accumulateMessage(.fmt(
-                    .("{rows} rows contribute {total} weighted units. Only case frequencies determine a sample size from this total. With normalized or other weights, use the sampling design to assess precision."),
-                    rows = private$.fmtCount(nrow(clean_df)), total = private$.fmtCount(n_total)),
-                    notice_type = "INFO")
-            }
-            # Integer weights can represent case frequencies. Keep the conditional
-            # guidance for tabulated studies without assuming this interpretation.
-            possible_frequency <- !has_counts || all(clean_df$counts_col == trunc(clean_df$counts_col))
-            if (possible_frequency && has_facet) {
-                clean_facet_chk <- droplevels(as.factor(clean_df$facet_col))
-                small_panels <- character(0)
-                rare_panel_items <- character(0)
-                for (flv in levels(clean_facet_chk)) {
-                    sub_idx <- clean_facet_chk == flv
-                    sub_g <- droplevels(clean_groups[sub_idx])
-                    sub_cnt <- if (has_counts) {
-                        tapply(clean_df$counts_col[sub_idx], sub_g, sum)
-                    } else {
-                        table(sub_g, useNA = "no")
-                    }
-                    sub_cnt <- sub_cnt[!is.na(sub_cnt) & as.numeric(sub_cnt) > 0]
-                    sub_tot <- sum(as.numeric(sub_cnt))
-                    if (sub_tot < 30) {
-                        small_panels <- c(small_panels, sprintf("%s (n=%s)", htmltools::htmlEscape(flv), private$.fmtCount(sub_tot)))
-                    } else if (length(sub_cnt) > 0 && min(as.numeric(sub_cnt)) < 5) {
-                        rc <- names(sub_cnt)[as.numeric(sub_cnt) < 5]
-                        rare_panel_items <- c(
-                            rare_panel_items,
-                            .fmt(
-                                .("{cats} in {panel}"),
-                                cats = paste(htmltools::htmlEscape(rc), collapse = ", "),
-                                panel = htmltools::htmlEscape(flv)
-                            )
-                        )
-                    }
+        # Panels with fewer than 30 cases, and categories with fewer than 5 cases in a larger panel.
+        .noteSmallPanels = function(clean_df, clean_groups, has_counts) {
+            clean_facet_chk <- droplevels(as.factor(clean_df$facet_col))
+            small_panels <- character(0)
+            rare_panel_items <- character(0)
+            for (flv in levels(clean_facet_chk)) {
+                sub_idx <- clean_facet_chk == flv
+                sub_g <- droplevels(clean_groups[sub_idx])
+                sub_cnt <- if (has_counts) {
+                    tapply(clean_df$counts_col[sub_idx], sub_g, sum)
+                } else {
+                    table(sub_g, useNA = "no")
                 }
-                if (length(small_panels) > 0) {
-                    small_panel_msg <- if (has_counts) {
+                sub_cnt <- sub_cnt[!is.na(sub_cnt) & as.numeric(sub_cnt) > 0]
+                sub_tot <- sum(as.numeric(sub_cnt))
+                if (sub_tot < 30) {
+                    small_panels <- c(small_panels, sprintf("%s (n=%s)", htmltools::htmlEscape(flv), private$.fmtCount(sub_tot)))
+                } else if (length(sub_cnt) > 0 && min(as.numeric(sub_cnt)) < 5) {
+                    rc <- names(sub_cnt)[as.numeric(sub_cnt) < 5]
+                    rare_panel_items <- c(
+                        rare_panel_items,
                         .fmt(
-                            .("If the weights are case frequencies, these panels have fewer than 30 cases and their proportions may be unstable: {panels}."),
-                            panels = paste(small_panels, collapse = ", ")
+                            .("{cats} in {panel}"),
+                            cats = paste(htmltools::htmlEscape(rc), collapse = ", "),
+                            panel = htmltools::htmlEscape(flv)
                         )
-                    } else {
-                        .fmt(
-                            .("Facet panel(s) with n < 30 cases: {panels}. Proportions in small panels may be unstable."),
-                            panels = paste(small_panels, collapse = ", ")
-                        )
-                    }
-                    private$.accumulateMessage(paste0(
-                        "<br> <strong>", .("Small Sample:"), "</strong> ", small_panel_msg, "<br>"
-                    ))
-                }
-                if (length(rare_panel_items) > 0) {
-                    n_rp <- length(rare_panel_items)
-                    show_rp <- min(n_rp, 8L)
-                    rp_joined <- paste(rare_panel_items[seq_len(show_rp)], collapse = "; ")
-                    rp_txt <- if (n_rp > show_rp) {
-                        .fmt(.("{items} and {n} more"), items = rp_joined, n = n_rp - show_rp)
-                    } else {
-                        rp_joined
-                    }
-                    rare_panel_msg <- if (has_counts) {
-                        .fmt(
-                            .("If the weights are case frequencies, these panel categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
-                            items = rp_txt
-                        )
-                    } else {
-                        .fmt(
-                            .("Some panel categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
-                            items = rp_txt
-                        )
-                    }
-                    private$.accumulateMessage(paste0(
-                        "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_panel_msg, "<br>"
-                    ))
-                }
-            } else if (possible_frequency) {
-                if (n_total < 30) {
-                    small_msg <- if (has_counts) {
-                        .fmt(
-                            .("If the weights are case frequencies, n={n} weighted cases. Proportions in a sample this small may be unstable."),
-                            n = n_total
-                        )
-                    } else {
-                        .fmt(
-                            .("Total n={n} cases. Proportions may be unstable. Consider combining categories or collecting more data."),
-                            n = n_total
-                        )
-                    }
-                    private$.accumulateMessage(paste0(
-                        "<br> <strong>", .("Small Sample:"), "</strong> ", small_msg, "<br>"
-                    ))
-                }
-
-                # Check for very small category sizes on complete cases
-                pos_counts <- category_counts[as.numeric(category_counts) > 0]
-                min_count <- min(pos_counts)
-                if (min_count < 5 && n_total >= 30) {
-                    small_cats <- names(pos_counts)[as.numeric(pos_counts) < 5]
-                    n_small <- length(small_cats)
-                    show_small <- min(n_small, 8L)
-                    small_joined <- paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ", ")
-                    small_cats_safe <- if (n_small > show_small) {
-                        .fmt(.("{items} and {n} more"), items = small_joined, n = n_small - show_small)
-                    } else {
-                        small_joined
-                    }
-                    rare_msg <- if (has_counts) {
-                        .fmt(
-                            .("If the weights are case frequencies, these categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
-                            items = small_cats_safe
-                        )
-                    } else {
-                        .fmt(
-                            .("Some categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
-                            items = small_cats_safe
-                        )
-                    }
-                    private$.accumulateMessage(paste0(
-                        "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_msg, "<br>"
-                    ))
+                    )
                 }
             }
+            if (length(small_panels) > 0) {
+                small_panel_msg <- if (has_counts) {
+                    .fmt(
+                        .("If the weights are case frequencies, these panels have fewer than 30 cases and their proportions may be unstable: {panels}."),
+                        panels = paste(small_panels, collapse = ", ")
+                    )
+                } else {
+                    .fmt(
+                        .("Facet panel(s) with n < 30 cases: {panels}. Proportions in small panels may be unstable."),
+                        panels = paste(small_panels, collapse = ", ")
+                    )
+                }
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Small Sample:"), "</strong> ", small_panel_msg, "<br>"
+                ))
+            }
+            if (length(rare_panel_items) > 0) {
+                n_rp <- length(rare_panel_items)
+                show_rp <- min(n_rp, 8L)
+                rp_joined <- paste(rare_panel_items[seq_len(show_rp)], collapse = "; ")
+                rp_txt <- if (n_rp > show_rp) {
+                    .fmt(.("{items} and {n} more"), items = rp_joined, n = n_rp - show_rp)
+                } else {
+                    rp_joined
+                }
+                rare_panel_msg <- if (has_counts) {
+                    .fmt(
+                        .("If the weights are case frequencies, these panel categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
+                        items = rp_txt
+                    )
+                } else {
+                    .fmt(
+                        .("Some panel categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
+                        items = rp_txt
+                    )
+                }
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_panel_msg, "<br>"
+                ))
+            }
+        },
 
-            # EXACT VANISHING-CATEGORY CHECK (overall or per-panel when faceted).
-            # Uses the exact same .apportionSquares() Hamilton apportionment that
-            # .plot() draws, so this notice fires if and only if a category present
-            # in a panel receives 0 drawn squares in that panel (0% FN, 0% FP).
+        # The same two warnings for a chart without panels.
+        .noteSmallSample = function(category_counts, n_total, has_counts) {
+            if (n_total < 30) {
+                small_msg <- if (has_counts) {
+                    .fmt(
+                        .("If the weights are case frequencies, n={n} weighted cases. Proportions in a sample this small may be unstable."),
+                        n = n_total
+                    )
+                } else {
+                    .fmt(
+                        .("Total n={n} cases. Proportions may be unstable. Consider combining categories or collecting more data."),
+                        n = n_total
+                    )
+                }
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Small Sample:"), "</strong> ", small_msg, "<br>"
+                ))
+            }
+
+            # Check for very small category sizes on complete cases
+            pos_counts <- category_counts[as.numeric(category_counts) > 0]
+            min_count <- min(pos_counts)
+            if (min_count < 5 && n_total >= 30) {
+                small_cats <- names(pos_counts)[as.numeric(pos_counts) < 5]
+                n_small <- length(small_cats)
+                show_small <- min(n_small, 8L)
+                small_joined <- paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ", ")
+                small_cats_safe <- if (n_small > show_small) {
+                    .fmt(.("{items} and {n} more"), items = small_joined, n = n_small - show_small)
+                } else {
+                    small_joined
+                }
+                rare_msg <- if (has_counts) {
+                    .fmt(
+                        .("If the weights are case frequencies, these categories have fewer than 5 cases and their estimated proportions may be unstable: {items}."),
+                        items = small_cats_safe
+                    )
+                } else {
+                    .fmt(
+                        .("Some categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
+                        items = small_cats_safe
+                    )
+                }
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_msg, "<br>"
+                ))
+            }
+        },
+
+        # EXACT VANISHING-CATEGORY CHECK (overall or per-panel when faceted).
+        # Uses the exact same .apportionSquares() Hamilton apportionment that
+        # .plot() draws, so a category is returned if and only if it is present
+        # in a panel and receives 0 drawn squares in that panel (0% FN, 0% FP).
+        .vanishedCategories = function(clean_df, clean_groups, category_counts, has_counts, has_facet) {
             vanished_items <- character(0)
             if (has_facet) {
                 clean_facet <- droplevels(as.factor(clean_df$facet_col))
@@ -1020,34 +1026,74 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
             }
+            vanished_items
+        },
 
-            if (length(vanished_items) > 0) {
-                n_vanished <- length(vanished_items)
-                show_n <- min(n_vanished, 8L)
-                vanished_joined <- paste(vanished_items[seq_len(show_n)], collapse = ", ")
-                vanished_safe <- if (n_vanished > show_n) {
-                    .fmt(.("{items} and {n} more"), items = vanished_joined, n = n_vanished - show_n)
-                } else {
-                    vanished_joined
-                }
-                vanished_msg <- if (has_facet) {
-                    .fmt(
-                        .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares in that panel round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
-                        items = vanished_safe
-                    )
-                } else {
-                    .fmt(
-                        .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares of the total round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
-                        items = vanished_safe
-                    )
-                }
-                private$.accumulateMessage(
-                    paste0("<br> <strong>", .("Categories missing from the chart:"), "</strong> ", vanished_msg, "<br>"),
-                    notice_type = "STRONG_WARNING"
+        .noteVanishedCategories = function(vanished_items, has_facet) {
+            if (length(vanished_items) == 0)
+                return(invisible(NULL))
+            n_vanished <- length(vanished_items)
+            show_n <- min(n_vanished, 8L)
+            vanished_joined <- paste(vanished_items[seq_len(show_n)], collapse = ", ")
+            vanished_safe <- if (n_vanished > show_n) {
+                .fmt(.("{items} and {n} more"), items = vanished_joined, n = n_vanished - show_n)
+            } else {
+                vanished_joined
+            }
+            vanished_msg <- if (has_facet) {
+                .fmt(
+                    .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares in that panel round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
+                    items = vanished_safe
+                )
+            } else {
+                .fmt(
+                    .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares of the total round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
+                    items = vanished_safe
                 )
             }
+            private$.accumulateMessage(
+                paste0("<br> <strong>", .("Categories missing from the chart:"), "</strong> ", vanished_msg, "<br>"),
+                notice_type = "STRONG_WARNING"
+            )
+        },
 
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: one helper per thing validated. Helpers refuse with
+        #   reject() or add to the notice list; neither may write a result (.plot() runs them too).
+        .validateInputs = function() {
+            private$.validateSelection()
+            groups_data <- private$.validateGroups()
 
+            has_counts <- !is.null(self$options$counts) && self$options$counts != ""
+            has_facet  <- !is.null(self$options$facet) && self$options$facet != ""
+            if (has_counts)
+                private$.validateCounts()
+
+            clean_df <- private$.completeCases(groups_data, has_counts, has_facet)
+            cats <- private$.validateCategories(groups_data, clean_df, has_counts, has_facet)
+
+            private$.noteLargeDataset(clean_df, has_counts, has_facet, cats$total)
+            private$.noteManyCategories(cats$n)
+
+            # Check sample size adequacy and rare categories (per panel when faceted, overall otherwise)
+            # A weight sum counts observations only for case frequencies. The
+            # same shares can be supplied on any scale, including fractions.
+            if (has_counts) {
+                private$.accumulateMessage(.fmt(
+                    .("{rows} rows contribute {total} weighted units. Only case frequencies determine a sample size from this total. With normalized or other weights, use the sampling design to assess precision."),
+                    rows = private$.fmtCount(nrow(clean_df)), total = private$.fmtCount(cats$total)),
+                    notice_type = "INFO")
+            }
+            # Integer weights can represent case frequencies. Keep the conditional
+            # guidance for tabulated studies without assuming this interpretation.
+            possible_frequency <- !has_counts || all(clean_df$counts_col == trunc(clean_df$counts_col))
+            if (possible_frequency && has_facet)
+                private$.noteSmallPanels(clean_df, cats$groups, has_counts)
+            else if (possible_frequency)
+                private$.noteSmallSample(cats$counts, cats$total, has_counts)
+
+            private$.noteVanishedCategories(
+                private$.vanishedCategories(clean_df, cats$groups, cats$counts, has_counts, has_facet),
+                has_facet)
         },
         
         .countColumn = function(groups_var = self$options$groups, facet_var = self$options$facet) {

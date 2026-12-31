@@ -2952,6 +2952,242 @@ def check_panel_text():
             'panel labels number a step or hold a table', fail=True)
 
 
+# --- 2026-12-29 jjstatsplot: results that vanish, choices nobody can read, rows that arrive late ---
+
+_HIDE = re.compile(r'\b(\w+)\$setVisible\(\s*(?:visible\s*=\s*)?FALSE\s*\)')
+_REFUSES = re.compile(r'(?<![\w.$])(?:jmvcore::)?reject\(')
+
+
+def check_hidden_plots():
+    """A plot or table the user asked for that the code hides again: a refused run then leaves an empty pane
+    instead of the greyed results ([MEDIUM], jjwithinstats .clearResults(); raincloud pairwise table).
+    `visible:` in the .r.yaml decides from the options. check_error_presentation read 0: it wants the hiding
+    and the reject() in one method. A reason to hide that only the data can give is declared in the .b.R:
+    `# hidden-result: <item> <why>`."""
+    hits = []
+    for p, name, src in _b_sources():
+        r = _safe_yaml('jamovi/%s.r.yaml' % name) or {}
+        kinds = {d.get('name') for d in _dicts(r) if d.get('type') in ('Image', 'Table')}
+        said = set(re.findall(r'#\s*hidden-result:\s*(\w+)\s+\S', open(p, encoding='utf-8', errors='replace').read()))
+        found = set()
+        for meth, body, _ in _bodies(src):
+            alias = dict(re.findall(r'\b(\w+) *<- *self\$results(?:\$\w+)*\$(\w+)', body)) if _HIDE.search(body) else {}
+            found |= {alias.get(t, t) for t in _HIDE.findall(body)} & kinds
+        found -= said
+        if found:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(sorted(found)))))
+    _report('hidden_plots', 'plots or tables hidden from code', hits,
+            'analyses hide a plot or table with setVisible(FALSE); declare visible: in the .r.yaml (section 5)')
+
+
+def _choices(o):
+    return [c for c in o.get('options') or [] if isinstance(c, dict)]
+
+
+# Product names and codes that are written in lower case or are the choice itself.
+_LOWER_OK = re.compile(r'^(?:jamovi|ggplot2|ggpubr|gg\w+|gdoc|viridis\w*|magma|plasma|inferno|cividis|turbo|npg|aaas|nejm|lancet|jama|jco|ucscgb|'
+                       r'd3|locuszoom|igv|uchicago|startrek|tron|futurama|rickandmorty|simpsons|p\b|n\b|k\b|r\b|z\b|t\b|x\b|y\b|h\b|iPhone)', re.I)
+
+
+def check_raw_choices():
+    """A list item whose title is the value R receives (`biased`, `everything`, `fdr`): the reader has to know
+    the argument to choose ([MEDIUM], four analyses). `name:` stays, `title:` is a choice in words."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        for o in _options(name):
+            if o.get('hidden') or o.get('type') not in ('List', 'NMXList'):
+                continue
+            raw = [str(c.get('title', c.get('name'))) for c in _choices(o)
+                   if re.match(r'[a-z]', str(c.get('title', c.get('name')))) and not _LOWER_OK.match(str(c.get('title', c.get('name'))))]
+            raw += [str(c) for c in o.get('options') or [] if isinstance(c, str) and re.match(r'[a-z]', c) and not _LOWER_OK.match(c)]
+            if raw:
+                hits.append((_shipped(name), '%s.%s (%s)' % (name, o.get('name'), ', '.join(raw[:3]))))
+    _report('raw_choices', 'lists whose items are R argument values', hits,
+            'lists show R argument values instead of choices in words (section 12)')
+
+
+def check_divider_choices():
+    """A divider is an ordinary list item: a user can pick "--- Prism palettes ---" ([LOW], raincloud)."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        for o in _options(name):
+            for c in _choices(o):
+                if re.match(r'\s*[-=_*\u2013\u2014\u2500]{2,}', str(c.get('title') or '')) or re.match(r'separator|divider', str(c.get('name') or ''), re.I):
+                    hits.append((_shipped(name), '%s.%s "%s"' % (name, o.get('name'), c.get('title'))))
+    _report('divider_choices', 'divider lines that can be selected', hits,
+            'lists hold a divider the user can select; remove it (section 12)', fail=True)
+
+
+_CONTROL = {'CheckBox', 'TextBox', 'ComboBox', 'RadioButton', 'VariablesListBox', 'LevelSelector'}
+_STOP = {'the', 'a', 'an', 'of', 'for', 'and', 'or', 'to', 'in', 'plot', 'options', 'option', 'settings', 'setting', 'show', 'add', 'type', 'selection'}
+
+
+def _words(s):
+    return {re.sub(r's$', '', w) for w in re.findall(r'[a-z]+', re.sub(r'\(.*?\)', '', str(s)).lower())} - _STOP
+
+
+def check_label_repeats_control():
+    """A Label around one control that says its name again: "Hull Transparency" above "Hull transparency" makes the
+    panel twice as long ([LOW], ten in hullplot). A Label is a heading for several controls."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.u.yaml')):
+        name = os.path.basename(p)[:-7]
+        titles = {o.get('name'): o.get('title') for o in _options(name)}
+        n = 0
+        for d, _ in _u_walk((_safe_yaml(p) or {}).get('children') or []):
+            if d.get('type') != 'Label':
+                continue
+            inside = [c for c, _ in _u_walk(d.get('children') or []) if c.get('type') in _CONTROL]
+            if len(inside) == 1 and _words(d.get('label')) & _words(inside[0].get('label') or titles.get(inside[0].get('name'))):
+                n += 1
+        if n:
+            hits.append((_shipped(name), '%s (%d)' % (name, n)))
+    _report('label_repeats_control', 'panels with a label that repeats its only control', hits,
+            'panels wrap a control in a label that repeats its name (section 12)')
+
+
+_UNBOUNDED = re.compile(r'\b(?:means?|sds?|std|deviation|medians?|min|max|minimum|maximum|q[13]|iqr|statistic|chi|chisq|hazard|odds|ratio|hr|or|aic|bic|'
+                        r'log.?lik\w*|likelihood|person|time|days|months|years|counts?|variance|z|t|f|df|effect size|q statistic|beta|slope|intercept)\b', re.I)
+_BOUNDED = re.compile(r'\b(?:auc|agreement|kappa|icc|probabilit\w*|proportions?|f1|nb|sensitivity|specificity|accuracy|p)\b', re.I)
+_CI_COL = re.compile(r'\b(?:ci|lower|upper|low|high|lcl|ucl)\b', re.I)
+
+
+def check_zto_unbounded():
+    """zto is for a value between 0 and 1: it fixes the decimals, so a mean of 0.0004 prints as 0.000
+    ([LOW], jjridges mean, SD, statistic). 2026-12-31: the first sweep removed only dp:/sf: and left eleven `zto`."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        tl = []
+        _tables(_safe_yaml(p) or {}, tl)
+        for t in tl:
+            estimate = False                                   # limits follow the estimate to their left
+            for c in t.get('columns') or []:
+                c = c or {}
+                text = re.sub(r'(?<=[a-z])(?=[A-Z])|_', ' ', '%s %s' % (c.get('name'), c.get('title') or ''))
+                f = str(c.get('format') or '').split(',')
+                if not _CI_COL.search(text):
+                    estimate = bool(_UNBOUNDED.search(text)) and not _BOUNDED.search(text)
+                if estimate and 'zto' in f and 'pvalue' not in f:
+                    hits.append((_shipped(name), '%s::%s.%s' % (name, t['name'], c.get('name'))))
+    _report('zto_unbounded', 'zto on columns that are not between 0 and 1', hits,
+            'columns use zto for a quantity that can exceed 1 (section 21)')
+
+
+# One item per group: the label itself is computed ("<li><strong>", htmlEscape(group), ":</strong> ", n). And one item per
+# measure: `.fmt(.("<strong>Density:</strong> {density}"), density = round(...))`.
+_LI_GROUP = re.compile(r'<li>(?:<strong>|<b>)?["\']\s*,\s*(?!\s*(?:\.\(|\.fmt\(|["\']))[^\n"\']{1,80}?,\s*["\']\s*(?::\s*)?(?:</strong>|</b>)?\s*:')
+_LI_LABEL = re.compile(r'\.\(["\'](?:<li>)?<(?:strong|b)>[^"\']{2,60}:</(?:strong|b)>\s*\{\w+\}')
+
+
+def check_html_number_lists():
+    """Numbers per group or per measure written as an HTML list instead of a Table: no number format, no copy as a
+    grid ([MEDIUM], raincloud and hullplot outliers, jjarcdiagram network statistics). check_html_tables looks for
+    <table>. Prose that quotes a figure is fine; items labelled by a group, or three or more
+    label-and-value lines in one method, are a table. Sentences per group stay, declared: `# html-list: <method> <why>`."""
+    hits, said = [], {}
+    for p, name, src in _b_sources():
+        said[name] = set(re.findall(r'#\s*html-list:\s*(\S+)\s+\S', open(p, encoding='utf-8', errors='replace').read()))
+        for meth, body, _ in _bodies(src):
+            if _HELP_METHOD.search(meth) or meth in said[name]:
+                continue
+            li = len(_LI_GROUP.findall(body))
+            lab = [m for m in _LI_LABEL.finditer(body) if not re.search(r'(?:Warning|Notice|Message|Note)\((?:\s*\.fmt\()?\s*$', body[max(0, m.start() - 90): m.start()])]
+            if '<li>' not in body:
+                lab = []
+            if li or len(lab) >= 3:
+                hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, li + len(lab))))
+    _report('html_number_lists', 'numbers listed in HTML instead of a Table', hits,
+            'methods list computed numbers in HTML instead of a Table (section 26)')
+
+
+_LEVEL_ITER = re.compile(r'levels\(|unique\(|\bsplit\(|combn\(|names\(\w*(?:groups|by_group|splits)\w*\)|\blvls\b|groups?\b|nrow\((?:res|tab|stats|summary|data|stats_df|rows)\w*\)')
+
+
+def check_level_rows_in_run():
+    """One row per level of a grouping variable (or per pair) is known in .init(): self$data has no rows there, but its
+    factor levels ([MEDIUM], raincloud, hullplot, jjcorrmat, jjdotchart, jjridges). check_option_rows_in_run read 0
+    because it treated levels as data. Rows that the computation decides are declared: `# rows-in-run: <table> <why>`."""
+    hits = []
+    for p, name, src in _b_sources():
+        body = {m: b for m, b, _ in _bodies(src)}
+        if '.run' not in body:
+            continue
+        init = _reach(body, '.init') if '.init' in body else set()
+        said = set(re.findall(r'#\s*rows-in-run:\s*(\w+)\s+\S', open(p, encoding='utf-8', errors='replace').read()))
+        found = set()
+        for meth, text in body.items():
+            if meth in init:
+                continue
+            for a in re.finditer(r'([\w.$\[\]"]+)\s*\$addRow\s*\(\s*(?:\n\s*)?rowKey\s*=\s*([\w.$\[\]]+)', text):
+                loops = [f for f in re.finditer(r'\bfor\s*\(\s*(\w+)\s+in\s+([^\n]+)', text[:a.start()])]
+                if not loops or not _LEVEL_ITER.search(loops[-1].group(2)):
+                    continue
+                ref = a.group(1)
+                t = re.search(r'\$(\w+)$', ref)
+                table = t.group(1) if t else (re.findall(r'\b%s\s*<-\s*self\$results(?:\$\w+)*\$(\w+)' % re.escape(ref), text) or [ref])[-1]
+                laid_out = any(re.search(r'\b%s\b' % re.escape(table), body.get(m, '')) and re.search(r'\$addRow\(|\.layoutRows\(', body.get(m, ''))
+                               for m in init)
+                if table not in said and not laid_out:
+                    found.add(table)
+        if found:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(sorted(found)))))
+    _report('level_rows_in_run', 'tables whose rows per group are added in .run()', hits,
+            'analyses add one row per group in .run() instead of .init() (section 6)')
+
+
+# The amber and red fills the theme-safe palette gave to warning boxes (tools/theme_safe_html.py), and their hex forms.
+_ALERT_BOX = re.compile(r'background(?:-color)?:\s*(?:rgba\((?:255, ?202, ?33|216, ?33, ?50|255, ?193, ?7|220, ?53, ?69)\b|#(?:fff3cd|f8d7da|ffebee|fff8e1|ffeaa7)\b)', re.I)
+
+
+def check_warning_boxes():
+    """A warning drawn as an amber or red panel, in a module whose other warnings are native notices ([MEDIUM],
+    jjbetweenstats .storeDiagnostics(), advancedraincloud at five sites). check_boxed_status wants the word Warning
+    inside <b>; the colour is the steadier sign. ponytail: help methods are exempt by name only."""
+    hits = []
+    for p, name, src in _b_sources():
+        if 'renderNativeNotices' not in src and 'jmvcore::Notice' not in src:
+            continue
+        for meth, body, _ in _bodies(src):
+            n = len(_ALERT_BOX.findall(body))
+            if n and not _HELP_METHOD.search(meth):
+                hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
+    _report('warning_boxes', 'warnings drawn as amber or red panels', hits,
+            'methods draw a warning as a coloured panel beside the native notices (section 13)')
+
+
+def check_shared_option_titles():
+    """One checkbox, three names ([LOW]: `originaltheme` was "ggstatsplot theme", "Original ggstatsplot theme" and
+    "GGStatsPlot theme layer"). Compares the title of a Bool option that five or more shipped analyses share."""
+    seen = {}
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        if _shipped(name):
+            labels = {d.get('name'): d.get('label') for d, _ in _u_walk((_safe_yaml('jamovi/%s.u.yaml' % name) or {}).get('children') or [])}
+            for o in _options(name):
+                if o.get('type') == 'Bool' and not o.get('hidden'):
+                    seen.setdefault(o['name'], {}).setdefault(str(labels.get(o['name']) or o.get('title')), []).append(name)
+    same = lambda a, b: a != b and (_words(a) <= _words(b) or _words(b) <= _words(a))   # "Clinical summary" and "Chart summary" differ on purpose
+    hits = [(True, '%s (%s)' % (k, ' | '.join(sorted(v)))) for k, v in sorted(seen.items())
+            if sum(map(len, v.values())) >= 5 and any(same(a, b) for a in v for b in v)]
+    _report('shared_option_titles', 'checkboxes with more than one name', hits,
+            'checkboxes shared by five or more analyses have different names (section 12)')
+
+
+def check_method_length():
+    """A fix to one branch of a 550-line method cannot be checked against the others ([LOW]; six methods, 430 to 706
+    lines, each longer than the round before). Code lines only; check_run_length covers .run() over 1,000."""
+    hits = []
+    for p, name, src in _b_sources():
+        for meth, body, _ in _bodies(src):
+            n = sum(1 for l in body.split('\n') if l.strip())
+            if n > 350:
+                hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
+    _report('method_length', 'methods over 350 lines', hits, 'methods are over 350 lines of code; split along their phases (section 18, round 13)')
+
+
 if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
@@ -2972,7 +3208,10 @@ if __name__ == '__main__':
                check_generic_error_text, check_untitled_tables, check_answer_without_table, check_term_variants,
                check_boxed_status, check_run_length,
                check_inert_formats, check_percent_titles, check_text_percentages, check_joined_counts,
-               check_shared_plot_state, check_typed_columns, check_twin_titles, check_panel_text):
+               check_shared_plot_state, check_typed_columns, check_twin_titles, check_panel_text,
+               check_hidden_plots, check_raw_choices, check_divider_choices, check_label_repeats_control,
+               check_zto_unbounded, check_html_number_lists, check_level_rows_in_run, check_warning_boxes,
+               check_shared_option_titles, check_method_length):
         try:
             fn()
         except Exception as e:

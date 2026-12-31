@@ -48,7 +48,8 @@ dimension_requests <- function(analysis, split, dep_count = 1L, optional = FALSE
   )
   private <- list(
     .applyClinicalPreset = function() invisible(NULL),
-    .resolveName = function(var, data = NULL) var
+    .resolveName = function(var, data = NULL) var,
+    .layoutTable = function() invisible(NULL)
   )
   init <- dimension_init_method(analysis)
   environment(init) <- environment()

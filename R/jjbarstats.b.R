@@ -688,7 +688,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                     else paste0(
                                         " <strong>", .("Use Fisher's exact test:"), "</strong> ",
                                         if (is.finite(fisher_p))
-                                            sprintf(.("an uncorrected Pearson chi-squared is unreliable at these expected counts. Fisher's exact test on this table gives <strong>%s</strong>; quote that value (or enable 'Statistical results in subtitle' to display it on the chart)."),
+                                            sprintf(.("an uncorrected Pearson chi-squared is unreliable at these expected counts. Fisher's exact test on this table gives <strong>%s</strong>; quote that value (or enable 'Statistical results' to display it on the chart)."),
                                                     private$.fmtP(fisher_p))
                                         else
                                             .("an uncorrected Pearson chi-squared is unreliable at these expected counts. Fisher's exact test could not be computed for this table."))))
@@ -738,7 +738,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                 # Generate assumptions content
                 assumptions_content <- paste0(
-                    "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>",
+                    "<div>",
                     "<h4 style='margin-top: 0;'> ", .("Statistical Assumptions & Warnings"), "</h4>",
 
                     "<p><strong>", .("General Assumptions:"), "</strong></p>",
@@ -802,7 +802,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         sprintf(.("Cram\u00e9r's V (bias-corrected), %s:"),
                                 htmltools::htmlEscape(paste(names(dfstar)[dfstar == k], collapse = ", "))),
                         "</strong> ",
-                        sprintf(.("%.2f (small), %.2f (medium), %.2f (large); Cohen's cut-offs divided by the square root of min(rows, columns) - 1 = %d"),
+                        sprintf(.("%.2f (small), %.2f (medium), %.2f (large); Cohen's cutoffs divided by the square root of min(rows, columns) - 1 = %d"),
                                 0.1 / sqrt(k), 0.3 / sqrt(k), 0.5 / sqrt(k), as.integer(k)),
                         "</li>"
                     )
@@ -823,7 +823,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 else if (isTRUE(private$.option("resultssubtitle")))
                     .("Cram\u00e9r's V, reported with the test in the plot subtitle, measures how strong the association is on a scale from 0 (none) to 1 (perfect), and its confidence interval shows how loosely this sample pins that value down.")
                 else
-                    .("Cram\u00e9r's V measures how strong the association is on a scale from 0 (none) to 1 (perfect), and its confidence interval shows how loosely this sample pins that value down; switch on 'Statistical results in subtitle' to display them.")
+                    .("Cram\u00e9r's V measures how strong the association is on a scale from 0 (none) to 1 (perfect), and its confidence interval shows how loosely this sample pins that value down; switch on 'Statistical results' to display them.")
 
                 is_bayes <- identical(private$.option("typestatistics"), "bayes")
                 is_paired_mcnemar <- isTRUE(private$.option("paired")) && !is_bayes
@@ -884,7 +884,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "<li>", if (isTRUE(private$.option("resultssubtitle")))
                             .("The subtitle reports log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval.")
                         else
-                            .("Switch on 'Statistical results in subtitle' to display log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval."), "</li>",
+                            .("Switch on 'Statistical results' to display log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval."), "</li>",
                         # release review 2026-12-06 [LOW]: name the sampling plan the Bayes factor assumes
                         # (statsExpressions' contingency_table() default: indepMulti, fixed rows = outcome).
                         "<li>", .("The Bayes factor treats the total of each outcome category as fixed (independent multinomial sampling, the plotting package's default). If the study design fixed the group sizes instead, the Bayes factor would be somewhat different."), "</li>",

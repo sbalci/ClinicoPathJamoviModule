@@ -444,7 +444,7 @@ test_that("VAL-advancedraincloud-09 (C07): unused factor levels in fill_var are 
   res_1lvl <- quiet_arc(ClinicoPath::advancedraincloud(
     data = df_1lvl, y_var = "y", x_var = "x", fill_var = "f", show_comparisons = TRUE
   ))
-  expect_match(clean_arc_html(res_1lvl$comparisons$content), "require at least 2 groups")
+  expect_match(.jj_notes(res_1lvl$comparisonTable), "require at least 2 groups")
 })
 
 test_that("VAL-advancedraincloud-10 (C14-C15): exact +20% responder boundary holds under IEEE-754 arithmetic and character Pre/Post x_var preserves visit order", {

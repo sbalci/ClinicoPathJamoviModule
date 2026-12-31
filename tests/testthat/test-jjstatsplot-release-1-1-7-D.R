@@ -27,19 +27,21 @@ test_that("jjarcdiagram: hub ties use a relative tolerance (weights of order 1e-
                      w = c(3e-10, 2e-10, 1e-10, 1e-10))
     a <- d_run("jjarcdiagram", ed, source = "s", target = "t", weight = "w",
                showStats = TRUE, showSummary = TRUE)
-    stats <- d_plain(a$results$networkStats$content)
+    details <- function(x) x$results$networkStats$getCell(rowKey = "degree", col = "details")$value
+    stats <- d_plain(a$results$networkInterpretation$content)
     report <- d_plain(a$results$reportSentence$content)
-    expect_match(stats, "Highest Degree: a \\(", fixed = FALSE)
-    expect_false(grepl("tied", stats, fixed = TRUE))
+    expect_match(details(a), "^a \\(")
+    expect_false(grepl("tied", paste(stats, details(a)), fixed = TRUE))
     # jjstatsplot 1.2.1: the report no longer says "emerged as the most highly connected hub
     #   ..., suggesting a central role" (overclaim); it names the most connected node.
     expect_match(report, "The entity 'a' is the most connected node", fixed = TRUE)
-    # Bullet shows the value, not round(6e-10, 2) = 0
+    # The value is shown, not round(6e-10, 2) = 0
+    expect_equal(a$results$networkStats$getCell(rowKey = "weighted", col = "value")$value, 6e-10)
     expect_match(stats, "6e-10 weighted strength", fixed = TRUE)
     # Genuine ties are still reported
     ed2 <- data.frame(s = c("a", "b"), t = c("c", "c"), w = c(1e-10, 1e-10))
     a2 <- d_run("jjarcdiagram", ed2, source = "s", target = "t", weight = "w", showStats = TRUE)
-    expect_match(d_plain(a2$results$networkStats$content), "Highest Degree: c \\(")
+    expect_match(details(a2), "^c \\(")
 })
 
 test_that("jjsegmentedtotalbar: Brewer palettes give every segment its own colour beyond 8/9/12", {

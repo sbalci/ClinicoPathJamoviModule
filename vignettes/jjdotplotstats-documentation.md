@@ -38,7 +38,7 @@
 | `mytitle` | `String` | `''` | Plot Title |
 | `xtitle` | `String` | `''` | X-axis Label (Values) |
 | `ytitle` | `String` | `''` | Y-axis Label (Groups) |
-| `originaltheme` | `Bool` | `FALSE` | Original ggstatsplot theme |
+| `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `colorpalette` | `List` | `jamovi` | Color Palette (`jamovi`, `okabeito`, `viridis`, `dark2`) |
 | `resultssubtitle` | `Bool` | `FALSE` | Statistical results in plot |
 | `testvalue` | `Number` | `0` | Reference Line Value |
@@ -46,7 +46,7 @@
 | `conflevel` | `Number` | `0.95` | Confidence Level (`0.5` to `0.999`) |
 | `k` | `Integer` | `2` | Statistical Precision (Decimal Places, `0` to `5`) |
 | `testvalueline` | `Bool` | `FALSE` | Reference value line |
-| `centralityparameter` | `List` | `mean` | Central Tendency Display (`mean`, `median`, `none`) |
+| `centralityparameter` | `List` | `mean` | Central Tendency Display (no longer used; accepted for old scripts and ignored) |
 | `centralityk` | `Integer` | `2` | Central Tendency Precision (deprecated; retained for backward compatibility) |
 | `seed` | `Integer` | `42` | Random seed (`1` to `999999`) |
 | `showexplanation` | `Bool` | `FALSE` | Assumptions and interpretation panel |

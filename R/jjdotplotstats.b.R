@@ -388,37 +388,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addNotice(.("'Central Tendency Precision' no longer has any effect - the statistics package dropped that setting. Use 'Statistical Precision (Decimal Places)' instead; it controls the centrality labels too."), "INFO")
             }
 
-            if (self$options$centralityplotting && self$options$centralityparameter == "none") {
-                private$.addNotice(.("Centrality plotting is enabled but the centrality parameter is set to none, so no centrality lines will be displayed."), "WARNING")
-            }
-
             if (!self$options$centralityplotting && self$options$centralitytype != "parametric") {
                 private$.addNotice(.("A centrality type is selected but centrality plotting is switched off, so the type setting has no effect."), "INFO")
             }
-
-            if (isTRUE(self$options$centralityplotting) && self$options$centralityparameter != "none") {
-                centrality_type <- self$options$centralitytype
-                if (is.null(centrality_type) || centrality_type == "")
-                    centrality_type <- self$options$typestatistics
-                implied <- switch(self$options$centralityparameter,
-                                  mean = "parametric", median = "nonparametric", NULL)
-                if (!is.null(implied) && !identical(implied, centrality_type)) {
-                    shown <- switch(centrality_type,
-                                    parametric = .("mean"), nonparametric = .("median"),
-                                    robust = .("trimmed mean"), bayes = .("Bayesian (MAP) estimate"),
-                                    htmltools::htmlEscape(as.character(centrality_type)))
-                    private$.addNotice(.fmt(
-                        .("Your two central-tendency settings disagree: 'Central Tendency Display' still carries the legacy value '{legacy}' while 'Central Tendency Measure' selects {selected}. The plot shows the {drawn}, because 'Central Tendency Display' only decides whether a line is drawn at all."),
-                        legacy = htmltools::htmlEscape(as.character(self$options$centralityparameter)),
-                        selected = switch(centrality_type, parametric = .("Mean"),
-                                          nonparametric = .("Median"), robust = .("Trimmed Mean"),
-                                          bayes = .("Bayesian Estimate"),
-                                          htmltools::htmlEscape(as.character(centrality_type))),
-                        drawn = shown), "WARNING")
-                }
-            }
         },
-        
+
         # Restore base R's as.character() for formulas while `expr` runs.
         #
         # This is not defensive programming, it is a live bug. `logistf` - a
@@ -433,7 +407,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         #
         # Measured consequence: with ClinicoPath loaded,
         # ggstatsplot::ggbetweenstats() on three groups returns subtitle = NULL.
-        # The user ticks "Statistical results in plot" and gets a figure with no
+        # The user ticks "Statistical results" and gets a figure with no
         # statistics on it and no warning that anything failed.
         #
         # The S3 methods table is an ordinary unlocked environment, so swap the
@@ -1608,7 +1582,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 conflevel = self$options$conflevel,
                 k = self$options$k,
                 testvalueline = self$options$testvalueline,
-                centralityparameter = self$options$centralityparameter,
                 centralityk = self$options$centralityk,
                 pairwisedisplay = self$options$pairwisedisplay,
                 padjustmethod = self$options$padjustmethod,
@@ -1642,9 +1615,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             dep <- self$options$dep
             group <- self$options$group
 
-            # Centrality settings mapped to ggstatsplot arguments (disagreement notice
-            # is emitted unconditionally on every .run() in .validateCentralityOptions()).
-            centrality_plotting <- isTRUE(self$options$centralityplotting) && self$options$centralityparameter != "none"
+            # Centrality settings mapped to ggstatsplot arguments. The hidden 'centralityparameter'
+            # is ignored: the checkbox alone decides whether the line is drawn.
+            centrality_plotting <- isTRUE(self$options$centralityplotting)
             centrality_type <- self$options$centralitytype
             if (is.null(centrality_type) || centrality_type == "")
                 centrality_type <- typestatistics
@@ -1687,7 +1660,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     2L
                 },
                 testvalueline = self$options$testvalueline,
-                centralityparameter = self$options$centralityparameter,
                 centralityk = self$options$centralityk,
                 resultssubtitle = self$options$resultssubtitle,
                 originaltheme = self$options$originaltheme,
@@ -2146,7 +2118,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             (!identical(self$options$effsizetype, "biased") ||
                              !isTRUE(all.equal(self$options$conflevel, 0.95))))
                             private$.addNotice(
-                                .("Enable 'Statistical results in plot' or 'Assumptions and interpretation' to display the selected effect size or confidence level."),
+                                .("Enable 'Statistical results' or 'Assumptions and interpretation' to display the selected effect size or confidence level."),
                                 "INFO")
 
                         if (!identical(self$options$effsizetype, "biased") &&

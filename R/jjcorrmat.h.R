@@ -339,7 +339,7 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 height=450,
                 renderFun=".plot",
                 requiresData=TRUE,
-                visible=TRUE))
+                visible="(length(grvar) == 0)"))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="table",

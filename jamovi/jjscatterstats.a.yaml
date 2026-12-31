@@ -254,7 +254,7 @@ options:
 
 
     - name: originaltheme
-      title: GGStatsPlot theme layer
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:
@@ -452,7 +452,7 @@ options:
             Add smoothed trend line to ggpubr scatter plot.
 
     - name: showSummary
-      title: Summary (natural-language)
+      title: Analysis summary
       type: Bool
       default: false
       description:

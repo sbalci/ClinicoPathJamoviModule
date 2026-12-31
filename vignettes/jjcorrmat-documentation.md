@@ -39,7 +39,7 @@
 | `lowcolor` | `String` | `#E69F00` | Low Correlation Color |
 | `midcolor` | `String` | `white` | Mid Correlation Color |
 | `highcolor` | `String` | `#009E73` | High Correlation Color |
-| `originaltheme` | `Bool` | `FALSE` | Original ggstatsplot theme |
+| `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `title` | `String` | `` | Plot Title |
 | `subtitle` | `String` | `` | Plot Subtitle |
 | `caption` | `String` | `` | Plot Caption |

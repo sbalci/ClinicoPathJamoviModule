@@ -40,15 +40,11 @@ children:
     label: Statistical Analysis
     collapsed: true
     children:
-      - type: Label
-        label: Clinical Scenario
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: clinicalpreset
+          - type: ComboBox
+            name: clinicalpreset
       - type: Label
         label: Test Method
         fitToGrid: true

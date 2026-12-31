@@ -193,6 +193,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # init ----
 
         .init = function() {
+            private$.layoutPairedChanges()
+
             # Use configurable plot dimensions with smart scaling
             plotwidth <- if (!is.null(self$options$plotwidth)) self$options$plotwidth else 650
             plotheight <- if (!is.null(self$options$plotheight)) self$options$plotheight else 450
@@ -225,13 +227,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Clear any welcome message when variables are selected
                 self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
             } else {
-                # Only here: preparation above can refuse, and jamovi does not restore a hidden plot.
                 private$.clearResults()
                 
                 # Show welcome message when insufficient variables
                 welcome_msg <- private$.welcomeMessage()
 
-                self$results$todo$setVisible(visible = TRUE)
                 self$results$todo$setContent(welcome_msg)
             }
 
@@ -299,10 +299,29 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.accumulateInfoMessage(message)
         },
 
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per pair of measurements (and its
+        #   ratio), laid out in .init() in the order of .jjWithinPairedEffects() (guide section 6)
+        .layoutPairedChanges = function() {
+            vars <- c(self$options$dep1, self$options$dep2, self$options$dep3, self$options$dep4)
+            labels <- list()
+            if (isTRUE(self$options$pairedEffects) && !is.null(self$options$dep1) &&
+                !is.null(self$options$dep2) && anyDuplicated(vars) == 0L) {
+                pairs <- utils::combn(vars, 2L)
+                for (i in seq_len(ncol(pairs)))
+                    for (sign in c("\u2212", if (isTRUE(self$options$pairedTimeRatios)) "/"))
+                        labels[[length(labels) + 1L]] <- list(
+                            contrast = .safeCellText(paste(pairs[2L, i], sign, pairs[1L, i])))
+            }
+            .layoutRows(self$results$pairedChanges, seq_along(labels), labels)
+            labels
+        },
+
         .populatePairedEffects = function(prepared) {
             table <- self$results$pairedChanges
-            .deleteTableRows(table)
-            table$setVisible(isTRUE(self$options$pairedEffects))
+            labels <- private$.layoutPairedChanges()
+            blank <- stats::setNames(rep(list(""), length(table$columns)), names(table$columns))
+            for (key in seq_along(labels))
+                table$setRow(rowKey = key, values = utils::modifyList(blank, labels[[key]]))
             for (key in c("scope", "intervals", "testing", "ratios", "unavailable", "warnings"))
                 table$setNote(key, NULL, init = FALSE)
             if (!isTRUE(self$options$pairedEffects)) return()
@@ -352,7 +371,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         test <- pvalues$test[index]
                     }
                 }
-                table$addRow(rowKey = i, values = list(
+                table$setRow(rowKey = i, values = list(
                     contrast = .safeCellText(paste(e$second, if (e$ratio) "/" else "\u2212", e$first)),
                     # module audit 2026-12-07 [LOW]: effect/method/note are already translated by the
                     # paired-effects helper; the outer .() re-translated them (and translated "").
@@ -962,8 +981,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("Within-subjects analysis needs at least 3 subjects with every measurement present; {complete} of {total} subjects are complete ({pct}% have a missing measurement)."),
                         complete = complete_cases, total = n_rows, pct = round(missing_pct, 1)))
                 warning_msg <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ff9800; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#ff6f00; margin-top:0;'> ", .("Insufficient Complete Cases for Paired Analysis"), "</h4>",
+                    "<div>",
+                    "<h4> ", .("Insufficient Complete Cases for Paired Analysis"), "</h4>",
                     "<p><strong>", .("Within-subjects analysis requires complete data across all measurements."), "</strong></p>",
                     "<p>", .("Current status:"), "</p>",
                     "<ul>",
@@ -981,8 +1000,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (missing_pct > 50) {
                 warning_msg <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#ff9800; margin-top:0;'> ", .("High Missing Data Rate"), "</h4>",
+                    "<div>",
+                    "<h4> ", .("High Missing Data Rate"), "</h4>",
                     "<p>", .fmt(.("{pct}% of subjects have incomplete measurements."), pct = round(missing_pct, 1)), "</p>",
                     "<p>", .fmt(.("Paired analysis will only use the {n} subjects with complete data."), n = complete_cases), "</p>",
                     "<p>", .("Consider investigating why so much data is missing."), "</p>",
@@ -1287,13 +1306,13 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Clear previous output after validation, or for an incomplete selection.
         # jamovi skips empty HTML strings, so send a non-empty blank element.
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: visibility comes only from `visible:` in
+        #   jjwithinstats.r.yaml; never setVisible() a result here, a refused run must keep it on screen.
         .clearResults = function() {
             private$.resetMessages()
             self$results$todo$setContent("<div></div>")
             self$results$summary$setContent("<div></div>")
             self$results$interpretation$setContent("<div></div>")
-            self$results$plot$setVisible(FALSE)
-            self$results$ggpubrPlot$setVisible(FALSE)
             private$.populatePairedEffects(NULL)
         },
 
@@ -1321,25 +1340,16 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Welcome / getting-started message
                 todo <- private$.welcomeMessage()
 
-                # Ensure todo is visible and set content
-                self$results$todo$setVisible(visible = TRUE)
                 self$results$todo$setContent(todo)
-                
-                # Hide other outputs as well
-                self$results$interpretation$setVisible(visible = FALSE)
-                if (!is.null(self$results$summary)) {
-                    self$results$summary$setVisible(visible = FALSE)
-                }
 
                 return()
 
             } else {
                 # Check messages from presets and data quality each run
                 private$.applyClinicalPresets()
-                # Ensure data is prepared (and N messages generated).
-                # NULL means a blocking condition was hit (fewer than 3 complete
-                # cases, no rows left after cleaning, missing columns); the
-                # reason has been written to the Messages panel.
+                # Replay the data messages cleared above. A blocking condition (fewer
+                # than 3 complete cases, no rows, missing columns) already refused the
+                # run in the call at the top, so the result is never NULL here.
                 prepared <- private$.prepareData()
                 status <- private$.pairedStatus(prepared, self$options$typestatistics)
                 paired_p_reported <- private$.populatePairedEffects(prepared)
@@ -1408,18 +1418,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
                 
-                # Only display plots, summary, and clinical interpretation when prepared data is valid
-                has_data <- !is.null(prepared)
-                self$results$todo$setVisible(visible = TRUE)
-                self$results$plot$setVisible(visible = has_data)
-                self$results$ggpubrPlot$setVisible(visible = has_data && isTRUE(self$options$addGGPubrPlot))
-                self$results$interpretation$setVisible(visible = has_data)
-                if (!is.null(self$results$summary)) {
-                    self$results$summary$setVisible(visible = has_data)
-                }
-                # Visibility is decided at the end of .run(), once we know
-                # whether any warning-grade message was actually raised.
-                
                 # Generate clinical guidance for active analysis
                 vars <- c(self$options$dep1, self$options$dep2, 
                          self$options$dep3, self$options$dep4)
@@ -1444,7 +1442,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         "<br><strong>", .("Note:"), "</strong> ",
                         .fmt(
                             .("with two measurements the comparison is a paired t-test, for which partial eta-squared and omega-squared are not defined; '{requested}' has been reported as {reported} instead."),
-                            requested = private$.safeHtmlOutput(self$options$effsizetype),
+                            requested = if (identical(self$options$effsizetype, "eta"))
+                                .("Partial eta-squared (ANOVA)") else .("Partial omega-squared (ANOVA)"),
                             reported = if (identical(self$options$effsizetype, "eta"))
                                 .("Cohen's d") else .("Hedges' g")),
                         "<br>"))
@@ -1476,14 +1475,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 })
 
                 ### todo ----
-                # Do not announce readiness when the data never made it through
-                # preparation - the plot stays blank and the only explanation
-                # sits in the Messages panel, so "Ready for analysis" read as a
-                # contradiction of the warning directly above it.
-                todo <- if (is.null(prepared))
-                    paste0("<br>", .("Analysis cannot proceed with the current data. See the Messages panel for the reason."), "<br><hr>")
-                else
-                    paste0("<br>", .fmt(.("Ready for analysis: Violin Plot comparing {n} repeated measurements."), n = num_measurements), "<br><hr>")
+                todo <- paste0("<br>", .fmt(.("Ready for analysis: Violin Plot comparing {n} repeated measurements."), n = num_measurements), "<br><hr>")
 
                 self$results$todo$setContent(todo)
             }

@@ -107,14 +107,19 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Set up assumptions panel conditionally
             private$.updateAssumptionsPanel()
+
+            if (isTRUE(self$options$showStats))
+                private$.layoutStatsRows(private$.groupLevels())
         },
 
         # Show the held notices and clear the previous network's panels.
         .startRun = function() {
             private$.checking <- FALSE
             private$.renderNotices()
-            for (name in c("todo", "networkStats", "assumptions", "reportSentence", "glossary"))
+            for (name in c("todo", "networkInterpretation", "assumptions", "reportSentence", "glossary"))
                 self$results[[name]]$setContent("<div></div>")
+            for (key in self$results$networkStats$rowKeys)
+                private$.setStatsRow(key)
         },
 
         # Run function
@@ -195,16 +200,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("Summary could not be generated"),
                         sprintf(.("%s. The network plot and statistics above are unaffected."),
                                 conditionMessage(e)))
-                    # Set fallback content
-                    fallback_html <- paste(
-                        .("<h3> Analysis Summary</h3>"),
-                        "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-left: 4px solid #ffc107; color: inherit;'>",
-                        .("<p><strong>Status:</strong> Network analysis completed successfully.</p>"),
-                        .("<p><strong>Note:</strong> Detailed summary generation encountered an issue. Basic network visualization is available above.</p>"),
-                        "</div>",
-                        sep = "\n"
-                    )
-                    self$results$reportSentence$setContent(fallback_html)
+                    self$results$reportSentence$setContent(
+                        .("<p><strong>Note:</strong> Detailed summary generation encountered an issue. Basic network visualization is available above.</p>"))
                 })
             }
 
@@ -468,7 +465,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             guidance <- switch(preset,
                 "gene_interaction" = paste(
-                    "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 10px; margin: 10px 0; border-left: 4px solid #4CAF50; color: inherit;'>",
+                    "<div>",
                     .("<h4> Gene Interaction Network Analysis</h4>"),
                     .("<p><strong>Optimized for:</strong> Gene regulatory relationships, protein interactions, pathway analysis</p>"),
                     .("<p><strong>Recommendations:</strong> Use gene symbols as nodes, interaction scores as weights, pathways/functions as groups</p>"),
@@ -477,7 +474,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sep = "\n"
                 ),
                 "patient_network" = paste(
-                    "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 10px; margin: 10px 0; border-left: 4px solid #2196F3; color: inherit;'>",
+                    "<div>",
                     .("<h4> Patient Similarity Network Analysis</h4>"),
                     .("<p><strong>Optimized for:</strong> Patient similarity, treatment response, clinical outcomes</p>"),
                     .("<p><strong>Recommendations:</strong> Use patient IDs as nodes, similarity scores as weights, clinical subtypes as groups</p>"),
@@ -486,7 +483,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sep = "\n"
                 ),
                 "pathway_network" = paste(
-                    "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 10px; margin: 10px 0; border-left: 4px solid #ff9800; color: inherit;'>",
+                    "<div>",
                     .("<h4> Biological Pathway Network Analysis</h4>"),
                     .("<p><strong>Optimized for:</strong> Pathway interactions, biological processes, functional modules</p>"),
                     .("<p><strong>Recommendations:</strong> Use pathway names as nodes, interaction strength as weights, functional categories as groups</p>"),
@@ -495,7 +492,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sep = "\n"
                 ),
                 "comorbidity_network" = paste(
-                    "<div style='background-color: rgba(230, 33, 99, 0.12); padding: 10px; margin: 10px 0; border-left: 4px solid #e91e63; color: inherit;'>",
+                    "<div>",
                     .("<h4> Disease Co-occurrence Network Analysis</h4>"),
                     .("<p><strong>Optimized for:</strong> Disease associations, comorbidity patterns, epidemiological analysis</p>"),
                     .("<p><strong>Recommendations:</strong> Use disease codes/names as nodes, co-occurrence frequency as weights, disease categories as groups</p>"),
@@ -560,7 +557,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
         
-        # Helper method to prepare network data
+        # Everything the statistics, the report and the plot need to know about the network.
         .prepareNetworkData = function() {
             # NOTE: deliberately does NOT reset the notice list. It used to, because
             # both .run() and .plot() call this method on the same R6 instance and the
@@ -569,7 +566,74 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # notice added later in .run() vanished as soon as the plot drew.
             # Duplication is now prevented in .addNotice() instead, which ignores an
             # exact repeat. A fresh .run() still clears the list at its top.
+            rows <- private$.readEdgeRows()
+            edges <- private$.buildEdges(rows)
+            combined <- private$.combineDuplicates(edges$edge_df, rows$has_weight)
 
+            # Create edge list matrix from aggregated data
+            edgelist <- as.matrix(combined$edge_df[, c("source", "target")])
+            weights <- combined$edge_df$weight
+
+            # Calculate network metrics after aggregation.
+            # Canonical node order MUST match arcplot AND igraph, both of which derive nodes
+            # as unique(as.vector(t(edgelist))) (row-major, first appearance).
+            vlabels <- unique(as.vector(t(edgelist)))
+            vlabels_display <- unname(edges$escaped_to_label[vlabels])
+            n_nodes <- length(vlabels)
+            n_edges <- nrow(edgelist)
+
+            private$.noteLostEdges(
+                n_rows = rows$n_rows, n_dropped = rows$n_dropped, required_cols = rows$required_cols,
+                self_loops = edges$self_loops, duplicate_notes = combined$notes,
+                n_edges = n_edges, vlabels = vlabels, escaped_to_label = edges$escaped_to_label)
+            private$.checkNetworkSize(n_nodes, n_edges)
+            node_groups <- private$.assignNodeGroups(edges$data, vlabels, edges$escaped_to_label)
+            g <- private$.buildGraph(edgelist, weights, rows$has_weight)
+
+            # INJECT NODE GROUPS into igraph object as vertex attribute
+            if (!is.null(node_groups)) {
+                igraph::V(g)$group <- node_groups[igraph::V(g)$name]
+            }
+
+            # Get vertex attributes with WEIGHTED degree if weights provided
+            private$.checkpoint(flush = FALSE)  # Before degree calculation
+            if (rows$has_weight) {
+                # Use weighted degree (strength)
+                degrees <- igraph::strength(g, weights = igraph::E(g)$weight)
+            } else {
+                # Use unweighted degree
+                degrees <- igraph::degree(g)
+            }
+
+            # Calculate network density
+            private$.checkpoint(flush = FALSE)  # Before density calculation
+            g_simple <- igraph::simplify(g, remove.multiple = TRUE, remove.loops = TRUE)
+            density <- igraph::edge_density(g_simple)
+            n_edges_distinct <- igraph::gsize(g_simple)
+
+            private$.noteNetworkShape(g, density, n_nodes)
+
+            return(list(
+                edgelist = edgelist,
+                weights = weights,
+                node_groups = node_groups,
+                g = g,
+                vlabels = vlabels,              # Escaped names for igraph
+                vlabels_display = vlabels_display,  # Original for plotting
+                escaped_to_label = edges$escaped_to_label,  # Escaped -> original for stats/report
+                has_weight_var = rows$has_weight,      # TRUE only if a real weight var supplied
+                degrees = degrees,
+                n_nodes = n_nodes,
+                n_edges = n_edges,
+                n_edges_distinct = n_edges_distinct,
+                degrees_unweighted = igraph::degree(g),
+                density = density
+            ))
+        },
+
+        # Rows that describe a usable edge, with their numeric weights (NULL without a weight
+        # variable) and the map from original node names to names safe for igraph.
+        .readEdgeRows = function() {
             mydata <- self$data
 
             if (nrow(mydata) == 0) {
@@ -577,11 +641,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("No data available. Please load a dataset and re-run the analysis."))
             }
 
-            # Get variable names
             source_var <- self$options$source
             target_var <- self$options$target
             weight_var <- self$options$weight
-            group_var <- self$options$group
 
             # Validate required columns exist
             if (!source_var %in% names(mydata) || !target_var %in% names(mydata)) {
@@ -590,12 +652,11 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Build list of required edge columns to check for NAs.
-            # Optional group_var is a node-coloring/sorting attribute, NOT an edge-existence
+            # The optional group is a node-coloring/sorting attribute, NOT an edge-existence
             # attribute: rows with missing group labels stay in the network and render as
             # ungrouped (gray) rather than silently altering network topology and centrality.
             required_cols <- c(source_var, target_var)
             has_weight_col <- !is.null(weight_var) && weight_var %in% names(mydata)
-            has_group_col <- !is.null(group_var) && group_var %in% names(mydata)
             if (has_weight_col) {
                 required_cols <- c(required_cols, weight_var)
             }
@@ -629,12 +690,6 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 jmvcore::reject(.("No complete rows after removing missing or blank values. Check your data for NA or empty values in source, target, or weight variables."))
             }
 
-            # Dropped rows are dropped EDGES, and every number this analysis reports
-            # - density, degree, betweenness, the "most central" node - is computed
-            # on what survives.
-            # The notice itself is raised below, once the final edge count is known.
-            n_dropped <- nrow(mydata) - nrow(mydata_clean)
-
             # Build a SINGLE escape mapping across BOTH source and target columns so
             # that the same node value always maps to the same safe name and distinct
             # values never collide.
@@ -642,17 +697,30 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     as.character(mydata_clean[[target_var]])))
             node_map <- stats::setNames(private$.escapeVar(node_labels), node_labels)
 
+            list(
+                data = mydata_clean,
+                weights = if (has_weight_col) raw_weights_all[complete_rows],
+                has_weight = has_weight_col,
+                node_map = node_map,
+                required_cols = required_cols,
+                n_rows = nrow(mydata),
+                n_dropped = nrow(mydata) - nrow(mydata_clean)
+            )
+        },
+
+        # Edge data frame (escaped names, weight 1 when unweighted) without self-loops, plus the
+        # rows it came from and the escaped -> original name map.
+        .buildEdges = function(rows) {
             # Create edge data frame with escaped names + original labels
             edge_df <- data.frame(
-                source = unname(node_map[as.character(mydata_clean[[source_var]])]),
-                target = unname(node_map[as.character(mydata_clean[[target_var]])]),
+                source = unname(rows$node_map[as.character(rows$data[[self$options$source]])]),
+                target = unname(rows$node_map[as.character(rows$data[[self$options$target]])]),
                 stringsAsFactors = FALSE
             )
 
             # Add weights if specified
-            if (has_weight_col) {
-                raw_weights <- raw_weights_all[complete_rows]
-                if (!is.numeric(raw_weights) || any(!is.finite(raw_weights))) {
+            if (!is.null(rows$weights)) {
+                if (!is.numeric(rows$weights) || any(!is.finite(rows$weights))) {
                     jmvcore::reject(
                         .("Weights must be finite numeric values on every row."))
                 }
@@ -669,24 +737,24 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # guard above had already rejected negatives with a generic message that
                 # dropped all of this guidance), and where the counts it reported would
                 # have been of summed weights rather than of the user's own rows.
-                if (any(raw_weights < 0)) {
+                if (any(rows$weights < 0)) {
                     jmvcore::reject(
                         sprintf(.("%d of %d edge weights in '%s' are negative, and network centrality is undefined on negative edge lengths. Weights must be non-negative on every row. If these are correlations, use their absolute value, or rescale to a non-negative strength such as (1 + r) / 2. If they are log fold-changes, use the absolute value."),
-                                sum(raw_weights < 0), length(raw_weights), weight_var))
+                                sum(rows$weights < 0), length(rows$weights), self$options$weight))
                 }
-                edge_df$weight <- raw_weights
+                edge_df$weight <- rows$weights
             } else {
                 edge_df$weight <- 1
             }
 
             # Robust escaped -> original-label map built from the full node set
-            # (node_map maps original -> escaped; invert it). Order-independent, so it stays
+            # (rows$node_map maps original -> escaped; invert it). Order-independent, so it stays
             # valid through self-loop removal and edge aggregation below. Display labels are
             # (re)derived from the FINAL edgelist after aggregation, never from this stale
             # pre-aggregation edge_df (which caused length/order mismatches with arcplot).
-            escaped_to_label <- stats::setNames(names(node_map), unname(node_map))
-            has_weight_var <- has_weight_col
+            escaped_to_label <- stats::setNames(names(rows$node_map), unname(rows$node_map))
 
+            mydata_clean <- rows$data
             # Remove self-loops before aggregation (also filter mydata_clean so
             # deleted self-loop rows cannot affect node group resolution or
             # trigger spurious Group Conflict warnings).
@@ -705,6 +773,12 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
+            list(edge_df = edge_df, data = mydata_clean, self_loops = self_loops,
+                 escaped_to_label = escaped_to_label)
+        },
+
+        # Combine parallel edges when asked to; `notes` says what was combined or left as is.
+        .combineDuplicates = function(edge_df, has_weight) {
             # ONE canonical edge key, computed once and used by both the aggregate
             # and the warn-only branch below.
             edge_key <- if (self$options$directed) {
@@ -715,17 +789,17 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             duplicates <- sum(duplicated(edge_key))
 
-            aggregation_warnings <- c()
+            duplicate_notes <- c()
             if (self$options$aggregateEdges) {
                 if (duplicates > 0) {
-                    agg_msg <- if (has_weight_var && identical(self$options$weightMode, "distance")) {
+                    agg_msg <- if (has_weight && identical(self$options$weightMode, "distance")) {
                         sprintf(.("Note: %d duplicate edge(s) aggregated by taking minimum distance"), duplicates)
-                    } else if (has_weight_var) {
+                    } else if (has_weight) {
                         sprintf(.("Note: %d duplicate edge(s) aggregated by summing weights"), duplicates)
                     } else {
                         sprintf(.("Note: %d duplicate edge(s) aggregated (unweighted network)"), duplicates)
                     }
-                    aggregation_warnings <- c(aggregation_warnings, agg_msg)
+                    duplicate_notes <- c(duplicate_notes, agg_msg)
                 }
 
                 # Preserve first-appearance edge order AND first-seen (source, target)
@@ -733,9 +807,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # arcColorMode = "source"/"target" respects original endpoints.
                 uniq_keys <- unique(edge_key)
                 first_idx <- match(uniq_keys, edge_key)
-                if (has_weight_var && identical(self$options$weightMode, "distance")) {
+                if (has_weight && identical(self$options$weightMode, "distance")) {
                     agg_w <- tapply(edge_df$weight, factor(edge_key, levels = uniq_keys), min)
-                } else if (has_weight_var) {
+                } else if (has_weight) {
                     agg_w <- tapply(edge_df$weight, factor(edge_key, levels = uniq_keys), sum)
                 } else {
                     # Keep unweighted edges at unit weight (do not store multiplicity as weight)
@@ -750,29 +824,25 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 # Warn if there are duplicates but aggregation is disabled
                 if (duplicates > 0) {
-                    aggregation_warnings <- c(aggregation_warnings,
+                    duplicate_notes <- c(duplicate_notes,
                         sprintf(.("Warning: %d duplicate edge(s) detected but not aggregated. Network metrics may be inflated. Enable 'Duplicate edge aggregation' for accurate statistics."), duplicates))
                 }
             }
 
-            # Create edge list matrix from aggregated data
-            edgelist <- as.matrix(edge_df[, c("source", "target")])
-            weights <- edge_df$weight
+            list(edge_df = edge_df, notes = duplicate_notes)
+        },
 
-            # Calculate network metrics after aggregation.
-            # Canonical node order MUST match arcplot AND igraph, both of which derive nodes
-            # as unique(as.vector(t(edgelist))) (row-major, first appearance).
-            vlabels <- unique(as.vector(t(edgelist)))
-            vlabels_display <- unname(escaped_to_label[vlabels])
-            n_nodes <- length(vlabels)
-            n_edges <- nrow(edgelist)
-
+        # Dropped rows are dropped EDGES, and every number this analysis reports
+        # - density, degree, betweenness, the "most central" node - is computed
+        # on what survives.
+        .noteLostEdges = function(n_rows, n_dropped, required_cols, self_loops, duplicate_notes,
+                                  n_edges, vlabels, escaped_to_label) {
             # module audit 2026-12-07 [LOW]: count the edges after self-loop removal and
             # aggregation, the same count every other output reports (was nrow(mydata_clean)).
             if (n_dropped > 0) {
                 private$.addNotice("WARNING", .("Rows Excluded"),
                     sprintf(.("%d of %d rows (%.1f%%) were excluded because of missing or blank values in %s. The network below, and every statistic computed from it, describes the remaining %d edges only."),
-                            n_dropped, nrow(mydata), 100 * n_dropped / nrow(mydata),
+                            n_dropped, n_rows, 100 * n_dropped / n_rows,
                             paste(required_cols, collapse = ", "), n_edges))
             }
 
@@ -782,7 +852,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # release review 2026-12-06 [LOW]: a node whose only edges were self-loops leaves the edge
                 # list, so arcplot and igraph never see it and it vanished from the node count unannounced.
                 # Plotting it would need a degree-0 isolate, which this edge-list module does not draw; name it.
-                lost_nodes <- setdiff(unname(node_map), vlabels)
+                lost_nodes <- setdiff(names(escaped_to_label), vlabels)
                 # module audit 2026-12-07 [LOW]: cap the list so a large edge list cannot
                 # produce a notice of thousands of names.
                 max_listed <- 10L
@@ -800,15 +870,17 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Display aggregation warnings as Notices
-            if (length(aggregation_warnings) > 0) {
-                for (i in seq_along(aggregation_warnings)) {
+            if (length(duplicate_notes) > 0) {
+                for (i in seq_along(duplicate_notes)) {
                     # Remove the "Warning: " prefix from the message since the notice type already indicates it's a warning
-                    msg <- sub("^Warning: ", "", aggregation_warnings[i])
+                    msg <- sub("^Warning: ", "", duplicate_notes[i])
                     private$.addNotice("WARNING", .("Edge Aggregation"), msg)
                 }
             }
+        },
 
-            # Check for small/large networks with tiered warnings
+        # Tiered notices for small and large networks; refuses one too large to draw.
+        .checkNetworkSize = function(n_nodes, n_edges) {
             if (n_nodes < 3) {
                 private$.addNotice("STRONG_WARNING", .("Trivial Network"), .("Network has fewer than 3 nodes. Centrality measures are not meaningful for networks this small. Consider adding more entities or combining data."))
             } else if (n_nodes < 5) {
@@ -824,87 +896,96 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n_edges > 50000) {
                 jmvcore::reject(.("Network too large (> 50,000 edges after aggregation). Consider filtering or sampling data first."))
             }
+        },
 
-            # NODE-LEVEL GROUP HANDLING: O(E + V) deterministic, row-order-invariant
-            # node-to-group mapping with conflict detection.
-            node_groups <- NULL
+        # NODE-LEVEL GROUP HANDLING: O(E + V) deterministic, row-order-invariant
+        # node-to-group mapping with conflict detection. NULL without a group variable.
+        .assignNodeGroups = function(rows, vlabels, escaped_to_label) {
+            group_var <- self$options$group
+            if (is.null(group_var) || !group_var %in% names(rows)) return(NULL)
+
             group_conflicts <- c()
-            if (has_group_col) {
-                node_groups <- stats::setNames(rep(NA_character_, length(vlabels)), vlabels)
-                src_chr <- as.character(mydata_clean[[source_var]])
-                tgt_chr <- as.character(mydata_clean[[target_var]])
-                grp_chr <- as.character(mydata_clean[[group_var]])
-                grp_chr[!is.na(grp_chr) & !nzchar(trimws(grp_chr))] <- NA_character_
+            node_groups <- stats::setNames(rep(NA_character_, length(vlabels)), vlabels)
+            src_chr <- as.character(rows[[self$options$source]])
+            tgt_chr <- as.character(rows[[self$options$target]])
+            grp_chr <- as.character(rows[[group_var]])
+            grp_chr[!is.na(grp_chr) & !nzchar(trimws(grp_chr))] <- NA_character_
 
-                valid_grp <- !is.na(grp_chr)
-                src_grp_map <- if (any(valid_grp)) split(grp_chr[valid_grp], src_chr[valid_grp]) else list()
-                tgt_grp_map <- if (any(valid_grp)) split(grp_chr[valid_grp], tgt_chr[valid_grp]) else list()
+            valid_grp <- !is.na(grp_chr)
+            src_grp_map <- if (any(valid_grp)) split(grp_chr[valid_grp], src_chr[valid_grp]) else list()
+            tgt_grp_map <- if (any(valid_grp)) split(grp_chr[valid_grp], tgt_chr[valid_grp]) else list()
 
-                for (i in seq_along(vlabels)) {
-                    node_escaped <- vlabels[i]
-                    node_original <- escaped_to_label[node_escaped]
-                    src_grps <- src_grp_map[[node_original]]
-                    tgt_grps <- tgt_grp_map[[node_original]]
-                    all_grps <- c(src_grps, tgt_grps)
+            for (i in seq_along(vlabels)) {
+                node_escaped <- vlabels[i]
+                node_original <- escaped_to_label[node_escaped]
+                src_grps <- src_grp_map[[node_original]]
+                tgt_grps <- tgt_grp_map[[node_original]]
+                all_grps <- c(src_grps, tgt_grps)
 
-                    if (length(all_grps) > 0) {
-                        uniq_grps <- sort(unique(all_grps))
-                        if (length(uniq_grps) == 1L) {
-                            node_groups[node_escaped] <- uniq_grps[1L]
+                if (length(all_grps) > 0) {
+                    uniq_grps <- sort(unique(all_grps))
+                    if (length(uniq_grps) == 1L) {
+                        node_groups[node_escaped] <- uniq_grps[1L]
+                    } else {
+                        # Deterministic resolution independent of spreadsheet row order:
+                        # 1) Unambiguous source-side group (standard edge-table convention)
+                        # 2) Otherwise majority vote across all incident edges, breaking
+                        #    exact frequency ties alphabetically.
+                        uniq_src <- unique(src_grps)
+                        if (length(uniq_src) == 1L) {
+                            chosen <- uniq_src[1L]
+                            rule_desc <- .("source-side group")
                         } else {
-                            # Deterministic resolution independent of spreadsheet row order:
-                            # 1) Unambiguous source-side group (standard edge-table convention)
-                            # 2) Otherwise majority vote across all incident edges, breaking
-                            #    exact frequency ties alphabetically.
-                            uniq_src <- unique(src_grps)
-                            if (length(uniq_src) == 1L) {
-                                chosen <- uniq_src[1L]
-                                rule_desc <- .("source-side group")
-                            } else {
-                                tab <- table(all_grps)
-                                max_cnt <- max(tab)
-                                chosen <- sort(names(tab)[tab == max_cnt])[1L]
-                                rule_desc <- .("deterministic majority/alphabetical resolution")
-                            }
-                            group_conflicts <- c(group_conflicts,
-                                .pasteT(.("'{node}' has groups {groups} and was assigned '{chosen}' by {rule}"),
-                                    node = node_original, groups = paste(uniq_grps, collapse = ", "),
-                                    chosen = chosen, rule = rule_desc))
-                            node_groups[node_escaped] <- chosen
+                            tab <- table(all_grps)
+                            max_cnt <- max(tab)
+                            chosen <- sort(names(tab)[tab == max_cnt])[1L]
+                            rule_desc <- .("deterministic majority/alphabetical resolution")
                         }
+                        group_conflicts <- c(group_conflicts,
+                            .pasteT(.("'{node}' has groups {groups} and was assigned '{chosen}' by {rule}"),
+                                node = node_original, groups = paste(uniq_grps, collapse = ", "),
+                                chosen = chosen, rule = rule_desc))
+                        node_groups[node_escaped] <- chosen
                     }
-                }
-
-                # Disclose ungrouped nodes when optional group variable has missing annotations
-                n_ungrouped <- sum(is.na(node_groups))
-                if (n_ungrouped > 0) {
-                    # module audit 2026-12-07 [LOW]: nodes are gray only when Node color by
-                    # group is on; otherwise every node shares one colour.
-                    private$.addNotice("INFO", .("Missing Group Labels"),
-                        if (isTRUE(self$options$colorByGroup))
-                            sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network; ungrouped nodes are shown in gray."),
-                                    n_ungrouped, length(node_groups), group_var)
-                        else
-                            sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network."),
-                                    n_ungrouped, length(node_groups), group_var))
-                }
-
-                # Display group conflict warnings as Notices (sorted by node for invariance)
-                # One notice, capped at 10 named nodes: with a source-side group column
-                # almost every hub conflicts, and one banner per node buried the output.
-                if (length(group_conflicts) > 0) {
-                    group_conflicts <- sort(group_conflicts)
-                    shown <- head(group_conflicts, 10L)
-                    msg <- if (length(group_conflicts) > 10L)
-                        .pasteT(.("{n} node(s) have conflicting group labels; the first 10 are: {list}"),
-                            n = length(group_conflicts), list = paste(shown, collapse = "; "))
-                    else
-                        .pasteT(.("{n} node(s) have conflicting group labels: {list}"),
-                            n = length(group_conflicts), list = paste(shown, collapse = "; "))
-                    private$.addNotice("WARNING", .("Group Conflict"), msg)
                 }
             }
 
+            private$.noteNodeGroups(node_groups, group_conflicts)
+            node_groups
+        },
+
+        .noteNodeGroups = function(node_groups, group_conflicts) {
+            # Disclose ungrouped nodes when optional group variable has missing annotations
+            n_ungrouped <- sum(is.na(node_groups))
+            if (n_ungrouped > 0) {
+                # module audit 2026-12-07 [LOW]: nodes are gray only when Node color by
+                # group is on; otherwise every node shares one colour.
+                private$.addNotice("INFO", .("Missing Group Labels"),
+                    if (isTRUE(self$options$colorByGroup))
+                        sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network; ungrouped nodes are shown in gray."),
+                                n_ungrouped, length(node_groups), self$options$group)
+                    else
+                        sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network."),
+                                n_ungrouped, length(node_groups), self$options$group))
+            }
+
+            # Display group conflict warnings as Notices (sorted by node for invariance)
+            # One notice, capped at 10 named nodes: with a source-side group column
+            # almost every hub conflicts, and one banner per node buried the output.
+            if (length(group_conflicts) > 0) {
+                group_conflicts <- sort(group_conflicts)
+                shown <- head(group_conflicts, 10L)
+                msg <- if (length(group_conflicts) > 10L)
+                    .pasteT(.("{n} node(s) have conflicting group labels; the first 10 are: {list}"),
+                        n = length(group_conflicts), list = paste(shown, collapse = "; "))
+                else
+                    .pasteT(.("{n} node(s) have conflicting group labels: {list}"),
+                        n = length(group_conflicts), list = paste(shown, collapse = "; "))
+                private$.addNotice("WARNING", .("Group Conflict"), msg)
+            }
+        },
+
+        .buildGraph = function(edgelist, weights, has_weight) {
             # Create igraph object for analysis
             private$.checkpoint(flush = FALSE)  # Before igraph creation
             g <- tryCatch({
@@ -918,7 +999,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # INJECT EDGE WEIGHTS into igraph object ONLY when a real weight variable
             # is supplied, preventing unweighted multiplicity counts from leaking into
             # igraph functions whose default `weights = NULL` reads E(g)$weight.
-            if (has_weight_var) {
+            if (has_weight) {
                 igraph::E(g)$weight <- weights
                 w_vals <- igraph::E(g)$weight
                 # A zero DISTANCE means two nodes occupy the same point, which
@@ -928,37 +1009,19 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     any(w_vals == 0, na.rm = TRUE)) {
                     jmvcore::reject(
                         sprintf(.("%d of %d edge weights in '%s' are zero. In Distance mode a weight is a path length, and a zero-length edge is undefined. Remove those edges, or switch Edge Weight Interpretation to Strength."),
-                                sum(w_vals == 0, na.rm = TRUE), length(w_vals), weight_var))
+                                sum(w_vals == 0, na.rm = TRUE), length(w_vals), self$options$weight))
                 }
                 if (identical(self$options$weightMode, "strength") &&
                     any(w_vals == 0, na.rm = TRUE)) {
                     private$.addNotice("INFO", .("Zero Strength Edges"),
                         sprintf(.("%d of %d edge(s) in '%s' have weight 0. They are excluded from shortest-path betweenness calculations (treated as unreachable) while remaining in edge counts and the arc diagram."),
-                                sum(w_vals == 0, na.rm = TRUE), length(w_vals), weight_var))
+                                sum(w_vals == 0, na.rm = TRUE), length(w_vals), self$options$weight))
                 }
             }
+            g
+        },
 
-            # INJECT NODE GROUPS into igraph object as vertex attribute
-            if (!is.null(node_groups)) {
-                igraph::V(g)$group <- node_groups[igraph::V(g)$name]
-            }
-
-            # Get vertex attributes with WEIGHTED degree if weights provided
-            private$.checkpoint(flush = FALSE)  # Before degree calculation
-            if (has_weight_var) {
-                # Use weighted degree (strength)
-                degrees <- igraph::strength(g, weights = igraph::E(g)$weight)
-            } else {
-                # Use unweighted degree
-                degrees <- igraph::degree(g)
-            }
-
-            # Calculate network density
-            private$.checkpoint(flush = FALSE)  # Before density calculation
-            g_simple <- igraph::simplify(g, remove.multiple = TRUE, remove.loops = TRUE)
-            density <- igraph::edge_density(g_simple)
-            n_edges_distinct <- igraph::gsize(g_simple)
-
+        .noteNetworkShape = function(g, density, n_nodes) {
             # Domain-specific network density warnings
             if (density > 0.7) {
                 private$.addNotice("WARNING", .("High Network Density"), .("Network density is very high (>70%). Consider filtering weak connections or using different visualization methods for clearer interpretation."))
@@ -973,25 +1036,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (density < 0.05 && n_nodes > 20) {
                 private$.addNotice("INFO", .("Sparse Network"), .("Network is sparse (density <5%). Arc diagram is well-suited for visualizing sparse network structures."))
             }
-
-            return(list(
-                edgelist = edgelist,
-                weights = weights,
-                node_groups = node_groups,
-                g = g,
-                vlabels = vlabels,              # Escaped names for igraph
-                vlabels_display = vlabels_display,  # Original for plotting
-                escaped_to_label = escaped_to_label,  # Escaped -> original for stats/report
-                has_weight_var = has_weight_var,      # TRUE only if a real weight var supplied
-                degrees = degrees,
-                n_nodes = n_nodes,
-                n_edges = n_edges,
-                n_edges_distinct = n_edges_distinct,
-                degrees_unweighted = igraph::degree(g),
-                density = density
-            ))
         },
-        
+
         # Helper method to create the arc plot
         .createArcPlot = function(network_data, theme = NULL) {
             # jamovi renders results in a light or a dark theme and hands the plot
@@ -1268,12 +1314,64 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
         },
         
-        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-phrase density/connectivity translations and {} templates
-        # Helper method to generate network statistics
+        # Group names that own a row in the statistics table: the declared levels of the group
+        # variable, which jamovi knows before any row of data arrives. NULL without a group.
+        .groupLevels = function() {
+            group_var <- self$options$group
+            if (is.null(group_var) || !group_var %in% names(self$data)) return(NULL)
+            lv <- as.character(levels(self$data[[group_var]]))
+            sort(lv[!is.na(lv) & nzchar(trimws(lv))])
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the statistics are a native table, laid
+        #   out in .init() and filled in .run(). `groups`: one row per name, NULL for no group rows.
+        .layoutStatsRows = function(groups) {
+            table <- self$results$networkStats
+            has_weight <- !is.null(self$options$weight)
+            rows <- c(
+                nodes = .("Number of Nodes"),
+                edges = .("Number of Edges"),
+                pairs = .("Distinct Node Pairs"),
+                density = .("Network Density"),
+                connected = .("Is Connected"),
+                if (has_weight) c(weighted = if (identical(self$options$weightMode, "distance"))
+                    .("Largest Summed Edge Distance") else .("Highest Weighted Strength")),
+                degree = if (has_weight && identical(self$options$weightMode, "distance"))
+                    .("Most Connected (Unweighted)") else .("Highest Degree"),
+                betweenness = .("Highest Betweenness")
+            )
+            if (!is.null(groups)) {
+                rows <- c(rows,
+                    stats::setNames(
+                        vapply(groups, function(g)
+                            .fmt(.("Nodes in Group '{group}'"), group = .safeCellText(g)), ""),
+                        if (length(groups)) paste0("group:", groups)),
+                    ungrouped = .("Nodes Without a Group Label"))
+            }
+            if (!identical(unlist(table$rowKeys), names(rows))) {
+                .deleteTableRows(table)
+                for (key in names(rows))
+                    table$addRow(rowKey = key, values = list(count = "", value = "", details = ""))
+            }
+            for (key in names(rows))
+                table$setRow(rowKey = key, values = list(measure = rows[[key]]))
+        },
+
+        # Fill the result cells of one statistics row; anything not given is blank.
+        .setStatsRow = function(key, count = "", value = "", details = "") {
+            self$results$networkStats$setRow(rowKey = key, values = list(
+                count = count, value = value, details = .safeCellText(details)))
+        },
+
+        # Helper method to generate network statistics (table and its interpretation)
         .generateNetworkStats = function(network_data) {
-            g <- network_data$g
-            
-            # Basic network metrics with clinical interpretations
+            node_groups <- network_data$node_groups
+            group_counts <- table(node_groups, useNA = "no")
+            groups <- if (!is.null(node_groups)) sort(union(private$.groupLevels(), names(group_counts)))
+            private$.layoutStatsRows(groups)
+
+            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-phrase density/connectivity
+            #   translations and {} templates
             density_phrase <- if (network_data$density > 0.5) {
                 .("highly connected")
             } else if (network_data$density > 0.2) {
@@ -1281,10 +1379,41 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 .("sparsely connected")
             }
+            private$.setStatsRow("nodes", count = network_data$n_nodes)
+            private$.setStatsRow("edges", count = network_data$n_edges)
+            private$.setStatsRow("pairs", count = network_data$n_edges_distinct,
+                details = if (network_data$n_edges_distinct != network_data$n_edges)
+                    .("Density is computed on the distinct pairs") else "")
+            private$.setStatsRow("density", value = network_data$density, details = density_phrase)
+            private$.setStatsRow("connected", details = private$.connectivityStatus(network_data$g))
+
+            if (!is.null(node_groups)) {
+                for (g in groups) {
+                    n <- if (g %in% names(group_counts)) as.integer(group_counts[[g]]) else 0L
+                    private$.setStatsRow(paste0("group:", g), count = n,
+                        details = if (n == 0L) .("No node was assigned to this group") else "")
+                }
+                private$.setStatsRow("ungrouped", count = sum(is.na(node_groups)))
+            }
+
+            overview <- c(
+                paste0("<p>", .fmt(
+                    .("<strong>Network Overview:</strong> This network contains {nodes} entities with {edges} relationships, and is {connectivity} (density = {density})."),
+                    nodes = network_data$n_nodes,
+                    edges = network_data$n_edges,
+                    connectivity = density_phrase,
+                    density = sprintf("%.3f", network_data$density)
+                ), "</p>"),
+                .("<p>Density is the proportion of distinct possible edges observed. It does not establish shared biological pathways, causation, or clinical importance.</p>")
+            )
+            self$results$networkInterpretation$setContent(paste(
+                c(overview, private$.centralityStats(network_data)), collapse = "\n"))
+        },
+
+        .connectivityStatus = function(g) {
             is_weak_conn <- igraph::is_connected(g, mode = "weak")
-            connectivity_status <- if (isTRUE(self$options$directed)) {
-                is_strong_conn <- igraph::is_connected(g, mode = "strong")
-                if (is_strong_conn) {
+            if (isTRUE(self$options$directed)) {
+                if (igraph::is_connected(g, mode = "strong")) {
                     .("Yes (strongly connected directed network)")
                 } else if (is_weak_conn) {
                     .("Yes (weakly connected only; not strongly connected along edge directions)")
@@ -1296,218 +1425,118 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 .("No (network with isolated components)")
             }
-            
-            stats_text <- paste(
-                .("<h3> Network Statistics</h3>"),
-                .("<h4>Basic Metrics:</h4>"),
-                "<ul>",
-                paste0("<li>", .fmt(.("<strong>Number of Nodes:</strong> {n}"), n = network_data$n_nodes), "</li>"),
-                if (!is.null(network_data$n_edges_distinct) &&
-                    network_data$n_edges_distinct != network_data$n_edges) {
-                    sprintf(.("<li><strong>Number of Edges:</strong> %d (%d distinct node pairs; density below is computed on the distinct pairs)</li>"),
-                            network_data$n_edges, network_data$n_edges_distinct)
+        },
+
+        # Fill the centrality rows and return their interpretation (Html paragraphs).
+        .centralityStats = function(network_data) {
+            private$.checkpoint(flush = FALSE)  # Before expensive centrality calculations
+
+            has_weights <- isTRUE(network_data$has_weight_var)
+            is_dir <- isTRUE(self$options$directed)
+            link_label <- if (is_dir) .("total connections, in + out") else .("connections")
+
+            if (has_weights) {
+                strength <- identical(self$options$weightMode, "strength")
+                betweenness <- private$.weightedBetweenness(network_data$g, strength)
+                degree_label <- if (strength) {
+                    if (is_dir) .("total weighted strength, in + out") else .("weighted strength")
                 } else {
-                    sprintf(.("<li><strong>Number of Edges:</strong> %d</li>"), network_data$n_edges)
-                },
-                paste0("<li>", .fmt(
-                    .("<strong>Network Density:</strong> {density} ({phrase})"),
-                    density = round(network_data$density, 4),
-                    phrase = density_phrase
-                ), "</li>"),
-                paste0("<li>", .fmt(
-                    .("<strong>Is Connected:</strong> {status}"),
-                    status = connectivity_status
-                ), "</li>"),
-                "</ul>",
-                sep = "\n"
-            )
-            
-            # Add clinical interpretation summary
-            clinical_summary <- paste(
-                .("<h4> Clinical Interpretation:</h4>"),
-                "<div style='background-color: rgba(33, 152, 255, 0.07); padding: 10px; margin: 10px 0; border-left: 4px solid #4CAF50; color: inherit;'>",
-                paste0("<p>", .fmt(
-                    .("<strong>Network Overview:</strong> This network contains {nodes} entities with {edges} relationships, and is {connectivity} (density = {density})."),
-                    nodes = network_data$n_nodes,
-                    edges = network_data$n_edges,
-                    connectivity = density_phrase,
-                    density = sprintf("%.3f", network_data$density)
-                ), "</p>"),
-                .("<p>Density is the proportion of distinct possible edges observed. It does not establish shared biological pathways, causation, or clinical importance.</p>"),
-                "</div>",
-                sep = "\n"
-            )
-            
-            stats_text <- paste(stats_text, clinical_summary, sep = "\n")
-            
-            # Centrality measures with clinical context
-            if (network_data$n_nodes > 1) {
-                private$.checkpoint(flush = FALSE)  # Before expensive centrality calculations
+                    if (is_dir) .("total weighted distance, in + out") else .("weighted distance")
+                }
+            } else {
+                # Unweighted network: pass weights = NA explicitly so E(g)$weight
+                # can never be read implicitly by igraph::betweenness().
+                betweenness <- igraph::betweenness(network_data$g, weights = NA)
+                degree_label <- link_label
+            }
 
-                has_weights <- isTRUE(network_data$has_weight_var)
-                is_dir <- isTRUE(self$options$directed)
+            # HANDLE DISCONNECTED GRAPHS: Filter out Inf/NA values
+            betweenness[is.infinite(betweenness) | is.na(betweenness)] <- 0
 
-                if (has_weights) {
-                    strength <- identical(self$options$weightMode, "strength")
-                    betweenness <- private$.weightedBetweenness(g, strength)
-                    degree_label <- if (strength) {
-                        if (is_dir) .("total weighted strength, in + out") else .("weighted strength")
+            if (!all(is.finite(network_data$degrees))) {
+                private$.addNotice("STRONG_WARNING", .("Centrality Not Available"),
+                    .("Could not calculate valid centrality measures. Network may be too disconnected or contain invalid data."))
+                for (key in c(if (has_weights) "weighted", "degree", "betweenness"))
+                    private$.setStatsRow(key, details = .("Not available"))
+                return(character())
+            }
+
+            # Key nodes (tie-aware & row-order-invariant)
+            top_deg <- private$.getTopNodes(network_data$degrees, network_data)
+            top_btw <- private$.getTopNodes(betweenness, network_data)
+            top_unw <- if (has_weights)
+                private$.getTopNodes(network_data$degrees_unweighted, network_data) else NULL
+            node_unit <- function(top, unit)
+                .pasteT(.("{node} ({unit})"), node = top$display, unit = unit)
+
+            if (has_weights)
+                private$.setStatsRow("weighted", value = top_deg$max_val,
+                                     details = node_unit(top_deg, degree_label))
+            top_links <- if (has_weights) top_unw else top_deg
+            private$.setStatsRow("degree", count = as.integer(round(top_links$max_val)),
+                                 details = node_unit(top_links, link_label))
+            private$.setStatsRow("betweenness", value = top_btw$max_val,
+                details = if (top_btw$max_val > 0) top_btw$display
+                          else .("none (no node lies on a shortest path between two others)"))
+
+            private$.interpretCentrality(top_deg, top_btw, top_unw, degree_label)
+        },
+
+        # Key players and bridges in words (distance-aware & tie-aware)
+        .interpretCentrality = function(top_deg, top_btw, top_unw, degree_label) {
+            has_weights <- !is.null(top_unw)
+            is_distance_mode <- has_weights && identical(self$options$weightMode, "distance")
+            highest_degree_node <- top_deg$display
+            highest_betweenness_node <- top_btw$display
+            max_betweenness <- top_btw$max_val
+            deg_val_fmt <- if (has_weights) sprintf("%.4g", top_deg$max_val) else sprintf("%.0f", top_deg$max_val)
+            same_top_set <- identical(top_btw$labels, top_deg$labels)
+
+            c(
+                if (is_distance_mode) {
+                    unw_clause <- if (!is.null(top_unw)) {
+                        if (top_unw$n_tied > 1L) {
+                            paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), %s have the most connections (%.0f)."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val))
+                        } else {
+                            paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' has the most connections (%.0f)."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val))
+                        }
+                    } else ""
+                    if (top_deg$n_tied > 1L) {
+                        paste0("<p>", sprintf(.("<strong>Key Players:</strong> %s have the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
+                                htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                     } else {
-                        if (is_dir) .("total weighted distance, in + out") else .("weighted distance")
+                        paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
+                                htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                     }
                 } else {
-                    # Unweighted network: pass weights = NA explicitly so E(g)$weight
-                    # can never be read implicitly by igraph::betweenness().
-                    betweenness <- igraph::betweenness(g, weights = NA)
-                    degree_label <- if (is_dir) .("total connections, in + out") else .("connections")
-                }
-
-                # HANDLE DISCONNECTED GRAPHS: Filter out Inf/NA values
-                betweenness[is.infinite(betweenness) | is.na(betweenness)] <- 0
-
-                # Get key nodes for clinical interpretation (tie-aware & row-order-invariant)
-                valid_degrees <- network_data$degrees[is.finite(network_data$degrees) & !is.na(network_data$degrees)]
-                valid_betweenness <- betweenness[is.finite(betweenness) & !is.na(betweenness)]
-
-                if (length(valid_degrees) > 0 && length(valid_betweenness) > 0) {
-                    top_deg <- private$.getTopNodes(network_data$degrees, network_data)
-                    top_btw <- private$.getTopNodes(betweenness, network_data)
-                    highest_degree_node <- top_deg$display
-                    highest_betweenness_node <- top_btw$display
-                    max_degree <- top_deg$max_val
-                    max_betweenness <- top_btw$max_val
+                    if (top_deg$n_tied > 1L) {
+                        sprintf(.("<p><strong>Key Players:</strong> %s have the largest summed edge metric (%s %s).</p>"),
+                                htmltools::htmlEscape(highest_degree_node), deg_val_fmt, degree_label)
+                    } else {
+                        sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge metric (%s %s).</p>"),
+                                htmltools::htmlEscape(highest_degree_node), deg_val_fmt, degree_label)
+                    }
+                },
+                if (max_betweenness == 0) {
+                    .("<p><strong>Bridging:</strong> Betweenness is zero for every node, so no entity acts as a bridge here: each pair of connected entities is already joined by its own shortest path.</p>")
+                } else if (is_distance_mode) {
+                    sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality (%.2f) along shortest-distance paths. This describes the chosen distance model.</p>"),
+                            htmltools::htmlEscape(highest_betweenness_node), max_betweenness)
+                } else if (!same_top_set) {
+                    sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality under the selected path costs. This alone cannot establish a bottleneck.</p>"),
+                            htmltools::htmlEscape(highest_betweenness_node))
+                } else if (has_weights) {
+                    .("<p><strong>Strength and betweenness:</strong> The same nodes lead both measures. Degree counts incident links separately.</p>")
+                } else if (top_deg$n_tied > 1L) {
+                    .("<p><strong> Central Hub:</strong> The same tied entities serve as both the most connected nodes and the main bridges in the network.</p>")
                 } else {
-                    # Fallback if no valid centrality values
-                    stats_text <- paste(stats_text,
-                        "<div style='background-color: rgba(216, 33, 50, 0.18); padding: 8px; margin: 8px 0; border-left: 4px solid #dc3545; color: inherit;'>",
-                        .("<p><strong> Error:</strong> Could not calculate valid centrality measures. Network may be too disconnected or contain invalid data.</p>"),
-                        "</div>",
-                        sep = "\n"
-                    )
-                    self$results$networkStats$setContent(stats_text)
-                    return()
+                    .("<p><strong> Central Hub:</strong> The same entity serves as both the most connected node and the main bridge in the network.</p>")
                 }
-
-                is_distance_mode <- has_weights && identical(self$options$weightMode, "distance")
-                top_unw <- if (has_weights)
-                    private$.getTopNodes(network_data$degrees_unweighted, network_data) else NULL
-                metric_title <- if (is_distance_mode) .("Largest Summed Edge Distance:")
-                    else if (has_weights) .("Highest Weighted Strength:")
-                    else .("Highest Degree:")
-
-                stats_text <- paste(stats_text,
-                    .("<h4>Centrality Measures:</h4>"),
-                    "<ul>",
-                    paste0("<li><strong>", metric_title, "</strong> ",
-                        htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = highest_degree_node,
-                            value = signif(max_degree, 4), unit = degree_label)), "</li>"),
-                    if (!is.null(top_unw)) {
-                        unw_lbl <- if (is_dir) .("total connections, in + out") else .("connections")
-                        degree_title <- if (is_distance_mode) .("Most Connected (Unweighted):")
-                                        else .("Highest Degree:")
-                        paste0("<li><strong>", degree_title, "</strong> ",
-                            htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = top_unw$display,
-                                value = round(top_unw$max_val, 0), unit = unw_lbl)), "</li>")
-                    } else {
-                        ""
-                    },
-                    if (max_betweenness > 0) {
-                        paste0("<li><strong>", .("Highest Betweenness:"), "</strong> ",
-                            htmltools::htmlEscape(.pasteT(.("{node} ({value})"), node = highest_betweenness_node,
-                                value = round(max_betweenness, 2))), "</li>")
-                    } else {
-                        paste0("<li><strong>", .("Highest Betweenness:"), "</strong> ",
-                            .("none (no node lies on a shortest path between two others)"), "</li>")
-                    },
-                    "</ul>",
-                    sep = "\n"
-                )
-
-                # Add centrality interpretation (distance-aware & tie-aware)
-                deg_val_fmt <- if (has_weights) sprintf("%.4g", max_degree) else sprintf("%.0f", max_degree)
-                same_top_set <- identical(top_btw$labels, top_deg$labels)
-
-                centrality_interp <- paste(
-                    "<div style='background-color: rgba(255, 88, 88, 0.06); padding: 8px; margin: 8px 0; border-left: 4px solid #FF6B6B; color: inherit;'>",
-                    if (is_distance_mode) {
-                        unw_clause <- if (!is.null(top_unw)) {
-                            if (top_unw$n_tied > 1L) {
-                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), %s have the most connections (%.0f)."),
-                                        htmltools::htmlEscape(top_unw$display), top_unw$max_val))
-                            } else {
-                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' has the most connections (%.0f)."),
-                                        htmltools::htmlEscape(top_unw$display), top_unw$max_val))
-                            }
-                        } else ""
-                        if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> %s have the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
-                        } else {
-                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). The sum depends on both link count and length. It cannot establish how far a node is from others along shortest paths."),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
-                        }
-                    } else {
-                        if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Players:</strong> %s have the largest summed edge metric (%s %s).</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, degree_label)
-                        } else {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge metric (%s %s).</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, degree_label)
-                        }
-                    },
-                    if (max_betweenness == 0) {
-                        .("<p><strong>Bridging:</strong> Betweenness is zero for every node, so no entity acts as a bridge here: each pair of connected entities is already joined by its own shortest path.</p>")
-                    } else if (is_distance_mode) {
-                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality (%.2f) along shortest-distance paths. This describes the chosen distance model.</p>"),
-                                htmltools::htmlEscape(highest_betweenness_node), max_betweenness)
-                    } else if (!same_top_set) {
-                        sprintf(.("<p><strong> Bridge Entity:</strong> '%s' has the highest betweenness centrality under the selected path costs. This alone cannot establish a bottleneck.</p>"),
-                                htmltools::htmlEscape(highest_betweenness_node))
-                    } else if (has_weights) {
-                        .("<p><strong>Strength and betweenness:</strong> The same nodes lead both measures. Degree counts incident links separately.</p>")
-                    } else if (top_deg$n_tied > 1L) {
-                        .("<p><strong> Central Hub:</strong> The same tied entities serve as both the most connected nodes and the main bridges in the network.</p>")
-                    } else {
-                        .("<p><strong> Central Hub:</strong> The same entity serves as both the most connected node and the main bridge in the network.</p>")
-                    },
-                    "</div>",
-                    sep = "\n"
-                )
-
-                stats_text <- paste(stats_text, centrality_interp, sep = "\n")
-            }
-
-            # NODE-LEVEL Group statistics if available
-            if (!is.null(network_data$node_groups)) {
-                # library-audit 2026-09-16 jjstatsplot [LOW] DONE: whole-sentence .fmt() template, no spliced .("nodes") fragment
-                # Count nodes per group (not edges)
-                group_counts <- table(network_data$node_groups, useNA = "no")
-                n_ungrouped <- sum(is.na(network_data$node_groups))
-                group_items <- vapply(seq_along(group_counts), function(i) {
-                    paste0("<li>", .fmt(
-                        .("<strong>{group}:</strong> {n} nodes"),
-                        group = htmltools::htmlEscape(names(group_counts)[i]),
-                        n = as.integer(group_counts[i])
-                    ), "</li>")
-                }, character(1))
-                if (n_ungrouped > 0L) {
-                    group_items <- c(group_items, paste0("<li>", .fmt(
-                        .("<strong>Ungrouped (missing):</strong> {n} nodes"),
-                        n = n_ungrouped
-                    ), "</li>"))
-                }
-                stats_text <- paste(stats_text,
-                    .("<h4>Group Distribution (Node Counts):</h4>"),
-                    "<ul>",
-                    paste(group_items, collapse = ""),
-                    "</ul>",
-                    sep = "\n"
-                )
-            }
-            
-            self$results$networkStats$setContent(stats_text)
+            )
         },
-        
+
         # Helper method to create assumptions and guidelines
         .createAssumptions = function() {
             assumptions <- paste(

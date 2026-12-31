@@ -44,16 +44,6 @@ val_pairwise_tbl <- function(html) {
   val_parse_table(tbls[2])
 }
 
-val_outliers_list <- function(html) {
-  lis <- regmatches(html, gregexpr("<li>.*?</li>", html, perl = TRUE))[[1]]
-  res <- list()
-  for (li in lis) {
-    parts <- strsplit(val_strip_html(li), ":", fixed = TRUE)[[1]]
-    if (length(parts) >= 2) res[[trimws(parts[1])]] <- trimws(paste(parts[-1], collapse = ":"))
-  }
-  res
-}
-
 # ---- LIVE TESTS: Verified PASS claims ----------------------------------------
 
 # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: raincloud statistics, normality, comparison, and pairwise outputs are now native Tables with unrounded numeric values
@@ -96,22 +86,22 @@ test_that("C14-C16: Outlier detection exact boundaries for IQR, Z-score, and Mod
   d_iqr_gt <- data.frame(y = c(0, 10, 10, 15, 15, 15, 20, 20, 35.01), g = factor(rep("G", 9)))
   r_eq <- ClinicoPath::raincloud(data = d_iqr_eq, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "iqr")
   r_gt <- ClinicoPath::raincloud(data = d_iqr_gt, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "iqr")
-  expect_equal(val_outliers_list(r_eq$outliers$content)[["G"]], "0 outliers detected")
-  expect_equal(val_outliers_list(r_gt$outliers$content)[["G"]], "1 outliers detected")
+  expect_equal(.jj_outliers(r_eq)[["G"]], 0L)
+  expect_equal(.jj_outliers(r_gt)[["G"]], 1L)
 
   d_z1 <- data.frame(y = c(rep(0, 10), 100), g = factor(rep("G", 11)))
   d_z0 <- data.frame(y = c(rep(0, 9),  100), g = factor(rep("G", 10)))
   r_z1 <- ClinicoPath::raincloud(data = d_z1, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "zscore")
   r_z0 <- ClinicoPath::raincloud(data = d_z0, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "zscore")
-  expect_equal(val_outliers_list(r_z1$outliers$content)[["G"]], "1 outliers detected")
-  expect_equal(val_outliers_list(r_z0$outliers$content)[["G"]], "0 outliers detected")
+  expect_equal(.jj_outliers(r_z1)[["G"]], 1L)
+  expect_equal(.jj_outliers(r_z0)[["G"]], 0L)
 
   d_mz1 <- data.frame(y = c(1, 2, 3, 4, 5, 6, 7, 8, 25), g = factor(rep("G", 9)))
   d_mz0 <- data.frame(y = c(1, 2, 3, 4, 5, 6, 7, 8, 15), g = factor(rep("G", 9)))
   r_mz1 <- ClinicoPath::raincloud(data = d_mz1, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "modified_zscore")
   r_mz0 <- ClinicoPath::raincloud(data = d_mz0, dep_var = "y", group_var = "g", show_outliers = TRUE, outlier_method = "modified_zscore")
-  expect_equal(val_outliers_list(r_mz1$outliers$content)[["G"]], "1 outliers detected")
-  expect_equal(val_outliers_list(r_mz0$outliers$content)[["G"]], "0 outliers detected")
+  expect_equal(.jj_outliers(r_mz1)[["G"]], 1L)
+  expect_equal(.jj_outliers(r_mz0)[["G"]], 0L)
 })
 
 test_that("C19-C21: Welch t-test, unpooled Cohen's d, and Wilcoxon match closed-form oracles", {
@@ -313,7 +303,7 @@ test_that("C02: Data summary does not double-count non-finite values in removed-
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g")
   txt <- val_strip_html(res$todo$content)
   m_rem <- as.integer(sub(".*removed ([0-9]+) with missing values.*", "\\1", txt))
-  m_fur <- as.integer(sub(".*\\(([0-9]+) further row\\(s\\) removed.*", "\\1", txt))
+  m_fur <- as.integer(sub(".*?([0-9]+) further row\\(s\\) were removed.*", "\\1", .native_notice_text(res)))
   expect_equal(m_rem + m_fur, 2L)
 })
 
@@ -390,5 +380,5 @@ test_that("AUD-raincloud-03: Plot outlier flags stay consistent with Outlier Ana
   pt_layers <- which(vapply(captured$layers, function(l) inherits(l$geom, "GeomPoint"), logical(1)))
   gb <- ggplot2::ggplot_build(captured)
   expect_equal(sum(vapply(pt_layers, function(i) nrow(gb$data[[i]]), integer(1))), 1L)
-  expect_equal(val_outliers_list(a$results$outliers$content)[["G"]], "1 outliers detected")
+  expect_equal(.jj_outliers(a$results)[["G"]], 1L)
 })

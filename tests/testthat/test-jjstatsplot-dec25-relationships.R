@@ -53,7 +53,7 @@ test_that("a rejected correlation matrix update leaves the old results in place"
     options = opts$new(dep = c("sparse", "y"), showexplanations = TRUE), data = d
   )
   expect_error(fresh$run(), "qualify")
-  expect_equal(fresh$results$table$rowCount, 0L)
+  expect_true(all(is.na(fresh$results$table$asDF$r)))   # laid-out row, nothing in it
   expect_false(any(nzchar(gsub("<[^>]+>", "", panels(fresh$results)))))
   expect_false(grepl("Computed", dec25_rel_notices(fresh$results)))
   change("x")

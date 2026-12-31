@@ -89,13 +89,13 @@ options:
       title: 'Type of statistic'
       type: List
       options:
-        - title: Parametric
+        - title: Pearson (parametric)
           name: parametric
-        - title: Nonparametric
+        - title: Spearman (nonparametric)
           name: nonparametric
-        - title: Robust
+        - title: Winsorized Pearson (robust)
           name: robust
-        - title: Bayes
+        - title: Bayesian Pearson
           name: bayes
       default: parametric
       description:
@@ -182,9 +182,9 @@ options:
           name: hommel
         - title: Bonferroni
           name: bonferroni
-        - title: BH (FDR)
+        - title: Benjamini-Hochberg (BH)
           name: BH
-        - title: BY
+        - title: Benjamini-Yekutieli (BY)
           name: BY
       default: holm
       description:
@@ -251,7 +251,7 @@ options:
             Color for high (positive) correlation values.
 
     - name: originaltheme
-      title: Original ggstatsplot theme
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:

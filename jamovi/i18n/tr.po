@@ -9309,9 +9309,9 @@ msgstr ""
 
 #: R/jjbarstats.b.R
 msgid ""
-"%.2f (small), %.2f (medium), %.2f (large); Cohen's cut-offs divided by the "
+"%.2f (small), %.2f (medium), %.2f (large); Cohen's cutoffs divided by the "
 "square root of min(rows, columns) - 1 = %d"
-msgstr ""
+msgstr "%.2f (küçük), %.2f (orta), %.2f (büyük); Cohen'in eşik değerlerinin min(satır, sütun) - 1 = %d sayısının kareköküne bölünmüş hâli"
 
 #: R/agreement.b.R
 msgid ""
@@ -41458,7 +41458,7 @@ msgstr "Bayes faktörü alt yazısı"
 
 #: jjscatterstats/options/bfmessage.title
 msgid "Bayes factor for the null (BF01)"
-msgstr ""
+msgstr "Yokluk hipotezi lehine Bayes faktörü (BF01)"
 
 #: R/jjridges.b.R
 msgid ""
@@ -98330,8 +98330,8 @@ msgid ""
 msgstr ""
 
 #: R/jjhistostats.b.R
-msgid "For biomarker data, evaluate reference ranges and clinical cut-offs."
-msgstr ""
+msgid "For biomarker data, evaluate reference ranges and clinical cutoffs."
+msgstr "Biyobelirteç verilerinde referans aralıklarını ve klinik eşik değerleri değerlendirin."
 
 #: R/nogoldstandard.b.R
 msgid ""
@@ -203381,8 +203381,8 @@ msgid ""
 "Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to "
 "0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very "
 "strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> ≥ 3; "
-"Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."
-msgstr ""
+"Jeffreys, 1961) are descriptive conventions, not clinical decision cutoffs."
+msgstr "Güç etiketleri Mukaka'ya (2012) göredir: |r| 0.30'un altında ihmal edilebilir, 0.30-0.50 zayıf, 0.50-0.70 orta, 0.70-0.90 güçlü, 0.90 ve üzeri çok güçlü. Bu aralıklar ve Bayes faktörü eşikleri (BF<sub>10</sub> ≥ 3; Jeffreys, 1961) tanımlayıcı kabullerdir; klinik karar eşikleri değildir."
 
 #: bayesiandiagnostic/results/diagnosticOddsRatio.columns.title
 msgid "Strength of Evidence"
@@ -256659,3 +256659,222 @@ msgstr "Stil Grupları: Ayrışma ve Küme Kalitesi"
 #: pathagreement/results/styleGroupSummary.columns.title
 msgid "Within-Group Agreement"
 msgstr "Grup İçi Uyum"
+
+msgid "{excluded} of {total} observations ({pct}%) were excluded because the subject ID, group or outcome value was missing."
+msgstr "{total} gözlemden {excluded} tanesi (%{pct}), olgu kimliği, grup veya sonuç değeri eksik olduğu için analiz dışı bırakıldı."
+
+msgid "This group has no usable values."
+msgstr "Bu grupta kullanılabilir değer yok."
+
+msgid "At least one of these two groups has no usable values."
+msgstr "Bu iki gruptan en az birinde kullanılabilir değer yok."
+
+msgid "The pairwise comparisons could not be computed for this data."
+msgstr "İkili karşılaştırmalar bu veri için hesaplanamadı."
+
+msgid "Only two groups have data, so the group comparison test is the only comparison and no separate pairwise test was run."
+msgstr "Yalnızca iki grupta veri var; bu nedenle grup karşılaştırma testi tek karşılaştırmadır ve ayrı bir ikili test yapılmadı."
+
+msgid "Hull concavity (1-20, lower values follow the points more closely)"
+msgstr "Zarf içbükeyliği (1-20, küçük değerler noktaları daha yakından izler)"
+
+msgid "Hull transparency (0 = invisible, 1 = solid)"
+msgstr "Zarf saydamlığı (0 = görünmez, 1 = opak)"
+
+msgid "Hull boundary expansion (0-1, larger = more padding)"
+msgstr "Zarf sınırı genişletme (0-1, büyük değer = daha fazla boşluk)"
+
+msgid "Point size (0.5-10)"
+msgstr "Nokta boyutu (0.5-10)"
+
+msgid "Point transparency (0 = invisible, 1 = solid)"
+msgstr "Nokta saydamlığı (0 = görünmez, 1 = opak)"
+
+msgid "Colors and theme"
+msgstr "Renkler ve tema"
+
+msgid "Plot title (leave empty for default)"
+msgstr "Grafik başlığı (varsayılan için boş bırakın)"
+
+msgid "X-axis label (leave empty for variable name)"
+msgstr "X ekseni etiketi (değişken adı için boş bırakın)"
+
+msgid "Y-axis label (leave empty for variable name)"
+msgstr "Y ekseni etiketi (değişken adı için boş bırakın)"
+
+msgid "'Equal variances' is enabled despite significant variance heterogeneity (Brown-Forsythe test); untick 'Equal variances' to use Welch's test: {items}."
+msgstr "Anlamlı varyans heterojenliğine rağmen (Brown-Forsythe testi) 'Eşit varyanslar' seçili; Welch testini kullanmak için 'Eşit varyanslar' seçimini kaldırın: {items}."
+
+msgid "Benjamini-Hochberg correction for {n} dependent variables: find the largest rank i whose p-value is at most (i/{n}) × 0.05 and treat the endpoints up to that rank as discoveries. The plot subtitles themselves are not adjusted."
+msgstr "{n} bağımlı değişken için Benjamini-Hochberg düzeltmesi: p-değeri en fazla (i/{n}) × 0.05 olan en büyük i sırasını bulun ve bu sıraya kadar olan sonlanımları keşif olarak kabul edin. Grafik alt başlıklarındaki değerler düzeltilmemiştir."
+
+msgid "Bonferroni correction for {n} dependent variables: compare each p-value in the plot subtitles with {adj} instead of 0.05. The plot subtitles themselves are not adjusted."
+msgstr "{n} bağımlı değişken için Bonferroni düzeltmesi: grafik alt başlıklarındaki her p-değerini 0.05 yerine {adj} ile karşılaştırın. Grafik alt başlıklarındaki değerler düzeltilmemiştir."
+
+msgid "Holm correction for {n} dependent variables: compare the smallest p-value with {first}, the second smallest with {second}, and so on, and stop at the first one that exceeds its threshold. The plot subtitles themselves are not adjusted."
+msgstr "{n} bağımlı değişken için Holm düzeltmesi: en küçük p-değerini {first}, ikinci en küçüğü {second} ile karşılaştırarak devam edin ve eşiğini aşan ilk değerde durun. Grafik alt başlıklarındaki değerler düzeltilmemiştir."
+
+msgid "Fewer than 3 valid observations: {items}."
+msgstr "Geçerli gözlem sayısı 3'ten az: {items}."
+
+msgid "Groups with zero variance (all values are identical); parametric normality and variance assumptions are violated: {items}."
+msgstr "Varyansı sıfır olan gruplar (tüm değerler aynı); parametrik normallik ve varyans varsayımları ihlal ediliyor: {items}."
+
+msgid "Large samples show substantial non-normality. Visual inspection or a robust/nonparametric approach is recommended: {items}."
+msgstr "Büyük örneklemlerde normallikten belirgin sapma var. Görsel inceleme veya sağlam/parametrik olmayan bir yaklaşım önerilir: {items}."
+
+msgid "No test statistic is displayed: the Bayesian test could not be computed for this data, so the plot subtitle is empty (see the message above the results)."
+msgstr "Test istatistiği gösterilmiyor: bu veri için Bayesyen test hesaplanamadığından grafik alt başlığı boş (sonuçların üstündeki iletiye bakın)."
+
+msgid "No test statistic is displayed: the plot subtitle could not be computed for this data (see the message above the results)."
+msgstr "Test istatistiği gösterilmiyor: bu veri için grafik alt başlığı hesaplanamadı (sonuçların üstündeki iletiye bakın)."
+
+msgid "{method} (could not be computed for this data; see the message above the results)"
+msgstr "{method} (bu veri için hesaplanamadı; sonuçların üstündeki iletiye bakın)"
+
+msgid "No variation (all values are identical): {items}."
+msgstr "Değişkenlik yok (tüm değerler aynı): {items}."
+
+msgid "Non-normal distributions detected (Shapiro-Wilk, consider nonparametric or robust approach): {items}."
+msgstr "Normal olmayan dağılımlar saptandı (Shapiro-Wilk, parametrik olmayan veya sağlam bir yaklaşımı değerlendirin): {items}."
+
+msgid "Potential outliers detected within groups: {items}."
+msgstr "Gruplar içinde olası aykırı değerler saptandı: {items}."
+
+msgid "Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming: {items}."
+msgstr "%20 budamadan sonra gerekli bir Winsorize varyans sıfır veya tanımsız olduğundan sağlam karşılaştırmalar yapılamıyor: {items}."
+
+msgid "The smallest group has fewer than 3 observations (recommend ≥3): {items}."
+msgstr "En küçük grupta 3'ten az gözlem var (önerilen ≥3): {items}."
+
+msgid "Variances differ significantly between groups (Unequal variances: Brown-Forsythe test, i.e. median-centered Levene): {items}."
+msgstr "Varyanslar gruplar arasında anlamlı olarak farklı (Eşit olmayan varyanslar: Brown-Forsythe testi, yani medyan merkezli Levene): {items}."
+
+msgid "You are evaluating {n} dependent variables simultaneously. Each plot reports its own Bayes factor (log_e BF_01) and posterior credible interval under an independent prior; consider prior calibration on model probabilities when interpreting evidence across multiple endpoints."
+msgstr "Aynı anda {n} bağımlı değişkeni değerlendiriyorsunuz. Her grafik bağımsız bir önsel dağılım altında kendi Bayes faktörünü (log_e BF_01) ve sonsal inanılırlık aralığını raporlar; birden fazla sonlanımda kanıtları yorumlarken model olasılıklarında önsel kalibrasyonu göz önünde bulundurun."
+
+msgid "{group} (n = {n}, skewness = {skew}, excess kurtosis = {kurt})"
+msgstr "{group} (n = {n}, çarpıklık = {skew}, fazla basıklık = {kurt})"
+
+msgid "{n} dependent variables are tested without correction for multiple endpoints: under independent null hypotheses, the family-wise error rate rises from 5% to approximately {fwer}%. Select a correction method for manual threshold guidance, or interpret unadjusted p-values cautiously as exploratory."
+msgstr "{n} bağımlı değişken, çoklu sonlanım düzeltmesi yapılmadan test ediliyor: bağımsız sıfır hipotezleri altında aile bazlı hata oranı %5'ten yaklaşık %{fwer} düzeyine yükselir. Manuel eşik kılavuzu için bir düzeltme yöntemi seçin veya düzeltilmemiş p-değerlerini keşifsel olarak dikkatle yorumlayın."
+
+msgid "{var}, group '{level}'"
+msgstr "{var}, '{level}' grubu"
+
+msgid "Centrality Not Available"
+msgstr "Merkezilik hesaplanamadı"
+
+msgid "Could not calculate valid centrality measures. Network may be too disconnected or contain invalid data."
+msgstr "Geçerli merkezilik ölçümleri hesaplanamadı. Ağ çok kopuk olabilir veya geçersiz veri içerebilir."
+
+msgid "Density is computed on the distinct pairs"
+msgstr "Yoğunluk, farklı düğüm çiftleri üzerinden hesaplanır"
+
+msgid "Distinct Node Pairs"
+msgstr "Farklı düğüm çiftleri"
+
+msgid "Highest Betweenness"
+msgstr "En yüksek aradalık"
+
+msgid "Highest Degree"
+msgstr "En yüksek derece"
+
+msgid "Highest Weighted Strength"
+msgstr "En yüksek ağırlıklı güç"
+
+msgid "Is Connected"
+msgstr "Bağlantılı mı"
+
+msgid "Largest Summed Edge Distance"
+msgstr "En büyük toplam kenar uzaklığı"
+
+msgid "Most Connected (Unweighted)"
+msgstr "En çok bağlantılı (ağırlıksız)"
+
+msgid "Network Interpretation"
+msgstr "Ağın yorumu"
+
+msgid "No node was assigned to this group"
+msgstr "Bu gruba atanan düğüm yok"
+
+msgid "Nodes Without a Group Label"
+msgstr "Grup etiketi olmayan düğümler"
+
+msgid "Nodes in Group '{group}'"
+msgstr "'{group}' grubundaki düğümler"
+
+msgid "Number of Edges"
+msgstr "Kenar sayısı"
+
+msgid "Number of Nodes"
+msgstr "Düğüm sayısı"
+
+msgid "{node} ({unit})"
+msgstr "{node} ({unit})"
+
+msgid "{n} further row(s) were removed for non-finite or non-numeric values in {var}."
+msgstr "{var} değişkeninde sonlu veya sayısal olmayan değerler nedeniyle {n} satır daha çıkarıldı."
+
+msgid "20%% Winsorization collapsed {vars} to zero variance (common when at least 80%% of observations share one value), so no robust correlations could be computed. Choose Spearman (nonparametric) as the type of statistic instead."
+msgstr "%%20 Winsorize işlemi sonrasında {vars} için varyans sıfıra düştü (gözlemlerin en az %%80'i aynı değeri paylaştığında sık görülür); bu nedenle sağlam korelasyonlar hesaplanamadı. İstatistik türü olarak Spearman (parametrik olmayan) seçin."
+
+msgid "20%% Winsorization collapsed %s to zero variance (common when at least 80%% of observations share one value, e.g., zero-inflated scores). Correlations involving this variable are undefined for the Winsorized Pearson method; consider Spearman (nonparametric) instead."
+msgstr "%%20 Winsorize işlemi sonrasında %s için varyans sıfıra düştü (gözlemlerin en az %%80'i aynı değeri paylaştığında, örneğin çok sayıda sıfır içeren skorlarda sık görülür). Bu değişkeni içeren korelasyonlar Winsorize Pearson yönteminde tanımsızdır; bunun yerine Spearman (parametrik olmayan) yöntemini değerlendirin."
+
+msgid "A single observation drives the Pearson correlation of {pairs}: dropping one point changes r by more than 0.2 or leaves a variable with no variation. Inspect those points on the plot, or use the Winsorized Pearson (robust) or Spearman (nonparametric) correlation, which are far less sensitive to them."
+msgstr "{pairs} için Pearson korelasyonunu tek bir gözlem belirliyor: bir noktanın çıkarılması r değerini 0.2'den fazla değiştiriyor veya bir değişkende değişkenlik bırakmıyor. Bu noktaları grafikte inceleyin veya bunlara çok daha az duyarlı olan Winsorize Pearson (sağlam) ya da Spearman (parametrik olmayan) korelasyonunu kullanın."
+
+msgid "an uncorrected Pearson chi-squared is unreliable at these expected counts. Fisher's exact test on this table gives <strong>%s</strong>; quote that value (or enable 'Statistical results' to display it on the chart)."
+msgstr "düzeltilmemiş Pearson ki-kare testi bu beklenen sayılarda güvenilir değildir. Bu tabloda Fisher kesin testinin sonucu <strong>%s</strong>; bu değeri bildirin (veya grafikte göstermek için 'İstatistiksel sonuçlar' seçeneğini etkinleştirin)."
+
+msgid "Central tendency display (no longer used)"
+msgstr "Merkezi eğilim gösterimi (artık kullanılmıyor)"
+
+msgid "Cramér's V measures how strong the association is on a scale from 0 (none) to 1 (perfect), and its confidence interval shows how loosely this sample pins that value down; switch on 'Statistical results' to display them."
+msgstr "Cramér V, ilişkinin gücünü 0 (yok) ile 1 (tam) arasında ölçer; güven aralığı ise bu örneklemin değeri ne kadar belirsiz tahmin ettiğini gösterir. Bunları görüntülemek için 'İstatistiksel sonuçlar' seçeneğini etkinleştirin."
+
+msgid "Enable 'Statistical results' or 'Assumptions and interpretation' to display the selected effect size or confidence level."
+msgstr "Seçilen etki büyüklüğünü veya güven düzeyini görüntülemek için 'İstatistiksel sonuçlar' ya da 'Varsayımlar ve yorumlama' seçeneğini etkinleştirin."
+
+msgid "False discovery rate (same as Benjamini-Hochberg)"
+msgstr "Yanlış keşif oranı (Benjamini-Hochberg ile aynı)"
+
+msgid "Marginal plot type (this panel only)"
+msgstr "Kenar grafiği türü (yalnızca bu panel)"
+
+msgid "No correlations could be computed for group \"%s\"; its rows are blank."
+msgstr "\"%s\" grubu için korelasyon hesaplanamadı; bu grubun satırları boş."
+
+msgid "Nonparametric (same chi-squared test)"
+msgstr "Parametrik olmayan (aynı ki-kare testi)"
+
+msgid "Robust (same chi-squared test)"
+msgstr "Sağlam (aynı ki-kare testi)"
+
+msgid "Pearson (parametric)"
+msgstr "Pearson (parametrik)"
+
+msgid "Spearman (nonparametric)"
+msgstr "Spearman (parametrik olmayan)"
+
+msgid "Winsorized Pearson (robust)"
+msgstr "Winsorize Pearson (sağlam)"
+
+msgid "Some groups have fewer than 10 observations; estimates may be imprecise and assumptions need careful assessment."
+msgstr "Bazı gruplarda 10'dan az gözlem var; tahminlerin kesinliği düşük olabilir ve varsayımlar dikkatle değerlendirilmelidir."
+
+msgid "Switch on 'Statistical results' to display log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval."
+msgstr "log<sub>e</sub>(BF<sub>01</sub>) değerini ve etki büyüklüğünün sonsal inanılırlık aralığını görüntülemek için 'İstatistiksel sonuçlar' seçeneğini etkinleştirin; negatif değerler ilişkiyi, pozitif değerler bağımsızlığı destekler."
+
+msgid "The faceting variable is the same as the grouping variable, so each panel contains a single group and the groups can no longer be compared side by side."
+msgstr "Panel değişkeni gruplama değişkeniyle aynı; bu nedenle her panelde tek bir grup var ve gruplar yan yana karşılaştırılamıyor."
+
+msgid "The grouping variable has {n} levels. A near-continuous grouping variable yields an unreadable plot and unreliable tests; consider a categorical grouping variable."
+msgstr "Gruplama değişkeninin {n} düzeyi var. Sürekliye yakın bir gruplama değişkeni okunamayan bir grafiğe ve güvenilir olmayan testlere yol açar; kategorik bir gruplama değişkeni kullanmayı değerlendirin."
+
+msgid "The largest group is more than five times the size of the smallest; interpret the comparisons cautiously."
+msgstr "En büyük grup, en küçük grubun beş katından daha büyük; karşılaştırmaları dikkatle yorumlayın."
+
+msgid "Theme: <strong>ggstatsplot theme</strong>"
+msgstr "Tema: <strong>ggstatsplot teması</strong>"

@@ -93,14 +93,26 @@ items:
           title: Kurtosis
           type: number
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: native Table; explanations are notes, not an Html list
     - name: outliers
       title: Outlier Analysis
-      type: Html
+      type: Table
+      rows: 0
       visible: (show_outliers)
       clearWith:
         - dep_var
         - group_var
         - outlier_method
+      columns:
+        - name: group
+          title: Group
+          type: text
+        - name: 'n'
+          title: 'N'
+          type: integer
+        - name: outliers
+          title: Outliers
+          type: integer
 
     # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: native Table with zto,pvalue formatting; no HTML <table> markup
     - name: normality

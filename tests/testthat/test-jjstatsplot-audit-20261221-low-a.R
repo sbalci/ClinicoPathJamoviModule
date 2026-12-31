@@ -128,12 +128,13 @@ test_that("jjarcdiagram: a failed plot raises on the plot instead of a lost noti
   expect_error(priv$.plot(a$results$plot), "arc diagram could not be created: boom", fixed = TRUE)
 })
 
-test_that("jjarcdiagram: centrality values are one translatable '{node} ({value} {unit})' string", {
+test_that("jjarcdiagram: the highest degree names its node and unit without a stray space", {
   d <- data.frame(source = c("a", "a", "a", "b"), target = c("b", "c", "d", "c"))
   a <- run_analysis("jjarcdiagram", d, source = "source", target = "target", showStats = TRUE)
-  s <- a$results$networkStats$content
-  expect_match(s, "<strong>Highest Degree:</strong> a (3 connections)", fixed = TRUE)
-  expect_false(grepl("( ", s, fixed = TRUE))
+  cell <- function(col) a$results$networkStats$getCell(rowKey = "degree", col = col)$value
+  expect_equal(cell("count"), 3)
+  expect_identical(cell("details"), "a (connections)")
+  expect_false(grepl("( ", a$results$networkInterpretation$content, fixed = TRUE))
 })
 
 # ---- lollipop ------------------------------------------------------------------

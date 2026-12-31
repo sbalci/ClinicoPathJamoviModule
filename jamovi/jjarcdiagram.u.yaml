@@ -77,15 +77,11 @@ children:
     label: Arcs
     collapsed: true
     children:
-      - type: Label
-        label: Layout
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: horizontal
+          - type: CheckBox
+            name: horizontal
       - type: Label
         label: Arc style
         fitToGrid: true
@@ -146,15 +142,11 @@ children:
     label: Analysis Options
     collapsed: true
     children:
-      - type: Label
-        label: Statistics
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: showStats
+          - type: CheckBox
+            name: showStats
       - type: Label
         label: Report outputs
         fitToGrid: true

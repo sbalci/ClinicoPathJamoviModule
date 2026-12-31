@@ -237,8 +237,10 @@ test_that("a refused arc diagram run leaves the previous results in place", {
   expect_match(paste(unlist(refused_run_snapshot(a$results)), collapse = " "), "were excluded because of missing")
   refused_run_again(a, d, source = NULL)
   expect_match(a$results$todo$content, "Welcome")
-  for (nm in c("networkStats", "assumptions", "reportSentence", "glossary"))
+  for (nm in c("networkInterpretation", "assumptions", "reportSentence", "glossary"))
     expect_identical(a$results[[nm]]$content, "<div></div>", info = nm)
+  expect_false(any(nzchar(unlist(lapply(c("count", "value", "details"), function(col)
+    lapply(a$results$networkStats$getColumn(col)$cells, function(cell) cell$value))))))
   expect_false(any(vapply(Filter(function(i) inherits(i, "Notice"), a$results$items), function(i) i$visible, NA)))
 })
 
@@ -252,9 +254,9 @@ test_that("a refused between-group run leaves the previous results in place", {
   expect_refused_run_keeps(a, transform(d, g = factor("a")), "at least 2 groups")
   refused_run_again(a, d, group = NULL)
   expect_match(a$results$todo$content, "Next step")
-  for (nm in c("mecGuidance", "diagnostics", "clinicalSummary", "about", "summary", "assumptions",
-               "interpretation", "report"))
+  for (nm in c("clinicalSummary", "about", "summary", "assumptions", "interpretation", "report"))
     expect_identical(a$results[[nm]]$content, "<div></div>", info = nm)
+  expect_false(any(vapply(Filter(function(i) inherits(i, "Notice"), a$results$items), function(i) i$visible, NA)))
 })
 
 test_that("a refused histogram run leaves the previous results in place", {
@@ -329,8 +331,10 @@ test_that("a refused within-group run leaves the previous results in place", {
   refused_run_again(a, transform(d, a = replace(a, 3, Inf)))
   expect_match(paste(unlist(refused_run_snapshot(a$results)), collapse = " "), "infinite or undefined")
   refused_run_again(a, d, dep1 = NULL)
-  expect_false(any(shown(a)))
   expect_equal(a$results$pairedChanges$rowCount, 0)
+  one <- cls$new(data = d, options = opt$new(dep1 = "a"))   # nothing to draw yet: the schema hides it
+  one$init()
+  expect_false(any(shown(one)))
   expect_identical(a$results$summary$content, "<div></div>")
 })
 

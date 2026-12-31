@@ -199,7 +199,7 @@ test_that("between-group reports stay as they were when validation rejects chang
   dep <- analysis$options$option("dep")
   original <- r$report$content
   expect_match(original, "score", fixed = TRUE)
-  panels <- function() lapply(c("clinicalSummary", "mecGuidance", "diagnostics", "about", "summary",
+  panels <- function() lapply(c("clinicalSummary", "about", "summary",
     "assumptions", "interpretation", "report"), function(panel) r[[panel]]$content)
   before <- panels()
   dep$value <- "missing"

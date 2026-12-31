@@ -102,12 +102,17 @@ test_that("Arc and Lollipop clear previous results after variable deselection", 
   data <- data.frame(from = factor(c("X", "Y", "Z")), to = factor(c("Y", "Z", "X")))
   arc <- module_cat_run("jjarcdiagram", data, source = "from", target = "to", showStats = TRUE,
     showAssumptions = TRUE, showGlossary = TRUE, showSummary = TRUE)
-  outputs <- c("networkStats", "assumptions", "glossary", "reportSentence")
+  outputs <- c("networkInterpretation", "assumptions", "glossary", "reportSentence")
+  cells <- function() unlist(lapply(arc$results$networkStats$rowKeys, function(key)
+    vapply(c("count", "value", "details"), function(col)
+      as.character(arc$results$networkStats$getCell(rowKey = key, col = col)$value), "")))
+  expect_true(any(nzchar(cells())))
   html <- function() vapply(outputs, function(id) module_cat_html(arc$results[[id]]), "")
   before <- html()
   expect_true(all(nchar(before) > nchar("<div></div>")))
   module_cat_change(arc, "source", NULL, data)
   expect_identical(unname(html()), rep("<div></div>", length(outputs)))
+  expect_false(any(nzchar(cells())))
 
   data <- data.frame(value = c(3, 2, 6, 9), group = factor(c("A", "A", "B", "B")))
   lollipop <- module_cat_run("lollipop", data, dep = "value", group = "group", aggregation = "sum")

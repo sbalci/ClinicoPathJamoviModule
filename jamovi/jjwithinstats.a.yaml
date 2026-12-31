@@ -148,13 +148,13 @@ options:
       title: 'Centrality type'
       type: List
       options:
-        - title: mean (parametric)
+        - title: Mean (parametric)
           name: parametric
-        - title: median (nonparametric)
+        - title: Median (nonparametric)
           name: nonparametric
-        - title: robust (trimmed mean)
+        - title: Trimmed mean (robust)
           name: robust
-        - title: bayes (MAP estimator)
+        - title: MAP estimator (Bayesian)
           name: bayes 
       default: parametric
 
@@ -217,11 +217,11 @@ options:
       title: 'Pairwise display'
       type: List
       options:
-        - title: significant
+        - title: Significant only
           name: significant
-        - title: non-significant
+        - title: Non-significant only
           name: non-significant
-        - title: everything
+        - title: All comparisons
           name: everything
       default: significant
 
@@ -229,21 +229,21 @@ options:
       title: 'Adjustment method'
       type: List
       options:
-        - title: holm
+        - title: Holm
           name: holm
-        - title: hochberg
+        - title: Hochberg
           name: hochberg
-        - title: hommel
+        - title: Hommel
           name: hommel
-        - title: bonferroni
+        - title: Bonferroni
           name: bonferroni
-        - title: BH
+        - title: Benjamini-Hochberg (BH)
           name: BH
-        - title: BY
+        - title: Benjamini-Yekutieli (BY)
           name: BY
-        - title: fdr
+        - title: False discovery rate (same as Benjamini-Hochberg)
           name: fdr
-        - title: none
+        - title: None
           name: none
       default: holm
 
@@ -329,13 +329,13 @@ options:
       title: 'Effect size for parametric tests'
       type: List
       options:
-        - title: biased
+        - title: "Cohen's d / partial eta-squared (biased)"
           name: biased
-        - title: unbiased
+        - title: "Hedges' g / partial omega-squared (unbiased)"
           name: unbiased
-        - title: eta
+        - title: Partial eta-squared (ANOVA)
           name: eta
-        - title: omega
+        - title: Partial omega-squared (ANOVA)
           name: omega
       default: biased
 

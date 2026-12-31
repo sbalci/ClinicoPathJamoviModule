@@ -25,17 +25,13 @@ children:
     label: Analysis Options
     collapsed: true
     children:
-      - type: Label
-        label: Clinical presets
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: clinicalPreset
-                events:
-                  change: ./jjhistostats.events::onChange_clinicalPreset
+          - type: ComboBox
+            name: clinicalPreset
+            events:
+              change: ./jjhistostats.events::onChange_clinicalPreset
       - type: Label
         label: Statistical analysis
         fitToGrid: true

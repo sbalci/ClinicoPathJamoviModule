@@ -217,8 +217,10 @@ test_that("2d. exactly 2 groups: says there is nothing to adjust, prints no fake
     expect_match(a$results$comparison$notes$adjust_info$note,
                  "only one comparison is being made, so there is nothing to adjust",
                  fixed = TRUE)
-    expect_false(isTRUE(a$results$pairwise$visible))
-    expect_equal(a$results$pairwise$rowCount, 0)
+    # library-audit 2026-12-29: the table the user asked for stays, with no adjusted p-value
+    expect_true(a$results$pairwise$visible)
+    expect_equal(a$results$pairwise$rowCount, 1)
+    expect_true(all(is.na(a$results$pairwise$asDF$p)))
 })
 
 test_that("2e. adjust_method = none prints neither a pairwise table nor an adjustment note", {
@@ -384,8 +386,7 @@ test_that("7a. an infinite value is dropped and counted in the data-summary pane
     a <- rc_run(d, show_statistics = TRUE)
 
     todo <- rc_text(a$results$todo$content)
-    expect_match(todo, "non-finite", fixed = TRUE)
-    expect_match(todo, "1 further row(s) removed", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "1 further row(s) were removed for non-finite", fixed = TRUE)
     expect_match(todo, "11 complete rows", fixed = TRUE)
     expect_match(todo, "A (n=5)", fixed = TRUE)
 
@@ -402,7 +403,7 @@ test_that("7b. -Inf is filtered the same way", {
     d <- data.frame(y = c(-Inf, 2, 3, 4, 5, 6, 7, 8, 9, 10),
                     g = factor(rep(c("A", "B"), each = 5)))
     a <- rc_run(d, show_statistics = TRUE)
-    expect_match(rc_text(a$results$todo$content), "1 further row(s) removed", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "1 further row(s) were removed", fixed = TRUE)
     st <- a$results$statistics$asDF
     expect_false(any(is.infinite(unlist(st[vapply(st, is.numeric, logical(1))]))))
     expect_equal(st$min[st$group == "A"], 2)
@@ -462,14 +463,13 @@ test_that("8c. an untestable group says so", {
 
 test_that("9a. z-score on a constant group is reported as not testable", {
     d <- data.frame(y = c(rep(5, 10), 1:10), g = factor(rep(c("A", "B"), each = 10)))
-    txt <- rc_text(rc_run(d, show_outliers = TRUE,
-                          outlier_method = "zscore")$results$outliers$content)
+    res <- rc_run(d, show_outliers = TRUE,
+                          outlier_method = "zscore")$results
 
-    expect_match(txt, "A: not testable", fixed = TRUE)
-    expect_match(txt, "the spread used by this method is zero", fixed = TRUE)
-    expect_match(txt, "try the IQR method", fixed = TRUE)
-    expect_false(grepl("A: 0 outliers detected", txt, fixed = TRUE))
-    expect_match(txt, "B: 0 outliers detected", fixed = TRUE)   # the other group still runs
+    expect_identical(.jj_outliers(res), c(A = NA_integer_, B = 0L))   # the other group still runs
+    txt <- paste(.jj_notes(res$outliers), .footnotes(res$outliers))
+    expect_match(txt, "spread used by this method is zero", fixed = TRUE)
+    expect_match(txt, "IQR method", fixed = TRUE)
 })
 
 test_that("9b. modified z-score on a zero-MAD group (majority tied) is not testable", {
@@ -480,19 +480,17 @@ test_that("9b. modified z-score on a zero-MAD group (majority tied) is not testa
                     g = factor(rep(c("A", "B"), each = 10)))
     expect_equal(stats::mad(d$y[d$g == "A"]), 0)
 
-    txt <- rc_text(rc_run(d, show_outliers = TRUE,
-                          outlier_method = "modified_zscore")$results$outliers$content)
-    expect_match(txt, "A: not testable", fixed = TRUE)
-    expect_false(grepl("A: 0 outliers detected", txt, fixed = TRUE))
+    res <- rc_run(d, show_outliers = TRUE,
+                          outlier_method = "modified_zscore")$results
+    expect_true(is.na(.jj_outliers(res)[["A"]]))
 })
 
 test_that("9c. IQR method is unaffected and still counts outliers", {
     d <- data.frame(y = c(1, 2, 3, 4, 5, 6, 7, 8, 9, 100, 1:10),
                     g = factor(rep(c("A", "B"), each = 10)))
-    txt <- rc_text(rc_run(d, show_outliers = TRUE,
-                          outlier_method = "iqr")$results$outliers$content)
-    expect_match(txt, "A: 1 outliers detected", fixed = TRUE)
-    expect_false(grepl("not testable", txt, fixed = TRUE))
+    res <- rc_run(d, show_outliers = TRUE,
+                          outlier_method = "iqr")$results
+    expect_identical(.jj_outliers(res), c(A = 1L, B = 0L))
 })
 
 

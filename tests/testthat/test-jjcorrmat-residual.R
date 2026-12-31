@@ -140,18 +140,17 @@ test_that("the clinical interpretation follows the showexplanations switch", {
 # returns a full set of rows carrying n = 0, r = NA and the method string
 # "NA correlation". Those were added to the table as blank junk rows, and
 # nothing was written to the notices panel either way.
-test_that("a group that yields no correlations is dropped and named in the notices", {
+test_that("a group that yields no correlations keeps blank rows and is named in the notices", {
     d <- cmr_data()
     d$g <- factor(rep(c("X", "Y"), length.out = nrow(d)))
     d[d$g == "Y", c("a", "b", "c")] <- NA_real_
     a <- cmr_run(d, grvar = "g", naHandling = "pairwise")
 
     expect_match(.native_notice_text(a$results), "Y", fixed = TRUE)
-    # only the three usable pairs from group X survive
-    expect_equal(a$results$table$rowCount, 3L)
-    groups <- vapply(a$results$table$asDF$group, as.character, character(1))
-    expect_true(all(groups == "X"))
-    expect_false(any(is.na(a$results$table$asDF$r)))
+    # library-audit 2026-12-29: three pairs per level are laid out in .init(); Y stays, blank
+    df <- a$results$table$asDF
+    expect_equal(as.vector(table(as.character(df$group))[c("X", "Y")]), c(3L, 3L))
+    expect_identical(is.na(df$r), as.character(df$group) == "Y")
 })
 
 # --- C15: unadjusted multiplicity must be surfaced as a notice ---------------

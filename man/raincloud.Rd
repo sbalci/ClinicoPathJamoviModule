@@ -126,7 +126,7 @@ A results object containing:
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 \code{results$statistics} \tab \tab \tab \tab \tab a table \cr
-\code{results$outliers} \tab \tab \tab \tab \tab a html \cr
+\code{results$outliers} \tab \tab \tab \tab \tab a table \cr
 \code{results$normality} \tab \tab \tab \tab \tab a table \cr
 \code{results$comparison} \tab \tab \tab \tab \tab a table \cr
 \code{results$pairwise} \tab \tab \tab \tab \tab a table \cr

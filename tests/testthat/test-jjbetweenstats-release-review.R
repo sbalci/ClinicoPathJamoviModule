@@ -152,14 +152,14 @@ test_that("Levene's warning reaches the user who ticked Equal variances", {
     expect_lt(levene_p, 0.05)   # the fixture really is heteroscedastic
 
     for (ve in c(FALSE, TRUE)) {
-        diag <- jb_text(jb_run(d, varequal = ve, typestatistics = "parametric")$results$diagnostics$content)
-        expect_match(diag, "Variances differ significantly", fixed = TRUE)
+        diag <- jb_text(.native_notice_text(jb_run(d, varequal = ve, typestatistics = "parametric")$results))
+        expect_match(diag, if (ve) "significant variance heterogeneity" else "Variances differ significantly", fixed = TRUE)
     }
     # and ticking the box adds the consequence, not silence
-    ticked <- jb_text(jb_run(d, varequal = TRUE)$results$diagnostics$content)
-    expect_match(ticked, "'Equal variances' is ticked", fixed = TRUE)
-    expect_false(grepl("'Equal variances' is ticked",
-                       jb_text(jb_run(d, varequal = FALSE)$results$diagnostics$content), fixed = TRUE))
+    ticked <- jb_text(.native_notice_text(jb_run(d, varequal = TRUE)$results))
+    expect_match(ticked, "'Equal variances' is enabled despite", fixed = TRUE)
+    expect_false(grepl("'Equal variances' is enabled despite",
+                       jb_text(.native_notice_text(jb_run(d, varequal = FALSE)$results)), fixed = TRUE))
 })
 
 
@@ -172,7 +172,7 @@ test_that("an empty grouping level does not switch assumption checking off", {
     d$g <- factor(d$g, levels = c("A", "B", "C"))   # C is empty
     expect_equal(unname(table(d$g)[["C"]]), 0L)
 
-    diag <- jb_text(jb_run(d, typestatistics = "parametric")$results$diagnostics$content)
+    diag <- jb_text(.native_notice_text(jb_run(d, typestatistics = "parametric")$results))
     expect_match(diag, "Variances differ significantly", fixed = TRUE)
 
     # the empty level must not be counted as a group in the narrative either
@@ -190,7 +190,7 @@ test_that("the outlier count is a count, not a row index", {
     q <- stats::quantile(d$y, c(0.25, 0.75)); iqr <- q[2] - q[1]
     n_true <- sum(d$y < q[1] - 1.5 * iqr | d$y > q[2] + 1.5 * iqr)
 
-    diag <- jb_text(jb_run(d)$results$diagnostics$content)
+    diag <- jb_text(.native_notice_text(jb_run(d)$results))
     expect_match(diag, paste0("y has ", n_true, " potential outlier"), fixed = TRUE)
     # the planted value sits at row 40; that number must not appear as a count
     expect_false(grepl("y has 40 potential outlier", diag, fixed = TRUE))
@@ -238,8 +238,8 @@ test_that("the Split By figure no longer needs to disclose ignored options", {
     # "apply to the main figure only" disclosure is gone and must not come back unconditionally.
     d <- jb_3group()
     note <- "apply to the main figure only"
-    expect_false(grepl(note, jb_text(jb_run(d, grvar = "s", varequal = TRUE)$results$diagnostics$content), fixed = TRUE))
-    expect_false(grepl(note, jb_text(jb_run(d, grvar = "s", effsizetype = "omega")$results$diagnostics$content), fixed = TRUE))
+    expect_false(grepl(note, jb_text(.native_notice_text(jb_run(d, grvar = "s", varequal = TRUE)$results)), fixed = TRUE))
+    expect_false(grepl(note, jb_text(.native_notice_text(jb_run(d, grvar = "s", effsizetype = "omega")$results)), fixed = TRUE))
 })
 
 
@@ -321,7 +321,7 @@ test_that("the shield removes the fallback instead of merely disclosing it", {
     # call, so there is no fallback left to disclose - the options are simply
     # honoured. Assert the better contract.
     fired <- function(...) grepl("fell back to the package default",
-                                 jb_text(jb_run(...)$results$diagnostics$content), fixed = TRUE)
+                                 jb_text(.native_notice_text(jb_run(...)$results)), fixed = TRUE)
 
     expect_false(fired(jb_3group(), resultssubtitle = TRUE, varequal = TRUE))
     expect_false(fired(jb_2group(), resultssubtitle = TRUE, varequal = TRUE))
@@ -354,7 +354,7 @@ test_that("a stale fallback marker cannot leak into a later run", {
     pr$.run()
     expect_null(pr$.subtitleFallback)          # .run() resets it at the top
     expect_false(grepl("fell back to the package default",
-                       jb_text(a$results$diagnostics$content), fixed = TRUE))
+                       jb_text(.native_notice_text(a$results)), fixed = TRUE))
 })
 
 
@@ -452,11 +452,11 @@ test_that("assumption p-values and companion Welch labels never emit p = 0.000 o
         y = c(c(rep(1.0, 18), 50, 60), seq(10, 14, length.out = 20), seq(40, 340, length.out = 20))
     )
     a <- jb_run(d_skew, typestatistics = "parametric", varequal = TRUE, showexplanations = TRUE)
-    diag <- jb_text(a$results$diagnostics$content)
+    diag <- jb_text(.native_notice_text(a$results))
     assm <- jb_text(a$results$assumptions$content)
     expect_false(grepl("0.000", diag, fixed = TRUE))
     expect_false(grepl("0.000", assm, fixed = TRUE))
-    expect_match(diag, "p &lt; 0.001", fixed = TRUE)
+    expect_match(diag, "p < 0.001", fixed = TRUE)
     expect_match(a$results$items[[1]]$content, "p < 0.001", fixed = TRUE)
 
     a_welch <- jb_run(d_skew, typestatistics = "parametric", varequal = FALSE,
@@ -485,7 +485,7 @@ test_that("reverse-order plot rendering preserves sibling HTML and guide names e
     expect_false(grepl("'Statistical results subtitle'", guide_txt, fixed = TRUE))
 
     before <- list(
-        diag = a$results$diagnostics$content,
+        diag = .native_notice_text(a$results),
         clin = a$results$clinicalSummary$content,
         summ = a$results$summary$content,
         assm = a$results$assumptions$content,
@@ -499,7 +499,7 @@ test_that("reverse-order plot rendering preserves sibling HTML and guide names e
         unlink(tf)
     }
     after <- list(
-        diag = a$results$diagnostics$content,
+        diag = .native_notice_text(a$results),
         clin = a$results$clinicalSummary$content,
         summ = a$results$summary$content,
         assm = a$results$assumptions$content,
@@ -642,8 +642,8 @@ test_that("duplicate entries in dep are deduplicated across FWER guidance, summa
         resultssubtitle = TRUE
     )
 
-    # module audit 2026-12-07: an empty panel is cleared with "<div></div>"; jamovi skips a "" update and keeps stale text
-    expect_identical(a_dup$results$mecGuidance$content, "<div></div>")
+    # one distinct variable: no multiple-endpoint guidance, so the notices agree too
+    expect_identical(.native_notice_text(a_dup$results), .native_notice_text(a_one$results))
     expect_identical(a_dup$results$clinicalSummary$content, a_one$results$clinicalSummary$content)
     expect_identical(a_dup$results$summary$content, a_one$results$summary$content)
     expect_identical(a_dup$results$assumptions$content, a_one$results$assumptions$content)

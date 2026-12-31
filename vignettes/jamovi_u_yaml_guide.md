@@ -448,6 +448,17 @@ an action on the dataset. `Add test pattern to data` is accurate and should stay
 
 `check_panel_text` (**FAIL**).
 
+### Name each control once
+
+- A `Label` around one control that says the same thing prints the name twice ("Plot title" above "Plot title").
+  Use the control's own `label:`. A `Label` earns its line when it heads two or more controls.
+- Put a hint in the label ("Point size (0.5 to 5)"), not in a second `Label`.
+- The same option has the same name in every analysis of the module. Before you unify two names, read the history of
+  both (`git log -S`): in this round "Bayes factor for the null (BF01)" was renamed to a vaguer "Bayes factor message" for
+  consistency, although an earlier review had asked for the precise one.
+
+`check_label_repeats_control`, `check_shared_option_titles` (WARN; 2026-12-29 jjstatsplot [LOW], 11 panels).
+
 ### Two schema traps
 
 - **`Label` may not carry `visible:`** — the compiler rejects the extra property.

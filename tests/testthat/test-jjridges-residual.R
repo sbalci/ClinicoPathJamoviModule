@@ -230,7 +230,9 @@ test_that("a factor level with no rows is not reported as an undersized group", 
     a <- rr_run(d, x_var = "v", y_var = "g")
     expect_false(grepl("Z", .native_notice_text(a$results)))
     expect_false(grepl("fewer than", .native_notice_text(a$results)))
-    expect_equal(a$results$statistics$rowCount, 2L)
+    # library-audit 2026-12-29: its row stays, laid out in .init(), with blank statistics
+    st <- a$results$statistics$asDF
+    expect_identical(is.na(st$mean), c(FALSE, FALSE, TRUE))
 
     # a genuinely small group is still reported
     d2 <- data.frame(v = c(rnorm(20), 1, 2), g = factor(c(rep("A", 20), "B", "B")))

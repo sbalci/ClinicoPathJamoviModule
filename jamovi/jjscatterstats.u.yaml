@@ -172,17 +172,13 @@ children:
     label: Marginal Histograms
     collapsed: true
     children:
-      - type: Label
-        label: Marginal Settings
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: marginal
-                events:
-                  change: ./jjscatterstats.events::onChange_marginal
+          - type: CheckBox
+            name: marginal
+            events:
+              change: ./jjscatterstats.events::onChange_marginal
       - type: Label
         label: Marginal Colors
         fitToGrid: true
@@ -221,16 +217,13 @@ children:
     label: Plot with Aesthetics
     collapsed: true
     children:
-      - type: Label
-        label: Marginal distributions (this panel only)
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: marginalType
-                enable: (colorvar || sizevar || shapevar || alphavar || labelvar)
+          - type: ComboBox
+            name: marginalType
+            label: Marginal plot type (this panel only)
+            enable: (colorvar || sizevar || shapevar || alphavar || labelvar)
   - type: CollapseBox
     label: Publication Scatter Plots
     collapsed: true
@@ -240,16 +233,12 @@ children:
         children:
           - type: CheckBox
             name: addGGPubrPlot
-      - type: Label
-        label: Appearance
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-            - type: LayoutBox
-              margin: large
-              children:
-                - type: ComboBox
-                  name: ggpubrPalette
-                  enable: (addGGPubrPlot)
+          - type: ComboBox
+            name: ggpubrPalette
+            enable: (addGGPubrPlot)
       - type: Label
         label: Statistics & Lines
         fitToGrid: true

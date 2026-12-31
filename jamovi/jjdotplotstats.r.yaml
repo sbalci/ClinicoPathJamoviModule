@@ -23,7 +23,6 @@ clearWith:
     - conflevel
     - k
     - testvalueline
-    - centralityparameter
     - centralityk
     - pairwisedisplay
     - padjustmethod

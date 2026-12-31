@@ -676,38 +676,31 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="q1", 
                         `title`="Q1", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="q3", 
                         `title`="Q3", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="min", 
                         `title`="Min", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="max", 
                         `title`="Max", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "x_var",
                     "y_var",
@@ -732,8 +725,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="statistic", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="P-value", 
@@ -747,18 +739,15 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="effect_size", 
                         `title`="Effect Size", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Effect CI Lower", 
-                        `type`="number", 
-                        `format`="zto"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="Effect CI Upper", 
-                        `type`="number", 
-                        `format`="zto")),
+                        `type`="number")),
                 clearWith=list(
                     "x_var",
                     "y_var",

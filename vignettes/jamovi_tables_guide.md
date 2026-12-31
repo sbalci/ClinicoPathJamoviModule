@@ -68,7 +68,6 @@ Every table in jamovi is defined as a result item of type `Table`:
     - name: estimate
       title: "Estimate"
       type: number
-      format: zto
     - name: pvalue
       title: "p-value"
       type: number
@@ -136,7 +135,7 @@ columns:
   - name: columnName      # Required - unique identifier
     title: "Display Name" # Required - header text
     type: text           # Required - data type
-    format: zto          # Optional - number formatting
+    format: zto,pvalue   # Optional - only for a p-value, a 0-1 value or a percentage
     superTitle: "Group"  # Optional - spanning header
     visible: true        # Optional - conditional visibility
 ```
@@ -182,7 +181,6 @@ For continuous numerical data:
 - name: mean_value
   title: "Mean"
   type: number
-  format: zto
 ```
 
 **Use Cases**:
@@ -273,11 +271,16 @@ Changing a published column from 82.5 to 0.825 changes what scripts read: say so
 
 #### Number Format Patterns
 
-##### `zto` - Standard Decimal Format
+##### `zto` - a value that cannot leave 0 to 1
 ```yaml
-format: zto        # 0.1234 → 0.123
-format: zto        # 0.0001 → < 0.001
+format: zto        # a kappa, an AUC, Cramér's V, a probability
 ```
+
+Write `zto` only for a quantity that is **always** between 0 and 1. A mean, a difference, a ratio, a test
+statistic, Cohen's d or their confidence limits have no `format:` at all: jamovi already applies the user's
+number format, and `zto` turns off scientific notation, which a value such as 0.00001 or 1200000 needs. This guide
+used to show `zto` as the standard number format, and `jjridges` was built that way (2026-12-29 jjstatsplot [LOW],
+11 columns). `check_zto_unbounded` (WARN).
 
 ##### `pc` - Percentage Format
 ```yaml
@@ -294,17 +297,15 @@ format: zto,pvalue # 0.045 → 0.045
 #### Advanced Formatting Examples
 
 ```yaml
-# Confidence interval columns with consistent formatting
+# Confidence interval columns: no format, the user's number format applies
 - name: ci_lower
   title: "Lower"
   superTitle: "95% CI"
   type: number
-  format: zto
 - name: ci_upper
   title: "Upper"
   superTitle: "95% CI"
   type: number
-  format: zto
 
 # Percentage with specific precision
 - name: survival_rate
@@ -333,17 +334,14 @@ columns:
   - name: estimate
     title: "Estimate"
     type: number
-    format: zto
   - name: ci_lower
     title: "Lower"
     superTitle: "95% Confidence Interval"
     type: number
-    format: zto
   - name: ci_upper
     title: "Upper"
     superTitle: "95% Confidence Interval"
     type: number
-    format: zto
   
   # Statistical test group
   - name: statistic
@@ -427,7 +425,8 @@ in.
 | Nothing — always the same rows | `.init()` (or `rows: N` in `.r.yaml`) |
 | Option values (one row per selected variable) | `.init()` |
 | Data shape (numeric vs categorical variable) | `.init()` |
-| A **computed result** — discovered factor-level pairs, computed bins, RECIST categories actually present in the data | `.run()`, correct as is |
+| The **levels of a factor**, or pairs of levels | `.init()`: `levels()` is known before the run |
+| A **computed result** — computed bins, pairs that turn out significant, RECIST categories actually present in the data | `.run()`, correct as is |
 
 Real examples the reviewer flagged: `checkdata`'s `missingVals` (always exactly
 four rows), `benford`'s `summary` (always rowKeys 1–6), `venn`'s `summary` (one
@@ -538,10 +537,26 @@ round to raise the class. The gate now fails on them. Lay the rows once, and fil
 ```
 
 - A blank cell is `""`. `NA_real_` prints as `NaN`.
-- Subgroup rows come from `levels()` of the grouping variable, so an empty level keeps its row too.
+- Group rows, and rows for pairs of groups, come from `levels()` of the grouping variable. jamovi calls `.init()` with
+  the levels but no rows. An empty level keeps its row, blank, with a footnote. This guide used to call factor-level
+  pairs a computed result; the reviewer disagreed (2026-12-29 jjstatsplot [MEDIUM], six analyses).
+  `check_level_rows_in_run` (WARN).
+- Cap the number of rows where a user can pick an identifier as the group (200 in `raincloud` and `hullplot`), and
+  list only the groups that have data above the cap.
+- A table whose rows really are computed says so at the call: `# rows-in-run: <why>`.
 - If `.run()` can be called again on the same object (R users, tests), clear with the same helper that lays the
   rows, so the two never disagree.
 - Rows ordered by a computed value (a ranking) belong in `.run()`.
+
+#### A list of numbers in HTML is a table
+
+`<li>Group A: 2 outliers</li>` is a table without columns: it cannot be sorted, copied as a grid or read with `$asDF`.
+Give it a `type: Table` with a label column and one typed column for each kind of number. When one list mixes a count, a
+decimal and a name (degree 4, held by node B), use `count: integer`, `value: number` and `details: text`, and write `""`
+in the cells that do not apply. Sentences that interpret the numbers stay in an Html item below it. If the item keeps its
+name, a file saved by the old version opens with the table empty and fills it on the next run; scripts that read
+`$content` must change, so ask the author and write it in `NEWS.md`. `check_html_number_lists` (WARN;
+2026-12-29 jjstatsplot [MEDIUM]).
 
 #### `deleteRows()` at the top of a population method is a tell
 

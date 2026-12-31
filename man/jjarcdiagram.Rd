@@ -165,11 +165,18 @@ A results object containing:
 \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-\code{results$networkStats} \tab \tab \tab \tab \tab a html \cr
+\code{results$networkStats} \tab \tab \tab \tab \tab a table \cr
+\code{results$networkInterpretation} \tab \tab \tab \tab \tab a html \cr
 \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 \code{results$glossary} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$networkStats$asDF}
+
+\code{as.data.frame(results$networkStats)}
 }
 \description{
 Creates arc diagrams for network visualization using the vendored

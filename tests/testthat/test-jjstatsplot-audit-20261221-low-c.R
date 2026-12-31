@@ -64,8 +64,8 @@ test_that("jjbetweenstats names the first-group AKP when the pooled AKP cannot b
   st <- priv$.computeStatsResult(d, "g", "y", priv$.prepareOptions())
   skip_if_not(isTRUE(st$ok), "statsExpressions gave no robust result for these data")
   expect_true("akp.fallback" %in% names(st$res))
-  diag <- strip_html(a$results$diagnostics$content)
-  expect_match(diag, "could not be computed for y", fixed = TRUE)
+  diag <- paste(notice_text(a), strip_html(a$results$clinicalSummary$content))
+  expect_match(notice_text(a), "could not be computed for y", fixed = TRUE)
   expect_false(grepl("robust effect size is the Algina-Keselman-Penfield d with the pooled", diag, fixed = TRUE))
 })
 

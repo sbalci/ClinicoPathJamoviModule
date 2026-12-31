@@ -61,13 +61,14 @@ describe("Raincloud Outlier Detection", {
     )
     
     analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(outlier_method = "iqr"))
+                                     options = list(show_outliers = TRUE, outlier_method = "iqr"))
+    analysis$init()
     
-    outlier_html <- analysis$.__enclos_env__$private$.generate_outlier_analysis(test_data, "value", "category")
+    analysis$.__enclos_env__$private$.generate_outlier_analysis(test_data, "value", "category")
     
     # Expect to find 1 outlier (the value 100)
-    expect_true(grepl("<li><strong>A:</strong> 1 outliers detected</li>", outlier_html))
-    expect_true(grepl("<strong>Total potential outliers in assessed groups:</strong> 1", outlier_html))
+    expect_identical(.jj_outliers(analysis$results), c(A = 1L))
+    expect_match(.jj_notes(analysis$results$outliers), "Total potential outliers in assessed groups: 1", fixed = TRUE)
   })
 })
 

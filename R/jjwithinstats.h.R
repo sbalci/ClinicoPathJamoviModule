@@ -492,6 +492,7 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="interpretation",
                 title="Clinical Interpretation",
+                visible="(length(dep1) > 0 && length(dep2) > 0)",
                 clearWith=list(
                     "dep1",
                     "dep2",
@@ -510,6 +511,7 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="plot",
                 title="Violin Plots",
+                visible="(length(dep1) > 0 && length(dep2) > 0)",
                 width=600,
                 height=450,
                 renderFun=".plot",
@@ -615,6 +617,7 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="summary",
                 title="Analysis Summary",
+                visible="(length(dep1) > 0 && length(dep2) > 0)",
                 clearWith=list(
                     "dep1",
                     "dep2",
@@ -633,7 +636,7 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 height=450,
                 renderFun=".plotGGPubr",
                 requiresData=TRUE,
-                visible="(addGGPubrPlot)",
+                visible="(length(dep1) > 0 && length(dep2) > 0 && addGGPubrPlot)",
                 clearWith=list(
                     "dep1",
                     "dep2",

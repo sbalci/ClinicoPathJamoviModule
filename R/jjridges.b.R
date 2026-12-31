@@ -182,7 +182,6 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</ul>"
                 ))
                 self$results$instructions$setVisible(visible = TRUE)
-                self$results$tests$setVisible(visible = FALSE)
                 return()
             }
 
@@ -191,6 +190,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # show_stats, which the client cannot see for R callers.
             self$results$instructions$setVisible(visible = FALSE)
             self$results$tests$setVisible(visible = private$.option("show_stats"))
+            private$.layoutStatistics()
 
             # Set plot dimensions - increase size if legends are likely to be shown
             plot_width <- self$options$width
@@ -489,8 +489,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
 
             text_summary <- paste0(
-                "<div style='background-color: rgba(255, 203, 33, 0.14); border:1px solid #ffc107; padding:15px; margin:10px 0; font-family:monospace; color: inherit;'>",
-                "<h4 style='color:#f57c00; margin-top:0;'>", .("Copy-Ready Report Summary"), "</h4>",
+                "<div style='background-color: rgba(127, 127, 127, 0.08); border:1px solid rgba(127, 127, 127, 0.35); padding:15px; margin:10px 0; font-family:monospace; color: inherit;'>",
+                "<h4 style='margin-top:0;'>", .("Copy-Ready Report Summary"), "</h4>",
                 "<p style='font-size:11px; opacity:0.75; margin-bottom:10px;'>",
                 .("Select and copy the text below for inclusion in reports or presentations."), "</p>",
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding:12px; border:1px solid rgba(127, 127, 127, 0.35);'>",
@@ -626,8 +626,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!has_stats) {
                 html <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#856404; margin-top:0;'> ", .("Statistical Testing Disabled"), "</h4>",
+                    "<div>",
+                    "<h4> ", .("Statistical Testing Disabled"), "</h4>",
                     "<p>", .("Enable 'Statistics' to view statistical assumptions and methodological notes."), "</p>",
                     "</div>"
                 )
@@ -636,14 +636,14 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Build assumptions based on test type
             html <- paste0(
-                "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                "<h3 style='color:#856404; margin-top:0;'> ", .("Statistical Assumptions &amp; Caveats"), "</h3>",
+                "<div>",
+                "<h3> ", .("Statistical Assumptions &amp; Caveats"), "</h3>",
                 "<p><strong>", .("Selected Test Type:"), "</strong> ", htmltools::htmlEscape(private$.testTypeLabel()), "</p>"
             )
 
             if (test_type == "parametric") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>", .("Parametric Test Assumptions (Welch's t-test)"), "</h4>",
+                    "<h4>", .("Parametric Test Assumptions (Welch's t-test)"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Normality:"), "</strong> ", .("Data within each group should be approximately normally distributed (or group sizes large enough for the sampling distribution of the mean to be approximately normal). Ridge plots showing symmetric, bell-shaped curves suggest normality; strongly skewed or heavy-tailed ridges may motivate nonparametric or robust methods."), "</li>",
                     "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one measurement per subject). Repeated measures, matched pairs, or clustered data violate independence."), "</li>",
@@ -654,7 +654,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             } else if (test_type == "nonparametric") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>", .("Non-parametric Test Assumptions"), "</h4>",
+                    "<h4>", .("Non-parametric Test Assumptions"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one row per subject). This is still required for non-parametric tests."), "</li>",
                     "<li><strong>", .("Ordinal or Continuous Data:"), "</strong> ", .("Variables should be at least ordinal scale."), "</li>",
@@ -666,7 +666,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             } else if (test_type == "robust") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>", .("Robust Test Assumptions"), "</h4>",
+                    "<h4>", .("Robust Test Assumptions"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one row per subject)."), "</li>",
                     "<li><strong>", .("Outlier Resistance:"), "</strong> ", .("Robust tests use trimmed means (default 20% trimming), reducing outlier influence."), "</li>",
@@ -678,7 +678,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             } else if (test_type == "bayes") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>", .("Bayesian Test Notes"), "</h4>",
+                    "<h4>", .("Bayesian Test Notes"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Bayes Factor Interpretation (Jeffreys, 1961; Lee &amp; Wagenmakers, 2013 conventions):"), "</strong> ", .("BF10 &gt; 3 = moderate evidence for difference; BF10 &gt; 10 = strong evidence; BF10 &lt; 1/3 = moderate evidence for the null (no difference). These are conventional benchmarks, not fixed decision rules."), "</li>",
                     "<li><strong>", .("Prior Assumptions:"), "</strong> ", .("Uses default JZS Cauchy prior (scale = 0.707; Rouder et al., 2009). Results are sensitive to prior scale choice."), "</li>",
@@ -706,7 +706,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Universal caveats
             html <- paste0(html,
-                "<h4 style='color:#856404;'>", .("Universal Considerations"), "</h4>",
+                "<h4>", .("Universal Considerations"), "</h4>",
                 "<ul>",
                 "<li><strong>", .("Sample Size:"), "</strong> ", .("Small samples (e.g., n &lt; 20 per group as a rough rule of thumb, depending on effect size and variance) have limited statistical power. Non-significant results do not prove equivalence."), "</li>",
                 "<li><strong>", .("Multiple Testing:"), "</strong> ", .("Comparing many groups increases false positive risk. Apply p-value correction (Bonferroni, Holm, or FDR) when making multiple comparisons."), "</li>",
@@ -715,7 +715,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<li><strong>", .("Repeated Measures:"), "</strong> ", .("Each row must be an independent observation (one per subject). This analysis cannot tell whether rows belong to the same subject, so multiple observations per subject (biopsies, timepoints) make the tests invalid without any warning. Aggregate to subject-level summaries or use specialized models."), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#856404;'>", .("Recommendations for Pathology Data"), "</h4>",
+                "<h4>", .("Recommendations for Pathology Data"), "</h4>",
                 "<ul>",
                 "<li>", .("Biomarker percentages (Ki-67, CD3+): Often skewed \u2192 Use nonparametric tests"), "</li>",
                 "<li>", .("Cell counts (mitotic index, lymphocytes): Count data with overdispersion \u2192 Consider nonparametric or robust methods"), "</li>",
@@ -880,7 +880,6 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             for (name in c("clinicalSummary", "reportSummary", "interpretation",
                            "aboutPanel", "assumptionsPanel"))
                 self$results[[name]]$setContent("<div></div>")
-            .deleteTableRows(self$results$statistics)
             .deleteTableRows(self$results$tests)
             self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
             for (key in c("seed", "effsize_method"))
@@ -895,6 +894,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (is.null(self$options$x_var) || is.null(self$options$y_var)) {
                 private$.startRun()
+                .deleteTableRows(self$results$statistics)
                 return()
             }
 
@@ -1048,6 +1048,18 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.renderNotices()
         },
         
+        # Strip explicit NA factor levels (e.g., from addNA() / factor(exclude=NULL))
+        # so missing group labels become true NAs and are removed by jmvcore::naOmit().
+        .cleanFactor = function(v) {
+            f <- as.factor(v)
+            if (anyNA(levels(f))) {
+                f <- factor(as.character(f),
+                            levels = levels(f)[!is.na(levels(f))],
+                            ordered = is.ordered(f))
+            }
+            f
+        },
+
         .prepareData = function(emit_notices = TRUE) {
             # Get data
             data <- self$data
@@ -1056,32 +1068,20 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             x_var <- self$options$x_var
             y_var <- self$options$y_var
             
-            # Strip explicit NA factor levels (e.g., from addNA() / factor(exclude=NULL))
-            # so missing group labels become true NAs and are removed by jmvcore::naOmit().
-            clean_factor <- function(v) {
-                f <- as.factor(v)
-                if (anyNA(levels(f))) {
-                    f <- factor(as.character(f),
-                                levels = levels(f)[!is.na(levels(f))],
-                                ordered = is.ordered(f))
-                }
-                f
-            }
-
             # Create base data frame
             plot_data <- data.frame(
                 x = jmvcore::toNumeric(data[[x_var]]),
-                y = clean_factor(data[[y_var]]),
+                y = private$.cleanFactor(data[[y_var]]),
                 stringsAsFactors = FALSE
             )
             
             # Add optional variables
             if (!is.null(self$options$fill_var)) {
-                plot_data$fill <- clean_factor(data[[self$options$fill_var]])
+                plot_data$fill <- private$.cleanFactor(data[[self$options$fill_var]])
             }
             
             if (!is.null(self$options$facet_var)) {
-                plot_data$facet <- clean_factor(data[[self$options$facet_var]])
+                plot_data$facet <- private$.cleanFactor(data[[self$options$facet_var]])
             }
             
             # Remove missing values (jmvcore::naOmit preserves jamovi column attributes)
@@ -1982,16 +1982,31 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(p)
         },
         
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per Y level, laid out in .init() and
+        #   filled in .run() (guide section 6). Fill and Facet are often nested in Y, so which
+        #   combinations exist is only known from the data; those rows are still added in .run().
+        .layoutStatistics = function() {
+            crossed <- setdiff(c(self$options$fill_var, self$options$facet_var), self$options$y_var)
+            if (length(crossed) > 0L) return(NULL)
+            lvls <- levels(private$.cleanFactor(self$data[[self$options$y_var]]))
+            labels <- lvls
+            if (!is.null(self$options$fill_var)) labels <- paste0(labels, " [", lvls, "]")
+            if (!is.null(self$options$facet_var) &&
+                !identical(self$options$facet_var, self$options$fill_var))
+                labels <- paste0(labels, " (", lvls, ")")
+            .layoutRows(self$results$statistics, seq_along(lvls),
+                        lapply(labels, function(lab) list(group = .safeCellText(lab))))
+            stats::setNames(labels, lvls)
+        },
+
         .generateStatistics = function(data) {
             stats_table <- self$results$statistics
 
-            # jamovi reuses this R6 instance across option changes, and addRow() does not
-            # reject a rowKey it already holds. Without this the table grew by a full set of
-            # rows on every re-run (3 groups -> 3, 6, 9 rows) and asDF then threw
-            # "duplicate 'row.names' are not allowed", which .generateReportSummary catches
-            # and silently degrades. clearWith only covers the variable options, so any
-            # visual change (scale, alpha, theme) re-ran this with the old rows still there.
-            .deleteTableRows(stats_table)
+            # addRow() does not reject a rowKey the table already holds, so rows that are not laid out
+            # beforehand have to be emptied first, or a rerun adds a second set (and asDF then
+            # throws "duplicate 'row.names' are not allowed").
+            laid_out <- private$.layoutStatistics()
+            if (is.null(laid_out)) .deleteTableRows(stats_table)
 
             # Build grouping variables: always include y, optionally add fill and facet
             grouping_vars <- "y"
@@ -2031,8 +2046,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     group_label <- paste0(group_label, " (", stats$facet[i], ")")
                 }
 
-                stats_table$addRow(
-                    rowKey = i,
+                .fillRow(stats_table,
+                    rowKey = if (is.null(laid_out)) i else match(as.character(stats$y[i]), names(laid_out)),
                     values = private$.blankNA(list(
                         # module audit 2026-12-07 [LOW]: cells are parsed as HTML ("<LOD" rendered blank)
                         group = .safeCellText(group_label),
@@ -2047,6 +2062,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ))
                 )
             }
+            for (key in which(!names(laid_out) %in% as.character(stats$y)))
+                .blankRow(stats_table, key, list(group = .safeCellText(laid_out[[key]])), "group",
+                          .("This group has no usable values."))
             # module audit 2026-12-07 [LOW]: say why an n = 1 SD cell is blank.
             stats_table$setNote("n1_sd", if (any(stats$n < 2L))
                 .("SD is not estimable for groups with n = 1 (left blank).") else NULL, init = FALSE)
@@ -2887,7 +2905,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (identical(private$.option("test_type"), "bayes")) {
                     interpretation <- paste0(
                         interpretation,
-                        "<div style='background-color: rgba(255, 169, 33, 0.14); padding:10px; margin:10px 0; border-radius:4px; color: inherit;'>",
+                        "<div>",
                         "<strong> ", .("Bayesian Comparisons:"), "</strong> ",
                         .("Pairwise Bayesian t-tests quantify relative evidence (Bayes Factor BF10) for versus against a group difference rather than frequentist statistical significance."), " ",
                         .("Consider effect sizes, prior sensitivity, and clinical relevance alongside Bayes factors."), "</div>"
@@ -2895,7 +2913,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     interpretation <- paste0(
                         interpretation,
-                        "<div style='background-color: rgba(255, 169, 33, 0.14); padding:10px; margin:10px 0; border-radius:4px; color: inherit;'>",
+                        "<div>",
                         "<strong> ", .("Statistical Tests:"), "</strong> ", .("Pairwise comparisons test whether group differences are statistically significant."), " ",
                         .("Consider effect sizes alongside p-values for clinical importance. Adjust for multiple comparisons when appropriate."), "</div>"
                     )

@@ -30,13 +30,14 @@ test_that("unrelated large distances cannot create or erase a shortest-path tie"
       d <- data.frame(src = c("A", "B", "A"), dst = c("B", "C", "C"), w = c(1, 1, direct))
       extra <- data.frame(src = c("D", "F", "H", "J"), dst = c("E", "G", "I", "K"), w = 1e7)
       # A to C is the only pair whose shortest paths could use B.
-      expected <- if (direct < 2) "none" else if (direct == 2) "B (0.5)" else "B (1)"
+      expected <- if (direct < 2) 0 else if (direct == 2) 0.5 else 1
       for (input in list(d, rbind(d, extra))) {
         if (mode == "strength") input$w <- 1 / input$w
         r <- jjarcdiagram(input, source = "src", target = "dst", weight = "w",
                           weightMode = mode, showStats = TRUE)
-        plain <- gsub("<[^>]*>", "", r$networkStats$content)
-        expect_match(plain, paste("Highest Betweenness:", expected), fixed = TRUE)
+        cell <- function(col) r$networkStats$getCell(rowKey = "betweenness", col = col)$value
+        expect_equal(cell("value"), expected)
+        expect_match(cell("details"), if (expected > 0) "^B$" else "^none")
       }
     }
   }

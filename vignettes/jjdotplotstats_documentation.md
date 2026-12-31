@@ -20,11 +20,11 @@
 | `k` | `TextBox` `k` | `.fmtStatVal()`, `options_list$digits` in `.prepareOptions()` | `explanation`, `plot`, `plot2` |
 | `testvalueline` | `CheckBox` `testvalueline` | `geom_hline()` gate in `.prepareOptions()` | `plot`, `plot2` |
 | `testvalue` | `TextBox` `testvalue` (`enable: (testvalueline)`) | `geom_hline(yintercept = testvalue)` in `.prepareOptions()` | `plot`, `plot2` |
-| `centralityplotting` | `CheckBox` `centralityplotting` | `centrality_plotting` in `.prepareOptions()`, `.validateCentralityOptions()` | `notices`, `plot`, `plot2` |
-| `centralityparameter` | `ComboBox` `centralityparameter` (`enable: (centralityplotting)`) | Legacy suppression/disagreement check in `.prepareOptions()`, `.validateCentralityOptions()` | `notices`, `plot`, `plot2` |
-| `centralitytype` | `ComboBox` `centralitytype` (`enable: (centralityplotting)`) | `centrality_type` in `.prepareOptions()`, `.validateCentralityOptions()` | `notices`, `plot`, `plot2` |
-| `centralityk` | Hidden (`hidden: true`, deprecated) | Deprecation `INFO` notice in `.validateCentralityOptions()` | `notices` |
-| `resultssubtitle` | `CheckBox` `resultssubtitle` | `.subtitleExpr()`, `.captionExpr()`, `.enhanceSplitPanels()`, `.plot()`, `.plot2()` | `notices`, `plot`, `plot2` |
+| `centralityplotting` | `CheckBox` `centralityplotting` | `centrality_plotting` in `.prepareOptions()`, `.validateCentralityOptions()` | native notices, `plot`, `plot2` |
+| `centralityparameter` | none (`hidden: true`) | Ignored; accepted so old scripts and saved files still open | none |
+| `centralitytype` | `ComboBox` `centralitytype` (`enable: (centralityplotting)`) | `centrality_type` in `.prepareOptions()`, `.validateCentralityOptions()` | native notices, `plot`, `plot2` |
+| `centralityk` | Hidden (`hidden: true`, deprecated) | Deprecation `INFO` notice in `.validateCentralityOptions()` | native notices |
+| `resultssubtitle` | `CheckBox` `resultssubtitle` | `.subtitleExpr()`, `.captionExpr()`, `.enhanceSplitPanels()`, `.plot()`, `.plot2()` | native notices, `plot`, `plot2` |
 | `showexplanation` | `CheckBox` `showexplanation` | `.renderExplanation()`, `.plainResultSentence()` | `explanation` (`visible: (showexplanation)`) |
 | `originaltheme` | `CheckBox` `originaltheme` | `ggstatsplot::theme_ggstatsplot()` switch in `.plot()`, `.plot2()` | `plot`, `plot2` |
 | `colorpalette` | `ComboBox` `colorpalette` | `.paletteColors()`, `.applyPalette()` in `.plot()`, `.plot2()` | `plot`, `plot2` |

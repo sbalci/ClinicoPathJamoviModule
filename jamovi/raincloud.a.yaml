@@ -246,8 +246,6 @@ options:
           name: clinical
         - title: "Pastel"
           name: pastel
-        - title: "--- GraphPad Prism Palettes ---"
-          name: separator_prism
         - title: "Prism Floral"
           name: prism_floral
         - title: "Prism Candy Bright"
@@ -283,8 +281,6 @@ options:
           name: publication
         - title: "TidyQuant"
           name: tidyquant
-        - title: "--- GraphPad Prism Themes ---"
-          name: separator_theme
         - title: "Prism Default"
           name: prism_default
         - title: "Prism White"

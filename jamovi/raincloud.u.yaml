@@ -147,53 +147,46 @@ children:
       - type: LayoutBox
         margin: large
         children:
-          - type: Label
-            label: Summary Statistics
-            style: list-inline
-            children:
-              - type: CheckBox
-                name: show_statistics
+          - type: CheckBox
+            name: show_statistics
+            label: "Summary statistics"
+          - type: CheckBox
+            name: normality_test
+            label: "Test for normality"
+          - type: CheckBox
+            name: log_transform
+            label: "Log scale for the dependent variable"
       - type: LayoutBox
         margin: large
         children:
           - type: Label
-            label: Outlier Detection
-            style: list-inline
+            label: Outliers
             children:
               - type: CheckBox
                 name: show_outliers
+                label: "Highlight outliers"
               - type: ComboBox
                 name: outlier_method
+                label: "Outlier detection method"
                 enable: (show_outliers)
       - type: LayoutBox
         margin: large
         children:
           - type: Label
-            label: Normality Assessment
-            style: list-inline
+            label: Group comparisons
             children:
               - type: CheckBox
-                name: normality_test
-      - type: LayoutBox
-        margin: large
-        children:
-          - type: Label
-            label: Group comparisons
-            style: list-inline
-          - type: CheckBox
-            name: comparison_test
-          - type: ComboBox
-            name: comparison_method
-            enable: (comparison_test)
-          - type: ComboBox
-            name: adjust_method
-            enable: (comparison_test)
-          - type: CheckBox
-            name: effect_size
-            enable: (comparison_test)
-      - type: LayoutBox
-        margin: large
-        children:
-          - type: CheckBox
-            name: log_transform
-            label: "Log scale for the dependent variable"
+                name: comparison_test
+                label: "Group comparison test"
+              - type: ComboBox
+                name: comparison_method
+                label: "Comparison method"
+                enable: (comparison_test)
+              - type: ComboBox
+                name: adjust_method
+                label: "Pairwise comparisons (p-value adjustment)"
+                enable: (comparison_test)
+              - type: CheckBox
+                name: effect_size
+                label: "Effect size (2 groups)"
+                enable: (comparison_test)

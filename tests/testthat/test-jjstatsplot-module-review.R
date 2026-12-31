@@ -10,11 +10,12 @@ mr_private <- function(a) a$.__enclos_env__$private
 
 test_that("modified Z scores use the unscaled MAD once", {
     d <- data.frame(x = c(0:5, 14), g = factor(rep("A", 7)))
-    a <- mr_backend("raincloud", d, dep_var = "x", group_var = "g", outlier_method = "modified_zscore")
+    a <- mr_backend("raincloud", d, dep_var = "x", group_var = "g", show_outliers = TRUE,
+                    outlier_method = "modified_zscore")
     raw_mad <- median(abs(d$x - median(d$x)))
     expect_equal(sum(abs(0.6745 * (d$x - median(d$x)) / raw_mad) > 3.5), 1L)
-    html <- mr_private(a)$.generate_outlier_analysis(d, "x", "g")
-    expect_match(html, "1 outliers detected", fixed = TRUE)
+    mr_private(a)$.generate_outlier_analysis(d, "x", "g")
+    expect_identical(.jj_outliers(a$results), c(A = 1L))
 })
 
 test_that("wide repeated data ignore unrelated missing columns and preserve reserved names", {

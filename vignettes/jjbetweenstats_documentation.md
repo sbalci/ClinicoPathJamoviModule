@@ -8,26 +8,26 @@
 | Feature / Option | UI Binding (`.u.yaml`) | Backend Handler (`R/jjbetweenstats.b.R`) | Target Result Item (`.r.yaml`) |
 | :--- | :--- | :--- | :--- |
 | `data` | Implicit dataset | `self$data` (column-scoped hash in `.prepareData()`) | All outputs |
-| `dep` | `VariablesListBox` (`dep`) | `self$options$dep`, `.subsetVar()`, `.subsetStratifiedVar()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, `diagnostics`, `clinicalSummary`, `mecGuidance`, `summary`, `report` |
+| `dep` | `VariablesListBox` (`dep`) | `self$options$dep`, `.subsetVar()`, `.subsetStratifiedVar()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, native notices, `clinicalSummary`, `summary`, `report` |
 | `group` | `VariablesListBox` (`group`) | `self$options$group`, `.cleanFactor()` | All active outputs |
-| `grvar` | `VariablesListBox` (`grvar`) | `self$options$grvar`, `.subsetStratifiedVar()`, `.fixGroupedParametricPairwise()` | `plot2`, `ggpubrPlot2`, `diagnostics`, `summary`, `report` |
+| `grvar` | `VariablesListBox` (`grvar`) | `self$options$grvar`, `.subsetStratifiedVar()`, `.fixGroupedParametricPairwise()` | `plot2`, `ggpubrPlot2`, native notices, `summary`, `report` |
 | `centralityplotting` | `CheckBox` (`centralityplotting`) | `self$options$centralityplotting` | `plot`, `plot2` |
 | `centralitytype` | `ComboBox` (`centralitytype`) | `self$options$centralitytype` | `plot`, `plot2` |
-| `typestatistics` | `ComboBox` (`typestatistics`) | `self$options$typestatistics`, `.computeStatsResult()`, `.subtitleExpr()`, `.ggpubrStatLayer()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, `diagnostics`, `clinicalSummary`, `mecGuidance`, `summary`, `assumptions`, `interpretation`, `report` |
-| `pairwisecomparisons` | `CheckBox` (`pairwisecomparisons`) | `self$options$pairwisecomparisons`, `.fixParametricPairwise()`, `.fixGroupedParametricPairwise()` | `plot`, `plot2`, `diagnostics`, `summary`, `report` |
+| `typestatistics` | `ComboBox` (`typestatistics`) | `self$options$typestatistics`, `.computeStatsResult()`, `.subtitleExpr()`, `.ggpubrStatLayer()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, native notices, `clinicalSummary`, `summary`, `assumptions`, `interpretation`, `report` |
+| `pairwisecomparisons` | `CheckBox` (`pairwisecomparisons`) | `self$options$pairwisecomparisons`, `.fixParametricPairwise()`, `.fixGroupedParametricPairwise()` | `plot`, `plot2`, native notices, `summary`, `report` |
 | `pairwisedisplay` | `ComboBox` (`pairwisedisplay`) | `.pairwiseDisplay()` | `plot`, `plot2` |
-| `padjustmethod` | `ComboBox` (`padjustmethod`) | `self$options$padjustmethod`, `.fixParametricPairwise()`, `.fixGroupedParametricPairwise()` | `plot`, `plot2`, `diagnostics`, `summary`, `report` |
-| `effsizetype` | `ComboBox` (`effsizetype`) | `self$options$effsizetype`, `.computeStatsResult()` | `plot`, `plot2`, `diagnostics`, `summary`, `report` |
+| `padjustmethod` | `ComboBox` (`padjustmethod`) | `self$options$padjustmethod`, `.fixParametricPairwise()`, `.fixGroupedParametricPairwise()` | `plot`, `plot2`, native notices, `summary`, `report` |
+| `effsizetype` | `ComboBox` (`effsizetype`) | `self$options$effsizetype`, `.computeStatsResult()` | `plot`, `plot2`, native notices, `summary`, `report` |
 | `mytitle` | `TextBox` (`mytitle`) | `self$options$mytitle`, `.processTitle()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |
 | `xtitle` | `TextBox` (`xtitle`) | `self$options$xtitle`, `.processTitle()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |
 | `ytitle` | `TextBox` (`ytitle`) | `self$options$ytitle`, `.processTitle()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |
 | `originaltheme` | `CheckBox` (`originaltheme`) | `.applyTheme()` | `plot`, `plot2` |
-| `resultssubtitle` | `CheckBox` (`resultssubtitle`) | `.computeStatsResult()`, `.subtitleExpr()`, `.formatAutoFilledReportLine()` | `plot`, `plot2`, `diagnostics`, `clinicalSummary`, `report` |
-| `bfmessage` | `CheckBox` (`bfmessage`) | `.bfCaptionExpr()` | `plot`, `plot2`, `diagnostics` |
+| `resultssubtitle` | `CheckBox` (`resultssubtitle`) | `.computeStatsResult()`, `.subtitleExpr()`, `.formatAutoFilledReportLine()` | `plot`, `plot2`, native notices, `clinicalSummary`, `report` |
+| `bfmessage` | `CheckBox` (`bfmessage`) | `.bfCaptionExpr()` | `plot`, `plot2`, native notices |
 | `k` | `TextBox` (`k`) | `self$options$k`, `.fmtStatVal()` | `plot`, `plot2`, `report` |
 | `conflevel` | `TextBox` (`conflevel`) | `self$options$conflevel` | `plot`, `plot2`, `summary`, `report` |
-| `varequal` | `CheckBox` (`varequal`) | `self$options$varequal`, `.computeStatsResult()`, `.ggpubrStatLayer()`, `.syncValidityNotice()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, `diagnostics`, `clinicalSummary`, `summary`, `assumptions`, `report` |
-| `multiEndpointCorrection` | `ComboBox` (`multiEndpointCorrection`) | `.endpointGuidanceHtml()` | `mecGuidance` |
+| `varequal` | `CheckBox` (`varequal`) | `self$options$varequal`, `.computeStatsResult()`, `.ggpubrStatLayer()`, `.dataNotices()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2`, native notices, `clinicalSummary`, `summary`, `assumptions`, `report` |
+| `multiEndpointCorrection` | `ComboBox` (`multiEndpointCorrection`) | `.endpointNotices()`, `.endpointSteps()` | native notices, `interpretation`, `report` |
 | `plotwidth` | `TextBox` (`plotwidth`) | `.init()` `setSize()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |
 | `plotheight` | `TextBox` (`plotheight`) | `.init()` `setSize()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |
 | `colorblindSafe` | `CheckBox` (`colorblindSafe`) | `.applyTheme()`, `.ggpubrPaletteFor()`, `.plot2()` | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` |

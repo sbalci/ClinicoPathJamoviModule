@@ -134,11 +134,11 @@ test_that("the largest sum of adjacent distances need not identify a peripheral 
   # to A,C,D are 3,5,2. C and D are farther apart (6).
   r <- jjarcdiagram(data = d, source = "src", target = "dst", weight = "w",
                     weightMode = "distance", directed = FALSE, showStats = TRUE)
-  expect_match(r$networkStats$content, "largest summed edge distance (27)", fixed = TRUE)
-  expect_false(grepl("most peripheral", r$networkStats$content, fixed = TRUE))
+  expect_match(r$networkInterpretation$content, "largest summed edge distance (27)", fixed = TRUE)
+  expect_false(grepl("most peripheral", r$networkInterpretation$content, fixed = TRUE))
   d$w <- rep(1, 6)
   tied <- jjarcdiagram(data = d, source = "src", target = "dst", weight = "w",
                        weightMode = "distance", directed = FALSE, showStats = TRUE)
-  expect_false(grepl("most peripheral", tied$networkStats$content, fixed = TRUE))
-  expect_match(tied$networkStats$content, "depends on both link count and length", fixed = TRUE)
+  expect_false(grepl("most peripheral", tied$networkInterpretation$content, fixed = TRUE))
+  expect_match(tied$networkInterpretation$content, "depends on both link count and length", fixed = TRUE)
 })

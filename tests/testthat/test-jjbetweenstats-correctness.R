@@ -515,7 +515,6 @@ test_that("non-parametric p-value is disclosed as asymptotic", {
   o <- ClinicoPath:::jjbetweenstatsOptions$new(dep = "y", group = "g",
         resultssubtitle = TRUE, typestatistics = "nonparametric")
   a <- ClinicoPath:::jjbetweenstatsClass$new(options = o, data = d)
-  p <- a$.__enclos_env__$private
-  expect_match(p$.subtitleDiagnosticsHtml(p$.prepareData()),
-               "normal approximation", fixed = TRUE)
+  a$run()
+  expect_match(a$results$clinicalSummary$content, "normal approximation", fixed = TRUE)
 })

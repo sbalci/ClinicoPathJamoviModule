@@ -33,10 +33,8 @@ test_that("C01/C02/C03/C04/C05/C07: hand-calculated tiny dataset matches exact a
     expect_equal(st$y_mean, c(2.40, 12.00), tolerance = 1e-8)
     expect_equal(st$y_sd, c(sqrt(5.3), sqrt(2)), tolerance = 1e-8)
 
-    out_txt <- val_strip_html(res$outliers$content)
-    expect_match(out_txt, "Ctrl: 1 potential outlier detected", fixed = TRUE)
-    expect_match(out_txt, "Case: 0 potential outliers detected", fixed = TRUE)
-    expect_match(out_txt, "Total potential outliers in assessed groups: 1", fixed = TRUE)
+    expect_identical(.jj_outliers(res), c(Ctrl = 1L, Case = 0L))
+    expect_match(.jj_notes(res$outliers), "Total potential outliers in assessed groups: 1", fixed = TRUE)
 
     sum_txt <- val_strip_html(res$summary$content)
     expect_match(sum_txt, "described as well-separated", fixed = TRUE)
@@ -76,7 +74,7 @@ test_that("C02/C03/C04: metamorphic invariance under row permutation and positiv
         show_statistics = TRUE, outlier_detection = TRUE, show_summary = TRUE
     )
     expect_equal(res_p$statistics$asDF, res0$statistics$asDF, tolerance = 1e-12)
-    expect_identical(res_p$outliers$content, res0$outliers$content)
+    expect_identical(res_p$outliers$asDF, res0$outliers$asDF)
     expect_identical(res_p$summary$content, res0$summary$content)
 
     iris_sc <- datasets::iris
@@ -86,7 +84,7 @@ test_that("C02/C03/C04: metamorphic invariance under row permutation and positiv
         data = iris_sc, x_var = "Sepal.Length", y_var = "Petal.Length", group_var = "Species",
         outlier_detection = TRUE, show_summary = TRUE
     )
-    expect_identical(res_sc$outliers$content, res0$outliers$content)
+    expect_identical(res_sc$outliers$asDF, res0$outliers$asDF)
     expect_match(val_strip_html(res_sc$summary$content), "described as well-separated", fixed = TRUE)
 })
 
@@ -119,10 +117,8 @@ test_that("C08: guard thresholds fire at exact boundaries (n=2/3, 3/4, 4/5; k=10
                  "no data ellipse", fixed = TRUE)
     expect_false(grepl("no data ellipse",
                        val_strip_html(.native_notice_text(ClinicoPath::hullplot(mk(4), "x", "y", "g", confidence_ellipses = TRUE))), fixed = TRUE))
-    expect_match(val_strip_html(ClinicoPath::hullplot(mk(4), "x", "y", "g", outlier_detection = TRUE)$outliers$content),
-                 "A: n too small", fixed = TRUE)
-    expect_false(grepl("A: n too small",
-                       val_strip_html(ClinicoPath::hullplot(mk(5), "x", "y", "g", outlier_detection = TRUE)$outliers$content), fixed = TRUE))
+    expect_true(is.na(.jj_outliers(ClinicoPath::hullplot(mk(4), "x", "y", "g", outlier_detection = TRUE))[["A"]]))
+    expect_false(is.na(.jj_outliers(ClinicoPath::hullplot(mk(5), "x", "y", "g", outlier_detection = TRUE))[["A"]]))
 })
 
 test_that("C10: jamovi fresh-instance redraw under requiresData = TRUE succeeds", {

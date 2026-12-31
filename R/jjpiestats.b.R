@@ -51,9 +51,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .init = function() {
 
             self$results$plot1$setSize(650, 450)
-            if (isTRUE(self$options$paired)) {
-                self$results$plot1$setVisible(FALSE)
-            }
 
             self$results$plot2$setSize(650, 450)
 

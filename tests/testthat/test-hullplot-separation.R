@@ -74,12 +74,12 @@ test_that("the outlier panel states that the rule is per-axis, not bivariate", {
   res <- hullplot(data = data.frame(x = x, y = y, g = factor(rep("A", n))),
                   x_var = "x", y_var = "y", group_var = "g",
                   outlier_detection = TRUE)
-  txt <- strip_html(res$outliers$content)
+  txt <- strip_html(.jj_notes(res$outliers))
 
   expect_match(txt, "each axis separately")
   expect_match(txt, "does not test the X-Y combination")
   # the documented limitation is real: this point is genuinely not flagged
-  expect_match(txt, "A: 0 potential outliers")
+  expect_equal(.jj_outliers(res)[["A"]], 0L)
 })
 
 test_that("a group too small for an ellipse is explained, not left to ggplot2", {
@@ -127,7 +127,7 @@ test_that("emitted HTML contains no bare ampersand", {
                   show_assumptions = TRUE, show_statistics = TRUE,
                   show_summary = TRUE, outlier_detection = TRUE)
 
-  for (panel in c("assumptions", "summary", "outliers", "interpretation")) {
+  for (panel in c("assumptions", "summary", "interpretation")) {
     html <- res[[panel]]$content
     bare <- regmatches(html, gregexpr("&(?![a-zA-Z]{2,12};)", html, perl = TRUE))[[1]]
     expect_length(bare, 0)

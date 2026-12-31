@@ -69,11 +69,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .data_hash = NULL,
         .options_hash = NULL,
         .statsCache = NULL,
-        .accumulated_info = NULL,
-        .accumulated_warnings = NULL,
-        .accumulated_strong = NULL,
-        .strongNoticeMessages = NULL,
-        .diagnosticsHtml = NULL,
+        .dataFindings = NULL,
         .assumptionWarnings = NULL,
 
         # Safe integer seed accessor guarding against NA, NULL, non-numeric, non-finite, or < 1 inputs
@@ -128,10 +124,10 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Format assumption-check p-values without ever emitting 'p = 0.000'
-        .fmtPClause = function(p, html = TRUE) {
+        .fmtPClause = function(p) {
             if (!is.finite(p)) return("p = NA")
             if (p < 0.001) {
-                if (isTRUE(html)) "p &lt; 0.001" else "p < 0.001"
+                "p &lt; 0.001"
             } else {
                 sprintf("p = %.3f", p)
             }
@@ -224,18 +220,37 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             sub_df
         },
 
-        # Helper to accumulate diagnostic messages by severity tier
-        .appendMessage = function(message, level = "info", plain_notice = NULL) {
-            if (identical(level, "strong")) {
-                private$.accumulated_strong <- c(private$.accumulated_strong, message)
-                if (!is.null(plain_notice) && nzchar(plain_notice)) {
-                    private$.strongNoticeMessages <- c(private$.strongNoticeMessages, plain_notice)
-                }
-            } else if (identical(level, "warn")) {
-                private$.accumulated_warnings <- c(private$.accumulated_warnings, message)
-            } else {
-                private$.accumulated_info <- c(private$.accumulated_info, message)
-            }
+        # Remember one failed data check for .dataNotices(). `line` is the whole sentence, shown when
+        # the check fails once; `item` is its entry in the list when it fails several times.
+        .addFinding = function(check, line, item = line) {
+            private$.dataFindings[[length(private$.dataFindings) + 1L]] <-
+                list(check = check, line = line, item = item)
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: messages are native notices, never styled
+        #   Html panels; one notice per failed check, naming the variables and groups it failed for.
+        .dataNotices = function() {
+            checks <- list(
+                few = list("STRONG_WARNING", .("Fewer than 3 valid observations: {items}.")),
+                constant = list("STRONG_WARNING", .("No variation (all values are identical): {items}.")),
+                winsorized = list("STRONG_WARNING", .("Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming: {items}.")),
+                smallgroup = list("STRONG_WARNING", .("The smallest group has fewer than 3 observations (recommend \u22653): {items}.")),
+                equalvar = list("STRONG_WARNING", .("'Equal variances' is enabled despite significant variance heterogeneity (Brown-Forsythe test); untick 'Equal variances' to use Welch's test: {items}.")),
+                zerovar = list("STRONG_WARNING", .("Groups with zero variance (all values are identical); parametric normality and variance assumptions are violated: {items}.")),
+                variances = list("WARNING", .("Variances differ significantly between groups (Unequal variances: Brown-Forsythe test, i.e. median-centered Levene): {items}.")),
+                normality = list("WARNING", .("Non-normal distributions detected (Shapiro-Wilk, consider nonparametric or robust approach): {items}.")),
+                largesample = list("WARNING", .("Large samples show substantial non-normality. Visual inspection or a robust/nonparametric approach is recommended: {items}.")),
+                outliers = list("WARNING", .("Potential outliers detected within groups: {items}.")),
+                excluded = list("INFO", "{items}")
+            )
+            failed <- vapply(private$.dataFindings, `[[`, "", "check")
+            lapply(intersect(names(checks), failed), function(check) {
+                hits <- private$.dataFindings[failed == check]
+                list(type = checks[[check]][[1]],
+                     content = if (length(hits) == 1L) hits[[1]]$line else
+                         .fmt(checks[[check]][[2]],
+                              items = paste(vapply(hits, `[[`, "", "item"), collapse = "; ")))
+            })
         },
 
         # Clamp Wilcox & Tian (2011) explanatory measure xi and its bootstrap CI
@@ -630,204 +645,212 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             !isTRUE(private$.computeStatsResult(data, group_var, dep_var, opts)$ok)
         },
 
-        # Option-dependent subtitle diagnostics across ALL selected dependent variables.
-        .subtitleDiagnosticsHtml = function(mydata) {
+        # Tests that could not be computed, across ALL selected dependent variables. Sets the
+        # .noStatisticVars / .noIntervalVars / .bayesNoStatistic flags the panels read.
+        .statisticNotices = function(mydata, deps, grp_col, opts) {
             private$.subtitleFallback <- NULL
             private$.bayesNoStatistic <- FALSE
             private$.noStatisticVars <- character()
             private$.noIntervalVars <- character()
-            out <- character()
 
+            # Pairwise tests and companion panels can be requested independently
+            # of the subtitle. Do not promise an unavailable test on re-enabling it.
+            if (!isTRUE(opts$resultssubtitle)) {
+                if (identical(opts$typestatistics, "robust"))
+                    private$.noStatisticVars <- Filter(function(v) {
+                        private$.noWithinVariation(private$.subsetVar(mydata, v, FALSE),
+                                                   grp_col, v, opts)
+                    }, deps)
+                return(list())
+            }
+            if (identical(opts$typestatistics, "bayes"))
+                return(private$.bayesNotices(mydata, deps, grp_col))
+
+            empty_sub_vars <- character()
+            welch_unavailable_vars <- character()
+            constant_groups <- character()
+            no_interval <- character()
+            fallback_msgs <- character()
+            for (v in deps) {
+                sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
+                if (private$.noWithinVariation(sub_v, grp_col, v, opts)) {
+                    constant_groups <- c(constant_groups, v)
+                    next
+                }
+                if (private$.welchAnovaUnavailable(sub_v, grp_col, v, opts)) {
+                    welch_unavailable_vars <- c(welch_unavailable_vars, v)
+                    next
+                }
+                grp_counts <- table(droplevels(private$.cleanFactor(sub_v[[grp_col]])))
+                uncomputable <- length(grp_counts) < 2L ||
+                    any(grp_counts < 2L) ||
+                    length(unique(sub_v[[v]])) < 2L
+                private$.subtitleFallback <- NULL
+                sub_expr <- private$.subtitleExpr(sub_v, grp_col, v, opts)
+                if (identical(opts$typestatistics, "nonparametric") && !is.null(sub_expr) &&
+                    isTRUE(private$.computeStatsResult(sub_v, grp_col, v, opts)$no_interval))
+                    no_interval <- c(no_interval, v)
+                if (is.null(sub_expr)) {
+                    if (uncomputable) {
+                        empty_sub_vars <- c(empty_sub_vars, v)
+                    } else if (!is.null(private$.subtitleFallback)) {
+                        fallback_msgs <- c(fallback_msgs, private$.subtitleFallback)
+                    }
+                }
+            }
+            private$.noStatisticVars <- c(empty_sub_vars, welch_unavailable_vars, constant_groups)
+            private$.noIntervalVars <- no_interval
+            private$.subtitleFallback <- if (length(fallback_msgs) > 0L) fallback_msgs[1] else NULL
+
+            notes <- character()
+            if (length(no_interval) > 0L)
+                notes <- c(notes, .fmt(
+                    .("Bootstrap interval unavailable for ordinal epsilon-squared for {vars}. The Kruskal-Wallis statistic, p-value and point estimate are still shown."),
+                    vars = htmltools::htmlEscape(paste(no_interval, collapse = ", "))))
+            # The robust case is a data check: .checkAssumptions() reports it.
+            if (length(constant_groups) > 0L && !identical(opts$typestatistics, "robust"))
+                notes <- c(notes, .fmt(
+                    .("The parametric test could not be estimated for {vars}. Every group is constant, so the plots show distributions without a test subtitle."),
+                    vars = htmltools::htmlEscape(paste(constant_groups, collapse = ", "))))
+            if (length(welch_unavailable_vars) > 0L)
+                notes <- c(notes, .fmt(
+                    .("Welch's ANOVA could not be estimated for {vars}. The affected plots have no omnibus test subtitle."),
+                    vars = htmltools::htmlEscape(paste(welch_unavailable_vars, collapse = ", "))))
+            if (length(empty_sub_vars) > 0L)
+                notes <- c(notes, .fmt(
+                    .("Note: a statistical subtitle could not be computed for {vars} because at least one group has fewer than 2 observations or the variable is constant; the affected plot carries no test statistic."),
+                    vars = htmltools::htmlEscape(paste(empty_sub_vars, collapse = ", "))))
+            if (!is.null(private$.subtitleFallback))
+                notes <- c(notes, .fmt(
+                    .("Note: the plot subtitle fell back to the package default ({reason}), so 'Equal variances', 'Parametric effect size' and 'Decimal places' did not affect the reported statistic. Welch's variant and the default effect size were used."),
+                    reason = htmltools::htmlEscape(private$.subtitleFallback)))
+            lapply(notes, function(note) list(type = "WARNING", content = note))
+        },
+
+        # Dependent variables whose Bayesian test cannot be computed.
+        .bayesNotices = function(mydata, deps, grp_col) {
+            bayes_failed <- Filter(function(v) {
+                isTRUE(private$.bayesProbeFails(private$.subsetVar(mydata, v, FALSE), grp_col, v))
+            }, deps)
+            private$.noStatisticVars <- bayes_failed
+            private$.bayesNoStatistic <- length(bayes_failed) == length(deps)
+            if (length(bayes_failed) == 0L) return(list())
+            list(list(type = "WARNING", content = if (length(deps) == 1L)
+                .("Note: the Bayesian test could not be computed for this data, so the plot carries no subtitle and no test statistic, Bayes factor or effect size is shown. Choose a different statistical approach (parametric, nonparametric or robust) to obtain a result.")
+            else .fmt(
+                .("Note: the Bayesian test could not be computed for {vars}, so no test statistic, Bayes factor or effect size is shown on the affected plot(s). Choose a different statistical approach (parametric, nonparametric or robust) to obtain a result."),
+                vars = htmltools::htmlEscape(paste(bayes_failed, collapse = ", ")))))
+        },
+
+        # module audit 2026-12-21 [MEDIUM]: .sanitizePlotArgs() removes the brackets when a
+        # plot cannot support pairwise tests, and grouped_ggbetweenstats takes one setting
+        # for all panels, so one bad Split By panel removed them everywhere, silently.
+        .bracketNotices = function(mydata, deps, grp_col, opts) {
+            if (!isTRUE(self$options$pairwisecomparisons) || !private$.any3Groups(mydata, deps))
+                return(list())
+            grv <- self$options$grvar
+            main_blocked <- FALSE
+            blocked <- character()
+            for (v in deps) {
+                if (!private$.panelSupportsPairwise(private$.subsetVar(mydata, v, FALSE), grp_col, v, opts))
+                    main_blocked <- TRUE
+                if (!is.null(grv) && grv %in% names(mydata)) {
+                    sub_g <- private$.subsetVar(mydata, v, TRUE)
+                    for (lv in levels(sub_g[[grv]])) {
+                        if (!private$.panelSupportsPairwise(sub_g[sub_g[[grv]] == lv, , drop = FALSE], grp_col, v, opts))
+                            blocked <- c(blocked, lv)
+                    }
+                }
+            }
+            c(if (main_blocked) list(list(type = "WARNING", content =
+                  .("Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group."))),
+              if (length(blocked) > 0L) list(list(type = "WARNING", content = .fmt(
+                  .("Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group. One setting applies to all panels, so the brackets were removed from every panel."),
+                  panels = htmltools::htmlEscape(paste(unique(blocked), collapse = ", "))))))
+        },
+
+        .any3Groups = function(mydata, deps) {
+            any(vapply(deps, function(v) {
+                private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), self$options$group) >= 3L
+            }, logical(1)))
+        },
+
+        # Two-group outcomes whose robust effect size is not the pooled-SD one (.pooledAKPResult).
+        .akpFallbackVars = function(mydata, deps, grp_col, opts) {
+            Filter(function(v) {
+                sub_v <- private$.subsetVar(mydata, v, FALSE)
+                if (nlevels(droplevels(as.factor(sub_v[[grp_col]]))) != 2L) return(FALSE)
+                st <- private$.computeStatsResult(sub_v, grp_col, v, opts)
+                isTRUE(st$ok) && "akp.fallback" %in% names(st$res)
+            }, deps)
+        },
+
+        # What the options asked for and this data could not give, one notice each.
+        .optionNotices = function(mydata) {
             deps <- private$.depVars()
             grp_col <- self$options$group
             opts <- private$.prepareOptions()
 
-            # Pairwise tests and companion panels can be requested independently
-            # of the subtitle. Do not promise an unavailable test on re-enabling it.
-            if (!isTRUE(opts$resultssubtitle) && identical(opts$typestatistics, "robust")) {
-                private$.noStatisticVars <- Filter(function(v) {
-                    private$.noWithinVariation(private$.subsetVar(mydata, v, FALSE),
-                                               grp_col, v, opts)
-                }, deps)
-            }
-            if (isTRUE(self$options$resultssubtitle) && length(deps) > 0L) {
-                if (identical(self$options$typestatistics, "bayes")) {
-                    bayes_failed <- character()
-                    for (v in deps) {
-                        sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
-                        if (isTRUE(private$.bayesProbeFails(sub_v, grp_col, v))) {
-                            bayes_failed <- c(bayes_failed, v)
-                        }
-                    }
-                    private$.noStatisticVars <- bayes_failed
-                    private$.bayesNoStatistic <- length(bayes_failed) == length(deps) && length(deps) > 0L
-                    if (length(bayes_failed) > 0L) {
-                        if (length(deps) == 1L) {
-                            out <- c(out, paste0(
-                                "<br>",
-                                .("Note: the Bayesian test could not be computed for this data, so the plot carries no subtitle and no test statistic, Bayes factor or effect size is shown. Choose a different statistical approach (parametric, nonparametric or robust) to obtain a result."),
-                                "<br>"
-                            ))
-                        } else {
-                            out <- c(out, paste0(
-                                "<br>",
-                                .fmt(
-                                    .("Note: the Bayesian test could not be computed for {vars}, so no test statistic, Bayes factor or effect size is shown on the affected plot(s). Choose a different statistical approach (parametric, nonparametric or robust) to obtain a result."),
-                                    vars = htmltools::htmlEscape(paste(bayes_failed, collapse = ", "))
-                                ),
-                                "<br>"
-                            ))
-                        }
-                    }
-                } else {
-                    empty_sub_vars <- character()
-                    welch_unavailable_vars <- character()
-                    constant_groups <- character()
-                    no_interval <- character()
-                    fallback_msgs <- character()
-                    for (v in deps) {
-                        sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
-                        if (private$.noWithinVariation(sub_v, grp_col, v, opts)) {
-                            constant_groups <- c(constant_groups, v)
-                            next
-                        }
-                        if (private$.welchAnovaUnavailable(sub_v, grp_col, v, opts)) {
-                            welch_unavailable_vars <- c(welch_unavailable_vars, v)
-                            next
-                        }
-                        grp_counts <- table(droplevels(private$.cleanFactor(sub_v[[grp_col]])))
-                        uncomputable <- length(grp_counts) < 2L ||
-                            any(grp_counts < 2L) ||
-                            length(unique(sub_v[[v]])) < 2L
-                        private$.subtitleFallback <- NULL
-                        sub_expr <- private$.subtitleExpr(sub_v, grp_col, v, opts)
-                        if (identical(opts$typestatistics, "nonparametric") && !is.null(sub_expr) &&
-                            isTRUE(private$.computeStatsResult(sub_v, grp_col, v, opts)$no_interval))
-                            no_interval <- c(no_interval, v)
-                        if (is.null(sub_expr)) {
-                            if (uncomputable) {
-                                empty_sub_vars <- c(empty_sub_vars, v)
-                            } else if (!is.null(private$.subtitleFallback)) {
-                                fallback_msgs <- c(fallback_msgs, private$.subtitleFallback)
-                            }
-                        }
-                    }
-                    private$.noStatisticVars <- c(empty_sub_vars, welch_unavailable_vars, constant_groups)
-                    private$.noIntervalVars <- no_interval
-                    private$.subtitleFallback <- if (length(fallback_msgs) > 0L) fallback_msgs[1] else NULL
+            out <- c(private$.statisticNotices(mydata, deps, grp_col, opts),
+                     private$.bracketNotices(mydata, deps, grp_col, opts))
+            entry <- function(type, content) list(list(type = type, content = content))
 
-                    if (length(no_interval) > 0L) {
-                        out <- c(out, paste0("<br>", .fmt(
-                            .("Bootstrap interval unavailable for ordinal epsilon-squared for {vars}. The Kruskal-Wallis statistic, p-value and point estimate are still shown."),
-                            vars = htmltools::htmlEscape(paste(no_interval, collapse = ", "))),
-                            "<br>"))
-                    }
-                    if (length(constant_groups) > 0L && !identical(opts$typestatistics, "robust")) {
-                        out <- c(out, paste0("<br>", .fmt(
-                            .("The parametric test could not be estimated for {vars}. Every group is constant, so the plots show distributions without a test subtitle."),
-                            vars = htmltools::htmlEscape(paste(constant_groups, collapse = ", "))),
-                            "<br>"))
-                    }
-                    if (length(welch_unavailable_vars) > 0L) {
-                        out <- c(out, paste0("<br>", .fmt(
-                            .("Welch's ANOVA could not be estimated for {vars}. The affected plots have no omnibus test subtitle."),
-                            vars = htmltools::htmlEscape(paste(welch_unavailable_vars, collapse = ", "))),
-                            "<br>"))
-                    }
-                    if (length(empty_sub_vars) > 0L) {
-                        out <- c(out, paste0(
-                            "<br>",
-                            .fmt(
-                                .("Note: a statistical subtitle could not be computed for {vars} because at least one group has fewer than 2 observations or the variable is constant; the affected plot carries no test statistic."),
-                                vars = htmltools::htmlEscape(paste(empty_sub_vars, collapse = ", "))
-                            ),
-                            "<br>"
-                        ))
-                    }
-                }
+            if (identical(opts$typestatistics, "robust") && isTRUE(opts$resultssubtitle)) {
+                akp_fallback_vars <- private$.akpFallbackVars(mydata, deps, grp_col, opts)
+                if (length(akp_fallback_vars) > 0L)
+                    out <- c(out, entry("WARNING", .fmt(
+                        .("Note: the pooled-SD Algina-Keselman-Penfield effect size could not be computed for {vars} (the winsorized variance or a bootstrap limit is not finite). The effect size shown for it is the statsExpressions default, scaled by the first group's winsorized standard deviation, so its size depends on the group order."),
+                        vars = htmltools::htmlEscape(paste(akp_fallback_vars, collapse = ", ")))))
             }
 
-            if (!is.null(private$.subtitleFallback) && isTRUE(self$options$resultssubtitle)) {
-                out <- c(out, paste0(
-                    "<br>",
-                    .fmt(
-                        .("Note: the plot subtitle fell back to the package default ({reason}), so 'Equal variances', 'Parametric effect size' and 'Decimal places' did not affect the reported statistic. Welch's variant and the default effect size were used."),
-                        reason = htmltools::htmlEscape(private$.subtitleFallback)
-                    ),
-                    "<br>"
-                ))
+            if (isTRUE(self$options$addGGPubrPlot) && !isTRUE(self$options$colorblindSafe) &&
+                isTRUE(private$.ggpubrPaletteTooSmall(private$.nGroupLevels(mydata, grp_col))))
+                out <- c(out, entry("INFO", .fmt(
+                    .("Note: the '{palette}' palette has fewer colors than there are groups, so the Publication-Ready Plot uses the jamovi palette instead."),
+                    palette = htmltools::htmlEscape(self$options$ggpubrPalette))))
+
+            if (isTRUE(private$.bfCaptionUnavailable(mydata)))
+                out <- c(out, entry("INFO", .("Note: 'Bayes factor message' has no effect here. A Bayes factor caption is available only for parametric comparisons; for nonparametric, robust, or Bayesian analyses no separate Bayes factor caption is added.")))
+
+            # Split By strata dropped from the stratified plots (fewer than 2 groups with data)
+            if (!is.null(self$options$grvar) && self$options$grvar %in% names(mydata)) {
+                dropped_all <- unique(unlist(lapply(deps, function(v) {
+                    st_df <- private$.subsetStratifiedVar(mydata, v, reject_if_empty = FALSE)
+                    attr(st_df, "dropped_strata")
+                })))
+                if (length(dropped_all) > 0L)
+                    out <- c(out, entry("WARNING", .fmt(
+                        .("Note: Split-By subgroup(s) '{strata}' had fewer than 2 groups with complete observations and were excluded from stratified plots."),
+                        strata = htmltools::htmlEscape(paste(dropped_all, collapse = "', '")))))
             }
 
-            any_3plus <- any(vapply(deps, function(v) {
-                private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), grp_col) >= 3L
-            }, logical(1)))
+            out
+        },
 
-            if (isTRUE(self$options$varequal) &&
-                isTRUE(self$options$pairwisecomparisons) &&
-                identical(self$options$typestatistics, "parametric") &&
-                isTRUE(any_3plus)) {
-                out <- c(out, paste0(
-                    "<br>",
-                    .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead."),
-                    "<br>"
-                ))
-            }
+        # How the reported numbers are computed. These sentences follow from the options, not from a
+        # problem in the data, so they are prose in the Results Summary and not notices.
+        .methodNotes = function(mydata) {
+            deps <- private$.depVars()
+            grp_col <- self$options$group
+            opts <- private$.prepareOptions()
+            any_3plus <- private$.any3Groups(mydata, deps)
+            brackets <- isTRUE(opts$pairwisecomparisons) &&
+                identical(opts$typestatistics, "parametric") && any_3plus
+            out <- character()
 
-            if (isTRUE(self$options$pairwisecomparisons) &&
-                identical(self$options$typestatistics, "parametric") &&
-                !identical(self$options$padjustmethod, "none") &&
-                isTRUE(any_3plus)) {
-                out <- c(out, paste0(
-                    "<br>",
-                    .("Note: for three or more groups, parametric pairwise brackets report single-step Games-Howell studentized-range family-wise error rate adjusted p-values (p_GH-adj) rather than applying a second adjustment pass."),
-                    "<br>"
-                ))
-            }
+            if (brackets && isTRUE(opts$varequal))
+                out <- c(out, .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead."))
+            if (brackets && !identical(opts$padjustmethod, "none"))
+                out <- c(out, .("Note: for three or more groups, parametric pairwise brackets report single-step Games-Howell studentized-range family-wise error rate adjusted p-values (p_GH-adj) rather than applying a second adjustment pass."))
+            if (!isTRUE(opts$resultssubtitle)) return(out)
 
-            # module audit 2026-12-21 [MEDIUM]: .sanitizePlotArgs() removes the brackets when a
-            # plot cannot support pairwise tests, and grouped_ggbetweenstats takes one setting
-            # for all panels, so one bad Split By panel removed them everywhere, silently.
-            if (isTRUE(self$options$pairwisecomparisons) && isTRUE(any_3plus)) {
-                grv <- self$options$grvar
-                main_blocked <- FALSE
-                blocked <- character()
-                for (v in deps) {
-                    if (!private$.panelSupportsPairwise(private$.subsetVar(mydata, v, FALSE), grp_col, v, opts))
-                        main_blocked <- TRUE
-                    if (!is.null(grv) && grv %in% names(mydata)) {
-                        sub_g <- private$.subsetVar(mydata, v, TRUE)
-                        for (lv in levels(sub_g[[grv]])) {
-                            if (!private$.panelSupportsPairwise(sub_g[sub_g[[grv]] == lv, , drop = FALSE], grp_col, v, opts))
-                                blocked <- c(blocked, lv)
-                        }
-                    }
-                }
-                if (main_blocked) {
-                    out <- c(out, paste0("<br>",
-                        .("Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group."),
-                        "<br>"))
-                }
-                if (length(blocked) > 0L) {
-                    out <- c(out, paste0("<br>", .fmt(
-                        .("Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations or zero Winsorized variance (robust statistics), fewer than 2 groups remain, or the outcome is constant overall or within every group. One setting applies to all panels, so the brackets were removed from every panel."),
-                        panels = htmltools::htmlEscape(paste(unique(blocked), collapse = ", "))), "<br>"))
-                }
-            }
+            if (identical(opts$typestatistics, "nonparametric"))
+                out <- c(out, if (any_3plus)
+                    .("Kruskal-Wallis uses a chi-squared approximation with tie correction. The normal approximation with a continuity correction applies only to the two-group Mann-Whitney test.")
+                else
+                    .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."))
 
-            if (identical(self$options$typestatistics, "nonparametric") &&
-                isTRUE(self$options$resultssubtitle)) {
-                out <- c(out, paste0(
-                    "<br>",
-                    if (isTRUE(any_3plus))
-                        .("Kruskal-Wallis uses a chi-squared approximation with tie correction. The normal approximation with a continuity correction applies only to the two-group Mann-Whitney test.")
-                    else
-                        .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."),
-                    "<br>"
-                ))
-            }
-
-            if (identical(self$options$typestatistics, "robust") &&
-                isTRUE(self$options$resultssubtitle)) {
+            if (identical(opts$typestatistics, "robust")) {
                 lv2 <- NULL
                 for (v in deps) {
                     g_v <- droplevels(as.factor(private$.subsetVar(mydata, v, FALSE)[[grp_col]]))
@@ -836,158 +859,20 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         break
                     }
                 }
-                akp_fallback_vars <- Filter(function(v) {
-                    sub_v <- private$.subsetVar(mydata, v, FALSE)
-                    if (nlevels(droplevels(as.factor(sub_v[[grp_col]]))) != 2L) return(FALSE)
-                    st <- private$.computeStatsResult(sub_v, grp_col, v, opts)
-                    isTRUE(st$ok) && "akp.fallback" %in% names(st$res)
-                }, deps)
-                if (length(akp_fallback_vars) > 0L) {
-                    out <- c(out, paste0("<br>", .fmt(
-                        .("Note: the pooled-SD Algina-Keselman-Penfield effect size could not be computed for {vars} (the winsorized variance or a bootstrap limit is not finite). The effect size shown for it is the statsExpressions default, scaled by the first group's winsorized standard deviation, so its size depends on the group order."),
-                        vars = htmltools::htmlEscape(paste(akp_fallback_vars, collapse = ", "))),
-                        "<br>"))
-                }
-                if (!is.null(lv2) && length(akp_fallback_vars) < length(deps)) {
-                    out <- c(out, paste0("<br>", .fmt(
+                if (!is.null(lv2) &&
+                    length(private$.akpFallbackVars(mydata, deps, grp_col, opts)) < length(deps))
+                    out <- c(out, .fmt(
                         .("Note: for two groups the robust effect size is the Algina-Keselman-Penfield d with the pooled winsorized standard deviation (20% trimming), computed as '{first}' minus '{second}'; the Yuen t carries the same sign. Its interval is a 2000-draw percentile bootstrap at the chosen confidence level; it is not derived from the Yuen test, so when p is near the significance level the interval and the p-value can disagree."),
                         first = htmltools::htmlEscape(lv2[1]),
-                        second = htmltools::htmlEscape(lv2[2])),
-                        "<br>"))
-                }
+                        second = htmltools::htmlEscape(lv2[2])))
             }
-
-            if (isTRUE(self$options$addGGPubrPlot) && !isTRUE(self$options$colorblindSafe) &&
-                isTRUE(private$.ggpubrPaletteTooSmall(private$.nGroupLevels(mydata, grp_col)))) {
-                out <- c(out, paste0("<br>", .fmt(
-                    .("Note: the '{palette}' palette has fewer colors than there are groups, so the Publication-Ready Plot uses the jamovi palette instead."),
-                    palette = htmltools::htmlEscape(self$options$ggpubrPalette)),
-                    "<br>"))
-            }
-
-            if (isTRUE(private$.bfCaptionUnavailable(mydata))) {
-                out <- c(out, paste0(
-                    "<br>",
-                    .("Note: 'Bayes factor message' has no effect here. A Bayes factor caption is available only for parametric comparisons; for nonparametric, robust, or Bayesian analyses no separate Bayes factor caption is added."),
-                    "<br>"
-                ))
-            }
-
-            # release review 2026-12-06 [LOW]: the Split By disclosure ("'Equal variances' and
-            #   'Parametric effect size' apply to the main figure only") is gone: the panel
-            #   subtitles are now the main figure's (.fillGroupedBayesSubtitles).
-
-            # Disclose any Split-By strata dropped from stratified plots due to < 2 groups with data
-            if (!is.null(self$options$grvar) && self$options$grvar %in% names(mydata)) {
-                dropped_all <- unique(unlist(lapply(deps, function(v) {
-                    st_df <- private$.subsetStratifiedVar(mydata, v, reject_if_empty = FALSE)
-                    attr(st_df, "dropped_strata")
-                })))
-                if (length(dropped_all) > 0L) {
-                    out <- c(out, paste0(
-                        "<br>",
-                        .fmt(
-                            .("Note: Split-By subgroup(s) '{strata}' had fewer than 2 groups with complete observations and were excluded from stratified plots."),
-                            strata = htmltools::htmlEscape(paste(dropped_all, collapse = "', '"))
-                        ),
-                        "<br>"
-                    ))
-                }
-            }
-
-            paste(out, collapse = "")
-        },
-
-        # Compose severity-tiered theme-safe HTML blocks for self$results$diagnostics
-        # without using base::sub() backreference replacement on user column names.
-        .storeDiagnostics = function() {
-            blocks <- character()
-
-            if (!is.null(private$.accumulated_strong) && length(private$.accumulated_strong) > 0L) {
-                blocks <- c(blocks, paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(216, 33, 50, 0.18); color: inherit; ",
-                    "border-left: 4px solid #dc3545; margin: 10px 0;'>",
-                    "<strong style='color: inherit;'>", .("Critical Statistical Validity Warnings"), "</strong>",
-                    paste(private$.accumulated_strong, collapse = ""),
-                    "</div>"
-                ))
-            }
-
-            if (!is.null(private$.accumulated_warnings) && length(private$.accumulated_warnings) > 0L) {
-                blocks <- c(blocks, paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(255, 202, 33, 0.23); color: inherit; ",
-                    "border-left: 4px solid #ffc107; margin: 10px 0;'>",
-                    "<strong style='color: inherit;'>", .("Assumption & Data Quality Warnings"), "</strong>",
-                    paste(private$.accumulated_warnings, collapse = ""),
-                    "</div>"
-                ))
-            }
-
-            if (!is.null(private$.accumulated_info) && length(private$.accumulated_info) > 0L) {
-                blocks <- c(blocks, paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(138, 155, 172, 0.06); color: inherit; ",
-                    "border-left: 4px solid #6c757d; margin: 10px 0;'>",
-                    "<strong style='color: inherit;'>", .("Data Diagnostics & Notes"), "</strong>",
-                    paste(private$.accumulated_info, collapse = ""),
-                    "</div>"
-                ))
-            }
-
-            private$.accumulated_strong <- NULL
-            private$.accumulated_warnings <- NULL
-            private$.accumulated_info <- NULL
-            private$.diagnosticsHtml <- paste(blocks, collapse = "")
-        },
-
-        # Append option-dependent subtitle notes safely using substr() slicing rather than
-        # base::sub() replacement so backslashes in variable names are never stripped.
-        .mergeDiagnosticsHtml = function(diag_html, sub_html) {
-            if (!nzchar(sub_html)) return(diag_html)
-            notes_title <- paste0("<strong style='color: inherit;'>", .("Data Diagnostics & Notes"), "</strong>")
-            if (nzchar(diag_html) && grepl(notes_title, diag_html, fixed = TRUE) && grepl("</div>$", diag_html)) {
-                paste0(substr(diag_html, 1L, nchar(diag_html) - 6L), sub_html, "</div>")
-            } else {
-                note_box <- paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(138, 155, 172, 0.06); color: inherit; ",
-                    "border-left: 4px solid #6c757d; margin: 10px 0;'>",
-                    notes_title, sub_html, "</div>"
-                )
-                paste0(diag_html, note_box)
-            }
-        },
-
-        # Idempotent jmvcore::Notice banner for severe statistical validity hazards
-        .syncValidityNotice = function(messages) {
-            if (!inherits(self$results, "Group") || length(self$results$items) == 0L)
-                return(invisible(NULL))
-
-            item_names <- vapply(self$results$items, function(it) it$name, character(1))
-            idx <- match("validityWarning", item_names)
-            msgs <- unique(Filter(nzchar, messages))
-
-            if (length(msgs) > 0L) {
-                msg_plain <- .noticeText(paste(msgs, collapse = " "))  # shared sink (module audit 2026-12-07)
-                if (is.na(idx)) {
-                    notice <- jmvcore::Notice$new(
-                        options = self$options,
-                        name = "validityWarning",
-                        type = jmvcore::NoticeType$STRONG_WARNING
-                    )
-                    notice$setContent(msg_plain)
-                    self$results$insert(1, notice)
-                } else {
-                    self$results$items[[idx]]$setContent(msg_plain)
-                    self$results$items[[idx]]$setVisible(TRUE)
-                }
-            } else if (!is.na(idx)) {
-                self$results$items[[idx]]$setVisible(FALSE)
-            }
-            invisible(NULL)
+            out
         },
 
         # init ----
         .init = function() {
             deplen <- length(private$.depVars())
+            self$results$todo$setVisible(deplen == 0L || is.null(self$options$group))
 
             plotwidth <- private$.safeDim(self$options$plotwidth, default = 650L, min_val = 300L, max_val = 1200L)
             plotheight <- private$.safeDim(self$options$plotheight, default = 450L, min_val = 300L, max_val = 800L)
@@ -1080,30 +965,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 sub_v <- private$.subsetVar(mydata, var, include_grvar = FALSE)
                 num_vals <- sub_v[[var]]
 
-                if (length(num_vals) < 3) {
-                    private$.appendMessage(
-                        paste0(
-                            "<br>",
-                            .fmt(.("Warning: {var} has fewer than 3 valid observations."),
-                                 var = htmltools::htmlEscape(var)),
-                            "<br>"
-                        ),
-                        level = "strong",
-                        plain_notice = .fmt(.("Warning: {var} has fewer than 3 valid observations."), var = var)
-                    )
-                }
-                if (length(unique(num_vals)) < 2) {
-                    private$.appendMessage(
-                        paste0(
-                            "<br>",
-                            .fmt(.("Warning: {var} has no variation (all values are identical)."),
-                                 var = htmltools::htmlEscape(var)),
-                            "<br>"
-                        ),
-                        level = "strong",
-                        plain_notice = .fmt(.("Warning: {var} has no variation (all values are identical)."), var = var)
-                    )
-                }
+                var_esc <- htmltools::htmlEscape(var)
+                if (length(num_vals) < 3)
+                    private$.addFinding("few", item = var_esc,
+                        line = .fmt(.("Warning: {var} has fewer than 3 valid observations."), var = var_esc))
+                if (length(unique(num_vals)) < 2)
+                    private$.addFinding("constant", item = var_esc,
+                        line = .fmt(.("Warning: {var} has no variation (all values are identical)."), var = var_esc))
             }
         },
 
@@ -1677,9 +1545,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             all_no_stat <- length(deps) > 0L && length(private$.noStatisticVars) == length(deps)
 
             where <- if (isTRUE(private$.bayesNoStatistic)) {
-                .("No test statistic is displayed: the Bayesian test could not be computed for this data, so the plot subtitle is empty (see Data Diagnostics).")
+                .("No test statistic is displayed: the Bayesian test could not be computed for this data, so the plot subtitle is empty (see the message above the results).")
             } else if (isTRUE(all_no_stat)) {
-                .("No test statistic is displayed: the plot subtitle could not be computed for this data (see Data Diagnostics).")
+                .("No test statistic is displayed: the plot subtitle could not be computed for this data (see the message above the results).")
             } else if (!isTRUE(self$options$resultssubtitle)) {
                 .("No test statistic is displayed: switch on 'Statistical results' to show it in the plot subtitle.")
             } else if (identical(self$options$typestatistics, "bayes")) {
@@ -1696,12 +1564,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 nDesc = n_desc,
                 where = where
             )
-            clinical_text <- paste0(
-                "<div style='padding: 12px 15px; background-color: rgba(33, 151, 33, 0.08); border-left: 4px solid #28a745; margin: 10px 0; color: inherit;'>",
-                "<h4 style='margin-top: 0;'>", .("Results Summary"), "</h4>",
-                "<p style='margin-bottom: 0;'>", summary_sentence, "</p></div>"
-            )
-            self$results$clinicalSummary$setContent(clinical_text)
+            self$results$clinicalSummary$setContent(
+                paste0("<p>", c(summary_sentence, private$.methodNotes(mydata)), "</p>", collapse = ""))
         },
 
         .tryPlot = function(expr) {
@@ -1716,64 +1580,51 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
         },
 
-        # Multiple-endpoint guidance HTML (distinguishing Bayesian vs frequentist modes)
-        .endpointGuidanceHtml = function() {
-            dep <- private$.depVars()
-            if (length(dep) <= 1L)
-                return("")
+        # Multiple endpoints: one notice with the numbers to use (nothing for a single outcome).
+        # The steps of the chosen correction are in the Interpretation Guide (.endpointSteps).
+        .endpointNotices = function() {
+            n <- length(private$.depVars())
+            if (n <= 1L) return(list())
 
-            num_endpoints <- length(dep)
+            if (identical(self$options$typestatistics, "bayes"))
+                return(list(list(type = "INFO", content = .fmt(
+                    .("You are evaluating {n} dependent variables simultaneously. Each plot reports its own Bayes factor (log_e BF_01) and posterior credible interval under an independent prior; consider prior calibration on model probabilities when interpreting evidence across multiple endpoints."),
+                    n = n))))
 
-            if (identical(self$options$typestatistics, "bayes")) {
-                body <- .fmt(
-                    .("<strong>Multiple Endpoint Bayesian Analysis:</strong><br>You are evaluating {n} dependent variables simultaneously. Each plot reports its own Bayes factor (log_e BF_01) and posterior credible interval under an independent prior; consider prior calibration on model probabilities when interpreting evidence across multiple endpoints."),
-                    n = num_endpoints
-                )
-                return(paste0(
-                    "<div style='padding: 15px; background-color: rgba(33, 85, 151, 0.08); border-left: 4px solid #007bff; margin: 10px 0; color: inherit;'>",
-                    "<p style='margin: 0;'>", body, "</p></div>"
-                ))
-            }
+            threshold <- function(k) sprintf("%.4f", 0.05 / k)
+            list(switch(self$options$multiEndpointCorrection,
+                none = list(type = "WARNING", content = .fmt(
+                    .("{n} dependent variables are tested without correction for multiple endpoints: under independent null hypotheses, the family-wise error rate rises from 5% to approximately {fwer}%. Select a correction method for manual threshold guidance, or interpret unadjusted p-values cautiously as exploratory."),
+                    n = n, fwer = sprintf("%.1f", (1 - (1 - 0.05)^n) * 100))),
+                bonferroni = list(type = "INFO", content = .fmt(
+                    .("Bonferroni correction for {n} dependent variables: compare each p-value in the plot subtitles with {adj} instead of 0.05. The plot subtitles themselves are not adjusted."),
+                    n = n, adj = threshold(n))),
+                holm = list(type = "INFO", content = .fmt(
+                    .("Holm correction for {n} dependent variables: compare the smallest p-value with {first}, the second smallest with {second}, and so on, and stop at the first one that exceeds its threshold. The plot subtitles themselves are not adjusted."),
+                    n = n, first = threshold(n), second = threshold(n - 1L))),
+                fdr = list(type = "INFO", content = .fmt(
+                    .("Benjamini-Hochberg correction for {n} dependent variables: find the largest rank i whose p-value is at most (i/{n}) \u00d7 0.05 and treat the endpoints up to that rank as discoveries. The plot subtitles themselves are not adjusted."),
+                    n = n))
+            ))
+        },
 
-            correction <- self$options$multiEndpointCorrection
-
-            body <- if (correction == "none") {
-                actual_alpha <- 1 - (1 - 0.05)^num_endpoints
-                .fmt(
-                    .("<strong>Multiple Endpoint Testing Without Correction:</strong><br>You are testing {n} dependent variables simultaneously without adjustment. Under independent null hypotheses, this inflates the family-wise error rate from 5% to approximately {fwer}%.<br><strong>Recommendation:</strong> Select a correction method for manual threshold guidance, or interpret unadjusted p-values cautiously as exploratory."),
-                    n = num_endpoints,
-                    fwer = sprintf("%.1f", actual_alpha * 100)
-                )
-            } else if (correction == "bonferroni") {
-                adj_str <- sprintf("%.4f", 0.05 / num_endpoints)
-                .fmt(
+        # Step-by-step use of the chosen endpoint correction, for the Interpretation Guide.
+        .endpointSteps = function() {
+            n <- length(private$.depVars())
+            if (n <= 1L || identical(self$options$typestatistics, "bayes")) return("")
+            threshold <- function(k) sprintf("%.4f", 0.05 / k)
+            steps <- switch(self$options$multiEndpointCorrection,
+                bonferroni = .fmt(
                     .("<strong>Bonferroni Correction Guidance (Manual Application Required):</strong><br>You are testing {n} endpoints. To control family-wise error rate at 5%:<br>\u2022 <strong>Adjusted significance threshold: \u03b1 = {adj}</strong><br>\u2022 Compare each p-value from the plots below to {adj} (not 0.05)<br>\u2022 Only results with p &lt; {adj} should be considered statistically significant<br><strong>Important:</strong> This correction is not applied automatically to the plot subtitles."),
-                    n = num_endpoints, adj = adj_str
-                )
-            } else if (correction == "holm") {
-                first_str <- sprintf("%.4f", 0.05 / num_endpoints)
-                second_n  <- num_endpoints - 1L
-                second_str <- sprintf("%.4f", 0.05 / second_n)
-                .fmt(
+                    n = n, adj = threshold(n)),
+                holm = .fmt(
                     .("<strong>Holm Step-Down Guidance (Manual Application Required):</strong><br>You are testing {n} endpoints. To apply Holm's step-down procedure:<br>1. Rank all endpoint p-values from smallest to largest<br>2. Test the smallest p-value against \u03b1 = 0.05/{n} = {first}<br>3. If significant, test the second smallest against \u03b1 = 0.05/{n2} = {second}<br>4. Continue until a p-value exceeds its threshold; retain all remaining hypotheses.<br><strong>Important:</strong> Collect p-values from the plots below and apply this step-down check manually."),
-                    n = num_endpoints, first = first_str, n2 = second_n, second = second_str
-                )
-            } else if (correction == "fdr") {
-                .fmt(
+                    n = n, first = threshold(n), n2 = n - 1L, second = threshold(n - 1L)),
+                fdr = .fmt(
                     .("<strong>Benjamini-Hochberg FDR Guidance (Manual Application Required):</strong><br>You are testing {n} endpoints. To control false discovery rate at 5%:<br>1. Rank all endpoint p-values from smallest to largest (i = 1, ..., {n})<br>2. Find the largest rank i where p_i \u2264 (i/{n}) \u00d7 0.05<br>3. Treat endpoints 1 through i as discoveries (or pass the vector of p-values to stats::p.adjust(..., method = 'BH') in R).<br><strong>Important:</strong> FDR adjustment is not applied automatically to the plot subtitles."),
-                    n = num_endpoints
-                )
-            } else {
-                return("")
-            }
-
-            border <- if (correction == "none") "#dc3545" else "#ffc107"
-            bg     <- if (correction == "none") "rgba(255, 33, 33, 0.12)" else "rgba(255, 202, 33, 0.23)"
-            paste0(
-                "<div style='padding: 15px; background-color: ", bg,
-                "; border-left: 4px solid ", border, "; margin: 10px 0; color: inherit;'>",
-                "<p style='margin: 0;'>", body, "</p></div>"
-            )
+                    n = n),
+                NULL)
+            if (is.null(steps)) "" else paste0("<p>", steps, "</p>")
         },
 
         # Statistical assumption checker (evaluates each variable and each group
@@ -1784,6 +1635,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             for (var in variables) {
                 sub_df <- private$.subsetVar(data, var, include_grvar = FALSE)
+                var_esc <- htmltools::htmlEscape(var)
                 var_data <- sub_df[[var]]
                 group_data <- sub_df[[group_var]]
 
@@ -1792,29 +1644,21 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 if (identical(test_type, "robust") &&
                     private$.noWithinVariation(sub_df, group_var, var, list(typestatistics = test_type))) {
-                    alert <- .fmt(.("{var}: Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming."), var = var)
-                    warnings <- c(warnings, htmltools::htmlEscape(alert))
+                    alert <- .fmt(.("{var}: Robust comparisons are unavailable because a required Winsorized variance is zero or undefined after 20% trimming."), var = var_esc)
+                    warnings <- c(warnings, alert)
                     if (isTRUE(emit_diagnostics))
-                        private$.appendMessage(paste0("<br>", htmltools::htmlEscape(alert)),
-                                               level = "strong", plain_notice = alert)
+                        private$.addFinding("winsorized", alert, var_esc)
                 }
 
                 if (min_group_size < 3) {
                     msg_html <- .fmt(
                         .("{var}: Minimum group size is {n} (recommend \u22653)"),
-                        var = htmltools::htmlEscape(var), n = min_group_size
+                        var = var_esc, n = min_group_size
                     )
                     warnings <- c(warnings, msg_html)
-                    if (isTRUE(emit_diagnostics)) {
-                        private$.appendMessage(
-                            paste0("<br>", msg_html),
-                            level = "strong",
-                            plain_notice = .fmt(
-                                .("{var}: Minimum group size is {n} (recommend >= 3)."),
-                                var = var, n = min_group_size
-                            )
-                        )
-                    }
+                    if (isTRUE(emit_diagnostics))
+                        private$.addFinding("smallgroup", msg_html,
+                                            paste0(var_esc, " (n = ", min_group_size, ")"))
                 }
 
                 if (test_type == "parametric") {
@@ -1828,30 +1672,24 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             if (!is.na(levene_p) && levene_p < 0.05) {
                                 msg_lev <- .fmt(
                                     .("{var}: Variances differ significantly between groups (Unequal variances: Brown-Forsythe test, i.e. median-centered Levene, {pClause})."),
-                                    var = htmltools::htmlEscape(var),
-                                    pClause = private$.fmtPClause(levene_p, html = TRUE)
+                                    var = var_esc,
+                                    pClause = private$.fmtPClause(levene_p)
                                 )
                                 warnings <- c(warnings, msg_lev)
-                                if (isTRUE(emit_diagnostics)) {
-                                    private$.appendMessage(paste0("<br>", msg_lev), level = "warn")
-                                }
+                                p_item <- paste0(var_esc, " (", private$.fmtPClause(levene_p), ")")
+                                # With 'Equal variances' ticked the notice below carries this p-value.
+                                if (isTRUE(emit_diagnostics) && !isTRUE(self$options$varequal))
+                                    private$.addFinding("variances", msg_lev, p_item)
                                 if (isTRUE(self$options$varequal)) {
                                     msg_eq <- .fmt(
                                         .("{var}: 'Equal variances' is ticked, so Student's test is being reported despite unequal variances. Untick it to use Welch's test, which does not assume equal variances."),
-                                        var = htmltools::htmlEscape(var)
+                                        var = var_esc
                                     )
                                     warnings <- c(warnings, msg_eq)
-                                    if (isTRUE(emit_diagnostics)) {
-                                        private$.appendMessage(
-                                            paste0("<br>", msg_eq),
-                                            level = "strong",
-                                            plain_notice = .fmt(
-                                                .("{var}: 'Equal variances' is enabled despite significant variance heterogeneity (Brown-Forsythe test {pClause}); untick 'Equal variances' to use Welch's test."),
-                                                var = var,
-                                                pClause = private$.fmtPClause(levene_p, html = FALSE)
-                                            )
-                                        )
-                                    }
+                                    if (isTRUE(emit_diagnostics))
+                                        private$.addFinding("equalvar", item = p_item, line = .fmt(
+                                            .("{var}: 'Equal variances' is enabled despite significant variance heterogeneity (Brown-Forsythe test {pClause}); untick 'Equal variances' to use Welch's test."),
+                                            var = var_esc, pClause = private$.fmtPClause(levene_p)))
                                 }
                             }
                         }, error = function(e) NULL)
@@ -1861,37 +1699,31 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     for (level in names(group_counts)) {
                         group_subset <- var_data[group_data == level & !is.na(var_data)]
                         n_subset <- length(group_subset)
+                        group_item <- .fmt(.("{var}, group '{level}'"),
+                                           var = var_esc, level = htmltools::htmlEscape(level))
 
                         if (n_subset >= 2L && length(unique(group_subset)) < 2L) {
                             msg_zv <- .fmt(
                                 .("{var}: Group '{level}' has zero variance (all values are identical); parametric normality and variance assumptions are violated."),
-                                var = htmltools::htmlEscape(var),
+                                var = var_esc,
                                 level = htmltools::htmlEscape(level)
                             )
                             warnings <- c(warnings, msg_zv)
-                            if (isTRUE(emit_diagnostics)) {
-                                private$.appendMessage(
-                                    paste0("<br>", msg_zv),
-                                    level = "strong",
-                                    plain_notice = .fmt(
-                                        .("{var}: Group '{level}' has zero variance; parametric assumptions are violated."),
-                                        var = var, level = level
-                                    )
-                                )
-                            }
+                            if (isTRUE(emit_diagnostics))
+                                private$.addFinding("zerovar", msg_zv, group_item)
                         } else if (n_subset >= 3L && n_subset <= 200L) {
                             p_val <- tryCatch(stats::shapiro.test(group_subset)$p.value, error = function(e) NA_real_)
                             if (!is.na(p_val) && p_val < 0.05) {
                                 msg_sw <- .fmt(
                                     .("{var}: Non-normal distribution detected in group '{level}' (Shapiro-Wilk {pClause}, consider nonparametric or robust approach)."),
-                                    var = htmltools::htmlEscape(var),
+                                    var = var_esc,
                                     level = htmltools::htmlEscape(level),
-                                    pClause = private$.fmtPClause(p_val, html = TRUE)
+                                    pClause = private$.fmtPClause(p_val)
                                 )
                                 warnings <- c(warnings, msg_sw)
-                                if (isTRUE(emit_diagnostics)) {
-                                    private$.appendMessage(paste0("<br>", msg_sw), level = "warn")
-                                }
+                                if (isTRUE(emit_diagnostics))
+                                    private$.addFinding("normality", msg_sw,
+                                        paste0(group_item, " (", private$.fmtPClause(p_val), ")"))
                             }
                         } else if (n_subset > 200L) {
                             moments <- tryCatch({
@@ -1908,16 +1740,19 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             if (abs(moments[["skew"]]) > 1 || abs(moments[["kurt"]]) > 2) {
                                 msg_lg <- .fmt(
                                     .("{var}: Large sample (n = {n}) in group '{level}' shows substantial non-normality (skewness = {skew}, excess kurtosis = {kurt}). Visual inspection or a robust/nonparametric approach is recommended."),
-                                    var = htmltools::htmlEscape(var),
+                                    var = var_esc,
                                     n = n_subset,
                                     level = htmltools::htmlEscape(level),
                                     skew = sprintf("%.2f", moments[["skew"]]),
                                     kurt = sprintf("%.2f", moments[["kurt"]])
                                 )
                                 warnings <- c(warnings, msg_lg)
-                                if (isTRUE(emit_diagnostics)) {
-                                    private$.appendMessage(paste0("<br>", msg_lg), level = "warn")
-                                }
+                                if (isTRUE(emit_diagnostics))
+                                    private$.addFinding("largesample", msg_lg, .fmt(
+                                        .("{group} (n = {n}, skewness = {skew}, excess kurtosis = {kurt})"),
+                                        group = group_item, n = n_subset,
+                                        skew = sprintf("%.2f", moments[["skew"]]),
+                                        kurt = sprintf("%.2f", moments[["kurt"]])))
                             }
                         }
                     }
@@ -1953,10 +1788,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             private$.checkpoint()
 
-            private$.accumulated_info <- character()
-            private$.accumulated_warnings <- character()
-            private$.accumulated_strong <- character()
-            private$.strongNoticeMessages <- character()
+            private$.dataFindings <- list()
             private$.statsCache <- list()
 
             mydata <- scoped_data
@@ -1983,15 +1815,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_after <- nrow(mydata)
                 if (n_before > n_after) {
                     n_dropped <- n_before - n_after
-                    private$.appendMessage(
-                        paste0(
-                            "<br>",
-                            .fmt(.("Info: {nDropped} rows with missing or non-finite values in analysis variables were excluded."),
-                                 nDropped = n_dropped),
-                            "<br>"
-                        ),
-                        level = "info"
-                    )
+                    private$.addFinding("excluded",
+                        .fmt(.("Info: {nDropped} rows with missing or non-finite values in analysis variables were excluded."),
+                             nDropped = n_dropped))
                 }
             } else {
                 # Multiple dependent variables: keep every row that has a valid group and
@@ -2011,15 +1837,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         }, character(1)),
                         collapse = "; "
                     )
-                    private$.appendMessage(
-                        paste0(
-                            "<br>",
-                            .fmt(.("Info: Rows with missing or non-finite values excluded per variable ({details})."),
-                                 details = counts_str),
-                            "<br>"
-                        ),
-                        level = "info"
-                    )
+                    private$.addFinding("excluded",
+                        .fmt(.("Info: Rows with missing or non-finite values excluded per variable ({details})."),
+                             details = counts_str))
                 }
             }
 
@@ -2048,19 +1868,12 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 for (var in names(outliers)) {
                     n_outliers <- if (nrow(mydata) > 5000)
                         as.integer(outliers[[var]]) else length(outliers[[var]])
-                    private$.appendMessage(
-                        paste0(
-                            "<br>",
-                            .fmt(.("{var} has {nOutliers} potential outlier(s) detected within groups"),
-                                 var = htmltools::htmlEscape(var), nOutliers = n_outliers),
-                            "<br>"
-                        ),
-                        level = "warn"
-                    )
+                    var_esc <- htmltools::htmlEscape(var)
+                    private$.addFinding("outliers", item = paste0(var_esc, " (", n_outliers, ")"),
+                        line = .fmt(.("{var} has {nOutliers} potential outlier(s) detected within groups"),
+                                    var = var_esc, nOutliers = n_outliers))
                 }
             }
-
-            private$.storeDiagnostics()
 
             private$.processedData <- mydata
             private$.data_hash <- current_hash
@@ -2157,9 +1970,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # The client skips empty HTML strings. Clear prior data-dependent content
             # before an incomplete selection can return.
-            private$.syncValidityNotice(character())
-            self$results$mecGuidance$setContent("<div></div>")
-            self$results$diagnostics$setContent("<div></div>")
+            .renderNativeNotices(self, NULL)
             self$results$clinicalSummary$setContent("<div></div>")
             self$results$about$setContent("<div></div>")
             self$results$summary$setContent("<div></div>")
@@ -2204,19 +2015,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.null(mydata))
                 return()
 
-            private$.syncValidityNotice(private$.strongNoticeMessages)
-
-            mec_html <- private$.endpointGuidanceHtml()
-            self$results$mecGuidance$setContent(if (nzchar(mec_html)) mec_html else "<div></div>")
-
-            diag_html <- if (is.null(private$.diagnosticsHtml)) "" else private$.diagnosticsHtml
-            # late-reject: .subtitleDiagnosticsHtml calls .subsetStratifiedVar(reject_if_empty = FALSE)
-            sub_html <- if (is.null(mydata)) "" else private$.subtitleDiagnosticsHtml(mydata)
-            diag_html <- private$.mergeDiagnosticsHtml(diag_html, sub_html)
-            # release review 2026-12-06 [LOW]: with the Split By disclosure gone this panel is often
-            #   empty; the jamovi client skips an "" update and would keep the previous run's text.
-            self$results$diagnostics$setContent(if (nzchar(diag_html)) diag_html else "<div></div>")
-
+            # late-reject: .optionNotices calls .subsetStratifiedVar(reject_if_empty = FALSE)
+            .renderNativeNotices(self, c(private$.dataNotices(), private$.endpointNotices(),
+                                         private$.optionNotices(mydata)))
             private$.generateClinicalSummary()
 
             if (isTRUE(self$options$showexplanations)) {
@@ -2288,7 +2089,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             method_line <- if (isTRUE(private$.bayesNoStatistic) ||
                                length(private$.noStatisticVars) == length(deps)) {
-                .fmt(.("{method} (could not be computed for this data; see Data Diagnostics)"),
+                .fmt(.("{method} (could not be computed for this data; see the message above the results)"),
                      method = test_method)
             } else {
                 test_method
@@ -2350,16 +2151,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             multi_endpoint_note <- ""
             if (length(deps) > 1L && !identical(self$options$typestatistics, "bayes")) {
                 multi_endpoint_note <- paste0(
-                    "<div style='background-color: rgba(255, 33, 33, 0.12); border-left: 4px solid #dc3545; padding: 10px; margin: 10px 0; color: inherit;'>",
-                    "<p style='margin: 0;'><strong>", .("Multiple Endpoint Testing:"), "</strong> ",
+                    "<p><strong>", .("Multiple Endpoint Testing:"), "</strong> ",
                     .fmt(.("You are analyzing {k} dependent variables. Each frequentist test uses an unadjusted \u03b1 = 0.05 threshold unless you manually apply the guidance shown above."),
                          k = length(deps)),
-                    "</p></div>"
+                    "</p>"
                 )
             }
 
             assumptions_content <- paste0(
-                "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>",
+                "<div>",
                 "<h4 style='margin-top: 0;'>", .("Statistical Assumptions & Warnings"), "</h4>",
                 multi_endpoint_note,
                 "<p><strong>", .("Core Design Assumptions:"), "</strong></p>",
@@ -2416,6 +2216,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "<div style='padding: 15px; background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #17a2b8; margin: 10px 0; color: inherit;'>",
                 "<h4 style='margin-top: 0;'>", .("How to Interpret Results"), "</h4>",
                 ev_section,
+                private$.endpointSteps(),
                 "<p><strong>", .("Reference Effect Size Benchmarks (Cohen, 1988):"), "</strong></p>",
                 "<ul>",
                 "<li><strong>Cohen's d / Hedges' g:</strong> ", .("0.2 (small), 0.5 (medium), 0.8 (large) standardized difference."), "</li>",
@@ -2651,7 +2452,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             is_bayes <- identical(self$options$typestatistics, "bayes")
 
             # With several endpoints and a correction chosen, "significant" must mean
-            # significant after that correction: the guidance panel tells the reader
+            # significant after that correction: the endpoint notice tells the reader
             # to compare against the adjusted threshold, so the report has to as well.
             correction <- self$options$multiEndpointCorrection
             adj_method <- switch(correction, bonferroni = "bonferroni", holm = "holm", fdr = "BH", NULL)
@@ -2670,7 +2471,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         pr <- attr(l, "p_raw")
                         if (is.null(pr)) NA_real_ else pr
                     }, numeric(1))
-                    # n = every endpoint tested, matching the guidance panel's 0.05 / k
+                    # n = every endpoint tested, matching the endpoint notice's 0.05 / k
                     p_adj <- stats::p.adjust(p_raw, method = adj_method, n = length(deps))
                     lines <- lapply(seq_along(deps), function(i) {
                         if (is.na(p_adj[i])) return(lines[[i]])

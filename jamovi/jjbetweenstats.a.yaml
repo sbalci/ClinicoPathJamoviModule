@@ -179,7 +179,7 @@ options:
           name: BH
         - title: Benjamini-Yekutieli (BY)
           name: BY
-        - title: False discovery rate (FDR)
+        - title: False discovery rate (same as Benjamini-Hochberg)
           name: fdr
         - title: None
           name: none
@@ -247,7 +247,7 @@ options:
             Custom Y-axis label (for example, 'Ki-67 Index (%)'). Leave blank to use the variable name.
 
     - name: originaltheme
-      title: Original ggstatsplot theme
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:

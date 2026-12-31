@@ -283,6 +283,7 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         todo = function() private$.items[["todo"]],
         plot = function() private$.items[["plot"]],
         networkStats = function() private$.items[["networkStats"]],
+        networkInterpretation = function() private$.items[["networkInterpretation"]],
         assumptions = function() private$.items[["assumptions"]],
         reportSentence = function() private$.items[["reportSentence"]],
         glossary = function() private$.items[["glossary"]]),
@@ -353,10 +354,42 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "labelSize",
                     "plotTitle",
                     "analysisPreset")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="networkStats",
                 title="Network Statistics",
+                visible="(showStats)",
+                clearWith=list(
+                    "showStats",
+                    "source",
+                    "target",
+                    "weight",
+                    "group",
+                    "directed",
+                    "aggregateEdges",
+                    "weightMode",
+                    "analysisPreset"),
+                columns=list(
+                    list(
+                        `name`="measure", 
+                        `title`="Measure", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="value", 
+                        `title`="Value", 
+                        `type`="number"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
+                        `type`="text"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="networkInterpretation",
+                title="Network Interpretation",
                 visible="(showStats)",
                 clearWith=list(
                     "showStats",
@@ -543,11 +576,18 @@ jjarcdiagramBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-#'   \code{results$networkStats} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$networkStats} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$networkInterpretation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$glossary} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$networkStats$asDF}
+#'
+#' \code{as.data.frame(results$networkStats)}
 #'
 #' @export
 jjarcdiagram <- function(

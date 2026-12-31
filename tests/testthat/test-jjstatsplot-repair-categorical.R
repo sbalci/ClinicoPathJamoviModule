@@ -120,9 +120,13 @@ test_that("arc reports name the leaders by degree and strength separately", {
   expect_match(r$assumptions$content, "Degree counts incident links", fixed = TRUE)
   expect_false(grepl("Optimal range|critical bottlenecks", paste(r$assumptions$content,
                                                                 r$glossary$content)))
-  stats <- gsub("<[^>]*>", "", r$networkStats$content)
-  expect_match(stats, "Highest Degree: A (4 connections)", fixed = TRUE)
-  expect_match(stats, "Highest Weighted Strength: E (101 weighted strength)", fixed = TRUE)
+  stats <- r$networkStats$asDF
+  degree <- stats[stats$measure == "Highest Degree", ]
+  expect_equal(degree$count, 4)
+  expect_identical(degree$details, "A (connections)")
+  strength <- stats[stats$measure == "Highest Weighted Strength", ]
+  expect_equal(strength$value, 101)
+  expect_identical(strength$details, "E (weighted strength)")
   expect_match(r$reportSentence$content, "'A' is the most connected node", fixed = TRUE)
   expect_match(r$reportSentence$content, "'E'.*weighted strength of 101")
   expect_false(grepl("'E' is the most connected", r$reportSentence$content, fixed = TRUE))

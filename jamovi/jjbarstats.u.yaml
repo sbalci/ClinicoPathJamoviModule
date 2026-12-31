@@ -51,16 +51,12 @@ children:
     label: Statistical Analysis
     collapsed: true
     children:
-      - type: Label
-        label: Data Handling
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: paired
-                label: Paired/matched data (McNemar's test)
+          - type: CheckBox
+            name: paired
+            label: Paired/matched data (McNemar's test)
       - type: Label
         label: Statistical Method
         fitToGrid: true
@@ -79,7 +75,7 @@ children:
                 label: Proportion tests
               - type: CheckBox
                 name: bfmessage
-                label: Bayes factor message (parametric test)
+                label: Bayes factor message
                 enable: (typestatistics:parametric)
       - type: Label
         label: Advanced Parameters
@@ -113,7 +109,7 @@ children:
                 label: ggstatsplot theme
               - type: CheckBox
                 name: resultssubtitle
-                label: Statistics in plot subtitle
+                label: Statistical results
               - type: ComboBox
                 name: palette
                 label: Color palette

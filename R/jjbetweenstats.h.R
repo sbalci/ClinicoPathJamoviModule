@@ -333,8 +333,6 @@ jjbetweenstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        mecGuidance = function() private$.items[["mecGuidance"]],
-        diagnostics = function() private$.items[["diagnostics"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
         about = function() private$.items[["about"]],
         summary = function() private$.items[["summary"]],
@@ -394,41 +392,34 @@ jjbetweenstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 title="To Do"))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="mecGuidance",
-                title=""))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="diagnostics",
-                title=""))
-            self$add(jmvcore::Html$new(
-                options=options,
                 name="clinicalSummary",
-                title=""))
+                title="Results Summary",
+                visible="(length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="about",
                 title="About This Analysis",
-                visible="(showexplanations)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
                 title="Analysis Summary",
-                visible="(showexplanations)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
                 title="Statistical Assumptions",
-                visible="(showexplanations)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
                 title="Interpretation Guide",
-                visible="(showexplanations)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="report",
                 title="Copy-Ready Report Template",
-                visible="(showexplanations)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
@@ -611,8 +602,6 @@ jjbetweenstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$mecGuidance} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$diagnostics} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr

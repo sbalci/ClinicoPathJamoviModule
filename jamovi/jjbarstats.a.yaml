@@ -117,7 +117,7 @@ options:
             fixed seed the same analysis now gives the same numbers on every run.
 
     - name: originaltheme
-      title: Add GGStatsPlot layer
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:
@@ -143,7 +143,7 @@ options:
             ggstatsplot default.
 
     - name: resultssubtitle
-      title: Statistical results in subtitle
+      title: Statistical results
       type: Bool
       default: false
       description:

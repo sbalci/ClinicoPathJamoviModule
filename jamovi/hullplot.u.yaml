@@ -52,24 +52,18 @@ children:
       - type: LayoutBox
         margin: large
         children:
-          - type: Label
-            label: Hull shape (lower values follow the points more closely)
-            children:
-              - type: TextBox
-                name: hull_concavity
-                format: number
-          - type: Label
-            label: Hull Transparency (0 = invisible, 1 = solid)
-            children:
-              - type: TextBox
-                name: hull_alpha
-                format: number
-          - type: Label
-            label: Hull Boundary Expansion (larger = more padding)
-            children:
-              - type: TextBox
-                name: hull_expand
-                format: number
+          - type: TextBox
+            name: hull_concavity
+            label: Hull concavity (1-20, lower values follow the points more closely)
+            format: number
+          - type: TextBox
+            name: hull_alpha
+            label: Hull transparency (0 = invisible, 1 = solid)
+            format: number
+          - type: TextBox
+            name: hull_expand
+            label: Hull boundary expansion (0-1, larger = more padding)
+            format: number
           - type: CheckBox
             name: show_labels
             label: Group labels on hulls
@@ -83,28 +77,26 @@ children:
         margin: large
         children:
           - type: Label
-            label: Point Size (larger numbers = bigger points)
+            label: Points
             children:
               - type: TextBox
                 name: point_size
+                label: Point size (0.5-10)
                 format: number
                 enable: (!size_var)
-          - type: Label
-            label: Point Transparency (0 = invisible, 1 = solid)
-            children:
               - type: TextBox
                 name: point_alpha
+                label: Point transparency (0 = invisible, 1 = solid)
                 format: number
           - type: Label
-            label: Color Palette (clinical = color-blind safe)
+            label: Colors and theme
             children:
               - type: ComboBox
                 name: color_palette
-          - type: Label
-            label: Plot Theme (clinical = publication ready)
-            children:
+                label: Color palette
               - type: ComboBox
                 name: plot_theme
+                label: Plot theme
 
   - type: CollapseBox
     label: Labels & Titles
@@ -114,27 +106,21 @@ children:
       - type: LayoutBox
         margin: large
         children:
-          - type: Label
-            label: Plot Title (leave empty for default)
-            children:
-              - type: TextBox
-                name: plot_title
-                format: string
-                width: largest
-          - type: Label
-            label: X-Axis Label (leave empty for variable name)
-            children:
-              - type: TextBox
-                name: x_label
-                format: string
-                width: largest
-          - type: Label
-            label: Y-Axis Label (leave empty for variable name)
-            children:
-              - type: TextBox
-                name: y_label
-                format: string
-                width: largest
+          - type: TextBox
+            name: plot_title
+            label: Plot title (leave empty for default)
+            format: string
+            width: largest
+          - type: TextBox
+            name: x_label
+            label: X-axis label (leave empty for variable name)
+            format: string
+            width: largest
+          - type: TextBox
+            name: y_label
+            label: Y-axis label (leave empty for variable name)
+            format: string
+            width: largest
 
   - type: CollapseBox
     label: Analysis Options

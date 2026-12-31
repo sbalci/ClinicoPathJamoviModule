@@ -1203,6 +1203,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             )
         },
 
+        # rows-in-run: composition_table which category, segment and panel combinations occur, and their
+        #   order after sorting by total, is known only from the data
         .updateComposition = function() {
 
             data <- private$.composition_data
@@ -2231,6 +2233,550 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             self$results$preset_guidance$setContent(guidance_html)
         },
 
+        # Cramer's V from the uncorrected chi-square; NA when it is undefined.
+        .cramersV = function(chi_stat, mat) {
+            n_tot <- sum(mat, na.rm = TRUE)
+            k_min <- min(nrow(mat), ncol(mat)) - 1L
+            if (!is.finite(chi_stat) || !is.finite(n_tot) || n_tot <= 0 || k_min < 1L) {
+                return(NA_real_)
+            }
+            sqrt(as.numeric(chi_stat) / (n_tot * k_min))
+        },
+
+        # release review 2026-12-21 [LOW]: the Statistic column holds different quantities.
+        .noteStatisticColumn = function(has_fisher, has_resid) {
+            txt <- if (has_fisher && has_resid)
+                .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only) and the Standardized Residuals row shows the adjusted residual z.")
+            else if (has_fisher)
+                .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only); Fisher's test itself has no test statistic.")
+            else if (has_resid)
+                .("In the Statistic column, the Standardized Residuals row shows the adjusted residual z, not a test statistic.")
+            else NULL
+            if (!is.null(txt))
+                self$results$statistical_tests$setNote("statistic_col", txt, init = FALSE)
+        },
+
+        # One Fisher's exact test as a row for .addTestRow(). A failed test adds a notice and
+        # leaves the numeric cells missing.
+        .fisherRow = function(mat, alpha_lvl, conf_lvl, panel_lbl = NULL) {
+            panel_lbl_safe <- if (is.null(panel_lbl)) NULL else private$.safeLabel(panel_lbl, note = FALSE)
+            t_name <- if (is.null(panel_lbl_safe)) {
+                .("Fisher's Exact Test")
+            } else {
+                .fmt(.("Fisher's Exact Test ({panel})"), panel = panel_lbl_safe)
+            }
+            ft <- tryCatch(
+                stats::fisher.test(mat, workspace = 2e7, conf.level = conf_lvl),
+                error = function(err) err
+            )
+            if (inherits(ft, "error")) {
+                private$.addNotice(
+                    "WARNING",
+                    .("Fisher's Exact Workspace Exceeded"),
+                    .fmt(
+                        .("Exact Fisher network calculation exceeded memory limits ({msg}). Reduce table dimensions or collapse rare levels."),
+                        msg = ft$message
+                    )
+                )
+                return(list(
+                    test_name = t_name,
+                    statistic = NA_real_,
+                    df = NA_integer_,
+                    p_value = NA_real_,
+                    cramers_v = NA_real_,
+                    interpretation = private$.safeLabel(.fmt(.("Exact calculation unavailable: {msg}"), msg = ft$message), note = FALSE)
+                ))
+            }
+
+            f_sig <- is.finite(ft$p.value) && ft$p.value < alpha_lvl
+            or_val <- NA_real_
+            or_clause <- ""
+            if (nrow(mat) == 2L && ncol(mat) == 2L && !is.null(ft$estimate) && length(ft$estimate) == 1L) {
+                or_est <- as.numeric(ft$estimate[[1]])
+                # release review 2026-12-06 [LOW]: a zero cell sends the conditional OR to 0 or Inf,
+                #   which printed "Inf" in the numeric Statistic cell and "OR = Inf (95% CI: 5.33-Inf)".
+                #   Leave the cell blank (.addTestRow) and the OR out of the text, as jjbarstats does.
+                if (is.finite(or_est) && or_est > 0 &&
+                    length(ft$conf.int) == 2L && all(is.finite(ft$conf.int))) {
+                    or_val <- or_est
+                    # module audit 2026-12-07 [LOW]: round() + %d printed "98% CI" for a
+                    # 97.5% interval; format() keeps the level the user chose.
+                    ci_pct <- base::format(100 * conf_lvl)
+                    # release review 2026-12-21 [MEDIUM]: name the odds the OR compares.
+                    # fisher.test() estimates (a*d)/(b*c): the odds of the first segment
+                    # (rather than the second) in the first category relative to the second.
+                    lv_r <- private$.safeLabel(rownames(mat), note = FALSE)
+                    lv_c <- private$.safeLabel(colnames(mat), note = FALSE)
+                    or_clause <- paste0("; ", .fmt(
+                        .("conditional odds ratio = {or} ({ci}% CI {lo} to {hi}), the odds of '{seg1}' (rather than '{seg2}') in '{cat1}' relative to '{cat2}'"),
+                        or = .jjFormatRatio(or_val), ci = ci_pct,
+                        lo = .jjFormatRatio(ft$conf.int[1]), hi = .jjFormatRatio(ft$conf.int[2]),
+                        seg1 = lv_c[1], seg2 = lv_c[2], cat1 = lv_r[1], cat2 = lv_r[2]
+                    ))
+                } else {
+                    or_clause <- paste0("; ", .("conditional odds ratio not estimable: a zero cell makes it 0 or infinite"))
+                }
+            }
+            prefix_lbl <- if (is.null(panel_lbl_safe)) "" else paste0(.fmt(.("Panel {panel}:"), panel = panel_lbl_safe), " ")
+            f_interp <- if (f_sig) {
+                paste0(prefix_lbl, .fmt(.("Exact test: significant association (p < {alpha})"), alpha = alpha_lvl), or_clause)
+            } else {
+                paste0(prefix_lbl, .fmt(.("Exact test: no significant association detected (p >= {alpha})"), alpha = alpha_lvl), or_clause)
+            }
+            list(
+                test_name = t_name,
+                statistic = or_val,
+                df = NA_integer_,
+                p_value = as.numeric(ft$p.value),
+                cramers_v = NA_real_,
+                interpretation = f_interp
+            )
+        },
+
+        # The cases and settings every test below shares. `panel` is NULL without a panel variable.
+        .testCells = function(data, facet_var) {
+            x_var <- self$options$x_var
+            fill_var <- self$options$fill_var
+            x_var_cell <- private$.safeLabel(x_var, note = FALSE)
+            fill_var_cell <- private$.safeLabel(fill_var, note = FALSE)
+            conf_lvl <- self$options$confidence_level
+            alpha <- round(1 - conf_lvl, 10)
+            use_fisher <- isTRUE(private$.optionOr("fisher_exact", FALSE))
+
+            cnt_vec <- private$.metricVec(data, "count")
+
+            # release review 2026-12-21 [MEDIUM]: '(Missing)' is a displayed category only.
+            # Drop it from every hypothesis test, and test in the data's own level order so
+            # Sort Categories (a display option) cannot invert the Fisher odds ratio.
+            miss <- private$.missing_levels
+            keep_row <- rep(TRUE, nrow(data))
+            if (!is.null(miss$x)) keep_row <- keep_row & as.character(data[[x_var]]) != miss$x
+            if (!is.null(miss$fill)) keep_row <- keep_row & as.character(data[[fill_var]]) != miss$fill
+            if (!is.null(facet_var) && !is.null(miss$facet))
+                keep_row <- keep_row & as.character(data[[facet_var]]) != miss$facet
+            n_missing_cases <- sum(cnt_vec[!keep_row], na.rm = TRUE)
+            x_lv <- setdiff(if (is.null(private$.x_levels_orig)) levels(factor(data[[x_var]])) else private$.x_levels_orig, miss$x)
+            fill_lv <- setdiff(levels(factor(data[[fill_var]])), miss$fill)
+            test_r <- factor(as.character(data[[x_var]]), levels = x_lv)[keep_row]
+            test_c <- factor(as.character(data[[fill_var]]), levels = fill_lv)[keep_row]
+            test_k <- if (!is.null(facet_var) && facet_var %in% names(data)) {
+                factor(as.character(data[[facet_var]]),
+                       levels = setdiff(levels(factor(data[[facet_var]])), miss$facet))[keep_row]
+            } else NULL
+            cnt_vec <- cnt_vec[keep_row]
+            list(row = test_r, col = test_c, panel = test_k, wt = cnt_vec, n_excluded = n_missing_cases,
+                 x_name = x_var_cell, fill_name = fill_var_cell,
+                 alpha = alpha, conf_level = conf_lvl, use_fisher = use_fisher)
+        },
+
+        # Adds the Cochran-Mantel-Haenszel row, or a notice when it cannot be computed.
+        # Returns the next free row key.
+        .addCmhRow = function(xt3, cells, facet_var, row_idx) {
+            alpha <- cells$alpha
+            facet_var_cell <- private$.safeLabel(facet_var, note = FALSE)
+            cmh_test <- tryCatch(
+                suppressWarnings(stats::mantelhaen.test(xt3, correct = FALSE)),
+                error = function(e) e
+            )
+            if (inherits(cmh_test, "error") || is.null(cmh_test) || !is.finite(cmh_test$p.value)) {
+                cmh_err <- if (inherits(cmh_test, "error")) cmh_test$message else .("non-finite test statistic (e.g. a stratum with n = 1 or zero margins)")
+                private$.addNotice(
+                    "WARNING",
+                    .("Cochran-Mantel-Haenszel Test Unavailable"),
+                    .fmt(
+                        .("The stratified Cochran-Mantel-Haenszel test could not be computed ({reason}); inspect the individual panel tests below."),
+                        reason = cmh_err
+                    )
+                )
+                return(row_idx)
+            }
+            # Check expectations within informative strata. Pooled margins
+            # can obscure sparse cells in every stratum.
+            expected <- unlist(lapply(seq_len(dim(xt3)[3L]), function(k) {
+                m <- xt3[, , k]
+                rows <- rowSums(m)
+                cols <- colSums(m)
+                if (sum(rows > 0) < 2L || sum(cols > 0) < 2L)
+                    return(numeric())
+                outer(rows[rows > 0], cols[cols > 0]) / sum(m)
+            }), use.names = FALSE)
+            cmh_low <- sum(expected < 5)
+            cmh_sig <- cmh_test$p.value < alpha
+            private$.mainTest <- list(name = .("The Cochran-Mantel-Haenszel test"),
+                                      p = as.numeric(cmh_test$p.value), sig = cmh_sig,
+                                      alpha = alpha, stratified = TRUE,
+                                      low_expected = cmh_low, n_cells = length(expected),
+                                      n_excluded = cells$n_excluded)
+            cmh_interp <- if (cmh_low > 0) {
+                .fmt(.("The asymptotic Cochran-Mantel-Haenszel p-value may be unreliable because {low} of {tot} within-panel expected counts are below 5."),
+                     low = cmh_low, tot = length(expected))
+            } else if (cmh_sig) {
+                .fmt(.("Significant conditional association between {x} and {fill} stratified by {facet} (p < {alpha})"),
+                     x = cells$x_name, fill = cells$fill_name, facet = facet_var_cell, alpha = alpha)
+            } else {
+                .fmt(.("No significant conditional association was detected between {x} and {fill} stratified by {facet} (p >= {alpha}); this does not establish conditional independence"),
+                     x = cells$x_name, fill = cells$fill_name, facet = facet_var_cell, alpha = alpha)
+            }
+            private$.addTestRow(
+                rowKey = row_idx,
+                values = list(
+                    test_name = .("Cochran-Mantel-Haenszel"),
+                    statistic = as.numeric(cmh_test$statistic[[1]]),
+                    df = as.integer(cmh_test$parameter[[1]]),
+                    p_value = as.numeric(cmh_test$p.value),
+                    cramers_v = "",
+                    interpretation = cmh_interp
+                )
+            )
+            private$.noticeOpposingStrata(xt3)
+            row_idx + 1L
+        },
+
+        # For 2x2xK tables, check for opposing stratum odds-ratio directions
+        # (effect modification / qualitative heterogeneity can cancel in CMH)
+        .noticeOpposingStrata = function(xt3) {
+            if (dim(xt3)[1] != 2L || dim(xt3)[2] != 2L)
+                return(invisible(NULL))
+            log_ors <- vapply(seq_len(dim(xt3)[3]), function(kk) {
+                m_k <- xt3[, , kk]
+                if (any(rowSums(m_k) == 0) || any(colSums(m_k) == 0))
+                    return(NA_real_)
+                # With positive margins, boundary odds ratios of zero or
+                # infinity still identify the direction of association.
+                sum(log(diag(m_k))) - sum(log(c(m_k[1, 2], m_k[2, 1])))
+            }, numeric(1))
+            log_ors <- log_ors[!is.na(log_ors)]
+            if (length(log_ors) >= 2L && any(log_ors > 0.25) && any(log_ors < -0.25)) {
+                private$.addNotice(
+                    "WARNING",
+                    .("Opposing Stratum Directions (Effect Modification)"),
+                    .("Stratum-specific odds ratios point in opposite directions across panels. The Cochran-Mantel-Haenszel test evaluates a common conditional association and can cancel opposing stratum effects; inspect the within-panel tests individually.")
+                )
+            }
+        },
+
+        # Adds the chi-square (and Fisher) row of every panel. Returns the finite chi-square p-values
+        # by panel and the within-panel counts of low and of all expected cells.
+        .addPanelRows = function(xt3, cells, row_idx) {
+            alpha <- cells$alpha
+            total_low_cells <- 0L
+            total_checked_cells <- 0L
+            single_panel <- dim(xt3)[3] == 1L
+            panel_names <- dimnames(xt3)[[3]]
+            panel_p <- c()
+            for (k in seq_len(dim(xt3)[3])) {
+                sub_m <- xt3[, , k, drop = TRUE]
+                if (!is.matrix(sub_m)) {
+                    sub_m <- matrix(sub_m, nrow = dim(xt3)[1], ncol = dim(xt3)[2],
+                                    dimnames = list(dimnames(xt3)[[1]], dimnames(xt3)[[2]]))
+                }
+                sub_m <- sub_m[rowSums(sub_m) > 0, colSums(sub_m) > 0, drop = FALSE]
+                p_lbl <- panel_names[k]
+                p_lbl_cell <- private$.safeLabel(p_lbl, note = FALSE)
+                if (any(dim(sub_m) < 2)) {
+                    private$.addTestRow(
+                        rowKey = row_idx,
+                        values = list(
+                            test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
+                            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): untestable
+                            #   panel -> blank cells (""); a double NA prints "NaN" in jamovi.
+                            statistic = "",
+                            df = NA_integer_,
+                            p_value = "",
+                            cramers_v = "",
+                            interpretation = sprintf(.("Panel '%s' has fewer than two non-empty categories or segments."), p_lbl_cell)
+                        )
+                    )
+                    row_idx <- row_idx + 1L
+                    next
+                }
+
+                chi_k <- suppressWarnings(stats::chisq.test(sub_m, correct = FALSE))
+                if (is.finite(chi_k$p.value)) panel_p[p_lbl] <- chi_k$p.value
+                low_k <- sum(chi_k$expected < 5)
+                total_low_cells <- total_low_cells + low_k
+                total_checked_cells <- total_checked_cells + length(chi_k$expected)
+
+                sig_k <- is.finite(chi_k$p.value) && chi_k$p.value < alpha
+                interp_k <- if (low_k > 0) {
+                    .fmt(.("Panel {panel}: Pearson's chi-square approximation may be unreliable because {low} of {tot} expected counts are below 5."),
+                         panel = p_lbl_cell, low = low_k, tot = length(chi_k$expected))
+                } else if (sig_k) {
+                    .fmt(.("Panel {panel}: significant association (p < {alpha})"), panel = p_lbl_cell, alpha = alpha)
+                } else {
+                    .fmt(.("Panel {panel}: no significant association detected (p >= {alpha})"), panel = p_lbl_cell, alpha = alpha)
+                }
+                private$.addTestRow(
+                    rowKey = row_idx,
+                    values = list(
+                        test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
+                        statistic = as.numeric(chi_k$statistic[[1]]),
+                        df = as.integer(chi_k$parameter[[1]]),
+                        p_value = as.numeric(chi_k$p.value),
+                        cramers_v = private$.cramersV(chi_k$statistic[[1]], sub_m),
+                        interpretation = interp_k
+                    )
+                )
+                row_idx <- row_idx + 1L
+
+                # audit 2026-12-21 [LOW]: with one non-empty panel there is no CMH test,
+                # so this panel's test is the test; the summary must quote it.
+                if (single_panel && is.finite(chi_k$p.value))
+                    private$.mainTest <- list(name = .("Pearson's chi-square test"),
+                                              p = as.numeric(chi_k$p.value), sig = sig_k,
+                                              alpha = alpha, stratified = FALSE,
+                                              n_excluded = cells$n_excluded,
+                                              low_expected = low_k, n_cells = length(chi_k$expected))
+
+                if (cells$use_fisher) {
+                    private$.addFisherRow(sub_m, cells, row_idx, panel_lbl = p_lbl, is_main = single_panel)
+                    row_idx <- row_idx + 1L
+                }
+            }
+            list(p = panel_p, low = total_low_cells, checked = total_checked_cells)
+        },
+
+        # Adds a Fisher row; `is_main` makes it the test the clinical summary quotes.
+        .addFisherRow = function(mat, cells, row_key, panel_lbl = NULL, is_main = TRUE) {
+            fisher_row <- private$.fisherRow(mat, cells$alpha, cells$conf_level, panel_lbl = panel_lbl)
+            private$.addTestRow(rowKey = row_key, values = fisher_row)
+            if (is_main && is.finite(fisher_row$p_value))
+                private$.mainTest <- list(name = .("Fisher's exact test"),
+                                          p = fisher_row$p_value,
+                                          sig = fisher_row$p_value < cells$alpha,
+                                          alpha = cells$alpha, stratified = FALSE,
+                                          n_excluded = cells$n_excluded)
+        },
+
+        # release review 2026-12-21 [LOW]: each panel is tested separately; give the
+        # Holm-adjusted panel p-values so a single "significant" panel is read in context.
+        .notePanelHolm = function(panel_p, alpha) {
+            if (length(panel_p) < 2L)
+                return(invisible(NULL))
+            p_holm <- stats::p.adjust(panel_p, method = "holm")
+            holm_txt <- paste(vapply(names(p_holm), function(nm) {
+                pv <- p_holm[[nm]]
+                near <- .jjPValueNearCutoff(pv, alpha, 3L)
+                p_text <- if (pv < 0.001) "p < 0.001" else
+                    paste0("p = ", if (is.null(near)) sprintf("%.3f", pv) else near)
+                .fmt(.("{panel}: {p}"), panel = private$.safeLabel(nm, note = TRUE),
+                     p = p_text)
+            }, character(1)), collapse = "; ")
+            self$results$statistical_tests$setNote(
+                "panel_holm",
+                .fmt(.("Per-panel chi-square p-values are not adjusted for testing {n} panels. Holm-adjusted panel p-values: {list}."),
+                     n = length(panel_p), list = holm_txt),
+                init = FALSE)
+        },
+
+        # Panel variable chosen: the stratified test, then one set of tests per panel.
+        .runStratifiedTests = function(cells, facet_var) {
+            # Stratified contingency analysis across facet_var panels (prevents Simpson's paradox)
+            strat_data <- data.frame(
+                r = cells$row,
+                c = cells$col,
+                k = cells$panel,
+                wt = cells$wt,
+                stringsAsFactors = FALSE
+            )
+            xt3 <- stats::xtabs(wt ~ r + c + k, data = strat_data)
+
+            # Drop globally empty categories, segments, and panels
+            keep_r <- apply(xt3, 1, sum) > 0
+            keep_c <- apply(xt3, 2, sum) > 0
+            keep_k <- apply(xt3, 3, sum) > 0
+            xt3 <- xt3[keep_r, keep_c, keep_k, drop = FALSE]
+
+            if (dim(xt3)[1] < 2 || dim(xt3)[2] < 2 || dim(xt3)[3] < 1) {
+                stop(.("At least two nonempty categories and segments are required."))
+            }
+
+            self$results$statistical_tests$setNote(
+                "count_assumption",
+                .fmt(
+                    .("Stratified by '{facet}' rather than pooling across split panels (which can induce Simpson's paradox). Cells are the summed Value Variable, treated as independent case frequencies; on a measurement the statistic scales with the unit of measurement and <b>overstates</b> significance."),
+                    facet = private$.safeLabel(facet_var, note = TRUE)
+                ),
+                init = FALSE
+            )
+
+            row_idx <- 1L
+            if (dim(xt3)[3] >= 2L)
+                row_idx <- private$.addCmhRow(xt3, cells, facet_var, row_idx)
+            panels <- private$.addPanelRows(xt3, cells, row_idx)
+
+            if (is.null(private$.mainTest) && length(panels$p) > 0L)
+                private$.mainTest <- list(panel_only = TRUE, n_excluded = cells$n_excluded)
+
+            private$.notePanelHolm(panels$p, cells$alpha)
+            private$.noteStatisticColumn(cells$use_fisher, FALSE)
+
+            if (panels$low > 0L) {
+                private$.addNotice("WARNING", .("Low expected counts"),
+                    .fmt(
+                        .("{low} of {tot} within-panel cells have expected counts below 5, so chi-square approximations may be unreliable in sparse panels."),
+                        low = panels$low,
+                        tot = panels$checked
+                    ))
+            }
+        },
+
+        # Adds the Pearson row (key 1) of the unfaceted table. Returns the test and whether it is significant.
+        .addChisqRow = function(mat, cells) {
+            alpha <- cells$alpha
+            chi_test <- suppressWarnings(stats::chisq.test(mat, correct = FALSE))
+
+            self$results$statistical_tests$setNote(
+                "count_assumption",
+                .("Cells are the summed Value Variable, treated as independent case frequencies. Valid only if that variable counts cases; on a measurement the statistic scales with the unit of measurement and <b>overstates</b> significance."),
+                init = FALSE
+            )
+
+            # Expected-count check
+            low <- sum(chi_test$expected < 5)
+            if (low > 0)
+                private$.addNotice("WARNING", .("Low expected counts"),
+                    .fmt(
+                        .("{low} of {tot} cells have expected counts below 5, so the chi-square approximation is unreliable here."),
+                        low = low,
+                        tot = length(chi_test$expected)
+                    ))
+
+            is_significant <- is.finite(chi_test$p.value) && chi_test$p.value < alpha
+            # module audit 2026-12-21 [MEDIUM]: on a sparse table the copy-ready summary
+            # quoted the Pearson p (0.021) beside a Fisher p of 0.077. Fisher replaces it
+            # in .addFisherRow() when it is run; otherwise the summary says the p is unreliable.
+            if (is.finite(chi_test$p.value))
+                private$.mainTest <- list(name = .("Pearson's chi-square test"),
+                                          p = as.numeric(chi_test$p.value), sig = is_significant,
+                                          alpha = alpha, stratified = FALSE,
+                                          n_excluded = cells$n_excluded,
+                                          low_expected = low, n_cells = length(chi_test$expected))
+
+            interpretation <- if (low > 0) {
+                .fmt(.("Chi-square approximation unreliable here ({low} of {tot} cells with expected count < 5) - Fisher's exact test is the alternative"),
+                     low = low, tot = length(chi_test$expected))
+            } else if (is_significant) {
+                .fmt(.("Significant association between {x} and {fill} (p < {alpha})"),
+                     x = cells$x_name, fill = cells$fill_name, alpha = alpha)
+            } else {
+                .fmt(.("No significant association was detected between {x} and {fill} (p >= {alpha}); this does not establish that the variables are independent"),
+                     x = cells$x_name, fill = cells$fill_name, alpha = alpha)
+            }
+
+            test_row <- list(
+                test_name = .("Pearson's Chi-square"),
+                statistic = chi_test$statistic[[1]],
+                df = as.integer(chi_test$parameter[[1]]),
+                p_value = chi_test$p.value,
+                cramers_v = private$.cramersV(chi_test$statistic[[1]], mat),
+                interpretation = interpretation
+            )
+
+            private$.addTestRow(rowKey = 1L, values = test_row)
+            list(test = chi_test, significant = is_significant)
+        },
+
+        # Adds the row of the largest Haberman (1973) adjusted standardized residual(s).
+        # Returns TRUE when a row was added.
+        .addResidualRow = function(chi_test, alpha, row_key) {
+            residuals <- chi_test$stdres
+            max_abs <- max(abs(residuals), na.rm = TRUE)
+            max_residual_pos <- which(abs(abs(residuals) - max_abs) < 1e-9, arr.ind = TRUE)
+
+            if (length(max_residual_pos) == 0 || nrow(max_residual_pos) == 0)
+                return(FALSE)
+
+            n_cells <- length(residuals)
+            z_bonf <- stats::qnorm(1 - alpha / (2 * n_cells))
+            exceeds_bonf <- is.finite(max_abs) && max_abs >= z_bonf
+
+            if (nrow(max_residual_pos) == 1L) {
+                max_row <- private$.safeLabel(rownames(residuals)[max_residual_pos[1, 1]], note = FALSE)
+                max_col <- private$.safeLabel(colnames(residuals)[max_residual_pos[1, 2]], note = FALSE)
+                residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
+                residual_interpretation <- if (exceeds_bonf) {
+                    if (residual_value > 0) {
+                        .fmt(.("Highest positive association: {r} \u2192 {c}"), r = max_row, c = max_col)
+                    } else {
+                        .fmt(.("Highest negative association: {r} \u2192 {c}"), r = max_row, c = max_col)
+                    }
+                } else {
+                    sign_str <- if (residual_value > 0) "(+)" else "(-)"
+                    .fmt(.("Largest standardized residual (below Bonferroni |z| = {z}): {r} \u2192 {c} {sign}"),
+                         z = sprintf("%.2f", z_bonf), r = max_row, c = max_col, sign = sign_str)
+                }
+            } else {
+                # Report all tied maximal cells (e.g. 2xK or Rx2 where +z and -z tie)
+                residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
+                tie_labels <- vapply(seq_len(nrow(max_residual_pos)), function(ii) {
+                    rr <- private$.safeLabel(rownames(residuals)[max_residual_pos[ii, 1]], note = FALSE)
+                    cc <- private$.safeLabel(colnames(residuals)[max_residual_pos[ii, 2]], note = FALSE)
+                    rv <- residuals[max_residual_pos[ii, 1], max_residual_pos[ii, 2]]
+                    paste0(rr, " \u2192 ", cc, if (rv > 0) " (+)" else " (-)")
+                }, character(1))
+                ties_str <- paste(tie_labels, collapse = "; ")
+                residual_interpretation <- if (exceeds_bonf) {
+                    .fmt(.("Tied largest associations: {ties}"), ties = ties_str)
+                } else {
+                    .fmt(.("Tied largest residuals (below Bonferroni |z| = {z}): {ties}"),
+                         z = sprintf("%.2f", z_bonf), ties = ties_str)
+                }
+            }
+
+            residual_row <- list(
+                test_name = .("Standardized Residuals"),
+                statistic = residual_value,
+                df = "",
+                p_value = "",
+                cramers_v = "",
+                interpretation = residual_interpretation
+            )
+
+            private$.addTestRow(rowKey = row_key, values = residual_row)
+            self$results$statistical_tests$setNote(
+                "stdres_note",
+                .fmt(
+                    .("Standardized Residuals reports the largest Haberman (1973) adjusted residual (chisq.test()$stdres), asymptotically N(0, 1) under independence (Bonferroni-adjusted critical |z| = {z} across {n} cells)."),
+                    z = sprintf("%.2f", z_bonf),
+                    n = n_cells
+                ),
+                init = FALSE
+            )
+            TRUE
+        },
+
+        # No panel variable: Pearson, optional Fisher, and the residuals of a significant larger table.
+        .runUnstratifiedTests = function(cells) {
+            contingency_data <- data.frame(
+                r = cells$row,
+                c = cells$col,
+                wt = cells$wt,
+                stringsAsFactors = FALSE
+            )
+
+            contingency_matrix <- stats::xtabs(wt ~ r + c, data = contingency_data)
+            contingency_matrix <- contingency_matrix[rowSums(contingency_matrix) > 0,
+                colSums(contingency_matrix) > 0, drop = FALSE]
+            if (any(dim(contingency_matrix) < 2))
+                stop(.("At least two nonempty categories and segments are required."))
+            chi <- private$.addChisqRow(contingency_matrix, cells)
+            next_row_key <- 2L
+
+            if (cells$use_fisher) {
+                private$.addFisherRow(contingency_matrix, cells, next_row_key)
+                next_row_key <- next_row_key + 1L
+            }
+
+            # Post-hoc residuals for any significant table > 2x2
+            has_resid_row <- chi$significant &&
+                (nrow(contingency_matrix) > 2 || ncol(contingency_matrix) > 2) &&
+                private$.addResidualRow(chi$test, cells$alpha, next_row_key)
+            private$.noteStatisticColumn(cells$use_fisher, has_resid_row)
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: every test has its own helper above; this only
+        #   clears the table, picks the layout and turns an error into the "Test failed" row.
         .performStatisticalTests = function(facet_var = NULL) {
 
             data <- private$.processed_data
@@ -2245,519 +2791,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 self$results$statistical_tests$setNote(key, NULL)
             private$.mainTest <- NULL
 
-            calc_cramers_v <- function(chi_stat, mat) {
-                n_tot <- sum(mat, na.rm = TRUE)
-                k_min <- min(nrow(mat), ncol(mat)) - 1L
-                if (!is.finite(chi_stat) || !is.finite(n_tot) || n_tot <= 0 || k_min < 1L) {
-                    return(NA_real_)
-                }
-                sqrt(as.numeric(chi_stat) / (n_tot * k_min))
-            }
-
-            # release review 2026-12-21 [LOW]: the Statistic column holds different quantities.
-            note_statistic_col <- function(has_fisher, has_resid) {
-                txt <- if (has_fisher && has_resid)
-                    .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only) and the Standardized Residuals row shows the adjusted residual z.")
-                else if (has_fisher)
-                    .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only); Fisher's test itself has no test statistic.")
-                else if (has_resid)
-                    .("In the Statistic column, the Standardized Residuals row shows the adjusted residual z, not a test statistic.")
-                else NULL
-                if (!is.null(txt))
-                    self$results$statistical_tests$setNote("statistic_col", txt, init = FALSE)
-            }
-
-            build_fisher_row <- function(mat, alpha_lvl, conf_lvl, panel_lbl = NULL) {
-                panel_lbl_safe <- if (is.null(panel_lbl)) NULL else private$.safeLabel(panel_lbl, note = FALSE)
-                t_name <- if (is.null(panel_lbl_safe)) {
-                    .("Fisher's Exact Test")
-                } else {
-                    .fmt(.("Fisher's Exact Test ({panel})"), panel = panel_lbl_safe)
-                }
-                ft <- tryCatch(
-                    stats::fisher.test(mat, workspace = 2e7, conf.level = conf_lvl),
-                    error = function(err) err
-                )
-                if (inherits(ft, "error")) {
-                    private$.addNotice(
-                        "WARNING",
-                        .("Fisher's Exact Workspace Exceeded"),
-                        .fmt(
-                            .("Exact Fisher network calculation exceeded memory limits ({msg}). Reduce table dimensions or collapse rare levels."),
-                            msg = ft$message
-                        )
-                    )
-                    return(list(
-                        test_name = t_name,
-                        statistic = NA_real_,
-                        df = NA_integer_,
-                        p_value = NA_real_,
-                        cramers_v = NA_real_,
-                        interpretation = private$.safeLabel(.fmt(.("Exact calculation unavailable: {msg}"), msg = ft$message), note = FALSE)
-                    ))
-                }
-
-                f_sig <- is.finite(ft$p.value) && ft$p.value < alpha_lvl
-                or_val <- NA_real_
-                or_clause <- ""
-                if (nrow(mat) == 2L && ncol(mat) == 2L && !is.null(ft$estimate) && length(ft$estimate) == 1L) {
-                    or_est <- as.numeric(ft$estimate[[1]])
-                    # release review 2026-12-06 [LOW]: a zero cell sends the conditional OR to 0 or Inf,
-                    #   which printed "Inf" in the numeric Statistic cell and "OR = Inf (95% CI: 5.33-Inf)".
-                    #   Leave the cell blank (.addTestRow) and the OR out of the text, as jjbarstats does.
-                    if (is.finite(or_est) && or_est > 0 &&
-                        length(ft$conf.int) == 2L && all(is.finite(ft$conf.int))) {
-                        or_val <- or_est
-                        # module audit 2026-12-07 [LOW]: round() + %d printed "98% CI" for a
-                        # 97.5% interval; format() keeps the level the user chose.
-                        ci_pct <- base::format(100 * conf_lvl)
-                        # release review 2026-12-21 [MEDIUM]: name the odds the OR compares.
-                        # fisher.test() estimates (a*d)/(b*c): the odds of the first segment
-                        # (rather than the second) in the first category relative to the second.
-                        lv_r <- private$.safeLabel(rownames(mat), note = FALSE)
-                        lv_c <- private$.safeLabel(colnames(mat), note = FALSE)
-                        or_clause <- paste0("; ", .fmt(
-                            .("conditional odds ratio = {or} ({ci}% CI {lo} to {hi}), the odds of '{seg1}' (rather than '{seg2}') in '{cat1}' relative to '{cat2}'"),
-                            or = .jjFormatRatio(or_val), ci = ci_pct,
-                            lo = .jjFormatRatio(ft$conf.int[1]), hi = .jjFormatRatio(ft$conf.int[2]),
-                            seg1 = lv_c[1], seg2 = lv_c[2], cat1 = lv_r[1], cat2 = lv_r[2]
-                        ))
-                    } else {
-                        or_clause <- paste0("; ", .("conditional odds ratio not estimable: a zero cell makes it 0 or infinite"))
-                    }
-                }
-                prefix_lbl <- if (is.null(panel_lbl_safe)) "" else paste0(.fmt(.("Panel {panel}:"), panel = panel_lbl_safe), " ")
-                f_interp <- if (f_sig) {
-                    paste0(prefix_lbl, .fmt(.("Exact test: significant association (p < {alpha})"), alpha = alpha_lvl), or_clause)
-                } else {
-                    paste0(prefix_lbl, .fmt(.("Exact test: no significant association detected (p >= {alpha})"), alpha = alpha_lvl), or_clause)
-                }
-                list(
-                    test_name = t_name,
-                    statistic = or_val,
-                    df = NA_integer_,
-                    p_value = as.numeric(ft$p.value),
-                    cramers_v = NA_real_,
-                    interpretation = f_interp
-                )
-            }
-
             tryCatch({
-                x_var <- self$options$x_var
-                fill_var <- self$options$fill_var
-                x_var_cell <- private$.safeLabel(x_var, note = FALSE)
-                fill_var_cell <- private$.safeLabel(fill_var, note = FALSE)
-                conf_lvl <- self$options$confidence_level
-                alpha <- round(1 - conf_lvl, 10)
-                use_fisher <- isTRUE(private$.optionOr("fisher_exact", FALSE))
-
-                cnt_vec <- private$.metricVec(data, "count")
-
-                # release review 2026-12-21 [MEDIUM]: '(Missing)' is a displayed category only.
-                # Drop it from every hypothesis test, and test in the data's own level order so
-                # Sort Categories (a display option) cannot invert the Fisher odds ratio.
-                miss <- private$.missing_levels
-                keep_row <- rep(TRUE, nrow(data))
-                if (!is.null(miss$x)) keep_row <- keep_row & as.character(data[[x_var]]) != miss$x
-                if (!is.null(miss$fill)) keep_row <- keep_row & as.character(data[[fill_var]]) != miss$fill
-                if (!is.null(facet_var) && !is.null(miss$facet))
-                    keep_row <- keep_row & as.character(data[[facet_var]]) != miss$facet
-                n_missing_cases <- sum(cnt_vec[!keep_row], na.rm = TRUE)
-                x_lv <- setdiff(if (is.null(private$.x_levels_orig)) levels(factor(data[[x_var]])) else private$.x_levels_orig, miss$x)
-                fill_lv <- setdiff(levels(factor(data[[fill_var]])), miss$fill)
-                test_r <- factor(as.character(data[[x_var]]), levels = x_lv)[keep_row]
-                test_c <- factor(as.character(data[[fill_var]]), levels = fill_lv)[keep_row]
-                test_k <- if (!is.null(facet_var) && facet_var %in% names(data)) {
-                    factor(as.character(data[[facet_var]]),
-                           levels = setdiff(levels(factor(data[[facet_var]])), miss$facet))[keep_row]
-                } else NULL
-                cnt_vec <- cnt_vec[keep_row]
-                if (n_missing_cases > 0) {
+                cells <- private$.testCells(data, facet_var)
+                if (cells$n_excluded > 0) {
                     self$results$statistical_tests$setNote(
                         "missing_excluded",
                         .fmt(.("{n} case(s) with a missing category ('(Missing)') are shown in the chart and the Composition Analysis table but are excluded from every test below."),
-                             n = private$.fmtTotal(n_missing_cases)),
+                             n = private$.fmtTotal(cells$n_excluded)),
                         init = FALSE)
                 }
-
-                if (!is.null(facet_var) && facet_var %in% names(data)) {
-                    facet_var_cell <- private$.safeLabel(facet_var, note = FALSE)
-                    # Stratified contingency analysis across facet_var panels (prevents Simpson's paradox)
-                    strat_data <- data.frame(
-                        r = test_r,
-                        c = test_c,
-                        k = test_k,
-                        wt = cnt_vec,
-                        stringsAsFactors = FALSE
-                    )
-                    xt3 <- stats::xtabs(wt ~ r + c + k, data = strat_data)
-
-                    # Drop globally empty categories, segments, and panels
-                    keep_r <- apply(xt3, 1, sum) > 0
-                    keep_c <- apply(xt3, 2, sum) > 0
-                    keep_k <- apply(xt3, 3, sum) > 0
-                    xt3 <- xt3[keep_r, keep_c, keep_k, drop = FALSE]
-
-                    if (dim(xt3)[1] < 2 || dim(xt3)[2] < 2 || dim(xt3)[3] < 1) {
-                        stop(.("At least two nonempty categories and segments are required."))
-                    }
-
-                    self$results$statistical_tests$setNote(
-                        "count_assumption",
-                        .fmt(
-                            .("Stratified by '{facet}' rather than pooling across split panels (which can induce Simpson's paradox). Cells are the summed Value Variable, treated as independent case frequencies; on a measurement the statistic scales with the unit of measurement and <b>overstates</b> significance."),
-                            facet = private$.safeLabel(facet_var, note = TRUE)
-                        ),
-                        init = FALSE
-                    )
-
-                    row_idx <- 1L
-                    total_low_cells <- 0L
-                    total_checked_cells <- 0L
-
-                    if (dim(xt3)[3] >= 2L) {
-                        cmh_test <- tryCatch(
-                            suppressWarnings(stats::mantelhaen.test(xt3, correct = FALSE)),
-                            error = function(e) e
-                        )
-                        if (!inherits(cmh_test, "error") && !is.null(cmh_test) && is.finite(cmh_test$p.value)) {
-                            # Check expectations within informative strata. Pooled margins
-                            # can obscure sparse cells in every stratum.
-                            expected <- unlist(lapply(seq_len(dim(xt3)[3L]), function(k) {
-                                m <- xt3[, , k]
-                                rows <- rowSums(m)
-                                cols <- colSums(m)
-                                if (sum(rows > 0) < 2L || sum(cols > 0) < 2L)
-                                    return(numeric())
-                                outer(rows[rows > 0], cols[cols > 0]) / sum(m)
-                            }), use.names = FALSE)
-                            cmh_low <- sum(expected < 5)
-                            cmh_sig <- cmh_test$p.value < alpha
-                            private$.mainTest <- list(name = .("The Cochran-Mantel-Haenszel test"),
-                                                      p = as.numeric(cmh_test$p.value), sig = cmh_sig,
-                                                      alpha = alpha, stratified = TRUE,
-                                                      low_expected = cmh_low, n_cells = length(expected),
-                                                      n_excluded = n_missing_cases)
-                            cmh_interp <- if (cmh_low > 0) {
-                                .fmt(.("The asymptotic Cochran-Mantel-Haenszel p-value may be unreliable because {low} of {tot} within-panel expected counts are below 5."),
-                                     low = cmh_low, tot = length(expected))
-                            } else if (cmh_sig) {
-                                .fmt(.("Significant conditional association between {x} and {fill} stratified by {facet} (p < {alpha})"),
-                                     x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
-                            } else {
-                                .fmt(.("No significant conditional association was detected between {x} and {fill} stratified by {facet} (p >= {alpha}); this does not establish conditional independence"),
-                                     x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
-                            }
-                            private$.addTestRow(
-                                rowKey = row_idx,
-                                values = list(
-                                    test_name = .("Cochran-Mantel-Haenszel"),
-                                    statistic = as.numeric(cmh_test$statistic[[1]]),
-                                    df = as.integer(cmh_test$parameter[[1]]),
-                                    p_value = as.numeric(cmh_test$p.value),
-                                    cramers_v = "",
-                                    interpretation = cmh_interp
-                                )
-                            )
-                            row_idx <- row_idx + 1L
-
-                            # For 2x2xK tables, check for opposing stratum odds-ratio directions
-                            # (effect modification / qualitative heterogeneity can cancel in CMH)
-                            if (dim(xt3)[1] == 2L && dim(xt3)[2] == 2L) {
-                                log_ors <- vapply(seq_len(dim(xt3)[3]), function(kk) {
-                                    m_k <- xt3[, , kk]
-                                    if (any(rowSums(m_k) == 0) || any(colSums(m_k) == 0))
-                                        return(NA_real_)
-                                    # With positive margins, boundary odds ratios of zero or
-                                    # infinity still identify the direction of association.
-                                    sum(log(diag(m_k))) - sum(log(c(m_k[1, 2], m_k[2, 1])))
-                                }, numeric(1))
-                                log_ors <- log_ors[!is.na(log_ors)]
-                                if (length(log_ors) >= 2L && any(log_ors > 0.25) && any(log_ors < -0.25)) {
-                                    private$.addNotice(
-                                        "WARNING",
-                                        .("Opposing Stratum Directions (Effect Modification)"),
-                                        .("Stratum-specific odds ratios point in opposite directions across panels. The Cochran-Mantel-Haenszel test evaluates a common conditional association and can cancel opposing stratum effects; inspect the within-panel tests individually.")
-                                    )
-                                }
-                            }
-                        } else {
-                            cmh_err <- if (inherits(cmh_test, "error")) cmh_test$message else .("non-finite test statistic (e.g. a stratum with n = 1 or zero margins)")
-                            private$.addNotice(
-                                "WARNING",
-                                .("Cochran-Mantel-Haenszel Test Unavailable"),
-                                .fmt(
-                                    .("The stratified Cochran-Mantel-Haenszel test could not be computed ({reason}); inspect the individual panel tests below."),
-                                    reason = cmh_err
-                                )
-                            )
-                        }
-                    }
-
-                    panel_names <- dimnames(xt3)[[3]]
-                    panel_p <- c()
-                    for (k in seq_len(dim(xt3)[3])) {
-                        sub_m <- xt3[, , k, drop = TRUE]
-                        if (!is.matrix(sub_m)) {
-                            sub_m <- matrix(sub_m, nrow = dim(xt3)[1], ncol = dim(xt3)[2],
-                                            dimnames = list(dimnames(xt3)[[1]], dimnames(xt3)[[2]]))
-                        }
-                        sub_m <- sub_m[rowSums(sub_m) > 0, colSums(sub_m) > 0, drop = FALSE]
-                        p_lbl <- panel_names[k]
-                        p_lbl_cell <- private$.safeLabel(p_lbl, note = FALSE)
-                        if (any(dim(sub_m) < 2)) {
-                            private$.addTestRow(
-                                rowKey = row_idx,
-                                values = list(
-                                    test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
-                                    # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): untestable
-                                    #   panel -> blank cells (""); a double NA prints "NaN" in jamovi.
-                                    statistic = "",
-                                    df = NA_integer_,
-                                    p_value = "",
-                                    cramers_v = "",
-                                    interpretation = sprintf(.("Panel '%s' has fewer than two non-empty categories or segments."), p_lbl_cell)
-                                )
-                            )
-                            row_idx <- row_idx + 1L
-                            next
-                        }
-
-                        chi_k <- suppressWarnings(stats::chisq.test(sub_m, correct = FALSE))
-                        if (is.finite(chi_k$p.value)) panel_p[p_lbl] <- chi_k$p.value
-                        low_k <- sum(chi_k$expected < 5)
-                        total_low_cells <- total_low_cells + low_k
-                        total_checked_cells <- total_checked_cells + length(chi_k$expected)
-
-                        sig_k <- is.finite(chi_k$p.value) && chi_k$p.value < alpha
-                        interp_k <- if (low_k > 0) {
-                            .fmt(.("Panel {panel}: Pearson's chi-square approximation may be unreliable because {low} of {tot} expected counts are below 5."),
-                                 panel = p_lbl_cell, low = low_k, tot = length(chi_k$expected))
-                        } else if (sig_k) {
-                            .fmt(.("Panel {panel}: significant association (p < {alpha})"), panel = p_lbl_cell, alpha = alpha)
-                        } else {
-                            .fmt(.("Panel {panel}: no significant association detected (p >= {alpha})"), panel = p_lbl_cell, alpha = alpha)
-                        }
-                        private$.addTestRow(
-                            rowKey = row_idx,
-                            values = list(
-                                test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
-                                statistic = as.numeric(chi_k$statistic[[1]]),
-                                df = as.integer(chi_k$parameter[[1]]),
-                                p_value = as.numeric(chi_k$p.value),
-                                cramers_v = calc_cramers_v(chi_k$statistic[[1]], sub_m),
-                                interpretation = interp_k
-                            )
-                        )
-                        row_idx <- row_idx + 1L
-
-                        # audit 2026-12-21 [LOW]: with one non-empty panel there is no CMH test,
-                        # so this panel's test is the test; the summary must quote it.
-                        single_panel <- dim(xt3)[3] == 1L
-                        if (single_panel && is.finite(chi_k$p.value))
-                            private$.mainTest <- list(name = .("Pearson's chi-square test"),
-                                                      p = as.numeric(chi_k$p.value), sig = sig_k,
-                                                      alpha = alpha, stratified = FALSE,
-                                                      n_excluded = n_missing_cases,
-                                                      low_expected = low_k, n_cells = length(chi_k$expected))
-
-                        if (use_fisher) {
-                            fisher_k <- build_fisher_row(sub_m, alpha, conf_lvl, panel_lbl = p_lbl)
-                            private$.addTestRow(rowKey = row_idx, values = fisher_k)
-                            row_idx <- row_idx + 1L
-                            if (single_panel && is.finite(fisher_k$p_value))
-                                private$.mainTest <- list(name = .("Fisher's exact test"),
-                                                          p = fisher_k$p_value,
-                                                          sig = fisher_k$p_value < alpha,
-                                                          alpha = alpha, stratified = FALSE,
-                                                          n_excluded = n_missing_cases)
-                        }
-                    }
-
-                    if (is.null(private$.mainTest) && length(panel_p) > 0L)
-                        private$.mainTest <- list(panel_only = TRUE, n_excluded = n_missing_cases)
-
-                    # release review 2026-12-21 [LOW]: each panel is tested separately; give the
-                    # Holm-adjusted panel p-values so a single "significant" panel is read in context.
-                    if (length(panel_p) >= 2L) {
-                        p_holm <- stats::p.adjust(panel_p, method = "holm")
-                        holm_txt <- paste(vapply(names(p_holm), function(nm) {
-                            pv <- p_holm[[nm]]
-                            near <- .jjPValueNearCutoff(pv, alpha, 3L)
-                            p_text <- if (pv < 0.001) "p < 0.001" else
-                                paste0("p = ", if (is.null(near)) sprintf("%.3f", pv) else near)
-                            .fmt(.("{panel}: {p}"), panel = private$.safeLabel(nm, note = TRUE),
-                                 p = p_text)
-                        }, character(1)), collapse = "; ")
-                        self$results$statistical_tests$setNote(
-                            "panel_holm",
-                            .fmt(.("Per-panel chi-square p-values are not adjusted for testing {n} panels. Holm-adjusted panel p-values: {list}."),
-                                 n = length(panel_p), list = holm_txt),
-                            init = FALSE)
-                    }
-
-                    note_statistic_col(use_fisher, FALSE)
-
-                    if (total_low_cells > 0L) {
-                        private$.addNotice("WARNING", .("Low expected counts"),
-                            .fmt(
-                                .("{low} of {tot} within-panel cells have expected counts below 5, so chi-square approximations may be unreliable in sparse panels."),
-                                low = total_low_cells,
-                                tot = total_checked_cells
-                            ))
-                    }
-                    return()
-                }
-
-                # Unfaceted contingency table for Pearson's chi-square test
-                contingency_data <- data.frame(
-                    r = test_r,
-                    c = test_c,
-                    wt = cnt_vec,
-                    stringsAsFactors = FALSE
-                )
-
-                contingency_matrix <- stats::xtabs(wt ~ r + c, data = contingency_data)
-                contingency_matrix <- contingency_matrix[rowSums(contingency_matrix) > 0,
-                    colSums(contingency_matrix) > 0, drop = FALSE]
-                if (any(dim(contingency_matrix) < 2))
-                    stop(.("At least two nonempty categories and segments are required."))
-                chi_test <- suppressWarnings(stats::chisq.test(contingency_matrix, correct = FALSE))
-
-                self$results$statistical_tests$setNote(
-                    "count_assumption",
-                    .("Cells are the summed Value Variable, treated as independent case frequencies. Valid only if that variable counts cases; on a measurement the statistic scales with the unit of measurement and <b>overstates</b> significance."),
-                    init = FALSE
-                )
-
-                # Expected-count check
-                low <- sum(chi_test$expected < 5)
-                if (low > 0)
-                    private$.addNotice("WARNING", .("Low expected counts"),
-                        .fmt(
-                            .("{low} of {tot} cells have expected counts below 5, so the chi-square approximation is unreliable here."),
-                            low = low,
-                            tot = length(chi_test$expected)
-                        ))
-
-                is_significant <- is.finite(chi_test$p.value) && chi_test$p.value < alpha
-                # module audit 2026-12-21 [MEDIUM]: on a sparse table the copy-ready summary
-                # quoted the Pearson p (0.021) beside a Fisher p of 0.077. Fisher replaces it
-                # below when it was run; otherwise the summary says the p is unreliable.
-                if (is.finite(chi_test$p.value))
-                    private$.mainTest <- list(name = .("Pearson's chi-square test"),
-                                              p = as.numeric(chi_test$p.value), sig = is_significant,
-                                              alpha = alpha, stratified = FALSE,
-                                              n_excluded = n_missing_cases,
-                                              low_expected = low, n_cells = length(chi_test$expected))
-
-                interpretation <- if (low > 0) {
-                    .fmt(.("Chi-square approximation unreliable here ({low} of {tot} cells with expected count < 5) - Fisher's exact test is the alternative"),
-                         low = low, tot = length(chi_test$expected))
-                } else if (is_significant) {
-                    .fmt(.("Significant association between {x} and {fill} (p < {alpha})"),
-                         x = x_var_cell, fill = fill_var_cell, alpha = alpha)
-                } else {
-                    .fmt(.("No significant association was detected between {x} and {fill} (p >= {alpha}); this does not establish that the variables are independent"),
-                         x = x_var_cell, fill = fill_var_cell, alpha = alpha)
-                }
-
-                next_row_key <- 1L
-                has_resid_row <- FALSE
-                test_row <- list(
-                    test_name = .("Pearson's Chi-square"),
-                    statistic = chi_test$statistic[[1]],
-                    df = as.integer(chi_test$parameter[[1]]),
-                    p_value = chi_test$p.value,
-                    cramers_v = calc_cramers_v(chi_test$statistic[[1]], contingency_matrix),
-                    interpretation = interpretation
-                )
-
-                private$.addTestRow(rowKey = next_row_key, values = test_row)
-                next_row_key <- next_row_key + 1L
-
-                if (use_fisher) {
-                    fisher_row <- build_fisher_row(contingency_matrix, alpha, conf_lvl, panel_lbl = NULL)
-                    private$.addTestRow(rowKey = next_row_key, values = fisher_row)
-                    next_row_key <- next_row_key + 1L
-                    if (is.finite(fisher_row$p_value))
-                        private$.mainTest <- list(name = .("Fisher's exact test"),
-                                                  p = fisher_row$p_value,
-                                                  sig = fisher_row$p_value < alpha,
-                                                  alpha = alpha, stratified = FALSE,
-                                                  n_excluded = n_missing_cases)
-                }
-
-                # Post-hoc Haberman (1973) adjusted standardized residuals for any significant table > 2x2
-                if (is_significant && (nrow(contingency_matrix) > 2 || ncol(contingency_matrix) > 2)) {
-
-                    residuals <- chi_test$stdres
-                    max_abs <- max(abs(residuals), na.rm = TRUE)
-                    max_residual_pos <- which(abs(abs(residuals) - max_abs) < 1e-9, arr.ind = TRUE)
-
-                    if (length(max_residual_pos) > 0 && nrow(max_residual_pos) > 0) {
-                        n_cells <- length(residuals)
-                        z_bonf <- stats::qnorm(1 - alpha / (2 * n_cells))
-                        exceeds_bonf <- is.finite(max_abs) && max_abs >= z_bonf
-
-                        if (nrow(max_residual_pos) == 1L) {
-                            max_row <- private$.safeLabel(rownames(residuals)[max_residual_pos[1, 1]], note = FALSE)
-                            max_col <- private$.safeLabel(colnames(residuals)[max_residual_pos[1, 2]], note = FALSE)
-                            residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
-                            residual_interpretation <- if (exceeds_bonf) {
-                                if (residual_value > 0) {
-                                    .fmt(.("Highest positive association: {r} \u2192 {c}"), r = max_row, c = max_col)
-                                } else {
-                                    .fmt(.("Highest negative association: {r} \u2192 {c}"), r = max_row, c = max_col)
-                                }
-                            } else {
-                                sign_str <- if (residual_value > 0) "(+)" else "(-)"
-                                .fmt(.("Largest standardized residual (below Bonferroni |z| = {z}): {r} \u2192 {c} {sign}"),
-                                     z = sprintf("%.2f", z_bonf), r = max_row, c = max_col, sign = sign_str)
-                            }
-                        } else {
-                            # Report all tied maximal cells (e.g. 2xK or Rx2 where +z and -z tie)
-                            residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
-                            tie_labels <- vapply(seq_len(nrow(max_residual_pos)), function(ii) {
-                                rr <- private$.safeLabel(rownames(residuals)[max_residual_pos[ii, 1]], note = FALSE)
-                                cc <- private$.safeLabel(colnames(residuals)[max_residual_pos[ii, 2]], note = FALSE)
-                                rv <- residuals[max_residual_pos[ii, 1], max_residual_pos[ii, 2]]
-                                paste0(rr, " \u2192 ", cc, if (rv > 0) " (+)" else " (-)")
-                            }, character(1))
-                            ties_str <- paste(tie_labels, collapse = "; ")
-                            residual_interpretation <- if (exceeds_bonf) {
-                                .fmt(.("Tied largest associations: {ties}"), ties = ties_str)
-                            } else {
-                                .fmt(.("Tied largest residuals (below Bonferroni |z| = {z}): {ties}"),
-                                     z = sprintf("%.2f", z_bonf), ties = ties_str)
-                            }
-                        }
-
-                        residual_row <- list(
-                            test_name = .("Standardized Residuals"),
-                            statistic = residual_value,
-                            df = "",
-                            p_value = "",
-                            cramers_v = "",
-                            interpretation = residual_interpretation
-                        )
-
-                        private$.addTestRow(rowKey = next_row_key, values = residual_row)
-                        has_resid_row <- TRUE
-
-                        self$results$statistical_tests$setNote(
-                            "stdres_note",
-                            .fmt(
-                                .("Standardized Residuals reports the largest Haberman (1973) adjusted residual (chisq.test()$stdres), asymptotically N(0, 1) under independence (Bonferroni-adjusted critical |z| = {z} across {n} cells)."),
-                                z = sprintf("%.2f", z_bonf),
-                                n = n_cells
-                            ),
-                            init = FALSE
-                        )
-                    }
-                }
-                note_statistic_col(use_fisher, has_resid_row)
-
+                if (is.null(cells$panel))
+                    private$.runUnstratifiedTests(cells)
+                else
+                    private$.runStratifiedTests(cells, facet_var)
             }, error = function(e) {
                 private$.addNotice(
                     "WARNING",

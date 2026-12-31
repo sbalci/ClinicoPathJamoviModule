@@ -178,7 +178,7 @@ python3 tools/theme_safe_html.py       # opaque light-theme background (dark-mod
 grep -oh "&[a-zA-Z][a-zA-Z0-9]\{1,12\};" R/<fn>.b.R | sort -u   # only &lt; &gt; &amp; &quot; &apos; are safe
 grep -n "setVisible(FALSE)" R/<fn>.b.R # every hit must be OPTION-driven, never a failure signal
 grep -n "^\s*warning(" R/<fn>.b.R      # jamovi never shows R warnings to the user
-grep -n "addRow(rowKey" R/<fn>.b.R     # a fixed / option-determined row set belongs in .init()
+grep -n "addRow(rowKey" R/<fn>.b.R     # a row set known from options or factor levels belongs in .init()
 grep -n "visible: *( *!" jamovi/<fn>.r.yaml   # a leading "!" is silently ALWAYS VISIBLE
 grep -nE '\.\(\s*"[[:space:],;:.]|\.\(\s*"[^"]*[[:space:]]"\s*[,)]' R/<fn>.b.R   # separator/padding inside .()
 grep -nE '^\s*(type: *(File|Text)|mode: *vector)\s*$' jamovi/<fn>.a.yaml jamovi/<fn>.r.yaml; grep -n '^minApp' jamovi/0000.yaml   # File/Text need module-wide `minApp: 28.4.0` (File) / `28.11.0` (Text) (Text table columns are false hits); vector = bounded-mark plots only
@@ -212,7 +212,7 @@ Checklist:
 - [ ] Only the five structural HTML entities appear. Everything else is a `\uXXXX` escape — never braced `\u{}` inside `.()`, which the catalog extractor cannot read (`check_i18n_braced_escape` **FAIL**).
 - [ ] `setVisible(FALSE)` never signals failure; nothing is written to a hidden element;
       no `.init()`-hides / `.run()`-restores pair (use the declarative `visible:`).
-- [ ] Table rows that depend only on options or data shape are created in `.init()` and
+- [ ] Table rows that depend only on options, data shape or factor levels are created in `.init()` and
       filled with `setRow()` in `.run()`.
 - [ ] `warning()` is reserved for internal diagnostics; anything the user would notice
       goes to a notice element.
@@ -246,6 +246,10 @@ Checklist:
       the `.u.yaml` panel title matches `.a.yaml`. Omit R package/theme names (`(ggpubr)`,
       `theme_minimal`; `ggstatsplot theme` exempt) and preserve accented eponyms (`Cramér's V`,
       written `Cram\u00e9r's V` in R; `check_label_notation`, §12).
+- [ ] `List` titles are choices in words, not R argument values, and no entry is a divider line; no `Label`
+      repeats the name of its only control (guide §12 round 13).
+- [ ] Warnings are notices or table notes, never amber or red HTML panels (§13); counts and statistics are a
+      Table, never an HTML list (§26); `zto` is only for values that stay between 0 and 1 (§21).
 - [ ] Numeric summary values go to `type: number` / `type: integer` columns unformatted — never
       pushed through `format()`/`sprintf()`/`.fmtNum()` into `type: text` (`check_text_number_cells`
       **FAIL**, §6; write `""` — not `NA_real_` — to inapplicable cells in split typed tables so
@@ -597,29 +601,23 @@ interp <- sprintf(
 )
 self$results$report$setContent(interp)
 
-# Natural-language summary: only render when user enables 'Show Summary'
+# Natural-language summary. Visibility is declared in the .r.yaml (`visible: (showSummary)`), never set from the code
 if (isTRUE(self$options$showSummary)) {
   summary_text <- sprintf(
     "We compared %s vs %s using %s. The key effect was %s (95%% CI %.2f–%.2f), p = %.3f. Clinically, this suggests %s.",
     g1, g2, stat_name, stat_value, ci_low, ci_high, pval, clinical_hint
   )
-  self$results$summary$setVisible(TRUE)
   self$results$summary$setContent(summary_text)
-} else {
-  self$results$summary$setVisible(FALSE)
 }
 
-# Explanations (educational notes): only render when user enables 'Show Explanations'
+# Explanations (educational notes): `visible: (showExplanations)` in the .r.yaml
 if (isTRUE(self$options$showExplanations)) {
   expl <- paste0(
     "&lt;b&gt;What does this test answer?&lt;/b&gt; ", test_expl, "&lt;br/&gt;",
     "&lt;b&gt;Assumptions:&lt;/b&gt; ", assumptions_text, "&lt;br/&gt;",
     "&lt;b&gt;Effect size meaning:&lt;/b&gt; ", effect_expl
   )
-  self$results$explanations$setVisible(TRUE)
   self$results$explanations$setContent(expl)
-} else {
-  self$results$explanations$setVisible(FALSE)
 }
 ```
 

@@ -259,6 +259,28 @@ NULL
     invisible(table)
 }
 
+# Rows that are known before the calculation (levels of a grouping variable, pairs of selected
+# variables). `.init()` lays them out so the table does not grow under the reader, and `.run()` calls
+# this again: the rows stay unless the keys differ (a level that only the values reveal).
+# `labels` holds one named list of label cells per key.
+.layoutRows <- function(table, keys, labels) {
+    if (!identical(as.character(unlist(table$rowKeys)), as.character(unlist(keys)))) {
+        .deleteTableRows(table)
+        for (i in seq_along(keys))
+            table$addRow(rowKey = keys[[i]], values = labels[[i]])
+    }
+    invisible(table)
+}
+
+# A laid-out row with nothing to report: the labels, blank cells and a footnote with the reason.
+.blankRow <- function(table, rowKey, labels, col, note) {
+    values <- stats::setNames(rep(list(""), length(table$columns)), names(table$columns))
+    values[names(labels)] <- labels
+    table$setRow(rowKey = rowKey, values = values)
+    table$addFootnote(rowKey = rowKey, col = col, note = note)
+    invisible(table)
+}
+
 #' Blank the missing cells of a filled row and footnote them.
 #'
 #' A numeric `NA` reaches jamovi as a double and is shown as "NaN"; `""` is the only blank cell

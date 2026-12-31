@@ -582,6 +582,30 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
         },
 
+        # Every group the table has a row for, in the order .cleanFactor() gives them. Unused levels
+        # are kept: .init() sees the levels but no rows.
+        .groupLevels = function() {
+            x <- self$data[[self$options$group]]
+            if (is.factor(x) && is.null(attr(x, "labels", exact = TRUE))) {
+                lv <- levels(x)
+                return(unique(lv[!is.na(lv) & nzchar(trimws(lv))]))
+            }
+            levels(private$.cleanFactor(x))
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per group level, laid out in .init();
+        #   .run() fills them with setRow() and never empties the table (guide section 6)
+        .layoutSummary = function() {
+            if (is.null(self$options$dep) || is.null(self$options$group)) {
+                private$.clearTableRows(self$results$summary)
+                return(character())
+            }
+            lvls <- private$.groupLevels()
+            .layoutRows(self$results$summary, seq_along(lvls),
+                        lapply(lvls, function(lv) list(grp = .safeCellText(lv))))
+            lvls
+        },
+
         .groupTableFor = function(mydata) {
             dep <- self$options$dep
             grp <- self$options$group
@@ -1332,6 +1356,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .init = function() {
             private$.syncTableTitles()
             private$.initWeightedTable()
+            private$.layoutSummary()
             private$.syncPlotSizes()
         },
 
@@ -1366,7 +1391,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.checking <- FALSE
 
             private$.renderNotices()
-            private$.clearTableRows(self$results$summary)
+            private$.layoutSummary()
             private$.resetWeightedTable()
             private$.syncTableTitles()
             private$.syncPlotSizes()
@@ -1454,9 +1479,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 tv       = base::format(self$options$testvalue)
             ), init = FALSE)
 
-            private$.clearTableRows(t)
+            lvls <- private$.layoutSummary()
+            for (key in which(!lvls %in% tab$grp))
+                .blankRow(t, key, list(grp = .safeCellText(lvls[key])), "grp",
+                          .("This group has no usable values."))
             for (i in seq_len(nrow(tab))) {
-                t$addRow(rowKey = i, values = list(
+                key <- match(tab$grp[i], lvls)
+                t$setRow(rowKey = key, values = list(
                     # module audit 2026-12-07 [LOW]: a level such as "<LOD" was parsed as a tag and blank.
                     grp     = .safeCellText(tab$grp[i]),
                     n       = tab$n[i],
@@ -1467,14 +1496,14 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     vsref   = tab$value[i] - self$options$testvalue
                 ))
                 if (!is.finite(tab$value[i])) {
-                    .footnoteMissingCells(t, i, list(value = tab$value[i], vsref = tab$value[i],
+                    .footnoteMissingCells(t, key, list(value = tab$value[i], vsref = tab$value[i],
                                                      ci_low = tab$ci_low[i], ci_high = tab$ci_high[i]),
                         .("Separated peaks have equal heights. No unique kernel mode is available."))
                 } else {
                     reason <- if (identical(self$options$typestatistics, "bayes") && tab$n[i] > 1L)
                         .("A bootstrap sample has no unique kernel mode.") else
                         .("Not estimable: the group has fewer than two observations, or too few remain after trimming.")
-                    .footnoteMissingCells(t, i, list(sd = tab$sd[i], ci_low = tab$ci_low[i],
+                    .footnoteMissingCells(t, key, list(sd = tab$sd[i], ci_low = tab$ci_low[i],
                                                      ci_high = tab$ci_high[i]), reason)
                 }
             }

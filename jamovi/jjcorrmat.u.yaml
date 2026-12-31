@@ -102,15 +102,11 @@ children:
                 name: highcolor
                 format: string
                 width: large
-      - type: Label
-        label: Theme
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: CheckBox
-                name: originaltheme
+          - type: CheckBox
+            name: originaltheme
       - type: Label
         label: Plot Labels
         fitToGrid: true

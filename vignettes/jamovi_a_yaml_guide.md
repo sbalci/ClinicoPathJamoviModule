@@ -479,6 +479,20 @@ Single selection from predefined options.
   - `title:` - Display text shown to user
 - `default:` - Must match one of the option names
 
+**Rules for the titles** (2026-12-29 jjstatsplot [MEDIUM]):
+
+- A title is a choice in words. `bonferroni`, `everything`, `parametric` and `none` are arguments of an R function; write
+  "Bonferroni", "All comparisons", "Parametric (Welch's t-test)", "No correction". `check_raw_choices` (WARN).
+- Two choices that give the same result say so: "Robust (same chi-squared test)", "False discovery rate (same as
+  Benjamini-Hochberg)".
+- No divider lines. `title: "--- Prism ---"` is an ordinary entry that a user can select, and the code then receives
+  its `name:`. `check_divider_choices` (**FAIL**).
+- Change a `title:` freely, a `name:` never: saved files and R scripts hold the name. To **remove** an entry, map the
+  old name to a current one in the options class before the check, or old files stop with an error. The public
+  `initialize = function(...)` of `raincloud.b.R` is the worked example.
+- When a checkbox and a "None" entry switch the same thing, keep one. Hide the option that lost
+  (`hidden: true`) instead of deleting it, so old scripts still run.
+
 #### `NMXList`
 
 Multiple selection list (Non-Mutual eXclusive).

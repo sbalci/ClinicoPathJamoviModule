@@ -27,7 +27,9 @@
 | `grvar` | `Variable` | `NULL` | Split By (Optional) |
 | `counts` | `Variable` | `NULL` | Counts (Optional) |
 | `typestatistics` | `List` | `parametric` | Type of Statistic |
-| `originaltheme` | `Bool` | `FALSE` | Add GGStatsPlot layer |
+| `seed` | `Integer` | `20250101` | Random seed |
+| `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
+| `palette` | `List` | `Dark2` | Color palette (`Dark2`, `Set2`, `Paired`, `gdoc`) |
 | `resultssubtitle` | `Bool` | `FALSE` | Statistical results in subtitle |
 | `paired` | `Bool` | `FALSE` | Paired/Repeated measures |
 | `label` | `List` | `percentage` | Label Display |

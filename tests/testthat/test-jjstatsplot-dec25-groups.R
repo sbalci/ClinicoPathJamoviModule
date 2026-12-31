@@ -131,6 +131,9 @@ test_that("Friedman companion test uses visit order even for a visit named x", {
   }
 })
 
+dec25_notices <- function(r) paste(unlist(lapply(r$items, function(i)
+  if (inherits(i, "Notice") && isTRUE(i$visible)) i$content)), collapse = "\n")
+
 dec25_between <- function(y, type, brackets, site = NULL, subtitle = TRUE) {
   d <- data.frame(g = factor(rep(1:3, each = 11)), y = y)
   if (!is.null(site)) d$site <- factor(site)
@@ -149,8 +152,8 @@ test_that("Between Groups checks 20% Winsorized variation before robust inferenc
   expect_true(all(tapply(y, g, function(x) stats::var(sort(x)[3:9])) == 0))
   for (brackets in c(FALSE, TRUE)) {
     r <- dec25_between(y, "robust", brackets)
-    expect_match(r$diagnostics$content, "Winsorized variance")
-    expect_false(grepl("Welch|package default", r$diagnostics$content))
+    expect_match(dec25_notices(r), "Winsorized variance")
+    expect_false(grepl("Welch|package default", dec25_notices(r)))
     expect_match(r$report$content, "Winsorized variance")
     expect_false(grepl("was conducted|Post-hoc|Insert test", r$report$content))
     expect_match(r$clinicalSummary$content, "No test statistic")
@@ -200,6 +203,6 @@ test_that("Kruskal-Wallis survives an unavailable bootstrap effect interval", {
   expect_match(r$report$content, sprintf("%.2e", oracle$p.value), fixed = TRUE)
   expect_match(r$report$content, "interval unavailable")
   expect_false(grepl("Insert test|95% confidence|NA to NA", r$report$content))
-  expect_match(r$diagnostics$content, "chi-squared approximation")
-  expect_false(grepl("Welch|package default", r$diagnostics$content))
+  expect_match(r$clinicalSummary$content, "chi-squared approximation")
+  expect_false(grepl("Welch|package default", dec25_notices(r)))
 })

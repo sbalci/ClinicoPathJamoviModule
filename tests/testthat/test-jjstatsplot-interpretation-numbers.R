@@ -3,7 +3,8 @@ test_that("arc diagram reports small nonzero weights consistently", {
                        weight = c(3e-10, 2e-10, 1e-10, 1e-10))
     plots <- jjarcdiagram(data, source = "source", target = "target", weight = "weight",
                          showStats = TRUE, showSummary = TRUE)
-    expect_match(plots$networkStats$content, "(6e-10 weighted strength)", fixed = TRUE)
+    expect_equal(plots$networkStats$getCell(rowKey = "weighted", col = "value")$value, 6e-10)
+    expect_match(plots$networkInterpretation$content, "(6e-10 weighted strength)", fixed = TRUE)
     expect_match(plots$reportSentence$content, "with a weighted strength of 6e-10", fixed = TRUE)
 })
 

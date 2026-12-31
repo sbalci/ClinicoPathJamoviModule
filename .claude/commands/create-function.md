@@ -237,7 +237,7 @@ Checklist:
 - [ ] Only the five structural HTML entities appear. Everything else is a `\uXXXX` escape — never braced `\u{}` inside `.()`, which the catalog extractor cannot read.
 - [ ] `setVisible(FALSE)` never signals failure; nothing is written to a hidden element;
       no `.init()`-hides / `.run()`-restores pair (use the declarative `visible:`).
-- [ ] Table rows that depend only on options or data shape are created in `.init()` and
+- [ ] Table rows that depend only on options, data shape or factor levels are created in `.init()` and
       filled with `setRow()` in `.run()`.
 - [ ] `warning()` is reserved for internal diagnostics; anything the user would notice
       goes to a notice element.
@@ -269,6 +269,10 @@ Checklist:
       Omit R package and ggplot helper names (`(ggpubr)`, `theme_minimal`; `ggstatsplot theme`
       exempt) and keep eponym diacritics (`Cramér's V`, written `Cram\u00e9r's V` in R;
       `check_label_notation`, §12).
+- [ ] `List` titles are choices in words, not R argument values, and no entry is a divider line; no `Label`
+      repeats the name of its only control (guide §12 round 13).
+- [ ] Warnings are notices or table notes, never amber or red HTML panels (§13); counts and statistics are a
+      Table, never an HTML list (§26); `zto` is only for values that stay between 0 and 1 (§21).
 - [ ] No option, result, or `ui.<name>` in `.events.js` refers to a schema entry that is
       commented out or removed.
 - [ ] Every `.r.yaml` column `format:` is comma-separated tokens from `zto | pvalue | pc |

@@ -88,7 +88,7 @@ test_that("jjbetweenstats names the Split By panel that removed the pairwise bra
   d <- rbind(d1, d2); d$g <- factor(d$g); d$s <- factor(d$s)
   a <- run_analysis("jjbetweenstats", d, dep = "y", group = "g", grvar = "s",
                     pairwisecomparisons = TRUE, typestatistics = "robust", resultssubtitle = TRUE)
-  diag <- strip_html(a$results$diagnostics$content)
+  diag <- notice_text(a)
   expect_match(diag, "Split By panel(s) S2 because", fixed = TRUE)
   expect_false(grepl("S1 because", diag, fixed = TRUE))
 })

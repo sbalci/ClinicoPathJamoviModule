@@ -38,7 +38,7 @@
 | `mytitle` | `String` | `` | Title |
 | `xtitle` | `String` | `` | X-Title |
 | `ytitle` | `String` | `` | Y-Title |
-| `originaltheme` | `Bool` | `FALSE` | GGStatsPlot theme layer |
+| `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `resultssubtitle` | `Bool` | `TRUE` | Statistical results |
 | `conflevel` | `Number` | `0.95` | Confidence Level |
 | `bfmessage` | `Bool` | `FALSE` | Bayes factor for the null (BF01) |

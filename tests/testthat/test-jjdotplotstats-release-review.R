@@ -173,12 +173,13 @@ test_that("nothing claims success before the figure exists", {
     expect_match(n, "Comparing 3 groups")
 })
 
-test_that("contradictory centrality settings are reported, not silently resolved", {
+test_that("the centrality type decides; an old centralityparameter value is not a contradiction", {
+    # library-audit 2026-12-29: the parameter is hidden and no longer read
     res <- jjdotplotstats(data = dp_data3(), dep = "v", group = "g",
                           centralityplotting = TRUE,
                           centralityparameter = "mean",
                           centralitytype = "nonparametric")
-    expect_match(dp_notices(res), "disagree")
+    expect_false(grepl("disagree", dp_notices(res), fixed = TRUE))
 })
 
 test_that("agreeing centrality settings raise no warning", {

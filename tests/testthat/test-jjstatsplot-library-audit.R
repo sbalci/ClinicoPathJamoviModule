@@ -1092,20 +1092,17 @@ test_that("shipped jjstatsplot analyses translate whole sentences without fragme
     data = ed_arc
   )
   suppressWarnings(suppressMessages({ arc_an$init(); arc_an$run() }))
-  net_html_en <- arc_an$results$networkStats$content
-  expect_match(net_html_en, "highly connected", fixed = TRUE)
-  expect_match(net_html_en, "Yes (connected network)", fixed = TRUE)
+  net_cell <- function(an, key) an$results$networkStats$getCell(rowKey = key, col = "details")$value
+  expect_identical(net_cell(arc_an, "density"), "highly connected")
+  expect_identical(net_cell(arc_an, "connected"), "Yes (connected network)")
 
   arc_an_pseudo <- get("jjarcdiagramClass")$new(
     options = get("jjarcdiagramOptions")$new(source = "s", target = "t", showStats = TRUE),
     data = ed_arc
   )
   with_pseudo_i18n(suppressWarnings(suppressMessages({ arc_an_pseudo$init(); arc_an_pseudo$run() })))
-  net_html_pseudo <- arc_an_pseudo$results$networkStats$content
-  expect_match(net_html_pseudo, "\u00abhighly connected\u00bb", fixed = TRUE)
-  expect_false(grepl("\u00abhighly\u00bb connected", net_html_pseudo, fixed = TRUE))
-  expect_match(net_html_pseudo, "\u00abYes (connected network)\u00bb", fixed = TRUE)
-  expect_false(grepl("\u00abYes\u00bb", net_html_pseudo, fixed = TRUE))
+  expect_identical(net_cell(arc_an_pseudo, "density"), "\u00abhighly connected\u00bb")
+  expect_identical(net_cell(arc_an_pseudo, "connected"), "\u00abYes (connected network)\u00bb")
 
   # 5. statsplot2::.generateExplanationMessage() — explanation notes wrapped in .()
   d_sp2 <- data.frame(
@@ -2048,7 +2045,8 @@ test_that("jjbetweenstats Split By panels honour varequal and effsizetype", {
   fisher <- stats::anova(stats::lm(y ~ g, data = s1))
   expect_match(sub1, sprintf('italic("F")["Fisher"](%d, %d)', fisher$Df[1], fisher$Df[2]), fixed = TRUE)
   expect_match(sub1, "eta", fixed = TRUE)
-  expect_false(any(grepl("apply to the main figure only", a$results$diagnostics$content, fixed = TRUE)))
+  expect_false(any(grepl("apply to the main figure only",
+                         c(notice_text(a), a$results$clinicalSummary$content), fixed = TRUE)))
 })
 
 # jjbarstats and jjpiestats each carried their own copy of the sparse-2x2 Fisher subtitle, a third copy
@@ -2193,10 +2191,9 @@ test_that("always-visible jjstatsplot panels are never cleared with an empty str
   d <- data.frame(y = stats::rnorm(60), y2 = stats::rnorm(60), g = factor(rep(c("A", "B", "C"), 20)))
   a <- audit_run("jjbetweenstats", d, dep = "y", group = "g")
   expect_true(nzchar(a$results$todo$content))
-  expect_true(nzchar(a$results$mecGuidance$content))
+  expect_true(nzchar(a$results$clinicalSummary$content))
   w <- audit_run("jjbetweenstats", d, dep = "y")
-  for (el in c("mecGuidance", "diagnostics", "clinicalSummary"))
-    expect_true(nzchar(w$results[[el]]$content), info = el)
+  expect_true(nzchar(w$results$clinicalSummary$content))
   dc <- audit_run("jjdotchart", d, dep = "y", group = "g")
   expect_true(nzchar(dc$results$todo$content))
   ws <- audit_run("jjwithinstats", d, dep1 = "y", dep2 = "y2")
@@ -2296,4 +2293,626 @@ test_that("plot statistics are read and corrected in both ggstatsplot layouts", 
   }
   expect_identical(new$plot_env$stats_output$subtitle_df$p.value, 0.1)
   expect_null(.deleteTableRows(NULL))
+})
+
+# Rows known before the calculation (levels, pairs of variables) are laid out in .init() and filled in
+# .run(). A group without usable values keeps its row: blank cells and a footnote.
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: rows known beforehand are laid out in .init()
+test_that("tables with one row per group or pair have their rows before the run", {
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(4)
+  d <- data.frame(a = stats::rnorm(40, 9), b = stats::rnorm(40, 9), c = stats::rnorm(40, 9),
+                  g = factor(rep(c("x", "z"), 20), levels = c("x", "empty", "z")))
+  # each case: analysis, table, rows expected, the rows of the empty group, a number column
+  cases <- list(
+    list("jjdotchart", "summary", 3L, 2L, "value", list(dep = "a", group = "g")),
+    list("jjridges", "statistics", 3L, 2L, "mean", list(x_var = "a", y_var = "g")),
+    list("jjcorrmat", "table", 9L, 4:6, "r", list(dep = c("a", "b", "c"), grvar = "g")),
+    list("jjcorrmat", "table", 3L, integer(), "r", list(dep = c("a", "b", "c"))),
+    list("jjwithinstats", "pairedChanges", 6L, integer(), "estimate",
+         list(dep1 = "a", dep2 = "b", dep3 = "c", pairedEffects = TRUE, pairedTimeRatios = TRUE)))
+  for (case in cases) {
+    label <- paste(case[[1]], length(case[[6]]))
+    a <- get(paste0(case[[1]], "Class"))$new(options = do.call(get(paste0(case[[1]], "Options"))$new, case[[6]]),
+                                             data = d)
+    quiet(a$init(noThrow = TRUE))
+    table <- a$results[[case[[2]]]]
+    expect_equal(table$rowCount, case[[3]], info = label)
+    keys <- table$rowKeys
+    quiet(a$run(noThrow = TRUE))
+    expect_identical(table$rowKeys, keys, info = label)
+    quiet(a$.__enclos_env__$private$.run())       # a rerun adds nothing
+    expect_equal(table$rowCount, case[[3]], info = label)
+    for (key in seq_len(case[[3]])) {
+      value <- table$getCell(rowKey = key, col = case[[5]])$value
+      if (key %in% case[[4]]) expect_identical(value, "", info = label)
+      else expect_true(is.finite(value), info = label)
+    }
+    if (length(case[[4]]) > 0L)
+      expect_true(any(grepl("no usable values", unlist(lapply(table$columns, function(col)
+        lapply(col$cells, function(cell) cell$footnotes))), fixed = TRUE)), info = label)
+  }
+})
+
+# A refused or unfinished Within Groups run must not switch results off: the schema decides from the
+# options alone which results there are.
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: results are never hidden because of a failed run
+test_that("jjwithinstats keeps its plots visible when the run is refused", {
+  d <- data.frame(a = c(1, 2, 3, 4, 5, 6), b = c(2, 4, 3, 6, 5, 9), t = rep("text", 6))
+  a <- jjwithinstatsClass$new(data = d, options = jjwithinstatsOptions$new(dep1 = "a", dep2 = "t", addGGPubrPlot = TRUE))
+  a$init(noThrow = TRUE)
+  expect_error(a$run(), "usable numbers")
+  for (item in c("plot", "ggpubrPlot", "interpretation", "summary"))
+    expect_true(a$results[[item]]$visible, info = item)
+  calls <- all.names(body(function() NULL))
+  for (method in jjwithinstatsClass$private_methods) calls <- c(calls, all.names(body(method)))
+  expect_false("setVisible" %in% calls)
+})
+
+# What a list or checkbox shows is a choice in words; the value R receives stays in `name:`.
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: option lists show choices, not R argument values
+test_that("jjstatsplot option lists show choices, not R argument values", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir))
+  read <- function(name, part = "a") yaml::read_yaml(file.path(dir, paste0(name, ".", part, ".yaml")))
+  option <- function(name, opt) Filter(function(o) identical(o$name, opt), read(name)$options)[[1]]
+  titles <- function(o) vapply(o$options, function(x) x$title, "")
+  for (opt in c("centralitytype", "pairwisedisplay", "padjustmethod", "effsizetype"))
+    expect_identical(titles(option("jjwithinstats", opt)), titles(option("jjbetweenstats", opt)), info = opt)
+  expect_match(titles(option("jjpiestats", "typestatistics"))[2:3], "same chi-squared test", fixed = TRUE)
+  expect_match(titles(option("jjcorrmat", "typestatistics"))[2], "Spearman", fixed = TRUE)
+  # 'None' in a second control contradicted the checkbox: hidden, and without effect
+  expect_true(option("jjdotplotstats", "centralityparameter")$hidden)
+  expect_false(any(grepl("name: centralityparameter", readLines(file.path(dir, "jjdotplotstats.u.yaml")))))
+  # one name for the same checkbox
+  for (name in c("jjbarstats", "jjbetweenstats", "jjcorrmat", "jjdotchart", "jjdotplotstats", "jjhistostats",
+                 "jjpiestats", "jjscatterstats", "jjwithinstats", "statsplot2"))
+    expect_identical(option(name, "originaltheme")$title, "ggstatsplot theme", info = name)
+})
+
+test_that("the retired 'None' value of jjdotplotstats has no effect", {
+  skip_if_not_installed("ggstatsplot")
+  set.seed(5)
+  d <- data.frame(y = stats::rnorm(30, 10), g = factor(rep(c("a", "b", "c"), 10)))
+  options_for <- function(value) {
+    a <- jjdotplotstatsClass$new(data = d, options = jjdotplotstatsOptions$new(
+      dep = "y", group = "g", centralityplotting = TRUE, centralityparameter = value))
+    a$init()
+    suppressWarnings(suppressMessages(a$run()))
+    prepared <- a$.__enclos_env__$private$.prepareOptions()
+    expect_true(prepared$centrality.plotting)
+    prepared
+  }
+  expect_equal(options_for("none"), options_for("mean"))
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: zto only on quantities between 0 and 1
+test_that("zto is used for p-values and for Cramer's V only", {
+  skip_if_not_installed("yaml")
+  dir <- testthat::test_path("..", "..", "jamovi")
+  skip_if_not(dir.exists(dir))
+  used <- character()
+  visit <- function(item, path) {
+    for (col in item$columns) if (grepl("zto", paste(col$format, collapse = ""))) {
+      expect_true(col$format %in% c("zto,pvalue", "zto"), info = path)
+      if (identical(col$format, "zto")) used <<- c(used, paste(path, col$name))
+    }
+    if (!is.null(item$template)) visit(item$template, path)
+    if (is.null(names(item$items))) for (child in item$items) if (is.list(child)) visit(child, path)
+  }
+  for (file in list.files(dir, "[.]r[.]yaml$", full.names = TRUE))
+    visit(yaml::read_yaml(file), basename(file))
+  expect_identical(used, "jjsegmentedtotalbar.r.yaml cramers_v")
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: Advanced Raincloud says why something was not computed
+#   once, in a native notice or a table note, never in a coloured Html box.
+test_that("Advanced Raincloud reports refusals and caveats as notices and table notes, not coloured boxes", {
+  skip_if_not(exists("advancedraincloudClass"))
+  skip_if_not_installed("ggrain")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  run <- function(data, ...) {
+    a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "y", x_var = "visit", ...), data = data)
+    quiet({ a$init(); a$run() })
+    a
+  }
+  notices <- function(a) {
+    shown <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), a$results$items)
+    vapply(shown, function(it) as.character(it$content), character(1))
+  }
+  note <- function(table, key) table$notes[[key]]$note
+
+  set.seed(1)
+  d <- data.frame(id = factor(rep(1:12, 3)), visit = factor(rep(c("V0", "V1", "V2"), each = 12)),
+                  y = stats::rnorm(36, rep(c(20, 23, 27), each = 12), 3))
+  apart <- data.frame(id = factor(c(1, 2, 3, 4, 3, 4)), visit = factor(c("V0", "V0", "V1", "V1", "V2", "V2")), y = 1:6)
+  refusals <- list(
+    list("provide an ID variable", d, list()),
+    list("a baseline group specification", d, list(id_var = "id")),
+    list("Baseline group 'zz' was not found", d, list(id_var = "id", baseline_group = "zz")),
+    list("one observation per subject and time point", rbind(d, d[1, ]), list(id_var = "id", baseline_group = "V0")),
+    list("No repeated observations found", transform(d, id = factor(1:36)), list(id_var = "id", baseline_group = "V0")),
+    list("Insufficient baseline or follow-up", d, list(id_var = "id", baseline_group = "V2")),
+    list("No paired observations found", apart, list(id_var = "id", baseline_group = "V0")))
+  for (r in refusals) {
+    a <- do.call(run, c(list(data = r[[2]], show_change_scores = TRUE), r[[3]]))
+    expect_equal(sum(grepl(r[[1]], notices(a), fixed = TRUE)), 1L, info = r[[1]])
+    # "<div></div>" clears the panel and shows nothing in jamovi; the item itself is not hidden.
+    expect_identical(a$results$change_analysis$content, "<div></div>", info = r[[1]])
+    expect_true(a$results$change_analysis$visible)
+    expect_true(a$results$changeSummaryTable$visible)
+    expect_identical(a$results$changeSummaryTable$getCell(rowKey = "change", col = "mean")$value, "", info = r[[1]])
+  }
+
+  # The omnibus caveat is a note under the table for three or more groups, and goes when two are left.
+  k <- run(d, show_comparisons = TRUE)
+  expect_match(note(k$results$comparisonTable, "omnibus"), "omnibus test only", fixed = TRUE)
+  expect_false(grepl("omnibus test only", k$results$comparisons$content, fixed = TRUE))
+  k$.__enclos_env__$private$.data <- droplevels(d[d$visit != "V2", ])
+  quiet(k$run())
+  expect_null(note(k$results$comparisonTable, "omnibus"))
+  expect_gt(k$results$comparisonTable$getCell(rowKey = "test", col = "p_value")$value, 0)
+  one <- run(droplevels(d[d$visit == "V0", ]), show_comparisons = TRUE)
+  expect_match(note(one$results$comparisonTable, "withheld"), "at least 2 groups", fixed = TRUE)
+  expect_identical(one$results$comparisons$content, "<div></div>")
+
+  # An ITT label on complete cases is contradicted by the notice; the report does not repeat it in red.
+  gap <- transform(d, y = replace(y, 1:3, NA))
+  itt <- run(gap, generate_report = TRUE)
+  expect_match(notices(itt), "complete-case analysis rather than strict ITT", fixed = TRUE, all = FALSE)
+  expect_match(itt$results$clinical_report$content, "33 of 36 supplied rows analyzed", fixed = TRUE)
+  expect_false(grepl("COMPLETE-CASE", itt$results$clinical_report$content, fixed = TRUE))
+
+  # Rows without a subject, group or outcome value are counted in a note on the change table.
+  a <- run(d, show_change_scores = TRUE, id_var = "id", baseline_group = "V0")
+  expect_null(note(a$results$changeSummaryTable, "excluded"))
+  a$.__enclos_env__$private$.generate_change_analysis(gap, "y", "visit", "id", "V0", 20)
+  expect_match(note(a$results$changeSummaryTable, "excluded"), "^3 of 36 observations \\(8.3%\\) were excluded")
+
+  # No amber or red box, and no dark amber text, is left anywhere in the class.
+  code <- paste(unlist(lapply(advancedraincloudClass$private_methods, deparse)), collapse = "\n")
+  expect_false(grepl("rgba\\((255, 202, 33|255, 169, 33|216, 33, 50)|#856404|#e65100", code))
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: Advanced Raincloud's .run() and .plot() are sequences of
+#   short helpers; the jitter of the standard layers still follows the seed option when the plot is built.
+test_that("Advanced Raincloud's plot and run are split into helpers and keep the seeded jitter", {
+  skip_if_not(exists("advancedraincloudClass"))
+  skip_if_not_installed("ggrain")
+  methods <- advancedraincloudClass$private_methods
+  size <- function(name) length(deparse(methods[[name]], width.cutoff = 120L))
+  expect_lt(size(".plot"), 150L)
+  expect_lt(size(".run"), 150L)
+
+  set.seed(1)
+  # A group with a single observation is drawn with the standard layers, whose jitter seed is drawn in print().
+  d <- data.frame(g = factor(c(rep(c("A", "B"), each = 10), "C")), y = stats::rnorm(21, 10))
+  a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "y", x_var = "g", jitter_seed = 7), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  seen <- new.env()
+  suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                         exit = bquote(assign("built", returnValue(), envir = .(seen)))))
+  on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  jitter <- lapply(c(11, 12), function(global_seed) {
+    set.seed(global_seed)
+    before <- .Random.seed
+    suppressWarnings(a$.__enclos_env__$private$.plot(a$results$plot, ggplot2::theme_grey(), list()))
+    expect_identical(.Random.seed, before)
+    seen$built$data[[3]]$x
+  })
+  expect_length(jitter[[1]], 21L)
+  expect_true(any(as.numeric(jitter[[1]]) != as.integer(d$g)))
+  expect_identical(jitter[[1]], jitter[[2]])
+})
+
+# ---- Library audit 2026-12-29: Raincloud and Hull Plot ----
+
+# Cell values of a Table by row key: `$asDF` cannot tell a blank cell ("") from a NaN or a missing one.
+rain_hull_cells <- function(table) {
+  rows <- lapply(seq_along(table$rowKeys), function(i)
+    lapply(table$columns, function(column) table$getCell(rowNo = i, col = column$name)$value))
+  stats::setNames(rows, unlist(table$rowKeys))
+}
+rain_hull_data <- function() {
+  set.seed(11)
+  g <- factor(rep(c("A", "<LOD", "D"), c(12, 12, 5)), levels = c("A", "<LOD", "unused", "D"))
+  data.frame(g = g, y = c(stats::rnorm(12, 10), stats::rnorm(11, 11), 60, 1, 1, 1, 1, 9), x = stats::rnorm(29))
+}
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: an untestable comparison leaves the pairwise table in place.
+test_that("Raincloud keeps the requested pairwise table when it has nothing to test", {
+  skip_if_not(exists("raincloudClass"))
+  d <- rain_hull_data()[1:24, ]
+  three <- transform(d, g = factor(rep(c("A", "B", "C"), 8)))
+  cases <- list(
+    list(d = three, m = "ttest", why = "requires exactly two groups"),
+    list(d = transform(three, y = 1), m = "auto", why = "are identical"),
+    list(d = transform(three, y = as.integer(g)), m = "anova", why = "Every group is constant"),
+    list(d = transform(three, y = as.integer(g)), m = "welch", why = "undefined when one or more groups have zero variance"),
+    list(d = three[-(4:24)[three$g[4:24] == "C"], ], m = "auto", why = "at least two observations"),
+    list(d = droplevels(d), m = "auto", why = "Only two groups have data")
+  )
+  for (case in cases) {
+    r <- audit_run("raincloud", case$d, dep_var = "y", group_var = "g", comparison_test = TRUE,
+                   comparison_method = case$m, adjust_method = "holm")$results
+    expect_true(r$pairwise$visible, info = case$why)
+    rows <- rain_hull_cells(r$pairwise)
+    expect_length(rows, choose(nlevels(case$d$g), 2))
+    expect_true(all(vapply(rows, function(row) identical(row$p, ""), logical(1))), info = case$why)
+    expect_match(r$pairwise$notes$status$note, case$why, fixed = TRUE)
+  }
+  a <- audit_run("raincloud", three, dep_var = "y", group_var = "g", comparison_test = TRUE, adjust_method = "holm")
+  expect_null(a$results$pairwise$notes$status)
+  expect_false(audit_run("raincloud", three, dep_var = "y", group_var = "g", comparison_test = TRUE)$results$pairwise$visible)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: per-group outlier counts are native Tables.
+test_that("Raincloud and Hull Plot outlier counts are native tables", {
+  skip_if_not(exists("raincloudClass") && exists("hullplotClass"))
+  d <- rain_hull_data()
+  rain <- function(m) audit_run("raincloud", d, dep_var = "y", group_var = "g", show_outliers = TRUE,
+                                outlier_method = m)$results$outliers
+  t <- rain("iqr")
+  expect_true(inherits(t, "Table"))
+  rows <- rain_hull_cells(t)
+  expect_identical(names(rows), levels(d$g))
+  expect_identical(rows[["<LOD"]]$group, "< LOD")
+  v <- d$y[d$g == "<LOD"]; q <- stats::quantile(v, c(.25, .75)); iqr <- diff(q)
+  expect_equal(rows[["<LOD"]]$outliers, sum(v < q[1] - 1.5 * iqr | v > q[2] + 1.5 * iqr))
+  expect_equal(rows[["<LOD"]]$n, 12L)
+  expect_match(t$notes$total$note, paste0(" ", sum(vapply(rows[c("A", "<LOD", "D")], function(r) r$outliers, 1L)), "$"))
+  expect_match(t$notes$method$note, "IQR from Q1/Q3", fixed = TRUE)
+
+  t <- rain("modified_zscore")                                # four of D's five values are equal: MAD 0
+  expect_identical(t$getCell(rowKey = "D", col = "outliers")$value, "")
+  expect_match(t$getCell(rowKey = "D", col = "outliers")$footnotes, "not testable")
+  expect_match(rain("zscore")$notes$samuelson$note, "in group(s): D.", fixed = TRUE)
+
+  t <- audit_run("hullplot", d[-29, ], x_var = "x", y_var = "y", group_var = "g", outlier_detection = TRUE)$results$outliers
+  expect_true(inherits(t, "Table"))
+  expect_identical(t$getCell(rowKey = "D", col = "outliers")$value, "")
+  expect_equal(t$getCell(rowKey = "D", col = "n")$value, 4L)
+  expect_match(t$getCell(rowKey = "D", col = "outliers")$footnotes, "n < 5", fixed = TRUE)
+  expect_match(t$notes$method$note, "each axis separately", fixed = TRUE)
+  out <- function(v) { q <- stats::quantile(v, c(.25, .75)); iqr <- q[2] - q[1]; v < q[1] - 1.5 * iqr | v > q[2] + 1.5 * iqr }
+  for (level in c("A", "<LOD")) {
+    one <- d[d$g == level, ]
+    expect_equal(t$getCell(rowKey = level, col = "outliers")$value, sum(out(one$x) | out(one$y)))
+  }
+  t <- audit_run("hullplot", transform(d, x = 1), x_var = "x", y_var = "y", group_var = "g",
+                 outlier_detection = TRUE)$results$outliers
+  expect_match(t$notes$zero_iqr$note, "A, < LOD, D had zero IQR", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: rows come from the factor levels in .init(), as jamovi
+#   calls it (levels but no rows); .run() fills them and a level without usable cases stays, blank.
+test_that("Raincloud and Hull Plot lay their rows out before the calculation", {
+  skip_if_not(exists("raincloudClass") && exists("hullplotClass"))
+  d <- rain_hull_data()
+  pairs <- c("<LOD vs A", "unused vs A", "unused vs <LOD", "D vs A", "D vs <LOD", "D vs unused")
+  start <- function(name, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = d[0, ])
+    a$init()
+    a
+  }
+  fill <- function(a, data = d) {
+    a$.__enclos_env__$private$.data <- data
+    suppressWarnings(suppressMessages(a$.__enclos_env__$private$.run()))
+  }
+  a <- start("raincloud", dep_var = "y", group_var = "g", show_statistics = TRUE, show_outliers = TRUE,
+             normality_test = TRUE, comparison_test = TRUE, adjust_method = "holm")
+  tables <- c("statistics", "outliers", "normality")
+  for (nm in tables) expect_identical(unlist(a$results[[nm]]$rowKeys), levels(d$g), info = nm)
+  expect_identical(unlist(a$results$pairwise$rowKeys), pairs)
+  for (pass in 1:2) {                                         # a rerun fills the same rows, it adds none
+    fill(a)
+    for (nm in tables) {
+      rows <- rain_hull_cells(a$results[[nm]])
+      expect_identical(names(rows), levels(d$g), info = nm)
+      expect_true(all(unlist(rows$unused[-1]) == ""), info = nm)
+      expect_identical(a$results[[nm]]$getCell(rowKey = "unused", col = "group")$footnotes, "This group has no usable values.")
+    }
+    expect_equal(a$results$statistics$getCell(rowKey = "A", col = "mean")$value, mean(d$y[d$g == "A"]))
+  }
+  p <- stats::pairwise.wilcox.test(d$y, droplevels(d$g), p.adjust.method = "holm", exact = FALSE)$p.value
+  rows <- rain_hull_cells(a$results$pairwise)
+  expect_identical(names(rows), pairs)
+  expect_equal(rows[["D vs <LOD"]]$p, p["D", "<LOD"])
+  expect_identical(rows[["D vs unused"]]$p, "")
+  expect_length(a$results$pairwise$getCell(rowKey = "D vs unused", col = "comparison")$footnotes, 1L)
+  fill(a, transform(d, y = replace(y, g == "A", NA)))         # a group that lost its values is blanked, not stale
+  expect_identical(a$results$statistics$getCell(rowKey = "A", col = "mean")$value, "")
+
+  h <- start("hullplot", x_var = "x", y_var = "y", group_var = "g", show_statistics = TRUE, outlier_detection = TRUE)
+  expect_identical(h$results$statistics$getColumn("x_mean")$superTitle, "x")
+  for (pass in 0:2) {
+    if (pass > 0) fill(h)
+    for (nm in c("statistics", "outliers")) expect_identical(unlist(h$results[[nm]]$rowKeys), levels(d$g), info = nm)
+  }
+  for (nm in c("statistics", "outliers")) {
+    rows <- rain_hull_cells(h$results[[nm]])
+    expect_true(all(unlist(rows$unused[-1]) == ""), info = nm)
+    expect_identical(h$results[[nm]]$getCell(rowKey = "unused", col = "group")$footnotes, "This group has no usable values.")
+  }
+  expect_equal(h$results$statistics$getCell(rowKey = "D", col = "y_sd")$value, stats::sd(d$y[d$g == "D"]))
+
+  # A text column has no levels before the rows are known; an ID column must not freeze the engine by
+  # laying out tens of thousands of pairs (Table$addRow() slows down with every row it already has).
+  k <- audit_run("raincloud", transform(d, g = as.character(g)), dep_var = "y", group_var = "g", show_statistics = TRUE)
+  expect_setequal(unlist(k$results$statistics$rowKeys), c("A", "<LOD", "D"))
+  ids <- data.frame(id = factor(1:300), y = stats::rnorm(300))
+  took <- system.time(r <- audit_run("raincloud", ids, dep_var = "y", group_var = "id", comparison_test = TRUE,
+                                     adjust_method = "holm")$results)[["elapsed"]]
+  expect_lt(took, 20)
+  expect_match(r$pairwise$notes$status$note, "at least two observations", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: the list dividers are gone, and files or scripts that saved one open.
+test_that("Raincloud offers no divider lines and still opens analyses saved with one", {
+  skip_if_not(exists("raincloudClass"))
+  d <- rain_hull_data()
+  retired <- c(color_palette = "separator_prism", plot_theme = "separator_theme")
+  offered <- function(o, name) o$option(name)$.__enclos_env__$private$.options
+  opts <- get("raincloudOptions")$new(dep_var = "y", group_var = "g")
+  for (name in names(retired)) {
+    expect_false(retired[[name]] %in% offered(opts, name), info = name)
+    option <- opts$option(name)
+    option$value <- retired[[name]]                           # as Options$read() does for a saved file
+  }
+  a <- get("raincloudClass")$new(options = opts, data = d)
+  expect_no_error(suppressWarnings(suppressMessages(a$run())))
+  expect_identical(c(a$options$color_palette, a$options$plot_theme), c("default", "clinical"))
+  expect_match(a$asSource(), 'color_palette = "default"', fixed = TRUE)
+  expect_false(grepl("separator", a$asSource(), fixed = TRUE))
+  r <- suppressWarnings(suppressMessages(get("raincloud")(data = d, dep_var = "y", group_var = "g",
+    color_palette = "separator_prism", plot_theme = "separator_theme")))
+  expect_true(r$plot$state$ready)
+  expect_error(get("raincloud")(data = d, dep_var = "y", group_var = "g", color_palette = "nonsense"), "must be one of")
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: a Label heads a group of controls; it never repeats a single one.
+test_that("Hull Plot and Raincloud label every control once", {
+  root <- testthat::test_path("..", "..", "jamovi")
+  files <- file.path(root, paste0(c("hullplot", "raincloud"), ".u.yaml"))
+  skip_if_not(all(file.exists(files)), "requires source tree")
+  for (file in files) {
+    lone <- character(); controls <- character()
+    walk <- function(node) {
+      if (!is.list(node)) return(invisible())
+      if (identical(node$type, "Label") && length(node$children) < 2L) lone <<- c(lone, node$label)
+      if (!is.null(node$name) && !is.null(node$type)) controls <<- c(controls, node$name)
+      for (child in node) walk(child)
+    }
+    walk(yaml::read_yaml(file)$children)
+    expect_identical(lone, character(), info = basename(file))
+    options <- vapply(yaml::read_yaml(sub(".u.yaml", ".a.yaml", file, fixed = TRUE))$options, function(o) o$name, "")
+    expect_identical(sort(controls), sort(setdiff(options, "data")), info = basename(file))
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: Raincloud's comparison code is one helper per test family.
+test_that("Raincloud's split comparison code reports the base R result of every test", {
+  skip_if_not(exists("raincloudClass"))
+  d <- rain_hull_data()[1:24, ]
+  d$g <- factor(rep(c("A", "B", "C"), 8)); two <- droplevels(d[d$g != "C", ])
+  cell <- function(data, m) {
+    a <- audit_run("raincloud", data, dep_var = "y", group_var = "g", comparison_test = TRUE, comparison_method = m)
+    unlist(lapply(c("statistic", "p"), function(col) a$results$comparison$getCell(rowKey = "test", col = col)$value))
+  }
+  # formula.tools, once loaded, breaks stats::oneway.test(); the module calls it through the same helper
+  base <- function(x) { x <- withBaseFormulaChar(x); unname(c(x$statistic, x$p.value)) }
+  expect_equal(cell(two, "ttest"), base(stats::t.test(y ~ g, two)))
+  expect_equal(cell(two, "wilcoxon"), base(stats::wilcox.test(y ~ g, two)))
+  expect_equal(cell(d, "anova"), base(stats::oneway.test(y ~ g, d, var.equal = TRUE)))
+  expect_equal(cell(d, "welch"), base(stats::oneway.test(y ~ g, d)))
+  expect_equal(cell(d, "kruskal"), base(stats::kruskal.test(y ~ g, d)))
+  methods <- get("raincloudClass")$private_methods
+  size <- vapply(methods[c(".generate_group_comparisons", grep("^\\.(compare|write)", names(methods), value = TRUE))],
+                 function(f) length(deparse(f)), 1L)
+  expect_gt(length(size), 7L)
+  expect_true(all(size < 150L))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: a warning is a jamovi notice, given once; method notes are
+# plain sentences in the Results Summary.
+test_that("Between Groups reports every data problem once, as a notice, and nothing in a coloured box", {
+  skip_if_not(exists("jjbetweenstatsClass"))
+  set.seed(1)
+  d <- data.frame(g = factor(rep(c("a", "b", "c"), c(20, 20, 20))),
+                  y = c(stats::rexp(20), stats::rexp(20) * 4, stats::rnorm(20)),
+                  z = c(stats::rnorm(40), rep(3, 20)))
+  a <- audit_run("jjbetweenstats", d, dep = c("y", "z"), group = "g", typestatistics = "parametric",
+                 pairwisecomparisons = TRUE, resultssubtitle = TRUE)
+  expect_false(any(c("diagnostics", "mecGuidance") %in% names(a$results$items)))
+  notes <- audit_notices(a)
+  expect_identical(anyDuplicated(notes), 0L)
+  # one sentence per check, naming the variable it concerns
+  zero <- grep("zero variance", notes, value = TRUE)
+  expect_length(zero, 1L)
+  expect_match(zero, "z", fixed = TRUE)
+  expect_match(zero, "c", fixed = TRUE)
+  expect_length(grep("Variances differ|variance heterogeneity", notes), 1L)
+  expect_false(any(grepl("<[a-z]", notes)))
+
+  # the summary holds prose only: no box, no heading, no copy of a notice
+  s <- a$results$clinicalSummary
+  expect_identical(s$title, "Results Summary")
+  expect_true(nzchar(s$content))
+  expect_false(grepl("style=|<h[1-6]", s$content))
+  expect_match(s$content, "Games-Howell", fixed = TRUE)
+  expect_false(any(vapply(notes, grepl, NA, x = s$content, fixed = TRUE)))
+
+  # a second run replaces the notices instead of adding to them
+  quiet(a$run())
+  expect_identical(sort(unname(audit_notices(a))), sort(unname(notes)))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: advice on multiple endpoints is one notice; the steps to
+# follow are in the Interpretation Guide.
+test_that("Between Groups gives the multiple-endpoint advice as one notice for each correction", {
+  skip_if_not(exists("jjbetweenstatsClass"))
+  set.seed(2)
+  d <- data.frame(g = factor(rep(c("a", "b"), 30)), y = stats::rnorm(60), z = stats::rnorm(60))
+  advice <- function(method, dep = c("y", "z")) {
+    a <- audit_run("jjbetweenstats", d, dep = dep, group = "g", multiEndpointCorrection = method,
+                   showexplanations = TRUE)
+    list(notice = grep("dependent variables", audit_notices(a), value = TRUE),
+         guide = a$results$interpretation$content)
+  }
+  expected <- c(none = "9.8%", bonferroni = "0.025", holm = "0.025", fdr = "(i/2)")
+  for (m in names(expected)) {
+    n <- advice(m)$notice
+    expect_length(n, 1L)
+    expect_match(n, expected[[m]], fixed = TRUE, info = m)
+  }
+  expect_match(advice("holm")$guide, "Holm", fixed = TRUE)
+  expect_length(advice("none", dep = "y")$notice, 0L)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: a result with nothing in it is not shown as an empty titled box.
+test_that("Between Groups shows no empty text result before and after the variables are chosen", {
+  skip_if_not(exists("jjbetweenstatsClass"))
+  set.seed(3)
+  d <- data.frame(g = factor(rep(c("a", "b"), 20)), y = stats::rnorm(40))
+  empty_shown <- function(a) {
+    blank <- function(it) !nzchar(trimws(gsub("<[^>]*>", "", it$content)))
+    names(Filter(function(it) inherits(it, "Html") && isTRUE(it$visible) && blank(it), a$results$items))
+  }
+  # nothing chosen, only one of the two chosen, both chosen
+  none <- jjbetweenstatsClass$new(options = jjbetweenstatsOptions$new(dep = NULL, group = NULL,
+                                                                      showexplanations = TRUE), data = data.frame())
+  quiet({ none$init(); none$run() })
+  expect_length(empty_shown(none), 0L)
+  for (group in list(NULL, "g")) {
+    a <- audit_run("jjbetweenstats", d, dep = "y", group = group, showexplanations = TRUE)
+    expect_length(empty_shown(a), 0L)
+  }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: figures go in a jamovi table whose rows are laid out in .init().
+test_that("Arc Diagram network statistics are a table with rows from .init() and unrounded numbers", {
+  skip_if_not(exists("jjarcdiagramClass"))
+  d <- data.frame(s = c("A", "A", "B", "C"), t = c("B", "C", "C", "D"),
+                  g = factor(c("x", "x", "y", "y"), levels = c("x", "y", "unused")))
+  opts <- list(source = "s", target = "t", group = "g", showStats = TRUE)
+  # jamovi calls .init() without the data
+  a <- jjarcdiagramClass$new(options = do.call(jjarcdiagramOptions$new, opts), data = d[0, ])
+  quiet(a$init())
+  tab <- a$results$networkStats
+  expect_s3_class(tab, "Table")
+  keys <- unlist(tab$rowKeys)
+  expect_true(all(c("nodes", "edges", "density", "degree", "group:x", "group:unused") %in% keys))
+
+  a <- do.call(audit_run, c(list("jjarcdiagram", d), opts))
+  tab <- a$results$networkStats
+  expect_identical(unlist(tab$rowKeys), keys)
+  cell <- function(key, col) tab$getCell(rowKey = key, col = col)$value
+  expect_equal(cell("nodes", "count"), 4)
+  expect_equal(cell("edges", "count"), 4)
+  expect_equal(cell("density", "value"), 4 / 6, tolerance = 1e-12)
+  expect_equal(cell("group:unused", "count"), 0)
+  quiet(a$run())
+  expect_identical(unlist(a$results$networkStats$rowKeys), keys)
+
+  # the sentences that explain the figures are plain text below the table
+  prose <- a$results$networkInterpretation
+  expect_true(prose$visible && nzchar(prose$content))
+  expect_false(grepl("style=|<table|<h[1-6]", prose$content))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: a measure that cannot be computed is reported in a notice.
+test_that("Arc Diagram says in a notice that centrality is not available", {
+  skip_if_not(exists("jjarcdiagramClass"))
+  # the weights are finite, but their sums overflow
+  d <- data.frame(s = c("A", "A", "B", "C"), t = c("B", "C", "C", "A"), w = 1e308)
+  a <- audit_run("jjarcdiagram", d, source = "s", target = "t", weight = "w", showStats = TRUE)
+  expect_length(grep("Could not calculate valid centrality measures", audit_notices(a), fixed = TRUE), 1L)
+  expect_identical(a$results$networkStats$getCell(rowKey = "degree", col = "details")$value, "Not available")
+  shown <- Filter(function(it) inherits(it, "Html") && isTRUE(it$visible), a$results$items)
+  expect_false(any(grepl("Could not calculate valid centrality", vapply(shown, function(it) it$content, ""),
+                         fixed = TRUE)))
+})
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: a function that outgrows its cap is split along its phases.
+test_that("Arc Diagram network preparation and Between Groups diagnostics are short functions", {
+  skip_if_not(exists("jjarcdiagramClass") && exists("jjbetweenstatsClass"))
+  size <- function(f) length(deparse(body(f)))
+  arc <- jjarcdiagramClass$private_methods
+  parts <- c(".prepareNetworkData", ".readEdgeRows", ".buildEdges", ".combineDuplicates", ".noteLostEdges",
+             ".checkNetworkSize", ".assignNodeGroups", ".noteNodeGroups", ".buildGraph", ".noteNetworkShape",
+             ".generateNetworkStats")
+  expect_true(all(parts %in% names(arc)))
+  for (p in intersect(parts, names(arc))) expect_lt(size(arc[[p]]), 150)
+  between <- jjbetweenstatsClass$private_methods
+  for (p in c(".dataNotices", ".optionNotices", ".statisticNotices", ".methodNotes")) {
+    expect_true(is.function(between[[p]]), info = p)
+    if (is.function(between[[p]])) expect_lt(size(between[[p]]), 150)
+  }
+})
+
+# Functions in the .b.R files that are longer than the entry allows, as "<analysis><method> (<lines>)".
+# An entry is list(name = <analysis>, cap = <lines any function may have>, longer = c(<method> = <its own cap>)).
+# `longer` names the functions that were already long when the entry was written; they may shrink, not grow.
+.auditFunctionLengths <- function(entries, root = testthat::test_path("..", "..")) {
+  too_long <- function(entry) {
+    pd <- utils::getParseData(parse(file.path(root, "R", paste0(entry$name, ".b.R")), keep.source = TRUE), includeText = TRUE)
+    fun <- pd[match(pd$parent[pd$token == "FUNCTION"], pd$id), ]
+    lines <- fun$line2 - fun$line1 + 1L
+    name <- vapply(seq_len(nrow(fun)), function(i) {        # `name = function` / `name <- function`
+      before <- pd[pd$parent == fun$parent[i] & pd$id != fun$id[i] & pd$token != "COMMENT" &
+                     (pd$line1 < fun$line1[i] | (pd$line1 == fun$line1[i] & pd$col1 < fun$col1[i])), ]
+      before <- utils::tail(before[order(before$line1, before$col1), ], 2L)
+      if (nrow(before) == 2L && before$token[2L] %in% c("EQ_SUB", "LEFT_ASSIGN", "EQ_ASSIGN")) before$text[1L] else "(anonymous)"
+    }, "")
+    cap <- rep(entry$cap, length(name))
+    own <- match(name, names(entry$longer))
+    cap[!is.na(own)] <- entry$longer[own[!is.na(own)]]
+    over <- lines > cap
+    sprintf("%s%s (%d)", rep(entry$name, sum(over)), name[over], lines[over])
+  }
+  as.character(unlist(lapply(entries, too_long)))
+}
+
+# library-audit 2026-12-29 jjstatsplot [LOW] DONE: a function that outgrows its cap is split along its phases,
+#   not given a higher cap. Extend `entries` when another analysis is split.
+test_that("split jjstatsplot functions stay short", {
+  skip_if_not(file.exists(testthat::test_path("..", "..", "R", "jjsegmentedtotalbar.b.R")))
+  entries <- list(
+    list(name = "jjsegmentedtotalbar", cap = 150L,
+         longer = c(.processData = 265L, .plotTraditional = 176L, .plotFlerlage = 196L, .createClinicalSummary = 266L)),
+    list(name = "statsplot2", cap = 150L,
+         longer = c(.generateExplanationMessage = 189L, .generateClinicalInterpretation = 193L, .checkAssumptions = 262L,
+                    .prepareDataForPlot = 233L, .plotGrouped = 167L)),
+    list(name = "jwaffle", cap = 150L, longer = c(.generateSummary = 239L, .plot = 187L)),
+    list(name = "advancedraincloud", cap = 150L,
+         longer = c(.prepare_analysis_data = 165L, .generate_change_analysis = 270L)),
+    list(name = "raincloud", cap = 150L, longer = c(.run = 205L)),
+    list(name = "jjarcdiagram", cap = 150L, longer = integer()),
+    list(name = "jjbetweenstats", cap = 150L,
+         longer = c(.computeStatsResult = 215L, .formatAutoFilledReportLine = 165L, .generateCopyReadyReport = 290L,
+                    .plot = 190L, .plot2 = 200L))
+  )
+  expect_identical(.auditFunctionLengths(entries), character())
+  # the measure itself: a lower cap reports the function by name
+  expect_true(any(grepl("^jwaffle\\.plot \\(\\d+\\)$", .auditFunctionLengths(list(list(name = "jwaffle", cap = 150L))))))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: Raincloud's cautions are native notices; the data summary holds counts.
+test_that("Raincloud reports cautions about groups, facets and the log scale as notices", {
+  skip_if_not(exists("raincloudClass"))
+  set.seed(1)
+  d <- data.frame(y = c(-1, abs(stats::rnorm(39, 5))), g = factor(rep(c("A", "B"), c(35, 5))))
+  a <- audit_run("raincloud", d, dep_var = "y", group_var = "g", facet_var = "g", log_transform = TRUE)
+  said <- audit_notices(a)
+  for (text in c("more than five times the size", "fewer than 10 observations", "a single group", "the log scale was skipped"))
+    expect_equal(sum(grepl(text, said, fixed = TRUE)), 1L, info = text)
+  expect_false(grepl("color: ?#|cautiously|imprecise", a$results$todo$content))
+  expect_match(a$results$todo$content, "Missing by variable:</strong> y (0), g (0)", fixed = TRUE)
+  # the same object, now with nothing to say
+  a$.__enclos_env__$private$.data <- data.frame(y = abs(stats::rnorm(40, 5)), g = factor(rep(c("A", "B"), 20)))
+  quiet(a$run())
+  expect_false(any(grepl("more than five times|fewer than 10|log scale was skipped", audit_notices(a))))
 })

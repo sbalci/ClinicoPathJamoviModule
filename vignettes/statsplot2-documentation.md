@@ -33,6 +33,12 @@
 | `sampleThreshold` | `Integer` | `10000` | Sample Above (rows) |
 | `sampleSize` | `Integer` | `5000` | Rows To Keep |
 | `seed` | `Integer` | `42` | Random Seed |
+| `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
+
+For a wide-format categorical transition diagram, select the baseline category
+as `group` and the follow-up category as `dep`. Either visit may have a single
+observed category, provided the two visits together contain at least two
+categories. Both alluvial styles show these transitions descriptively.
 
 ## 3. Results Definition (`.r.yaml`)
 

@@ -36,42 +36,37 @@ items:
       title: To Do
       type:  Html
 
-    - name: mecGuidance
-      title: ''
-      type: Html
-
-    - name: diagnostics
-      title: ''
-      type: Html
-
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: warnings and endpoint guidance are native
+    #   notices; this item holds prose only.
     - name: clinicalSummary
-      title: ''
+      title: Results Summary
       type: Html
+      visible: (length(dep) > 0 && length(group) > 0)
 
     - name: about
       title: About This Analysis
       type: Html
-      visible: (showexplanations)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: summary
       title: Analysis Summary
       type: Html
-      visible: (showexplanations)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: assumptions
       title: Statistical Assumptions
       type: Html
-      visible: (showexplanations)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: interpretation
       title: Interpretation Guide
       type: Html
-      visible: (showexplanations)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: report
       title: Copy-Ready Report Template
       type: Html
-      visible: (showexplanations)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: plot2
       title: '`Violin Plot by ${grvar}`'

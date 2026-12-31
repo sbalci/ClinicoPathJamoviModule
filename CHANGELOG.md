@@ -5,6 +5,35 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — library audit round 13 (jjstatsplot): refused without a single HIGH finding
+
+### Our own guide taught two of the faults
+
+- **Failure mode.** The tables guide used `zto` on means and confidence limits, and the review guide listed rows for factor
+  levels as correct in `.run()`. `jjridges` and five other analyses followed them.
+- **Detection signal.** The library reviewer (`2026-12-29 jjstatsplot`, 5 MEDIUM, 4 LOW, 1 INFO). Our gate read 0 blocking.
+- **Prevention rule.** When a finding names a pattern, search the guides, commands and skills for it before changing code.
+  Ten checks were added; on the refused build they report 69 places, and 0 now.
+
+### Fixing the place that was named, not its neighbours
+
+- **Failure mode.** Earlier rounds converted the notices but left amber panels, and fixed hidden results in other modules only.
+- **Detection signal.** Six of the ten classes had been raised before, here or in another module.
+- **Prevention rule.** Run each new check on all five modules the same day. What is still open elsewhere is counted in
+  the review guide, section 2, rows 54 to 62.
+
+### Making a name consistent undid an earlier correction
+
+- **Failure mode.** "Bayes factor for the null (BF01)" became "Bayes factor message" so that five analyses agreed.
+- **Detection signal.** An older test in this repository. The module's own suite passed.
+- **Prevention rule.** `git log -S` both names before choosing one, and run this repository's tests as well as the module's.
+
+### A number written before the check was finished
+
+- **Failure mode.** The guide and two draft responses said 21 coloured panels. The final check finds 17.
+- **Detection signal.** Running the finished check again on the reviewed build before publishing the responses.
+- **Prevention rule.** Take every count from the committed version of the check.
+
 ## 2026-12-31 — an input error left the results pane empty in 41 analyses
 
 - **Failure mode.** `.run()` cleared tables and plots, then refused the input. jamovi greys the previous results under an

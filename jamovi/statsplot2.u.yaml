@@ -63,12 +63,9 @@ children:
   - type: LayoutBox
     margin: large
     children:
-      - type: Label
-        label: Data Handling
-        children:
-          - type: CheckBox
-            name: excl
-            label: Complete cases only
+      - type: CheckBox
+        name: excl
+        label: Complete cases only
   - type: CollapseBox
     label: Advanced
     collapsed: true

@@ -32,6 +32,54 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             .renderNativeNotices(self, private$.noticeList)
         },
 
+        # The axis titles over the statistics columns and the rows of both per-group tables are known
+        # from the options and the factor levels, so nothing below them moves when results arrive.
+        .init = function() {
+            if (!private$.configured()) return()
+            # module audit 2026-12-07 [LOW]: the client parses superTitles and cells as HTML, so a
+            # name or level such as "<LOD" rendered blank; .safeCellText() breaks the tag opener.
+            for (axis in c("x", "y")) for (stat in c("mean", "sd"))
+                self$results$statistics$getColumn(paste0(axis, "_", stat))$setSuperTitle(
+                    .safeCellText(self$options[[paste0(axis, "_var")]]))
+            if (is.factor(self$data[[self$options$group_var]]))
+                private$.layoutGroupRows()
+        },
+
+        .configured = function() {
+            chosen <- list(self$options$x_var, self$options$y_var, self$options$group_var)
+            !any(vapply(chosen, function(v) is.null(v) || identical(v, ""), logical(1)))
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the rows follow from the grouping levels:
+        #   .init() lays them out, .run() fills them with setRow(), and a level without usable cases
+        #   keeps a blank row with a footnote.
+        # `used` holds the groups that have data; NULL in .init(), where that is not known yet.
+        .layoutGroupRows = function(used = NULL) {
+            values <- self$data[[self$options$group_var]]
+            if (is.numeric(values)) values <- values[is.finite(values)]
+            groups <- levels(as.factor(values))
+            groups <- groups[!is.na(groups) & nzchar(trimws(groups))]  # .prepare_data() reads these as missing
+            # ponytail: Table$addRow() re-encodes every key, so rows cost n^2. Above 200 levels only
+            # the groups with data are listed, once .run() knows them.
+            if (length(groups) > 200L) groups <- as.character(used)
+
+            for (table in list(if (self$options$show_statistics) self$results$statistics,
+                               if (self$options$outlier_detection) self$results$outliers)) {
+                if (is.null(table)) next
+                if (!identical(table$rowKeys, as.list(groups))) {
+                    .deleteTableRows(table)
+                    for (group in groups) table$addRow(rowKey = group)
+                }
+                blank <- lapply(table$columns, function(column) "")
+                for (group in groups) {
+                    blank$group <- .safeCellText(group)
+                    table$setRow(rowKey = group, values = blank)
+                    if (!is.null(used) && !group %in% used)
+                        table$addFootnote(rowKey = group, col = "group", note = .("This group has no usable values."))
+                }
+            }
+        },
+
         .sourcifyOption = function(option) {
             name <- option$name
             if (identical(name, "data")) return(super$.sourcifyOption(option))
@@ -412,8 +460,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         .run = function() {
 
             # Check if required variables have been selected
-            configured <- !(is.null(self$options$x_var) || is.null(self$options$y_var) || is.null(self$options$group_var) ||
-                self$options$x_var == "" || self$options$y_var == "" || self$options$group_var == "")
+            configured <- private$.configured()
             # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
             #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             if (configured) {
@@ -444,11 +491,18 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # The optional panels remain enabled while an axis is being changed.
             # Send explicit empty HTML so an early return leaves no old cohort.
-            for (nm in c("outliers", "summary", "interpretation", "assumptions"))
+            for (nm in c("summary", "interpretation", "assumptions"))
                 self$results[[nm]]$setContent("<div></div>")
-            .deleteTableRows(self$results$statistics)
-            self$results$statistics$setNote("summary", NULL, init = FALSE)
-            self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
+            if (configured) {
+                private$.layoutGroupRows(used = levels(prepared$stats_data[[prepared$group_var]]))
+            } else {
+                .deleteTableRows(self$results$statistics)
+                .deleteTableRows(self$results$outliers)
+            }
+            for (key in c("summary", "n1_sd"))
+                self$results$statistics$setNote(key, NULL, init = FALSE)
+            for (key in c("total", "zero_iqr", "method"))
+                self$results$outliers$setNote(key, NULL, init = FALSE)
             self$results$plot$setState(NULL)
 
             if (!configured) {
@@ -540,8 +594,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # Generate outlier analysis if requested
             if (self$options$outlier_detection) {
-                outlier_html <- private$.generate_outlier_analysis(stats_data, x_var, y_var, group_var)
-                self$results$outliers$setContent(outlier_html)
+                private$.generate_outlier_analysis(stats_data, x_var, y_var, group_var)
             }
 
             # Generate natural language summary if requested
@@ -863,19 +916,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 )
 
             table <- self$results$statistics
-            # release review 2026-12-06 [LOW]: project helper also clears the stale row names a bare deleteRows() leaves behind
-            .deleteTableRows(table)
-
-            # module audit 2026-12-07 [LOW]: the client parses superTitles and cells as HTML, so a
-            # name or level such as "<LOD" rendered blank; .safeCellText() breaks the tag opener.
-            table$getColumn("x_mean")$setSuperTitle(.safeCellText(x_var))
-            table$getColumn("x_sd")$setSuperTitle(.safeCellText(x_var))
-            table$getColumn("y_mean")$setSuperTitle(.safeCellText(y_var))
-            table$getColumn("y_sd")$setSuperTitle(.safeCellText(y_var))
-
             for (i in seq_len(nrow(group_stats))) {
                 grp <- as.character(group_stats$.grp[i])
-                table$addRow(
+                table$setRow(
                     rowKey = grp,
                     # module audit 2026-12-07 [LOW]: n = 1 SD is "" (blank, as the note says);
                     # a NULL cell rendered ".".
@@ -913,9 +956,12 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             }
         },
 
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: per-group counts are a native Table; the
+        #   rule, the total and the caveats are its notes.
         .generate_outlier_analysis = function(data, x_var, y_var, group_var) {
             # Simple outlier detection using IQR method within groups
-            outliers_list <- list()
+            table <- self$results$outliers
+            total_outliers <- 0L
             zero_iqr_groups <- character(0)
             # Quartiles are essentially the data extremes below this n, so an IQR
             # outlier count would be statistically meaningless; report "n too small"
@@ -924,92 +970,47 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             for (group in levels(data[[group_var]])) {
                 group_data <- data[data[[group_var]] == group, ]
+                n <- nrow(group_data)
+                row <- list(group = .safeCellText(group), n = n, outliers = "")
 
-                if (nrow(group_data) < min_group_n) {
-                    outliers_list[[group]] <- NA_integer_
+                if (n < min_group_n) {
+                    table$setRow(rowKey = group, values = row)
+                    table$addFootnote(rowKey = group, col = "outliers", note =
+                        .fmt(.("n too small for reliable outlier detection (n < {minN})"), minN = min_group_n))
                     next
                 }
 
-                # X variable outliers
-                x_q1 <- quantile(group_data[[x_var]], 0.25, na.rm = TRUE)
-                x_q3 <- quantile(group_data[[x_var]], 0.75, na.rm = TRUE)
-                x_iqr <- x_q3 - x_q1
-                x_outliers <- which(group_data[[x_var]] < (x_q1 - 1.5 * x_iqr) | group_data[[x_var]] > (x_q3 + 1.5 * x_iqr))
-                
-                # Y variable outliers
-                y_q1 <- quantile(group_data[[y_var]], 0.25, na.rm = TRUE)
-                y_q3 <- quantile(group_data[[y_var]], 0.75, na.rm = TRUE)
-                y_iqr <- y_q3 - y_q1
-                y_outliers <- which(group_data[[y_var]] < (y_q1 - 1.5 * y_iqr) | group_data[[y_var]] > (y_q3 + 1.5 * y_iqr))
-                if ((is.finite(x_iqr) && x_iqr == 0) || (is.finite(y_iqr) && y_iqr == 0)) {
-                    zero_iqr_groups <- c(zero_iqr_groups, group)
+                # Combined outliers: extreme on either axis
+                outlying <- logical(n)
+                zero_iqr <- FALSE
+                for (axis in c(x_var, y_var)) {
+                    values <- group_data[[axis]]
+                    q <- stats::quantile(values, c(0.25, 0.75), na.rm = TRUE, names = FALSE)
+                    iqr <- q[2] - q[1]
+                    outlying <- outlying | values < (q[1] - 1.5 * iqr) | values > (q[2] + 1.5 * iqr)
+                    zero_iqr <- zero_iqr || (is.finite(iqr) && iqr == 0)
                 }
-                
-                # Combined outliers
-                all_outliers <- unique(c(x_outliers, y_outliers))
-                outliers_list[[group]] <- length(all_outliers)
-            }
-            
-            outlier_html <- paste0(
-                "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: inherit; margin-top: 0;'> ", .("Outlier Detection (IQR Method)"), "</h3>",
-                "<ul>"
-            )
-            
-            total_outliers <- 0
-            for (group in names(outliers_list)) {
-                count <- outliers_list[[group]]
-                if (is.na(count)) {
-                    outlier_html <- paste0(
-                        outlier_html,
-                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ",
-                        htmltools::htmlEscape(.fmt(.("n too small for reliable outlier detection (n < {minN})"), minN = min_group_n)),
-                        "</li>"
-                    )
-                } else {
-                    total_outliers <- total_outliers + count
-                    outlier_item <- if (count == 1L) {
-                        .fmt(.("{count} potential outlier detected"), count = count)
-                    } else {
-                        .fmt(.("{count} potential outliers detected"), count = count)
-                    }
-                    outlier_html <- paste0(
-                        outlier_html,
-                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", outlier_item, "</li>"
-                    )
-                }
-            }
-            
-            zero_iqr_note <- if (length(zero_iqr_groups) > 0L) {
-                paste0(
-                    "<p style='font-size: 12px; color: inherit; margin-top: 8px;'><em>",
-                    .fmt(
-                        .("Note: {groups} had zero IQR on at least one axis (over half the values are identical); under IQR = 0, any observation differing from the median is flagged as an outlier."),
-                        groups = htmltools::htmlEscape(paste(zero_iqr_groups, collapse = ", "))
-                    ),
-                    "</em></p>"
-                )
-            } else {
-                ""
+                if (zero_iqr) zero_iqr_groups <- c(zero_iqr_groups, group)
+                row$outliers <- sum(outlying)
+                total_outliers <- total_outliers + row$outliers
+                table$setRow(rowKey = group, values = row)
             }
 
-            outlier_html <- paste0(
-                outlier_html,
-                "</ul>",
-                "<p><strong>", .("Total potential outliers in assessed groups:"), "</strong> ", total_outliers, "</p>",
-                zero_iqr_note,
-                "<p style='font-size: 12px; color: inherit; margin-top: 15px;'>",
-                "<em>",
-                .("Outliers are points beyond 1.5 \u00d7 IQR from Q1/Q3 (R type-7 quartiles)."), " ",
-                .("The rule is applied to <strong>each axis separately</strong> and the two results are combined, so it finds points with an extreme X value or an extreme Y value."), " ",
-                .("It does <strong>not</strong> test the X-Y combination: a point that sits far off the pattern the other points follow - visibly outside its hull - is not flagged if both of its coordinates are individually unremarkable."), " ",
-                .("Note also that under normality, combining two marginal 1.5 \u00d7 IQR rules routinely flags roughly 1-2% of observations by chance (so 1-2 flagged points in a 50-observation group is common even without true outliers)."), " ",
-                .("Read the plot alongside these counts, and consider investigating flagged points for data quality or interesting patterns."),
-                "</em>",
-                "</p></div>"
-            )
-            
-            return(outlier_html)
+            table$setNote("total", paste(.("Total potential outliers in assessed groups:"), total_outliers), init = FALSE)
+            if (length(zero_iqr_groups) > 0L) {
+                table$setNote("zero_iqr", .fmt(
+                    .("Note: {groups} had zero IQR on at least one axis (over half the values are identical); under IQR = 0, any observation differing from the median is flagged as an outlier."),
+                    groups = .safeNoteText(paste(zero_iqr_groups, collapse = ", "))
+                ), init = FALSE)
+            }
+            table$setNote("method", paste(
+                .("Outliers are points beyond 1.5 \u00d7 IQR from Q1/Q3 (R type-7 quartiles)."),
+                .("The rule is applied to <strong>each axis separately</strong> and the two results are combined, so it finds points with an extreme X value or an extreme Y value."),
+                .("It does <strong>not</strong> test the X-Y combination: a point that sits far off the pattern the other points follow - visibly outside its hull - is not flagged if both of its coordinates are individually unremarkable."),
+                .("Note also that under normality, combining two marginal 1.5 \u00d7 IQR rules routinely flags roughly 1-2% of observations by chance (so 1-2 flagged points in a 50-observation group is common even without true outliers)."),
+                .("Read the plot alongside these counts, and consider investigating flagged points for data quality or interesting patterns.")
+            ), init = FALSE)
+            invisible(table)
         },
 
         .sample_note = function(plot_data, stats_data, group_var) {
@@ -1094,6 +1095,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             return(interpretation_html)
         },
 
+        # html-list: .generate_natural_summary a sentence per group; the numbers are in the statistics table
         .generate_natural_summary = function(data, x_var, y_var, group_var, sample_note = "") {
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
@@ -1212,7 +1214,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 if (n_groups >= 2) {
                     if (is.na(discrim_index)) {
                         paste0(
-                            "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 3px solid #ffc107; padding: 10px; margin: 10px 0; color: inherit;'>",
+                            "<div>",
                             "<p style='margin: 0; font-size: 13px;'><strong> ", .("Note on 'Separation' Assessment:"), "</strong> ",
                             .("The standardized centroid separation index could not be calculated because within-group SD was zero or not estimable on at least one axis."), " ",
                             "<strong>", .("This is NOT a formal statistical test."), "</strong> ",
@@ -1221,7 +1223,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                         )
                     } else {
                         paste0(
-                            "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 3px solid #ffc107; padding: 10px; margin: 10px 0; color: inherit;'>",
+                            "<div>",
                             "<p style='margin: 0; font-size: 13px;'><strong> ", .("Note on 'Separation' Assessment:"), "</strong> ",
                             .fmt(
                                 .("The descriptor '{descriptor}' is based on a descriptive heuristic (discriminability index = {index}; cutoffs: \u2264 1.5 overlapping, > 1.5 to 3.0 moderately separated, > 3.0 well-separated), defined as the smallest centroid distance between any two groups, after dividing each axis by its pooled (degrees-of-freedom-weighted) within-group SD; groups with fewer than 2 observations are excluded."),
@@ -1300,7 +1302,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
         .generate_assumptions_guide = function() {
             assumptions_html <- paste0(
-                "<div style='background-color: rgba(255, 203, 33, 0.14); border-left: 4px solid #ff9800; padding: 20px; margin-bottom: 20px; border-radius: 4px; color: inherit;'>",
+                "<div>",
                 "<h3 style='color: inherit; margin-top: 0;'> ", .("Data Requirements &amp; Assumptions"), "</h3>",
 
                 "<h4 style='color: inherit;'>", .("Data Requirements:"), "</h4>",
@@ -1336,7 +1338,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 "<li><strong>", .("Quality Control:"), "</strong> ", .("Detecting unusual patterns or data quality issues"), "</li>",
                 "</ul>",
 
-                "<div style='background-color: rgba(255, 166, 33, 0.35); padding: 15px; border-radius: 6px; margin-top: 15px; border: 2px solid #ff9800; color: inherit;'>",
+                "<div>",
                 "<h4 style='color: inherit; margin-top: 0;'> ", .("Critical Reminder: Exploratory vs. Inferential Analysis"), "</h4>",
                 "<p style='color: inherit; margin: 5px 0;'><strong>", .("Hull plots are DESCRIPTIVE VISUALIZATIONS, not statistical tests."), "</strong></p>",
                 "<ul style='color: inherit; margin: 10px 0;'>",

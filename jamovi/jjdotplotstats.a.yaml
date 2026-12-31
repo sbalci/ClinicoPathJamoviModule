@@ -282,7 +282,7 @@ options:
 
 
     - name: originaltheme
-      title: Original ggstatsplot theme
+      title: ggstatsplot theme
       type: Bool
       default: false
       description:
@@ -311,7 +311,7 @@ options:
 
 
     - name: resultssubtitle
-      title: Statistical results in plot
+      title: Statistical results
       type: Bool
       default: false
       description:
@@ -332,7 +332,7 @@ options:
             ticked.
 
     - name: bfmessage
-      title: Bayes factor caption
+      title: Bayes factor message
       type: Bool
       default: false
       description:
@@ -347,7 +347,7 @@ options:
             evidence, BF_10 > 10), and positive values favor the null
             hypothesis of no difference (above +1.10 moderate; above +2.30
             strong; Jeffreys, 1961; Lee & Wagenmakers, 2014). Applies only when
-            Statistical Test Type is parametric and Statistical results in plot
+            Statistical Test Type is parametric and Statistical results
             is enabled.
 
     - name: conflevel
@@ -384,26 +384,25 @@ options:
             marking a clinical threshold or a normal reference limit. This is a
             visual annotation only.
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the 'Show central tendency' checkbox decides on
+    #   its own; this option is hidden and ignored, and stays only so old scripts and files still open
     - name: centralityparameter
-      title: Central tendency display
+      hidden: true
+      title: 'Central tendency display (no longer used)'
       type: List
       options:
-        - title: "Show line (measure from Central tendency measure; old setting 'mean')"
+        - title: Mean
           name: mean
-        - title: "Show line (measure from Central tendency measure; old setting 'median')"
+        - title: Median
           name: median
-        - title: None (no central line)
+        - title: None
           name: none
       default: mean
       description:
           R: >
-            Whether a central tendency line is drawn. Only 'none' has an effect of
-            its own: it suppresses the line. 'mean' and 'median' both simply allow
-            the line, and which statistic it marks is decided by 'Central Tendency
-            Measure' (centralitytype), not here - selecting 'mean' while
-            centralitytype is 'nonparametric' still draws the median, and the
-            analysis says so. Retained with all three levels so existing scripts
-            keep running.
+            No longer used. Accepted so that existing scripts keep running, but it
+            has no effect: centralityplotting decides whether the central tendency
+            line is drawn, and centralitytype which statistic it marks.
 
     - name: centralityk
       hidden: true

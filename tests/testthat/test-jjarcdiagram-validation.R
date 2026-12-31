@@ -19,27 +19,21 @@ val_strip_html <- function(x) {
   gsub("[[:space:]]+", " ", trimws(txt))
 }
 
-val_extract <- function(txt, pattern, group = 1L) {
-  m <- regexec(pattern, txt, perl = TRUE)
-  hits <- regmatches(txt, m)[[1]]
-  if (length(hits) <= group) return(NA_character_)
-  trimws(hits[group + 1L])
-}
-
 val_parse_stats <- function(res) {
-  txt <- val_strip_html(res$networkStats$content)
-  hb_none <- grepl("Highest Betweenness:\\s*none", txt, perl = TRUE)
+  cell <- function(key, col) .arc_row(res, key)[[col]]
+  node <- function(key) sub("\\s*\\([^()]*\\)$", "", cell(key, "details"))   # "B (connections)" -> "B"
+  weighted <- !is.null(.arc_row(res, "weighted"))
   list(
-    txt = txt,
-    n_nodes = suppressWarnings(as.integer(val_extract(txt, "Number of Nodes:\\s*([0-9]+)"))),
-    n_edges = suppressWarnings(as.integer(val_extract(txt, "Number of Edges:\\s*([0-9]+)"))),
-    density = suppressWarnings(as.numeric(val_extract(txt, "Network Density:\\s*([0-9.eE+-]+)"))),
-    density_adj = val_extract(txt, "Network Density:\\s*[0-9.eE+-]+\\s*\\(([^)]+)\\s+connected\\)"),
-    is_connected = identical(val_extract(txt, "Is Connected:\\s*(Yes|No)"), "Yes"),
-    hd_node = val_extract(txt, "Highest Degree:\\s*(.*?)\\s*\\(\\s*[0-9.eE+-]+\\s+[^)]+\\)"),
-    hd_val  = suppressWarnings(as.numeric(val_extract(txt, "Highest Degree:\\s*.*?\\(\\s*([0-9.eE+-]+)\\s+[^)]+\\)"))),
-    hb_node = if (hb_none) "none" else val_extract(txt, "Highest Betweenness:\\s*(.*?)\\s*\\(\\s*[0-9.eE+-]+\\s*\\)"),
-    hb_val  = if (hb_none) 0 else suppressWarnings(as.numeric(val_extract(txt, "Highest Betweenness:\\s*.*?\\(\\s*([0-9.eE+-]+)\\s*\\)")))
+    txt = val_strip_html(.arc_stats_text(res)),
+    n_nodes = cell("nodes", "count"),
+    n_edges = cell("edges", "count"),
+    density = cell("density", "value"),
+    density_adj = sub(" connected$", "", cell("density", "details")),
+    is_connected = startsWith(cell("connected", "details"), "Yes"),
+    hd_node = node(if (weighted) "weighted" else "degree"),
+    hd_val  = if (weighted) cell("weighted", "value") else cell("degree", "count"),
+    hb_node = if (cell("betweenness", "value") > 0) cell("betweenness", "details") else "none",
+    hb_val  = cell("betweenness", "value")
   )
 }
 
@@ -94,7 +88,7 @@ test_that("C05/C08: hub vs bridge separation matches exact cut-vertex decomposit
 
   expect_equal(st$n_nodes, 9L)
   expect_equal(st$n_edges, 12L)
-  expect_equal(st$density, round(1/3, 4), tolerance = 1e-4)
+  expect_equal(st$density, 1/3)
   expect_equal(st$hd_node, "H")
   expect_equal(st$hd_val, 4, tolerance = 1e-8)
   expect_equal(st$hb_node, "M")
@@ -238,7 +232,7 @@ test_that("C23/C26/C30: bundled gene network renders PNG, obeys visibility toggl
                      weight = "weight", group = "pathway", directed = TRUE, showStats = TRUE, showSummary = TRUE)
   r2 <- jjarcdiagram(data = ClinicoPath::jjarcdiagram_gene_network, source = "source", target = "target",
                      weight = "weight", group = "pathway", directed = TRUE, showStats = TRUE, showSummary = TRUE)
-  expect_identical(r1$networkStats$content, r2$networkStats$content)
+  expect_identical(.arc_stats_text(r1), .arc_stats_text(r2))
   expect_identical(r1$reportSentence$content, r2$reportSentence$content)
 
   tf <- tempfile(fileext = ".png")
@@ -363,7 +357,7 @@ test_that("C16 [VAL-jjarcdiagram-09]: group assignment does not flip under row p
   d2 <- d1[c(2, 1), ]
   r1 <- jjarcdiagram(data = d1, source = "from", target = "to", group = "grp", showStats = TRUE)
   r2 <- jjarcdiagram(data = d2, source = "from", target = "to", group = "grp", showStats = TRUE)
-  expect_identical(r1$networkStats$content, r2$networkStats$content)
+  expect_identical(.arc_stats_text(r1), .arc_stats_text(r2))
 })
 
 test_that("C04 [VAL-jjarcdiagram-10]: directed connectivity discloses weak vs strong connectivity", {
@@ -438,7 +432,7 @@ test_that("AUD-jjarcdiagram-01: Valid -> Invalid R6 lifecycle leaves the previou
                           weightMode = "strength", showStats = TRUE, showSummary = TRUE), d)
   a$run()
   expect_match(val_strip_html(a$results$todo$content), "Network Analysis Complete")
-  shown <- function() vapply(c("todo", "networkStats", "reportSentence"), function(n) a$results[[n]]$content, "")
+  shown <- function() c(a$results$todo$content, .arc_stats_text(a$results), a$results$reportSentence$content)
   before <- shown()
 
   a$.__enclos_env__$private$.options <- Opts$new(source = "from", target = "to", weight = "w",

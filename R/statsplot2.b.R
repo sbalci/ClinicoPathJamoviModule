@@ -353,7 +353,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
                         ),
                         "</p>",
-                        "<p style='background-color: rgba(255, 169, 33, 0.14); padding: 8px; border-radius: 4px; color: inherit;'>",
+                        "<p>",
                         .("<strong>Tip:</strong> Consider switching variables for a more conventional visualization."),
                         "</p>"
                     ),
@@ -375,7 +375,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             groupVar = group_var_safe, depVar = dep_var_safe
                         ),
                         "</p>",
-                        "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 10px; margin: 10px 0; border-radius: 4px; color: inherit;'>",
+                        "<div>",
                         .("<strong>Limited Support:</strong> Specialized functions don't support this combination. Consider:"),
                         "<br><ul style='margin: 5px 0; padding-left: 20px;'>",
                         "<li>", .("Using 'independent' design instead"), "</li>",
@@ -398,7 +398,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             depVar = dep_var_safe, groupVar = group_var_safe
                         ),
                         "</p>",
-                        "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 10px; margin: 10px 0; border-radius: 4px; color: inherit;'>",
+                        "<div>",
                         .("<strong>Limited Support:</strong> Consider alternatives:"),
                         "<br><ul style='margin: 5px 0; padding-left: 20px;'>",
                         "<li>", .fmt(.("Switching variables (<code>{groupVar}</code> as dependent)"), groupVar = group_var_safe), "</li>",
@@ -1192,6 +1192,523 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 self$results$ExplanationMessage$setContent("<div></div>")
             },
 
+            # Shown until both variables are chosen.
+            .showWelcome = function() {
+                todo <- paste0(
+                    "<div style='padding: 20px; background-color: rgba(88, 88, 88, 0.06); border-radius: 8px; color: inherit;'>",
+                    "<h3 style='color: #1976d2; margin-top: 0;'>", .("Welcome to Automatic Plot Selection"), "</h3>",
+                    "<p style='font-size: 14px;'>", .("This tool automatically selects the most appropriate statistical visualization based on your variable types."), "</p>",
+                    "<h4 style='color: inherit;'>", .("Getting Started:"), "</h4>",
+                    "<ol style='font-size: 13px;'>",
+                    "<li>", .("Select a <strong>Dependent Variable</strong> (y-axis, outcome)"), "</li>",
+                    "<li>", .("Select a <strong>Grouping Variable</strong> (x-axis, comparison groups)"), "</li>",
+                    "<li>", .("Configure <strong>Study Design</strong> and <strong>Statistical Approach</strong>"), "</li>",
+                    "</ol>",
+                    "<p style='font-size: 12px; color: inherit;'><em>", .("Powered by ggstatsplot and ggalluvial packages. Please cite jamovi and these packages."), "</em></p>",
+                    "</div>"
+                )
+
+                self$results$todo$setVisible(TRUE)
+                self$results$todo$setContent(todo)
+            },
+
+            # Surface any missing optional packages through the notices output (the panels are
+            # rewritten by every run, the notice list is not).
+            .noticeMissingPackages = function() {
+                missing_packages <- private$.getMissingPackages()
+                if (length(missing_packages) > 0) {
+                    install_cmd <- paste0("install.packages(c('", paste(missing_packages, collapse = "', '"), "'))")
+                    private$.addNotice(
+                        'WARNING',
+                        .("Optional Packages Missing"),
+                        paste(
+                            .fmt(.("Optional packages are not installed: {pkgs}."), pkgs = paste(missing_packages, collapse = ', ')),
+                            paste0(" - ", .fmt(.("Install with: {cmd}"), cmd = install_cmd)),
+                            paste0(" - ", .("Basic functionality still works; some plot types may fall back to simpler visualizations.")),
+                            sep = "\n"
+                        )
+                    )
+                }
+            },
+
+            # n_used must count rows the STATISTICS can use, not rows in the
+            # frame. With `Exclude missing values` off (the default) missing
+            # values are left in place and ggstatsplot drops them itself, so
+            # nrow() over-reported N: 180 rows with 155 usable outcomes was
+            # announced as "Observations used: 180 of 180".
+            .countUsedRows = function(analysis_info, prepared_data) {
+                data <- prepared_data$data
+                n_total <- nrow(self$data)
+                .an_vars <- Filter(Negate(is.null), list(
+                    analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar))
+                .an_vars <- intersect(unlist(.an_vars), names(data))
+                n_used <- if (length(.an_vars))
+                    sum(stats::complete.cases(data[, .an_vars, drop = FALSE]))
+                else nrow(data)
+                n_dropped_na <- if (isTRUE(prepared_data$sampled) || isTRUE(prepared_data$reshaped_wide))
+                    (nrow(data) - n_used) + (if (!is.null(prepared_data$dropped)) prepared_data$dropped else 0L)
+                else
+                    max(0L, n_total - n_used)
+                .dv <- analysis_info$dep_var
+                .gv <- analysis_info$group_var
+                .dg_vars <- intersect(c(.dv, .gv), names(data))
+                .cc_dg <- if (length(.dg_vars))
+                    stats::complete.cases(data[, .dg_vars, drop = FALSE])
+                else rep(TRUE, nrow(data))
+                list(total = n_total, used = n_used, dropped = n_dropped_na, complete = .cc_dg)
+            },
+
+            # Refuse a comparison that has nothing to compare: one category or group, an identifier
+            # used as a grouping variable, or a constant outcome. `complete` marks the rows with both variables.
+            .requireVariation = function(analysis_info, prepared_data, complete) {
+                .dv <- analysis_info$dep_var
+                .gv <- analysis_info$group_var
+                # A comparison needs at least two groups. With one, every
+                # "difference" is vacuous, yet the run reported success.
+                if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
+                    time_columns <- if (isTRUE(prepared_data$reshaped_wide)) {
+                        prepared_data$tp_cols
+                    } else {
+                        intersect(c(.dv, .gv), names(prepared_data$data))
+                    }
+                    .all_tp_vals <- unlist(lapply(time_columns, function(col) {
+                        as.character(prepared_data$data[[col]][complete])
+                    }), use.names = FALSE)
+                    .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
+                    if (length(unique(.all_tp_vals)) < 2) {
+                        jmvcore::reject(.fmt(
+                            .("'{var}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."),
+                            var = .dv
+                        ))
+                    }
+                } else if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
+                    .n_grp <- length(unique(prepared_data$data[[.gv]][complete]))
+                    if (.n_grp < 2) {
+                        jmvcore::reject(.fmt(
+                            .("'{var}' has a single level with complete observations, so there is nothing to compare against. Choose a grouping variable with at least two levels."),
+                            var = .gv
+                        ))
+                    }
+                }
+
+                # A grouping variable with (almost) one level per row is an
+                # identifier, not a grouping. ggstatsplot would still run its
+                # k(k-1)/2 pairwise tests (25 s for 200 levels here) and then die
+                # with "not enough observations", so stop before drawing.
+                .cat_var <- if (isTRUE(prepared_data$reshaped_wide)) {
+                    NULL
+                } else if (analysis_info$group_type == "factor") {
+                    .gv
+                } else if (identical(analysis_info$plot_type, "independent_continuous_factor")) {
+                    .dv
+                } else {
+                    NULL
+                }
+                if (!is.null(.cat_var) && .cat_var %in% names(prepared_data$data)) {
+                    .lv <- length(unique(stats::na.omit(prepared_data$data[[.cat_var]])))
+                    .nn <- sum(!is.na(prepared_data$data[[.cat_var]]))
+                    if (.lv > 20 && .lv > .nn / 2) {
+                        jmvcore::reject(.fmt(
+                            .("'{var}' has {nLevels} levels for {nObs} observations - about one level per row - so it looks like an identifier, not a grouping variable. Choose a variable with a few groups."),
+                            var = .cat_var, nLevels = .lv, nObs = .nn
+                        ))
+                    } else if (.lv > 20) {
+                        # module audit 2026-12-07 [LOW]: the bar chart and the alluvial diagram
+                        # run no pairwise tests; only the group-comparison plots do.
+                        .many_msg <- if (analysis_info$plot_type %in% c("independent_factor_factor", "repeated_factor_factor"))
+                            .fmt(.("'{var}' has {nLevels} levels, which spreads the counts thinly across the table and crowds the figure; consider collapsing levels."),
+                                 var = .cat_var, nLevels = .lv)
+                        else
+                            .fmt(.("'{var}' has {nLevels} levels. The comparison runs {nTests} pairwise tests, which is slow and crowds the figure; consider collapsing levels."),
+                                 var = .cat_var, nLevels = .lv, nTests = .lv * (.lv - 1) / 2)
+                        private$.addNotice('STRONG_WARNING', .("Many groups"), .many_msg)
+                    }
+                }
+
+                # Plot selection infers the variable TYPE from the data, so a
+                # constant numeric outcome (one unique value) is read as a
+                # factor and the whole analysis silently switches from a
+                # continuous comparison to a categorical one.
+                if (!identical(analysis_info$plot_type, "repeated_factor_factor") &&
+                    !is.null(.dv) && .dv %in% names(prepared_data$data)) {
+                    .vals <- prepared_data$data[[.dv]][complete]
+                    if (length(.vals) > 0 && length(unique(.vals)) < 2) {
+                        jmvcore::reject(.fmt(
+                            .("'{var}' takes a single value, so it cannot be compared across groups. Choose an outcome that varies."),
+                            var = .dv
+                        ))
+                    }
+                }
+            },
+
+            # Split panels are drawn one level at a time; a level with fewer
+            # than two complete rows cannot be plotted and would otherwise
+            # vanish from the panel grid without a word (the render path
+            # cannot post notices).
+            # Returns the levels with a panel, those whose test cannot be computed, and the counts
+            # over the eligible panels.
+            .checkSplitPanels = function(analysis_info, prepared_data, complete) {
+                .dv <- analysis_info$dep_var
+                .gv <- analysis_info$group_var
+                .sv <- analysis_info$grvar
+                .is_split <- !is.null(.sv) && .sv %in% names(prepared_data$data)
+                .viable_panels <- character(0)
+                .degenerate_panels <- character(0)
+                split_subjects <- NULL
+                n_used <- NULL
+                if (.is_split) {
+                    .per_level <- prepared_data$split_panel_counts
+                    .thin <- names(.per_level)[.per_level < 2L]
+                    .viable_panels <- names(.per_level)[.per_level >= 2L]
+                    n_used <- sum(.per_level[.viable_panels])
+                    if (length(.viable_panels) == 0) {
+                        jmvcore::reject(.fmt(
+                            .("Every level of '{var}' has fewer than 2 complete observations, so a split analysis cannot be computed. Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."),
+                            var = .sv
+                        ))
+                    } else if (length(.thin) > 0) {
+                        private$.addNotice(
+                            'STRONG_WARNING',
+                            .("Split panel(s) omitted"),
+                            .fmt(
+                                .("Level(s) {levels} of '{var}' have fewer than 2 complete observations, so no panel is drawn for them. The remaining panels are shown."),
+                                levels = paste(sQuote(.thin, FALSE), collapse = ', '),
+                                var = .sv
+                            )
+                        )
+                    }
+                    if (!is.null(prepared_data$subject_id) &&
+                        prepared_data$subject_id %in% names(prepared_data$data)) {
+                        in_eligible_panel <- prepared_data$data[[.sv]] %in% .viable_panels
+                        split_subjects <- length(unique(prepared_data$data[[prepared_data$subject_id]][in_eligible_panel]))
+                    }
+                    for (.vp in .viable_panels) {
+                        .vp_mask <- complete & (as.character(prepared_data$data[[.sv]]) %in% .vp)
+                        if (identical(analysis_info$plot_type, "repeated_factor_continuous") &&
+                            !is.null(prepared_data$subject_id) &&
+                            prepared_data$subject_id %in% names(prepared_data$data)) {
+                            .n_subj_vp <- length(unique(prepared_data$data[[prepared_data$subject_id]][.vp_mask]))
+                            if (.n_subj_vp < 3L ||
+                                length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
+                                length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
+                                .degenerate_panels <- c(.degenerate_panels, .vp)
+                            }
+                        } else if (length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
+                            length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
+                            .degenerate_panels <- c(.degenerate_panels, .vp)
+                        }
+                    }
+                }
+                list(is_split = .is_split, viable = .viable_panels, degenerate = .degenerate_panels,
+                     used = n_used, subjects = split_subjects)
+            },
+
+            # Random subsampling changes the statistics, not just the
+            # picture. "Observations used: 5,000 of 30,000" reads like
+            # missing-data exclusion; the explanation that the reduction was
+            # a deliberate random draw went to message(), i.e. the R
+            # console, which a jamovi user never sees.
+            #
+            # It matters because every p-value below is computed on the
+            # subsample. Measured over 300 replicates at d = 0.05 with
+            # n = 30,000: full-data power 99.7% (median p ~ 0.0000) against
+            # 45.3% on the 5,000-row draw (median p = 0.0716). The same
+            # data goes from a near-certain detection to a coin flip.
+            .noticeSubsample = function(prepared_data, is_split, n_used, n_total) {
+                if (isTRUE(prepared_data$sampled)) {
+                    private$.addNotice(
+                        'STRONG_WARNING',
+                        .("Statistics computed on a random subsample"),
+                        paste(
+                            if (is_split) .fmt(
+                                .("Random subsampling retained {nDrawn} prepared records for plotting speed. The split panels and any tests use this draw."),
+                                nDrawn = base::format(nrow(prepared_data$data), big.mark = ',')
+                            ) else .fmt(
+                                .("Only {nUsed} of {nTotal} rows were analyzed. The rows were drawn at RANDOM for plotting speed - they were not excluded for missing data."),
+                                nUsed = base::format(n_used, big.mark = ','),
+                                nTotal = base::format(n_total, big.mark = ',')
+                            ),
+                            paste0(" - ", .("Every p-value, effect size and confidence interval below describes this subsample, not your full dataset.")),
+                            paste0(" - ", .("Discarding rows lowers power, so a real effect is more likely to be missed.")),
+                            paste0(" - ", .fmt(.("Turn off 'Sample large datasets' to analyze all {nTotal} rows before reporting any result."), nTotal = base::format(n_total, big.mark = ','))),
+                            paste0(" - ", .fmt(.("Seed {seed} was used, so the same draw repeats until you change it."), seed = self$options$seed)),
+                            sep = "\n"
+                        )
+                    )
+                }
+            },
+
+            # Say which tests are missing from the figure and why. Returns the panels the result
+            # sentence leaves out and the sentence about perfect alignment ("" when there is none).
+            .noticeMissingStats = function(stats, analysis_info, prepared_data, panels, has_test, approach) {
+                .sv <- analysis_info$grvar
+                .degenerate_panels <- panels$degenerate
+                scatter <- identical(analysis_info$plot_type, "independent_continuous_continuous")
+                boundary <- prepared_data$pearson$boundary
+                boundary_note <- ""
+                if (length(boundary)) {
+                    boundary_note <- if (panels$is_split)
+                        .fmt(.("The variables are perfectly or nearly perfectly aligned in {panels}. The correlation test and its interval are unavailable there. Check for duplicate measurements or a change of units."),
+                             panels = paste(sQuote(boundary, FALSE), collapse = ", "))
+                    else
+                        .("The variables are perfectly or nearly perfectly aligned. The correlation test and its interval are unavailable. Check for duplicate measurements or a change of units.")
+                    private$.addNotice("STRONG_WARNING", .("Perfect linear alignment"), boundary_note)
+                }
+                robust_scatter <- scatter && identical(analysis_info$distribution, "r")
+                if (robust_scatter && any(vapply(stats, function(st) {
+                    isTRUE(abs(st$sd$estimate[1L]) >= 1 - 1e-15)
+                }, logical(1L)))) {
+                    private$.addNotice("STRONG_WARNING", .("Perfect Winsorized alignment"),
+                        .("The approximate t-test p-value can be unreliable when the Winsorized values align perfectly, especially with small samples or many ties. Inspect the original pairs before drawing conclusions."))
+                }
+                if (scatter && (!length(stats) || length(stats) < length(panels$viable))) {
+                    if (length(panels$viable)) {
+                        reported <- vapply(stats, function(st) {
+                            as.character(st$sd$panel.level[1L] %||% st$label %||% "")
+                        }, character(1L))
+                        if (all(reported %in% panels$viable))
+                            .degenerate_panels <- setdiff(panels$viable, reported)
+                        .degenerate_panels <- setdiff(.degenerate_panels, boundary)
+                    }
+                    detail <- if (length(.degenerate_panels))
+                        .fmt(.("A correlation could not be estimated for split panel(s) {panels}."),
+                             panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "))
+                    else .("A correlation could not be estimated for the selected data.")
+                    guidance <- if (robust_scatter)
+                        .("Check for at least three complete pairs and make sure both variables retain variation after Winsorization.")
+                    else
+                        .("Check for at least three complete pairs and variation in both variables.")
+                    if (!length(boundary) || length(.degenerate_panels))
+                        private$.addNotice("STRONG_WARNING",
+                            if (length(stats)) .("Split panel statistics incomplete")
+                            else .("Statistics could not be computed"), paste(detail, guidance))
+                } else if (has_test && length(stats) == 0) {
+                    private$.addNotice(
+                        'STRONG_WARNING',
+                        .("Statistics could not be computed"),
+                        .fmt(
+                            .("The {approach} test failed for this comparison, so the figure is shown without a test result. Choose another statistical approach or check the data."),
+                            approach = approach
+                        )
+                    )
+                } else if (has_test && !is.null(.sv) &&
+                           (length(stats) < length(panels$viable) || length(.degenerate_panels) > 0)) {
+                    .split_msg <- if (length(.degenerate_panels) > 0) {
+                        .fmt(
+                            .("Statistics could not be computed for level(s) {panels} of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
+                            panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "),
+                            var = .sv,
+                            approach = approach
+                        )
+                    } else {
+                        .fmt(
+                            .("Statistics could not be computed for level(s) one or more split panels of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
+                            var = .sv,
+                            approach = approach
+                        )
+                    }
+                    private$.addNotice(
+                        'STRONG_WARNING',
+                        .("Split panel statistics incomplete"),
+                        .split_msg
+                    )
+                }
+                list(degenerate = .degenerate_panels, boundary_note = boundary_note)
+            },
+
+            # The two groups a signed effect size compares, in order; NULL for any other comparison.
+            .effectContrast = function(analysis_info, prepared_data, complete) {
+                if (!analysis_info$plot_type %in% c("independent_factor_continuous",
+                                                    "independent_continuous_factor",
+                                                    "repeated_factor_continuous"))
+                    return(NULL)
+                rev_roles <- identical(analysis_info$plot_type, "independent_continuous_factor")
+                cat_col <- if (rev_roles) analysis_info$dep_var else analysis_info$group_var
+                num_col <- if (rev_roles) analysis_info$group_var else analysis_info$dep_var
+                if (is.null(cat_col) || !cat_col %in% names(prepared_data$data))
+                    return(NULL)
+                lv <- levels(droplevels(factor(prepared_data$data[[cat_col]][complete])))
+                if (length(lv) == 2L) list(lv = lv, y = num_col)
+            },
+
+            # Holm and Benjamini-Hochberg p-values across the split panels that report a p-value.
+            .noticeMultiplicity = function(stats) {
+                .raw_p <- vapply(stats, function(st) {
+                    if (!is.null(st$sd[["bf10"]]) && any(is.finite(suppressWarnings(as.numeric(st$sd[["bf10"]]))))) {
+                        return(NA_real_)
+                    }
+                    pv <- suppressWarnings(as.numeric(st$sd[["p.value"]][1]))
+                    if (length(pv) == 1L && is.finite(pv)) pv else NA_real_
+                }, numeric(1))
+                .valid_idx <- which(is.finite(.raw_p))
+                if (length(.valid_idx) >= 2L) {
+                    .p_holm <- stats::p.adjust(.raw_p[.valid_idx], method = "holm")
+                    .p_bh   <- stats::p.adjust(.raw_p[.valid_idx], method = "BH")
+                    .fmt_p <- private$.pText
+                    .parts  <- vapply(seq_along(.valid_idx), function(j) {
+                        idx <- .valid_idx[j]
+                        lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label)) stats[[idx]]$label else .fmt(.("Panel {idx}"), idx = idx)
+                        sprintf("%s (p_Holm %s, p_FDR %s)", lbl, .fmt_p(.p_holm[j]), .fmt_p(.p_bh[j]))
+                    }, character(1))
+                    .adj_summary <- paste(.parts, collapse = "; ")
+                    private$.addNotice(
+                        'INFO',
+                        .("Multi-panel multiplicity adjustment"),
+                        .fmt(
+                            .("Across {n} split panels, Holm-Bonferroni and Benjamini-Hochberg FDR adjusted p-values are: {summary}."),
+                            n = length(.valid_idx),
+                            summary = .adj_summary
+                        )
+                    )
+                }
+            },
+
+            # "Observations used" line of the closing summary, in the unit that was analysed.
+            .observationsText = function(prepared_data, counts, panels) {
+                n_used <- counts$used
+                n_used_fmt <- base::format(n_used, big.mark = ',')
+                n_total_fmt <- base::format(counts$total, big.mark = ',')
+                has_subj <- !is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects)
+                is_sampled <- isTRUE(prepared_data$sampled)
+                if (isTRUE(prepared_data$reshaped_wide)) {
+                    # module audit 2026-12-07 [LOW]: n_used counts subjects (wide rows) while
+                    # nrow(self$data) counts long-format rows; compare subjects with subjects.
+                    n_subj_total <- prepared_data$n_subjects_total %||% (n_used + counts$dropped)
+                    .fmt(
+                        if (panels$is_split)
+                            .("Subjects with complete histories in eligible split panels: {nUsed} of {nSubj} (long-format data, {nRows} rows)")
+                        else if (is_sampled)
+                            .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject) (RANDOM SUBSAMPLE - see warning above)")
+                        else
+                            .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject)"),
+                        nUsed = n_used_fmt, nSubj = base::format(n_subj_total, big.mark = ','),
+                        nRows = n_total_fmt
+                    )
+                } else if (!is.null(panels$subjects)) {
+                    .fmt(
+                        .("Complete observations in eligible split panels: {nUsed} of {nTotal} ({nSubj} subjects)"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = panels$subjects
+                    )
+                } else if (panels$is_split) {
+                    .fmt(
+                        .("Complete observations in eligible split panels: {nUsed} of {nTotal}"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt
+                    )
+                } else if (has_subj && is_sampled) {
+                    .fmt(
+                        .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects) (RANDOM SUBSAMPLE - see warning above)"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
+                    )
+                } else if (has_subj) {
+                    .fmt(
+                        .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects)"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
+                    )
+                } else if (is_sampled) {
+                    .fmt(
+                        .("Observations used: {nUsed} of {nTotal} (RANDOM SUBSAMPLE - see warning above)"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt
+                    )
+                } else {
+                    .fmt(
+                        .("Observations used: {nUsed} of {nTotal}"),
+                        nUsed = n_used_fmt, nTotal = n_total_fmt
+                    )
+                }
+            },
+
+            # Lines on the rows left out; empty when every row was used.
+            # The alluvial diagrams DRAW missing values as an 'NA' stratum;
+            # every other plot type drops them.
+            .exclusionLines = function(analysis_info, prepared_data, n_dropped_na, is_split) {
+                n_incomplete_rows <- if (is.null(prepared_data$n_incomplete_rows)) 0L else prepared_data$n_incomplete_rows
+                incomplete_line <- if (n_incomplete_rows > 0) {
+                    paste0(" - ", .fmt(
+                        .("{nRows} complete row(s) from {nSubj} subject(s) without an observation at every condition were excluded from the paired comparison."),
+                        nRows = base::format(n_incomplete_rows, big.mark = ','),
+                        nSubj = base::format(prepared_data$n_incomplete_subjects, big.mark = ',')
+                    ))
+                } else NULL
+                n_dropped_na <- max(0L, n_dropped_na - n_incomplete_rows)
+                na_line <- if (n_dropped_na > 0) {
+                    n_drop_fmt <- base::format(n_dropped_na, big.mark = ',')
+                    if (isTRUE(prepared_data$reshaped_wide)) {
+                        # release review 2026-12-06 [LOW]: long-format (Subject ID) data is reshaped
+                        #   to one row per complete subject, so no 'NA' stratum is drawn and 'Exclude
+                        #   missing values' changes nothing; the count here is of subjects left out.
+                        paste0(" - ", .fmt(
+                            .("{nDropped} subject(s) without a complete record at every timepoint are left out of the diagram."),
+                            nDropped = n_drop_fmt
+                        ))
+                    } else if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
+                        paste0(" - ", .fmt(
+                            if (is_split)
+                                .("{nDropped} row(s) carried a missing value. Eligible split panels can show missing outcomes as an 'NA' stratum (enable 'Exclude missing values' to drop them).")
+                            else
+                                .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
+                            nDropped = n_drop_fmt
+                        ))
+                    } else {
+                        paste0(" - ", .fmt(
+                            .("{nDropped} row(s) carried a missing value in the analyzed variables and are omitted from the statistics."),
+                            nDropped = n_drop_fmt
+                        ))
+                    }
+                } else {
+                    NULL
+                }
+                c(na_line, incomplete_line)
+            },
+
+            .approachLine = function(analysis_info) {
+                # release review 2026-12-06 [LOW]: the summary printed option codes
+                #   ("Statistical approach: np", "Study design: independent"); show the labels.
+                approach_lbl <- switch(analysis_info$distribution,
+                    p = .("Parametric"), np = .("Nonparametric"), r = .("Robust"), bf = .("Bayesian"),
+                    analysis_info$distribution)
+                paste0(" - ", if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
+                    .("Statistical approach: not applicable (categorical comparison)")
+                } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
+                    if (identical(analysis_info$distribution, "bf")) {
+                        .("Statistical approach: Bayesian contingency table")
+                    } else if (isTRUE(private$.sparseFisher)) {
+                        # release review 2026-12-06 [LOW]: a sparse 2x2 chart reports Fisher's exact
+                        #   test (.plotBarStats), so the summary must not name the chi-squared test
+                        .("Statistical approach: Fisher's exact test (sparse 2 \u00d7 2 table)")
+                    } else if (private$.fisherMixed()) {
+                        .fmt(.("Statistical approach: Fisher's exact test in split panel(s) {panels} (sparse 2 \u00d7 2 table); Pearson Chi-square in the others"),
+                             panels = paste(sQuote(private$.fisherPanels, FALSE), collapse = ", "))
+                    } else {
+                        .("Statistical approach: not applicable (Pearson Chi-square)")
+                    }
+                } else {
+                    .fmt(.("Statistical approach: {approach}"), approach = approach_lbl)
+                })
+            },
+
+            # Closing INFO notice: what was drawn, on how many observations, with which test.
+            .noticeRunSummary = function(analysis_info, prepared_data, stats, counts, panels) {
+                # module audit 2026-12-07 [LOW]: every former `blocking` site calls reject(),
+                # which throws, so the "see the error(s) above" status was unreachable.
+                status_line <- if (length(prepared_data$pearson$boundary) && !length(stats))
+                    .("Only the descriptive scatter plot is available.")
+                else
+                    .("Analysis completed successfully.")
+                plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = private$.plotTypeLabel(analysis_info$plot_type)))
+                obs_line <- paste0(" - ", private$.observationsText(prepared_data, counts, panels))
+                direction_lbl <- switch(analysis_info$direction,
+                    independent = .("Independent (Between-Subjects)"),
+                    repeated = .("Repeated Measures (Within-Subjects)"),
+                    analysis_info$direction)
+                design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = direction_lbl))
+                summary_lines <- c(status_line, plot_type_line, obs_line,
+                                   private$.exclusionLines(analysis_info, prepared_data, counts$dropped, panels$is_split),
+                                   private$.approachLine(analysis_info), design_line)
+                private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
+            },
+
+            # library-audit 2026-12-29 jjstatsplot [LOW] DONE: .run() only orders the steps. The checks that
+            #   can refuse the run come before .startRun(), everything that writes a result after it.
             .run = function() {
 
                 # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
@@ -1210,46 +1727,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # If no variables selected, show initial message
                 if (is.null(analysis_info)) {
                     private$.startRun()
-
-                    todo <- paste0(
-                        "<div style='padding: 20px; background-color: rgba(88, 88, 88, 0.06); border-radius: 8px; color: inherit;'>",
-                        "<h3 style='color: #1976d2; margin-top: 0;'>", .("Welcome to Automatic Plot Selection"), "</h3>",
-                        "<p style='font-size: 14px;'>", .("This tool automatically selects the most appropriate statistical visualization based on your variable types."), "</p>",
-                        "<h4 style='color: inherit;'>", .("Getting Started:"), "</h4>",
-                        "<ol style='font-size: 13px;'>",
-                        "<li>", .("Select a <strong>Dependent Variable</strong> (y-axis, outcome)"), "</li>",
-                        "<li>", .("Select a <strong>Grouping Variable</strong> (x-axis, comparison groups)"), "</li>",
-                        "<li>", .("Configure <strong>Study Design</strong> and <strong>Statistical Approach</strong>"), "</li>",
-                        "</ol>",
-                        "<p style='font-size: 12px; color: inherit;'><em>", .("Powered by ggstatsplot and ggalluvial packages. Please cite jamovi and these packages."), "</em></p>",
-                        "</div>"
-                    )
-
-                    self$results$todo$setVisible(TRUE)
-                    self$results$todo$setContent(todo)
-
+                    private$.showWelcome()
                     return()
-
                 }
                 
-                # Surface any missing optional packages through the notices output. .init writes
-                # install guidance to ExplanationMessage for the no-variable case, but .run
-                # overwrites ExplanationMessage once variables are selected, so route the guidance
-                # to the (reset-at-top-of-run) notices output where it survives.
-                missing_packages <- private$.getMissingPackages()
-                if (length(missing_packages) > 0) {
-                    install_cmd <- paste0("install.packages(c('", paste(missing_packages, collapse = "', '"), "'))")
-                    private$.addNotice(
-                        'WARNING',
-                        .("Optional Packages Missing"),
-                        paste(
-                            .fmt(.("Optional packages are not installed: {pkgs}."), pkgs = paste(missing_packages, collapse = ', ')),
-                            paste0(" - ", .fmt(.("Install with: {cmd}"), cmd = install_cmd)),
-                            paste0(" - ", .("Basic functionality still works; some plot types may fall back to simpler visualizations.")),
-                            sep = "\n"
-                        )
-                    )
-                }
+                private$.noticeMissingPackages()
 
                 # Enhanced data validation with context
                 if (nrow(self$data) == 0) {
@@ -1284,466 +1766,47 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     private$.plotTypeLabel(analysis_info$plot_type)
                 )
 
-                if (validation_ok) {
-                    # Add success summary at the end.
-                    #
-                    # n_used must count rows the STATISTICS can use, not rows in the
-                    # frame. With `Exclude missing values` off (the default) missing
-                    # values are left in place and ggstatsplot drops them itself, so
-                    # nrow() over-reported N: 180 rows with 155 usable outcomes was
-                    # announced as "Observations used: 180 of 180".
-                    n_total <- nrow(self$data)
-                    .an_vars <- Filter(Negate(is.null), list(
-                        analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar))
-                    .an_vars <- intersect(unlist(.an_vars), names(prepared_data$data))
-                    n_used <- if (length(.an_vars))
-                        sum(stats::complete.cases(prepared_data$data[, .an_vars, drop = FALSE]))
-                    else nrow(prepared_data$data)
-                    n_dropped_na <- if (isTRUE(prepared_data$sampled) || isTRUE(prepared_data$reshaped_wide))
-                        (nrow(prepared_data$data) - n_used) + (if (!is.null(prepared_data$dropped)) prepared_data$dropped else 0L)
-                    else
-                        max(0L, n_total - n_used)
+                if (!validation_ok)
+                    return(invisible(NULL))
 
-                    # Random subsampling changes the statistics, not just the
-                    # picture. "Observations used: 5,000 of 30,000" reads like
-                    # missing-data exclusion; the explanation that the reduction was
-                    # a deliberate random draw went to message(), i.e. the R
-                    # console, which a jamovi user never sees.
-                    #
-                    # It matters because every p-value below is computed on the
-                    # subsample. Measured over 300 replicates at d = 0.05 with
-                    # n = 30,000: full-data power 99.7% (median p ~ 0.0000) against
-                    # 45.3% on the 5,000-row draw (median p = 0.0716). The same
-                    # data goes from a near-certain detection to a coin flip.
-                    # A comparison needs at least two groups. With one, every
-                    # "difference" is vacuous, yet the run reported success.
-                    .dv <- analysis_info$dep_var
-                    .gv <- analysis_info$group_var
-                    .dg_vars <- intersect(c(.dv, .gv), names(prepared_data$data))
-                    .cc_dg <- if (length(.dg_vars))
-                        stats::complete.cases(prepared_data$data[, .dg_vars, drop = FALSE])
-                    else rep(TRUE, nrow(prepared_data$data))
+                counts <- private$.countUsedRows(analysis_info, prepared_data)
+                private$.requireVariation(analysis_info, prepared_data, counts$complete)
+                panels <- private$.checkSplitPanels(analysis_info, prepared_data, counts$complete)
+                if (panels$is_split)
+                    counts$used <- panels$used
+                private$.noticeSubsample(prepared_data, panels$is_split, counts$used, counts$total)
 
-                    if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
-                        time_columns <- if (isTRUE(prepared_data$reshaped_wide)) {
-                            prepared_data$tp_cols
-                        } else {
-                            .dg_vars
-                        }
-                        .all_tp_vals <- unlist(lapply(time_columns, function(col) {
-                            as.character(prepared_data$data[[col]][.cc_dg])
-                        }), use.names = FALSE)
-                        .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
-                        if (length(unique(.all_tp_vals)) < 2) {
-                            jmvcore::reject(.fmt(
-                                .("'{var}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."),
-                                var = .dv
-                            ))
-                        }
-                    } else if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
-                        .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
-                        if (.n_grp < 2) {
-                            jmvcore::reject(.fmt(
-                                .("'{var}' has a single level with complete observations, so there is nothing to compare against. Choose a grouping variable with at least two levels."),
-                                var = .gv
-                            ))
-                        }
-                    }
+                # Build the figure here, once: its statistics are quoted in the
+                # result sentence and checked for silent failure; the renderer
+                # reuses it.
+                private$.checkpoint()
+                plot <- private$.generatePlot(analysis_info, prepared_data)
+                private$.cached_plot <- plot
+                private$.cached_prepared <- prepared_data
+                stats <- private$.extractStats(plot)
 
-                    # A grouping variable with (almost) one level per row is an
-                    # identifier, not a grouping. ggstatsplot would still run its
-                    # k(k-1)/2 pairwise tests (25 s for 200 levels here) and then die
-                    # with "not enough observations", so stop before drawing.
-                    .cat_var <- if (isTRUE(prepared_data$reshaped_wide)) {
-                        NULL
-                    } else if (analysis_info$group_type == "factor") {
-                        .gv
-                    } else if (identical(analysis_info$plot_type, "independent_continuous_factor")) {
-                        .dv
-                    } else {
-                        NULL
-                    }
-                    if (!is.null(.cat_var) && .cat_var %in% names(prepared_data$data)) {
-                        .lv <- length(unique(stats::na.omit(prepared_data$data[[.cat_var]])))
-                        .nn <- sum(!is.na(prepared_data$data[[.cat_var]]))
-                        if (.lv > 20 && .lv > .nn / 2) {
-                            jmvcore::reject(.fmt(
-                                .("'{var}' has {nLevels} levels for {nObs} observations - about one level per row - so it looks like an identifier, not a grouping variable. Choose a variable with a few groups."),
-                                var = .cat_var, nLevels = .lv, nObs = .nn
-                            ))
-                        } else if (.lv > 20) {
-                            # module audit 2026-12-07 [LOW]: the bar chart and the alluvial diagram
-                            # run no pairwise tests; only the group-comparison plots do.
-                            .many_msg <- if (analysis_info$plot_type %in% c("independent_factor_factor", "repeated_factor_factor"))
-                                .fmt(.("'{var}' has {nLevels} levels, which spreads the counts thinly across the table and crowds the figure; consider collapsing levels."),
-                                     var = .cat_var, nLevels = .lv)
-                            else
-                                .fmt(.("'{var}' has {nLevels} levels. The comparison runs {nTests} pairwise tests, which is slow and crowds the figure; consider collapsing levels."),
-                                     var = .cat_var, nLevels = .lv, nTests = .lv * (.lv - 1) / 2)
-                            private$.addNotice('STRONG_WARNING', .("Many groups"), .many_msg)
-                        }
-                    }
+                private$.startRun()
+                self$results$todo$setVisible(FALSE)
+                if (!is.null(explanation))
+                    self$results$ExplanationMessage$setContent(explanation)
 
-                    # Plot selection infers the variable TYPE from the data, so a
-                    # constant numeric outcome (one unique value) is read as a
-                    # factor and the whole analysis silently switches from a
-                    # continuous comparison to a categorical one.
-                    if (!identical(analysis_info$plot_type, "repeated_factor_factor") &&
-                        !is.null(.dv) && .dv %in% names(prepared_data$data)) {
-                        .vals <- prepared_data$data[[.dv]][.cc_dg]
-                        if (length(.vals) > 0 && length(unique(.vals)) < 2) {
-                            jmvcore::reject(.fmt(
-                                .("'{var}' takes a single value, so it cannot be compared across groups. Choose an outcome that varies."),
-                                var = .dv
-                            ))
-                        }
-                    }
-
-                    # Split panels are drawn one level at a time; a level with fewer
-                    # than two complete rows cannot be plotted and would otherwise
-                    # vanish from the panel grid without a word (the render path
-                    # cannot post notices).
-                    .sv <- analysis_info$grvar
-                    .is_split <- !is.null(.sv) && .sv %in% names(prepared_data$data)
-                    .viable_panels <- character(0)
-                    .degenerate_panels <- character(0)
-                    split_subjects <- NULL
-                    if (.is_split) {
-                        .per_level <- prepared_data$split_panel_counts
-                        .thin <- names(.per_level)[.per_level < 2L]
-                        .viable_panels <- names(.per_level)[.per_level >= 2L]
-                        n_used <- sum(.per_level[.viable_panels])
-                        if (length(.viable_panels) == 0) {
-                            jmvcore::reject(.fmt(
-                                .("Every level of '{var}' has fewer than 2 complete observations, so a split analysis cannot be computed. Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."),
-                                var = .sv
-                            ))
-                        } else if (length(.thin) > 0) {
-                            private$.addNotice(
-                                'STRONG_WARNING',
-                                .("Split panel(s) omitted"),
-                                .fmt(
-                                    .("Level(s) {levels} of '{var}' have fewer than 2 complete observations, so no panel is drawn for them. The remaining panels are shown."),
-                                    levels = paste(sQuote(.thin, FALSE), collapse = ', '),
-                                    var = .sv
-                                )
-                            )
-                        }
-                        if (!is.null(prepared_data$subject_id) &&
-                            prepared_data$subject_id %in% names(prepared_data$data)) {
-                            in_eligible_panel <- prepared_data$data[[.sv]] %in% .viable_panels
-                            split_subjects <- length(unique(prepared_data$data[[prepared_data$subject_id]][in_eligible_panel]))
-                        }
-                        for (.vp in .viable_panels) {
-                            .vp_mask <- .cc_dg & (as.character(prepared_data$data[[.sv]]) %in% .vp)
-                            if (identical(analysis_info$plot_type, "repeated_factor_continuous") &&
-                                !is.null(prepared_data$subject_id) &&
-                                prepared_data$subject_id %in% names(prepared_data$data)) {
-                                .n_subj_vp <- length(unique(prepared_data$data[[prepared_data$subject_id]][.vp_mask]))
-                                if (.n_subj_vp < 3L ||
-                                    length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
-                                    length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
-                                    .degenerate_panels <- c(.degenerate_panels, .vp)
-                                }
-                            } else if (length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
-                                length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
-                                .degenerate_panels <- c(.degenerate_panels, .vp)
-                            }
-                        }
-                    }
-
-                    if (isTRUE(prepared_data$sampled)) {
-                        private$.addNotice(
-                            'STRONG_WARNING',
-                            .("Statistics computed on a random subsample"),
-                            paste(
-                                if (.is_split) .fmt(
-                                    .("Random subsampling retained {nDrawn} prepared records for plotting speed. The split panels and any tests use this draw."),
-                                    nDrawn = base::format(nrow(prepared_data$data), big.mark = ',')
-                                ) else .fmt(
-                                    .("Only {nUsed} of {nTotal} rows were analyzed. The rows were drawn at RANDOM for plotting speed - they were not excluded for missing data."),
-                                    nUsed = base::format(n_used, big.mark = ','),
-                                    nTotal = base::format(n_total, big.mark = ',')
-                                ),
-                                paste0(" - ", .("Every p-value, effect size and confidence interval below describes this subsample, not your full dataset.")),
-                                paste0(" - ", .("Discarding rows lowers power, so a real effect is more likely to be missed.")),
-                                paste0(" - ", .fmt(.("Turn off 'Sample large datasets' to analyze all {nTotal} rows before reporting any result."), nTotal = base::format(n_total, big.mark = ','))),
-                                paste0(" - ", .fmt(.("Seed {seed} was used, so the same draw repeats until you change it."), seed = self$options$seed)),
-                                sep = "\n"
-                            )
-                        )
-                    }
-
-                    # Do not claim success alongside a blocking ERROR - a panel that
-                    # says "completed successfully" under "there is nothing to
-                    # compare against" is exactly the contradiction being removed.
-                    # Build the figure here, once: its statistics are quoted in the
-                    # result sentence and checked for silent failure; the renderer
-                    # reuses it.
-                    private$.checkpoint()
-                    plot <- private$.generatePlot(analysis_info, prepared_data)
-                    private$.cached_plot <- plot
-                    private$.cached_prepared <- prepared_data
-                    stats <- private$.extractStats(plot)
-
-                    private$.startRun()
-                    self$results$todo$setVisible(FALSE)
-                    if (!is.null(explanation))
-                        self$results$ExplanationMessage$setContent(explanation)
-
-                    has_test <- analysis_info$plot_type %in% c(
-                        "independent_factor_continuous", "independent_continuous_continuous",
-                        "independent_factor_factor", "independent_continuous_factor",
-                        "repeated_factor_continuous")
-                    approach <- switch(analysis_info$distribution,
-                        p = "parametric", np = "nonparametric", r = "robust", bf = "Bayesian",
-                        analysis_info$distribution)
-                    scatter <- identical(analysis_info$plot_type, "independent_continuous_continuous")
-                    boundary <- prepared_data$pearson$boundary
-                    boundary_note <- ""
-                    if (length(boundary)) {
-                        boundary_note <- if (.is_split)
-                            .fmt(.("The variables are perfectly or nearly perfectly aligned in {panels}. The correlation test and its interval are unavailable there. Check for duplicate measurements or a change of units."),
-                                 panels = paste(sQuote(boundary, FALSE), collapse = ", "))
-                        else
-                            .("The variables are perfectly or nearly perfectly aligned. The correlation test and its interval are unavailable. Check for duplicate measurements or a change of units.")
-                        private$.addNotice("STRONG_WARNING", .("Perfect linear alignment"), boundary_note)
-                    }
-                    robust_scatter <- scatter && identical(analysis_info$distribution, "r")
-                    if (robust_scatter && any(vapply(stats, function(st) {
-                        isTRUE(abs(st$sd$estimate[1L]) >= 1 - 1e-15)
-                    }, logical(1L)))) {
-                        private$.addNotice("STRONG_WARNING", .("Perfect Winsorized alignment"),
-                            .("The approximate t-test p-value can be unreliable when the Winsorized values align perfectly, especially with small samples or many ties. Inspect the original pairs before drawing conclusions."))
-                    }
-                    if (scatter && (!length(stats) || length(stats) < length(.viable_panels))) {
-                        if (length(.viable_panels)) {
-                            reported <- vapply(stats, function(st) {
-                                as.character(st$sd$panel.level[1L] %||% st$label %||% "")
-                            }, character(1L))
-                            if (all(reported %in% .viable_panels))
-                                .degenerate_panels <- setdiff(.viable_panels, reported)
-                            .degenerate_panels <- setdiff(.degenerate_panels, boundary)
-                        }
-                        detail <- if (length(.degenerate_panels))
-                            .fmt(.("A correlation could not be estimated for split panel(s) {panels}."),
-                                 panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "))
-                        else .("A correlation could not be estimated for the selected data.")
-                        guidance <- if (robust_scatter)
-                            .("Check for at least three complete pairs and make sure both variables retain variation after Winsorization.")
-                        else
-                            .("Check for at least three complete pairs and variation in both variables.")
-                        if (!length(boundary) || length(.degenerate_panels))
-                            private$.addNotice("STRONG_WARNING",
-                                if (length(stats)) .("Split panel statistics incomplete")
-                                else .("Statistics could not be computed"), paste(detail, guidance))
-                    } else if (has_test && length(stats) == 0) {
-                        private$.addNotice(
-                            'STRONG_WARNING',
-                            .("Statistics could not be computed"),
-                            .fmt(
-                                .("The {approach} test failed for this comparison, so the figure is shown without a test result. Choose another statistical approach or check the data."),
-                                approach = approach
-                            )
-                        )
-                    } else if (has_test && !is.null(.sv) &&
-                               (length(stats) < length(.viable_panels) || length(.degenerate_panels) > 0)) {
-                        .split_msg <- if (length(.degenerate_panels) > 0) {
-                            .fmt(
-                                .("Statistics could not be computed for level(s) {panels} of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
-                                panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "),
-                                var = .sv,
-                                approach = approach
-                            )
-                        } else {
-                            .fmt(
-                                .("Statistics could not be computed for level(s) one or more split panels of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
-                                var = .sv,
-                                approach = approach
-                            )
-                        }
-                        private$.addNotice(
-                            'STRONG_WARNING',
-                            .("Split panel statistics incomplete"),
-                            .split_msg
-                        )
-                    }
-                    if (self$options$showSummary) {
-                        contrast <- NULL
-                        if (analysis_info$plot_type %in% c("independent_factor_continuous",
-                                                           "independent_continuous_factor",
-                                                           "repeated_factor_continuous")) {
-                            rev_roles <- identical(analysis_info$plot_type, "independent_continuous_factor")
-                            cat_col <- if (rev_roles) .dv else .gv
-                            num_col <- if (rev_roles) .gv else .dv
-                            if (!is.null(cat_col) && cat_col %in% names(prepared_data$data)) {
-                                lv <- levels(droplevels(factor(prepared_data$data[[cat_col]][.cc_dg])))
-                                if (length(lv) == 2L) contrast <- list(lv = lv, y = num_col)
-                            }
-                        }
-                        self$results$summary$setContent(
-                            private$.buildSummary(stats, has_test, approach, analysis_info,
-                                                  omitted_panels = .degenerate_panels, contrast = contrast,
-                                                  boundary_note = boundary_note))
-                    }
-                    if (has_test && length(stats) >= 2L) {
-                        .raw_p <- vapply(stats, function(st) {
-                            if (!is.null(st$sd[["bf10"]]) && any(is.finite(suppressWarnings(as.numeric(st$sd[["bf10"]]))))) {
-                                return(NA_real_)
-                            }
-                            pv <- suppressWarnings(as.numeric(st$sd[["p.value"]][1]))
-                            if (length(pv) == 1L && is.finite(pv)) pv else NA_real_
-                        }, numeric(1))
-                        .valid_idx <- which(is.finite(.raw_p))
-                        if (length(.valid_idx) >= 2L) {
-                            .p_holm <- stats::p.adjust(.raw_p[.valid_idx], method = "holm")
-                            .p_bh   <- stats::p.adjust(.raw_p[.valid_idx], method = "BH")
-                            .fmt_p <- private$.pText
-                            .parts  <- vapply(seq_along(.valid_idx), function(j) {
-                                idx <- .valid_idx[j]
-                                lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label)) stats[[idx]]$label else .fmt(.("Panel {idx}"), idx = idx)
-                                sprintf("%s (p_Holm %s, p_FDR %s)", lbl, .fmt_p(.p_holm[j]), .fmt_p(.p_bh[j]))
-                            }, character(1))
-                            .adj_summary <- paste(.parts, collapse = "; ")
-                            private$.addNotice(
-                                'INFO',
-                                .("Multi-panel multiplicity adjustment"),
-                                .fmt(
-                                    .("Across {n} split panels, Holm-Bonferroni and Benjamini-Hochberg FDR adjusted p-values are: {summary}."),
-                                    n = length(.valid_idx),
-                                    summary = .adj_summary
-                                )
-                            )
-                        }
-                    }
-
-                    # The alluvial diagrams DRAW missing values as an 'NA' stratum;
-                    # every other plot type drops them.
-                    # module audit 2026-12-07 [LOW]: every former `blocking` site calls reject(),
-                    # which throws, so the "see the error(s) above" status was unreachable.
-                    status_line <- if (length(boundary) && !length(stats))
-                        .("Only the descriptive scatter plot is available.")
-                    else
-                        .("Analysis completed successfully.")
-                    plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = private$.plotTypeLabel(analysis_info$plot_type)))
-                    n_used_fmt <- base::format(n_used, big.mark = ',')
-                    n_total_fmt <- base::format(n_total, big.mark = ',')
-                    has_subj <- !is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects)
-                    is_sampled <- isTRUE(prepared_data$sampled)
-                    obs_text <- if (isTRUE(prepared_data$reshaped_wide)) {
-                        # module audit 2026-12-07 [LOW]: n_used counts subjects (wide rows) while
-                        # nrow(self$data) counts long-format rows; compare subjects with subjects.
-                        n_subj_total <- prepared_data$n_subjects_total %||% (n_used + n_dropped_na)
-                        .fmt(
-                            if (.is_split)
-                                .("Subjects with complete histories in eligible split panels: {nUsed} of {nSubj} (long-format data, {nRows} rows)")
-                            else if (is_sampled)
-                                .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject) (RANDOM SUBSAMPLE - see warning above)")
-                            else
-                                .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject)"),
-                            nUsed = n_used_fmt, nSubj = base::format(n_subj_total, big.mark = ','),
-                            nRows = n_total_fmt
-                        )
-                    } else if (!is.null(split_subjects)) {
-                        .fmt(
-                            .("Complete observations in eligible split panels: {nUsed} of {nTotal} ({nSubj} subjects)"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = split_subjects
-                        )
-                    } else if (.is_split) {
-                        .fmt(
-                            .("Complete observations in eligible split panels: {nUsed} of {nTotal}"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt
-                        )
-                    } else if (has_subj && is_sampled) {
-                        .fmt(
-                            .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects) (RANDOM SUBSAMPLE - see warning above)"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
-                        )
-                    } else if (has_subj) {
-                        .fmt(
-                            .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects)"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
-                        )
-                    } else if (is_sampled) {
-                        .fmt(
-                            .("Observations used: {nUsed} of {nTotal} (RANDOM SUBSAMPLE - see warning above)"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt
-                        )
-                    } else {
-                        .fmt(
-                            .("Observations used: {nUsed} of {nTotal}"),
-                            nUsed = n_used_fmt, nTotal = n_total_fmt
-                        )
-                    }
-                    obs_line <- paste0(" - ", obs_text)
-                    n_incomplete_rows <- if (is.null(prepared_data$n_incomplete_rows)) 0L else prepared_data$n_incomplete_rows
-                    incomplete_line <- if (n_incomplete_rows > 0) {
-                        paste0(" - ", .fmt(
-                            .("{nRows} complete row(s) from {nSubj} subject(s) without an observation at every condition were excluded from the paired comparison."),
-                            nRows = base::format(n_incomplete_rows, big.mark = ','),
-                            nSubj = base::format(prepared_data$n_incomplete_subjects, big.mark = ',')
-                        ))
-                    } else NULL
-                    n_dropped_na <- max(0L, n_dropped_na - n_incomplete_rows)
-                    na_line <- if (n_dropped_na > 0) {
-                        n_drop_fmt <- base::format(n_dropped_na, big.mark = ',')
-                        if (isTRUE(prepared_data$reshaped_wide)) {
-                            # release review 2026-12-06 [LOW]: long-format (Subject ID) data is reshaped
-                            #   to one row per complete subject, so no 'NA' stratum is drawn and 'Exclude
-                            #   missing values' changes nothing; the count here is of subjects left out.
-                            paste0(" - ", .fmt(
-                                .("{nDropped} subject(s) without a complete record at every timepoint are left out of the diagram."),
-                                nDropped = n_drop_fmt
-                            ))
-                        } else if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
-                            paste0(" - ", .fmt(
-                                if (.is_split)
-                                    .("{nDropped} row(s) carried a missing value. Eligible split panels can show missing outcomes as an 'NA' stratum (enable 'Exclude missing values' to drop them).")
-                                else
-                                    .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
-                                nDropped = n_drop_fmt
-                            ))
-                        } else {
-                            paste0(" - ", .fmt(
-                                .("{nDropped} row(s) carried a missing value in the analyzed variables and are omitted from the statistics."),
-                                nDropped = n_drop_fmt
-                            ))
-                        }
-                    } else {
-                        NULL
-                    }
-                    # release review 2026-12-06 [LOW]: the summary printed option codes
-                    #   ("Statistical approach: np", "Study design: independent"); show the labels.
-                    approach_lbl <- switch(analysis_info$distribution,
-                        p = .("Parametric"), np = .("Nonparametric"), r = .("Robust"), bf = .("Bayesian"),
-                        analysis_info$distribution)
-                    direction_lbl <- switch(analysis_info$direction,
-                        independent = .("Independent (Between-Subjects)"),
-                        repeated = .("Repeated Measures (Within-Subjects)"),
-                        analysis_info$direction)
-                    approach_line <- paste0(" - ", if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
-                        .("Statistical approach: not applicable (categorical comparison)")
-                    } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
-                        if (identical(analysis_info$distribution, "bf")) {
-                            .("Statistical approach: Bayesian contingency table")
-                        } else if (isTRUE(private$.sparseFisher)) {
-                            # release review 2026-12-06 [LOW]: a sparse 2x2 chart reports Fisher's exact
-                            #   test (.plotBarStats), so the summary must not name the chi-squared test
-                            .("Statistical approach: Fisher's exact test (sparse 2 \u00d7 2 table)")
-                        } else if (private$.fisherMixed()) {
-                            .fmt(.("Statistical approach: Fisher's exact test in split panel(s) {panels} (sparse 2 \u00d7 2 table); Pearson Chi-square in the others"),
-                                 panels = paste(sQuote(private$.fisherPanels, FALSE), collapse = ", "))
-                        } else {
-                            .("Statistical approach: not applicable (Pearson Chi-square)")
-                        }
-                    } else {
-                        .fmt(.("Statistical approach: {approach}"), approach = approach_lbl)
-                    })
-                    design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = direction_lbl))
-                    summary_lines <- c(status_line, plot_type_line, obs_line, na_line, incomplete_line, approach_line, design_line)
-                    private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
-                }
-
+                has_test <- analysis_info$plot_type %in% c(
+                    "independent_factor_continuous", "independent_continuous_continuous",
+                    "independent_factor_factor", "independent_continuous_factor",
+                    "repeated_factor_continuous")
+                approach <- switch(analysis_info$distribution,
+                    p = "parametric", np = "nonparametric", r = "robust", bf = "Bayesian",
+                    analysis_info$distribution)
+                gaps <- private$.noticeMissingStats(stats, analysis_info, prepared_data, panels, has_test, approach)
+                if (self$options$showSummary)
+                    self$results$summary$setContent(
+                        private$.buildSummary(stats, has_test, approach, analysis_info,
+                                              omitted_panels = gaps$degenerate,
+                                              contrast = private$.effectContrast(analysis_info, prepared_data, counts$complete),
+                                              boundary_note = gaps$boundary_note))
+                if (has_test && length(stats) >= 2L)
+                    private$.noticeMultiplicity(stats)
+                private$.noticeRunSummary(analysis_info, prepared_data, stats, counts, panels)
             },
             
             # Fallback plot using basic ggplot2 when all else fails

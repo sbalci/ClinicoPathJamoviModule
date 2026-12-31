@@ -33,15 +33,11 @@ children:
     label: Statistical Analysis
     collapsed: true
     children:
-      - type: Label
-        label: Test Method
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: typestatistics
+          - type: ComboBox
+            name: typestatistics
       - type: Label
         label: Statistical Options
         fitToGrid: true
@@ -96,15 +92,6 @@ children:
             children:
               - type: CheckBox
                 name: centralityplotting
-              # Moved here from "Plot Display > Reference Lines". Sitting in a
-              # different collapse box from centralitytype, it read as a second,
-              # competing mean/median selector; it is not one - only its "none"
-              # level does anything, and .prepareOptions() warns when the two
-              # disagree. Adjacent and in resolution order, the redundancy is at
-              # least visible.
-              - type: ComboBox
-                name: centralityparameter
-                enable: (centralityplotting)
               - type: ComboBox
                 name: centralitytype
                 enable: (centralityplotting)
@@ -165,13 +152,9 @@ children:
               - type: TextBox
                 name: plotheight
                 format: number
-      - type: Label
-        label: Reproducibility
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: TextBox
-                name: seed
-                format: number
+          - type: TextBox
+            name: seed
+            format: number

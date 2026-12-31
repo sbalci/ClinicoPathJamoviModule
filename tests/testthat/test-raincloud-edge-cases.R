@@ -324,8 +324,7 @@ test_that("raincloud warns instead of erroring on a near-continuous grouping var
   )
 
   expect_true(inherits(result, "raincloudResults"))
-  expect_true(grepl("near-continuous grouping variable",
-                    result$todo$content, fixed = TRUE))
+  expect_match(.native_notice_text(result), "near-continuous grouping variable", fixed = TRUE)
 })
 
 # ═══════════════════════════════════════════════════════════
@@ -441,7 +440,7 @@ test_that("raincloud warns when the facet variable is also the group variable", 
 
   # Faceting by the grouping variable puts exactly one group in each panel, so
   # the groups can no longer be compared side by side. jamovi analyses report
-  # this in an Html result item, not as an R condition, so this used to be
+  # this as a notice, not as an R condition, so this used to be
   # tested with expect_condition() and could never pass.
   result <- raincloud(
     data = raincloud_test,
@@ -451,12 +450,12 @@ test_that("raincloud warns when the facet variable is also the group variable", 
   )
 
   expect_true(inherits(result, "raincloudResults"))
-  expect_true(grepl("faceting variable is the same as the grouping variable",
-                    result$todo$content, fixed = TRUE))
+  notices <- .native_notice_text(result)
+  expect_match(notices, "faceting variable is the same as the grouping variable", fixed = TRUE)
   # The variable must be listed once, not once per role.
   expect_equal(
     lengths(regmatches(result$todo$content,
-                       gregexpr("treatment_group: 0 missing", result$todo$content))),
+                       gregexpr("treatment_group (0)", result$todo$content, fixed = TRUE))),
     1L
   )
 })

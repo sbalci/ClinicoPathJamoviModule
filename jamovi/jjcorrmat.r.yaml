@@ -78,7 +78,7 @@ items:
       height: 450
       renderFun: .plot
       requiresData: true
-      visible: true
+      visible: (length(grvar) == 0)
 
     - name: table
       title: Correlation Table

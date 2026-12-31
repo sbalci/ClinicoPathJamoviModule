@@ -58,7 +58,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Clear tabular and narrative outputs. Called only once nothing can refuse the run any more.
         .clearOutputs = function() {
-            .deleteTableRows(self$results$table)
+            private$.layoutTable()
             self$results$table$setNote("seed", NULL)
             self$results$table$setNote("padj", NULL)
             # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
@@ -67,6 +67,32 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$summary$setContent("<div></div>")
             self$results$assumptions$setContent("<div></div>")
             self$results$about$setContent("<div></div>")
+        },
+
+        # Groups the table has rows for: factor levels in level order (also the unused ones, .init()
+        # sees no rows), otherwise the values in order of appearance. NULL without Split By.
+        .groupLevels = function() {
+            if (is.null(self$options$grvar)) return(NULL)
+            x <- self$data[[private$.resolveName(self$options$grvar)]]
+            lv <- if (is.factor(x)) levels(x) else as.character(unique(x))
+            lv[!is.na(lv)]
+        },
+
+        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per pair of variables and group,
+        #   laid out in .init() and filled in .run() with setRow() (guide section 6)
+        .layoutTable = function() {
+            vars <- unique(self$options$dep)
+            labels <- list()
+            if (length(vars) >= 2L) {
+                pairs <- utils::combn(vars, 2L)
+                groups <- if (is.null(self$options$grvar)) "All" else private$.groupLevels()
+                for (g in groups) for (i in seq_len(ncol(pairs)))
+                    labels[[length(labels) + 1L]] <- list(var1 = .safeCellText(pairs[1L, i]),
+                                                          var2 = .safeCellText(pairs[2L, i]),
+                                                          group = .safeCellText(g))
+            }
+            .layoutRows(self$results$table, seq_along(labels), labels)
+            labels
         },
 
         .addWarning = function(type, message) {
@@ -118,9 +144,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # init ----
         .init = function() {
-            # Hide the pooled chart when Split By (grvar) is active so only the
-            # grouped chart (plot2) is shown, matching the per-group table.
-            self$results$plot$setVisible(is.null(self$options$grvar))
+            private$.layoutTable()
 
             # Show welcome message when no variables or insufficient variables are selected
             if (is.null(self$options$dep) || length(self$options$dep) < 2) {
@@ -800,7 +824,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("Each Bayes factor describes evidence within its group. A conclusion that correlations differ requires a direct between-group contrast.")
                     else
                         .("Each p-value tests the correlation within its group. A difference in statistical significance can occur even when the correlations are equal. A conclusion that correlations differ requires a direct between-group contrast."),
-                    "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."),
+                    "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cutoffs."),
                     "<br>\u2022 ", .("Remember that correlation does not imply causation."), "</p>"))
                 return()
             }
@@ -916,7 +940,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     .("\u2022 No correlations reached the chosen threshold. A non-significant result does not show that the variables are unrelated; report the coefficients with their intervals.")
                 },
-                "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."),
+                "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cutoffs."),
                 "<br>\u2022 ", .("Remember that correlation does not imply causation."),
                 "<br>\u2022 ", .("Consider potential confounding variables in your analysis."),
                 if (partial_on) {
@@ -970,9 +994,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         options_data <- private$.prepareOptions()
     }
 
-    # Keep pooled chart hidden whenever a grouping variable is active
-    self$results$plot$setVisible(is.null(self$options$grvar))
-
     # Initial Message ----
     if (!configured) {
 
@@ -1005,7 +1026,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         if (length(private$.winsor_collapsed) > 0L) {
             private$.addWarning("WARNING", sprintf(
-                .('20%% Winsorization collapsed %s to zero variance (common when at least 80%% of observations share one value, e.g., zero-inflated scores). Correlations involving this variable are undefined under Robust; consider Spearman (Nonparametric) instead.'),
+                .('20%% Winsorization collapsed %s to zero variance (common when at least 80%% of observations share one value, e.g., zero-inflated scores). Correlations involving this variable are undefined for the Winsorized Pearson method; consider Spearman (nonparametric) instead.'),
                 htmltools::htmlEscape(paste(unique(private$.winsor_collapsed), collapse = ", "))))
         }
 
@@ -1027,7 +1048,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
         if (length(private$.pearson_influential) > 0L)
             private$.addWarning("WARNING", .fmt(
-                .("A single observation drives the Pearson correlation of {pairs}: dropping one point changes r by more than 0.2 or leaves a variable with no variation. Inspect those points on the plot, or use the Robust (Winsorized Pearson) or Nonparametric (Spearman) approach, which are far less sensitive to them."),
+                .("A single observation drives the Pearson correlation of {pairs}: dropping one point changes r by more than 0.2 or leaves a variable with no variation. Inspect those points on the plot, or use the Winsorized Pearson (robust) or Spearman (nonparametric) correlation, which are far less sensitive to them."),
                 pairs = show_pairs(private$.pearson_influential)))
         if (length(private$.pearson_curved) > 0L)
             private$.addWarning("WARNING", .fmt(
@@ -1639,7 +1660,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private$.n_valid_pairs <- 0L
     private$.n_partial_pairs <- 0L
 
-    add_rows_for_subset <- function(df, grp_label = "All") {
+    # `first_key`: the row before this group's first one, see .layoutTable()
+    add_rows_for_subset <- function(df, grp_label = "All", first_key = 0L) {
         n_before_sub <- length(private$.winsor_collapsed)
         res <- private$.computeCorrelations(df, options_data)
         if (!is.null(res) && any(res$bayes_boundary)) {
@@ -1683,14 +1705,15 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 if (length(private$.winsor_collapsed) > 0L) {
                     jmvcore::reject(.fmt(
-                        .('20%% Winsorization collapsed {vars} to zero variance (common when at least 80%% of observations share one value), so no robust correlations could be computed. Switch Statistical Approach to Nonparametric (Spearman) instead.'),
+                        .('20%% Winsorization collapsed {vars} to zero variance (common when at least 80%% of observations share one value), so no robust correlations could be computed. Choose Spearman (nonparametric) as the type of statistic instead.'),
                         vars = paste(unique(private$.winsor_collapsed), collapse = ", ")))
                 }
                 jmvcore::reject(.('No correlations could be computed with the selected options. If partial correlations are switched on, check that the variables are not collinear and that complete observations exceed the number of variables (n > p, and effective h > p for robust).'))
             } else {
                 private$.addWarning("WARNING", sprintf(
-                    .('No correlations could be computed for group "%s"; it is omitted from the table.'),
+                    .('No correlations could be computed for group "%s"; its rows are blank.'),
                     htmltools::htmlEscape(as.character(grp_label))))
+                if (!is.null(res)) fill_rows(res, grp_label, first_key)
             }
             return(invisible(NULL))
         }
@@ -1707,10 +1730,14 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         valid <- is.finite(res$r)
         private$.n_valid_pairs <- private$.n_valid_pairs + sum(valid)
         private$.n_partial_pairs <- private$.n_partial_pairs + sum(valid & res$partial)
+        fill_rows(res, grp_label, first_key)
+    }
+
+    fill_rows <- function(res, grp_label, first_key) {
         is_bayes <- identical(options_data$typestatistics, "bayes")
         for (i in seq_len(nrow(res))) {
-            row_key <- table$rowCount + 1L
-            table$addRow(
+            row_key <- first_key + i
+            table$setRow(
                 rowKey = row_key,
                 values = list(
                     var1      = .safeCellText(res$var1[i]),
@@ -1753,11 +1780,16 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .('%d row(s) have no value for the grouping variable and are excluded from the grouped correlation table.'),
                 n_missing_group))
 
-        lvls <- unique(grp_vals[!is.na(grp_vals)])
-        if (is.factor(grp_vals)) lvls <- lvls[order(as.integer(lvls))]
-        for (lvl in lvls) {
-            keep <- !is.na(grp_vals) & grp_vals == lvl
-            add_rows_for_subset(mydata[keep, , drop = FALSE], grp_label = as.character(lvl))
+        lvls <- private$.groupLevels()
+        labels <- private$.layoutTable()
+        n_pairs <- length(labels) %/% max(length(lvls), 1L)   # integer, like the row keys
+        for (k in seq_along(lvls)) {
+            keep <- !is.na(grp_vals) & as.character(grp_vals) == lvls[k]
+            first_key <- (k - 1L) * n_pairs
+            if (any(keep))
+                add_rows_for_subset(mydata[keep, , drop = FALSE], lvls[k], first_key)
+            else for (key in first_key + seq_len(n_pairs))
+                .blankRow(table, key, labels[[key]], "group", .("This group has no usable values."))
         }
     } else {
         add_rows_for_subset(mydata, grp_label = "All")

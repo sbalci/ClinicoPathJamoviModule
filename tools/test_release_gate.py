@@ -1280,3 +1280,78 @@ options:
         text = '\n'.join(rg.FAIL + rg.WARN)
         assert said in text and where in text and 'good' not in text, (check.__name__, text)
 print('round-12 OncoPath checks: ok')
+
+# 2026-12-29 jjstatsplot: `bad` breaks each rule once, `good` does the same job correctly.
+with tempfile.TemporaryDirectory() as m:
+    subprocess.run(['git', 'init', '-q', m], check=True)
+    write(m, 'DESCRIPTION', 'Package: fake\n')
+    for name in ('bad', 'good'):
+        is_bad = name == 'bad'
+        write(m, 'jamovi/%s.a.yaml' % name, '''
+name: %s
+menuGroup: Fake
+options:
+  - {name: pairs, title: Pairs, type: List, options: [%s]}
+  - {name: alpha, title: Hull transparency, type: Number}
+  - {name: size, title: Point size, type: Number}
+''' % (name, '{title: everything, name: everything}, {title: "--- Prism ---", name: separator_prism}' if is_bad
+            else '{title: All pairs, name: everything}, {title: jamovi, name: jamovi}'))
+        write(m, 'jamovi/%s.u.yaml' % name, '''
+children:
+  - type: Label
+    label: %s
+    children:
+      - {type: TextBox, name: alpha}
+%s''' % (('Hull Transparency', '') if is_bad else ('Hull', '      - {type: TextBox, name: size}\n')))
+        write(m, 'jamovi/%s.r.yaml' % name, '''
+items:
+  - {name: plot, title: Plot, type: Image}
+  - name: stats
+    title: Statistics
+    type: Table
+    columns:
+      - {name: mean, title: Mean, type: number%s}
+      - {name: lower, title: Lower, type: number%s}
+      - {name: auc, title: AUC, type: number, format: zto}
+      - {name: aucLower, title: Lower, type: number, format: zto}
+''' % ((', format: zto',) * 2 if is_bad else ('', '')))
+        write(m, 'R/%s.b.R' % name, '''
+%sClass <- R6::R6Class("%sClass", private = list(
+    .init = function() {
+        %s
+    },
+    .run = function() {
+        stats <- self$results$stats
+        %s
+        .renderNativeNotices(self, private$.notes)
+    },
+    .outliers = function(d) {
+        %s
+    }%s
+))
+''' % ((name, name, 'NULL', '''self$results$plot$setVisible(FALSE)
+        for (g in levels(d$group)) {
+            stats$addRow(rowKey = g, values = list(mean = 1))
+        }''', '''items <- paste0("<li><strong>", htmltools::htmlEscape(g), ":</strong> ", n, "</li>")
+        paste0("<div style='background-color: rgba(255, 202, 33, 0.23);'><ul>", items, "</ul></div>")''',
+            ',\n    .long = function() {\n' + '        x <- 1\n' * 360 + '    }') if is_bad else
+           (name, name, '.layoutRows(self$results$stats, private$.levels(), private$.levels())', '''for (g in levels(d$group)) {
+            stats$setRow(rowKey = g, values = list(mean = 1))
+        }''', 'paste0("<p>", .("Outliers are points beyond the whiskers."), "</p>")', '')))
+    for k in range(5):     # five analyses that share a checkbox, one of which calls it something else
+        write(m, 'jamovi/s%d.a.yaml' % k, 'name: s%d\nmenuGroup: Fake\noptions:\n  - {name: originaltheme, title: %s, type: Bool}\n'
+              % (k, 'Original ggstatsplot theme' if k == 4 else 'ggstatsplot theme'))
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    for check, where in ((rg.check_hidden_plots, 'bad (plot)'), (rg.check_raw_choices, 'bad.pairs (everything)'),
+                         (rg.check_divider_choices, 'bad.pairs "--- Prism ---"'), (rg.check_label_repeats_control, 'bad (1)'),
+                         (rg.check_zto_unbounded, 'bad::stats.mean, bad::stats.lower'), (rg.check_html_number_lists, 'bad::.outliers (1)'),
+                         (rg.check_level_rows_in_run, 'bad (stats)'), (rg.check_warning_boxes, 'bad::.outliers (1)'),
+                         (rg.check_shared_option_titles, 'originaltheme ('), (rg.check_method_length, 'bad::.long (')):
+        rg.WARN.clear(); rg.FAIL.clear()
+        check()
+        text = '\n'.join(rg.FAIL + rg.WARN)
+        assert where in text and 'good' not in text and text.startswith('1 shipped' if check is not rg.check_zto_unbounded else '2 shipped'), (check.__name__, text)
+print('round-13 jjstatsplot checks: ok')

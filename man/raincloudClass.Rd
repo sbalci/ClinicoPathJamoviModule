@@ -15,6 +15,7 @@ Raincloud Plot for Distribution Visualization
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-raincloudClass-initialize}{\code{raincloudClass$new()}}
     \item \href{#method-raincloudClass-asSource}{\code{raincloudClass$asSource()}}
     \item \href{#method-raincloudClass-clone}{\code{raincloudClass$clone()}}
   }
@@ -48,9 +49,19 @@ Raincloud Plot for Distribution Visualization
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>raincloudBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-raincloudClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-raincloudClass-initialize}{}}}
+\subsection{\code{raincloudClass$new()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{raincloudClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-raincloudClass-asSource"></a>}}
 \if{latex}{\out{\hypertarget{method-raincloudClass-asSource}{}}}

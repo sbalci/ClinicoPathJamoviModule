@@ -771,11 +771,11 @@ test_that("REV-jjdotplotstats-03: option-inactivity INFO notice fires when confl
   ))
   expect_match(
     val_jdp_strip_html(.native_notice_text(r_inactive)),
-    "Enable 'Statistical results in plot' or 'Assumptions and interpretation'"
+    "Enable 'Statistical results' or 'Assumptions and interpretation'"
   )
   expect_no_match(
     val_jdp_strip_html(.native_notice_text(r_active)),
-    "Enable 'Statistical results in plot' or 'Assumptions and interpretation'"
+    "Enable 'Statistical results' or 'Assumptions and interpretation'"
   )
 })
 
@@ -842,17 +842,17 @@ test_that("RR-jjdotplotstats-01: renderers do not duplicate todo HTML, mutate si
   expect_identical(im2$md5, im2_rev$md5)
 })
 
-test_that("RR-jjdotplotstats-02: live R6 re-runs retain centrality-disagreement WARNING across option cache hits", {
+test_that("RR-jjdotplotstats-02: the centrality checkbox and type decide; an old centralityparameter value changes nothing", {
   d2 <- val_jdp_ka2()
-  opts_live <- ClinicoPath:::jjdotplotstatsOptions$new(
-    dep = "y", group = "g",
-    centralityplotting = TRUE, centralityparameter = "mean", centralitytype = "nonparametric"
-  )
-  ana_live <- ClinicoPath:::jjdotplotstatsClass$new(options = opts_live, data = d2)
-  ana_live$run()
-  expect_match(val_jdp_strip_html(.native_notice_text(ana_live$results)), "two central-tendency settings disagree")
-  ana_live$run()
-  expect_match(val_jdp_strip_html(.native_notice_text(ana_live$results)), "two central-tendency settings disagree")
+  run <- function(param) suppressWarnings(ClinicoPath::jjdotplotstats(
+    data = d2, dep = "y", group = "g",
+    centralityplotting = TRUE, centralityparameter = param, centralitytype = "nonparametric"
+  ))
+  runs <- lapply(c("mean", "median", "none"), run)
+  notices <- vapply(runs, .native_notice_text, "")
+  expect_length(unique(notices), 1L)
+  expect_no_match(notices[1], "central-tendency settings disagree")
+  expect_length(unique(vapply(runs, function(r) val_jdp_render_png(r$plot)$md5, "")), 1L)
 })
 
 test_that("RR-jjdotplotstats-03 & 04: 0-row filter keeps render state/todo and non-finite testvalue renders safely", {

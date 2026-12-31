@@ -136,7 +136,7 @@ testthat::test_that("A2 unavailable pairs remain missing at the actual plot boun
 })
 
 testthat::test_that("A3 exact checkpoint handlers preserve one-shot restart conditions", {
-  specs <- list(c("advancedraincloud", ".plot", ".prepare_analysis_data"),
+  specs <- list(c("advancedraincloud", ".plotSource", ".prepare_analysis_data"),
                 c("jjbarstats", ".createBarPlot", ".checkpoint"),
                 c("jjbarstats", ".plot", ".getCachedData"),
                 c("jjbarstats", ".plot2", ".getCachedData"),
@@ -280,13 +280,16 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
                  ".calculate_effect_size", ".interpret_effect_size", ".generate_change_analysis",
                  ".generate_missing_data_info", ".hasRepeatedSubjects", ".poolingNote", ".format_p_value",
                  # release review 2026-12-06: the fixed rows carry an arm label when the tables split by arm
-                 ".armVar"))
+                 ".armVar",
+                 # library-audit 2026-12-29: refused change analyses are notices; .run() was split into helpers
+                 ".changeNotComputed", ".resetRunState", ".clearResults", ".welcomeHtml"))
     env$private[[name]] <- .audit_a_method("advancedraincloud", name, env)
   env$private$.constants <- list(MAX_GROUPS_FOR_PAIRWISE = 10L, CONFIDENCE_LEVEL = .95)
   env$private$.n_nonfinite <- 0L; env$private$.n_outliers_removed <- 0L
   env$private$.checkpoint_with_progress <- function(...) NULL
   # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: advancedraincloud .renderAnalysisNotes() emits native jmvcore::Notice
-  env$private$.addAnalysisNote <- function(...) NULL
+  noted <- character()
+  env$private$.addAnalysisNote <- function(msg, ...) noted <<- c(noted, msg)
   env$private$.renderAnalysisNotes <- function(...) NULL
   env$.jjPValueNearCutoff <- .audit_a_util(".jjPValueNearCutoff")
   env$.safeCellText <- .audit_a_util(".safeCellText")
@@ -335,7 +338,8 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   # audit 2026-12-21 LOW: the condition is a notice only; no duplicate console message().
   testthat::expect_no_message(
     invalid <- env$private$.generate_change_analysis(paired, "y", "g", "id", "absent", 10))
-  testthat::expect_match(invalid$html, "was not found in the complete data", fixed = TRUE)
+  testthat::expect_match(noted, "was not found in the complete data", fixed = TRUE, all = FALSE)
+  testthat::expect_identical(invalid$html, "<div></div>")
   testthat::expect_true(all(is.na(env$self$results$responseTable$asDF$n)))
   testthat::expect_true(is.na(env$self$results$changeSummaryTable$asDF$mean))
   missing <- df; missing$y[1] <- NA
@@ -379,6 +383,9 @@ testthat::test_that("A6 configured invalid arc inputs raise framework errors", {
   env$self <- new.env(parent = emptyenv())
   env$self$options <- list(source = "s", target = "t", weight = "w", group = NULL,
                            directed = FALSE, aggregateEdges = TRUE, weightMode = "distance")
+  for (phase in c(".readEdgeRows", ".buildEdges", ".combineDuplicates", ".noteLostEdges",
+                  ".checkNetworkSize", ".assignNodeGroups", ".buildGraph", ".noteNetworkShape"))
+    env$private[[phase]] <- .audit_a_method("jjarcdiagram", phase, env)
   prepare <- .audit_a_method("jjarcdiagram", ".prepareNetworkData", env)
   fixtures <- list(empty = data.frame(s = character(), t = character(), w = numeric()),
                    absent = data.frame(z = 1), missing = data.frame(s = NA, t = "b", w = 1),

@@ -713,7 +713,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 preset_message <- private$.presetMessage(
                     .("Publication Ready"),
                     c(
-                        .("Theme: <strong>Original ggstatsplot theme</strong>"),
+                        .("Theme: <strong>ggstatsplot theme</strong>"),
                         .("Results subtitle: <strong>Enabled (shows statistics on plot)</strong>")
                     )
                 )
@@ -908,6 +908,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             .("At least one variable is constant within this group.")
         },
 
+        # html-list: .generateSummary one written sentence per group, for copying into a report
         .generateSummary = function(d, st_all, winsor_collapsed = FALSE) {
             if (!isTRUE(self$options$showSummary)) return(invisible(NULL))
 

@@ -82,15 +82,11 @@ children:
                   - type: ComboBox
                     name: padjustmethod
                     enable: (pairwisecomparisons)
-      - type: Label
-        label: Multiple Endpoint Guidance
-        fitToGrid: true
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
-              - type: ComboBox
-                name: multiEndpointCorrection
+          - type: ComboBox
+            name: multiEndpointCorrection
   - type: CollapseBox
     label: Plot Display and Appearance
     collapsed: true

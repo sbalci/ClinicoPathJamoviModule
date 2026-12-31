@@ -3247,3 +3247,15 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
   only the suggestions that the error does not contain.
 - **Before removing the `notices` item**, search the backend and the tests for `$notices` and `"notices"`, and tell
   script authors in `NEWS.md`: the element they read is gone.
+
+### Round 13 additions (2026-12-29 jjstatsplot [MEDIUM])
+
+- **An amber or red panel is a notice drawn by hand.** It does not matter that the item is called "Clinical Summary" or
+  "Diagnostics". The gate used to look at item names; `check_warning_boxes` (WARN) looks for warning colours in the
+  HTML that a method builds. The reviewed build had 17 such methods, although every analysis already used notices.
+- **Sort each message by its reader.** A problem in the data is a notice. A caveat about one table is a note under
+  that table. Instructions belong in the Interpretation Guide. A summary stays Html without a coloured box.
+- **One message, one notice.** Eight sentences in one panel become up to eight notices, each with its own type; none is
+  repeated in the summary.
+- **A warning about a missing result goes where the result would be.** An untestable comparison keeps its row
+  with a blank p-value and a footnote; hiding the table removes the explanation too.

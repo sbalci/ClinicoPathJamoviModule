@@ -78,10 +78,22 @@ items:
           - color_var
           - size_var
 
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: native Table; explanations are notes, not an Html list
     - name: outliers
       title: Outlier Analysis
-      type: Html
+      type: Table
+      rows: 0
       visible: (outlier_detection)
+      columns:
+          - name: group
+            title: Group
+            type: text
+          - name: n
+            title: N
+            type: integer
+          - name: outliers
+            title: Outliers
+            type: integer
       clearWith:
           - outlier_detection
           - x_var
