@@ -242,15 +242,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     if (identical(e$code, "restart")) stop(e)
                     private$.clearPredictions()
                     # Reported once: the re-raised error is jamovi's error message, so no red banner
-                    # or ERROR notice repeats it (library-audit 2026-10-23 meddecide [LOW]).
-                    private$.renderNotices()
+                    # or ERROR notice repeats it (library-audit 2026-10-23 meddecide [LOW]), and the
+                    # previous run's notices stay with its results.
                     # .cleanData() refuses through jmvcore::reject(), which is a plain
                     # simpleError. Swallowing it made .run() return NORMALLY, so jamovi
                     # never entered its error state and the user saw the refusal box
                     # sitting above nineteen fully-titled, completely blank result rows
                     # - it read as a partial computation rather than a refusal.
-                    # Notices are rendered first (they carry the actionable detail),
-                    # then the condition is re-raised untouched so its class and $code
+                    # The condition is re-raised untouched so its class and $code
                     # survive.
                     stop(e)
                 })

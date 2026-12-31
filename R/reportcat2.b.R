@@ -54,14 +54,14 @@ reportcat2Class <- if (requireNamespace('jmvcore')) R6::R6Class(
         </div>"
                 self$results$todo$setContent(todo)
                 return()
-            } else {
-                # Clear the to-do message if variables are selected.
-                self$results$todo$setContent("")
             }
 
             # Check if the provided data contains any rows.
             if (nrow(self$data) == 0)
                 jmvcore::reject('Data contains no (complete) rows')
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$todo$setContent("")
 
             mydata <- self$data
 

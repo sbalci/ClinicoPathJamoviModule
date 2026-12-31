@@ -62,6 +62,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Notice collection helpers using a single Preformatted (plain-text) output
         # item so notice content stays plain text with no HTML injection surface. ====
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         # Titles/contents arrive .()-wrapped from the call sites in .run(); the
         # severity prefixes are translated in .renderNotices().
@@ -71,12 +72,22 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 title = title,
                 content = content
             )
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
             .renderNativeNotices(self, private$.noticeList)
+        },
+
+        # Show the collected notices and clear the previous cohort, once a run is
+        # accepted or when no variable is chosen.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
+            self$results$text1$setContent(" ")
+            .deleteTableRows(self$results$text2)
+            self$results$reportSentence$setContent("")
+            self$results$interpretation$setContent(" ")
         },
 
         # Normalize factors carrying an explicit NA level (e.g. from addNA() or
@@ -462,15 +473,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
             private$.noticeList <- list()
-            private$.renderNotices()
-            # Clear the previous cohort before any validation can return early.
-            self$results$text1$setContent(" ")
-            .deleteTableRows(self$results$text2)
-            self$results$reportSentence$setContent("")
-            self$results$interpretation$setContent(" ")
+            private$.checking <- TRUE
 
             # Initial check for variables
             if (is.null(self$options$vars) || length(self$options$vars) == 0) {
+                private$.startRun()
                 todo <- paste0(
                     "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; color: inherit;'>",
                     "<h3 style='color: inherit; margin-top: 0;'>", .("Welcome to Variable Tree Analysis"), "</h3>",
@@ -971,7 +978,6 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Pattern Table is gated on Pattern mode (matching .u.yaml enable and .r.yaml visible)
             ptable_active <- use_pattern && isTRUE(self$options$ptable)
-            self$results$text2$setVisible(ptable_active)
             shows_tree_pct <- isTRUE(self$options$pct)
             shows_ptable_pct <- ptable_active
             min_pct_n_eff <- if (shows_tree_pct || shows_ptable_pct) metrics$min_shown_pct_n else 0L
@@ -1469,7 +1475,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                results1,
                                '</div>')
 
-            # Build and populate Pattern Table directly from mydata (Pattern mode only)
+            # Build Pattern Table directly from mydata (Pattern mode only)
             if (ptable_active) {
                 private$.checkpoint()
                 ptable_df <- private$.buildPatternTable(
@@ -1495,8 +1501,14 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     lbl_median = .("median"),
                     lbl_iqr = .("IQR")
                 )
-                private$.populatePatternTable(ptable_df, pctdigits = pctdigits)
             }
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.startRun()
+            self$results$text2$setVisible(ptable_active)
+            if (ptable_active)
+                private$.populatePatternTable(ptable_df, pctdigits = pctdigits)
 
             # Set main content & interpretation conditionally
             if (isTRUE(self$options$showInterpretation)) {

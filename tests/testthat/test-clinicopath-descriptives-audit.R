@@ -1208,7 +1208,7 @@ test_that("outlierdetection mahalanobis_robust and all-methods run without bigut
 # /check-module ClinicoPathDescriptives, 2026-12-18. A titled output that its analysis declines to
 # fill must say why: a heading with nothing under it reads as a broken analysis. The outputs stay
 # in place (hiding them on a failure is review guide rule 5) and carry the reason instead.
-test_that("outputs left unfilled by a stopped or gated analysis say why", {
+test_that("outputs left unfilled by a gated analysis say why, and a refused run writes nothing", {
   skip_if_not(audit_has("benfordClass") && audit_has("chisqposttestClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   notes <- function(table) unname(vapply(table$notes, function(n) n$note, ""))
@@ -1220,7 +1220,7 @@ test_that("outputs left unfilled by a stopped or gated analysis say why", {
   }
   panels <- c("text", "text2", "reportSentence")
 
-  # benford stops on zero and negative values
+  # benford stops on zero and negative values, before it writes anything
   set.seed(3)
   positive <- stats::rlnorm(400, 5, 2)
   failed <- audit_get("benfordClass")$new(
@@ -1230,7 +1230,7 @@ test_that("outputs left unfilled by a stopped or gated analysis say why", {
   stopped <- failed$results
   for (item in panels) {
     expect_true(isTRUE(stopped[[item]]$visible), info = item)
-    expect_match(as.character(stopped[[item]]$content), "Not computed", fixed = TRUE, info = item)
+    expect_identical(as.character(stopped[[item]]$content), "", info = item)
   }
   completed <- run("benford", data.frame(v = positive), var = "v")
   for (item in panels) {
@@ -1545,7 +1545,8 @@ test_that("venn shows requested static help even while waiting for true levels",
   expect_identical(help(pending), help(valid))
   expect_true(all(is.na(pending$summary$asDF$trueCount)))
   expect_null(pending$plotGgvenn$state)
-  expect_identical(help(run("Unknown", explanatory = TRUE, showGlossary = TRUE)), help(valid))
+  # a refused run writes nothing; in jamovi the help of the previous run stays, greyed
+  expect_false(any(nzchar(unlist(help(run("Unknown", explanatory = TRUE, showGlossary = TRUE))))))
   individual <- run(NULL, second = NULL, aboutAnalysis = TRUE, assumptions = TRUE,
                     showGlossary = TRUE)
   expect_identical(help(individual), help(valid))
@@ -2123,9 +2124,11 @@ test_that("agepyramid explains quantile conventions and recovers after identical
   expect_match(b$results$summary$content, "cumulative weight", fixed = TRUE)
   expect_true("< LOD" %in% a$results$dataInfo$asDF$details)
   male <- a$options$option("male")
+  before <- a$results$plot$state
+  expect_false(is.null(before))
   male$value <- "<LOD"
   expect_error(a$run(), "different levels")
-  expect_null(a$results$plot$state)
+  expect_identical(a$results$plot$state, before)
   male$value <- "B"
   a$run()
   expect_equal(a$results$pyramidTable$asDF, run(rep(1, 4))$results$pyramidTable$asDF)
@@ -2189,7 +2192,7 @@ test_that("vartree explains descendant percentages and reference exclusions, the
   level <- b$options$option("percvarLevel")
   level$value <- "missing level"
   expect_error(b$run(), "not present")
-  expect_equal(b$results$text2$rowCount, 0L)
+  expect_equal(sum(b$results$text2$asDF$n), 5)   # the previous tree stays
   level$value <- "Y"
   b$run()
   expect_equal(sum(b$results$text2$asDF$n), 5)
@@ -2228,11 +2231,13 @@ test_that("Venn saves distinct and stable groups for colliding display labels", 
     expect_match(serialized, "calls that level positive", fixed = TRUE)
   }
   chosen <- a$options$option("var1true")
+  before <- a$results$plotGgvenn$state
+  expect_false(is.null(before))
   chosen$value <- "stale"
   expect_error(a$run(), "stale.*Available levels")
-  expect_true(all(is.na(a$results$summary$asDF$trueCount)))
-  expect_null(a$results$summary$notes$levels)
-  expect_null(a$results$plotGgvenn$state)
+  expect_equal(a$results$summary$asDF$trueCount, c(4, 4))
+  expect_identical(a$results$summary$notes$levels$note, note)
+  expect_identical(a$results$plotGgvenn$state, before)
   chosen$value <- "<1%"
   a$run()
   expect_identical(a$results$summary$notes$levels$note, note)
@@ -2289,13 +2294,13 @@ test_that("table analyses identify the missing selector and refuse invalid count
       showResiduals = TRUE, exportResults = TRUE), data = d)
   a$run()
   orig <- a$results$contingencyTable$asDF
+  others <- list(a$results$residualCells$asDF, a$results$exportTable$asDF)
   p <- a$.__enclos_env__$private
   d$n[1] <- -1
   p$.data <- d
   expect_error(p$.run(), "whole numbers")
-  expect_equal(a$results$contingencyTable$rowCount, 0)
-  expect_equal(a$results$residualCells$rowCount, 0)
-  expect_equal(a$results$exportTable$rowCount, 0)
+  expect_equal(a$results$contingencyTable$asDF, orig)
+  expect_identical(list(a$results$residualCells$asDF, a$results$exportTable$asDF), others)
   d$n[1] <- 30
   p$.data <- d
   p$.run()
@@ -2401,7 +2406,7 @@ test_that("packaged Descriptives examples retain their columns and documented ca
   expect_setequal(res$frequencies$asDF$variable, c("sex", "stage", "grade"))
 })
 
-test_that("Data Quality discards previous results on configured empty data and recovers", {
+test_that("Data Quality keeps previous results on configured empty data and recovers", {
   d <- data.frame(x = 1:40, y = rep(1:4, 10))
   opt <- audit_get("dataqualityOptions")$new(vars = names(d), showExplanations = TRUE,
     plot_data_overview = TRUE, plot_missing_patterns = TRUE, plot_data_types = TRUE)
@@ -2410,16 +2415,15 @@ test_that("Data Quality discards previous results on configured empty data and r
   p <- a$.__enclos_env__$private
   before <- a$results$qualitySummary$asDF
   expect_equal(before$n, c(40, 40))
+  shown <- function() list(a$results$qualitySummary$asDF, a$results$visualOverview$asDF,
+    lapply(c("plotDataOverview", "plotMissingPatterns", "plotDataTypes"), function(nm) a$results[[nm]]$state),
+    lapply(c("text", "summary", "recommendations", "explanations", "todo"), function(nm) a$results[[nm]]$content))
+  first <- shown()
   p$.data <- d[0, ]
   expect_error(p$.run(), "Dataset contains no rows")
   expect_true(isTRUE(a$results$qualitySummary$visible))
   expect_true(isTRUE(a$results$visualOverview$visible))
-  expect_true(all(is.na(a$results$qualitySummary$asDF$n)))
-  expect_true(all(is.na(a$results$visualOverview$asDF$count)))
-  for (nm in c("plotDataOverview", "plotMissingPatterns", "plotDataTypes"))
-    expect_null(a$results[[nm]]$state)
-  for (nm in c("text", "summary", "recommendations", "explanations", "todo"))
-    expect_false(nzchar(trimws(gsub("<[^>]*>", "", a$results[[nm]]$content))))
+  expect_identical(shown(), first)   # jamovi greys the previous results under the error
   p$.data <- d
   p$.run()
   expect_equal(a$results$qualitySummary$asDF, before)
@@ -2427,7 +2431,7 @@ test_that("Data Quality discards previous results on configured empty data and r
   expect_false(is.null(a$results$plotDataOverview$state))
 })
 
-test_that("continuous and baseline tables clear stale results on failure and recover", {
+test_that("continuous and baseline tables keep previous results on failure and recover", {
   old <- options(sass.cache = FALSE)
   on.exit(options(old), add = TRUE)
   d <- data.frame(x = 1:30, y = 31:60)
@@ -2439,12 +2443,13 @@ test_that("continuous and baseline tables clear stale results on failure and rec
   p <- a$.__enclos_env__$private
   before <- a$results$statistics$asDF
   expect_equal(before$mean, c(15.5, 45.5))
+  panels <- function() lapply(c("text", "text1", "outlierReport", "reportSentences",
+    "clinicalInterpretation", "aboutAnalysis", "glossary"), function(nm) a$results[[nm]]$content)
+  first <- panels()
   p$.data <- data.frame(x = NA_real_, y = NA_real_)
   expect_error(p$.run(), "No usable numeric")
-  expect_equal(a$results$statistics$rowCount, 0L)
-  for (nm in c("text", "text1", "outlierReport", "reportSentences",
-               "clinicalInterpretation", "aboutAnalysis", "glossary"))
-    expect_identical(a$results[[nm]]$content, "<div></div>", info = nm)
+  expect_equal(a$results$statistics$asDF, before)
+  expect_identical(panels(), first)
   p$.data <- d
   p$.run()
   expect_equal(a$results$statistics$asDF, before)
@@ -2457,10 +2462,10 @@ test_that("continuous and baseline tables clear stale results on failure and rec
   original <- a$results$tablestyle1$content
   expect_match(original, "15.50", fixed = TRUE)
   p$.data <- data.frame(x = c(1, NA), y = c(NA, 2))
+  first <- c(a$results$summary$content, a$results$reportSentence$content)
   expect_error(p$.run(), "0 of 2 retained")
-  expect_identical(a$results$tablestyle1$content, "")
-  expect_identical(a$results$summary$content, "<div></div>")
-  expect_identical(a$results$reportSentence$content, "<div></div>")
+  expect_identical(a$results$tablestyle1$content, original)
+  expect_identical(c(a$results$summary$content, a$results$reportSentence$content), first)
   p$.data <- d
   p$.run()
   expect_identical(a$results$tablestyle1$content, original)

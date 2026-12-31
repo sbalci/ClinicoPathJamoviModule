@@ -429,8 +429,8 @@ test_that("C12 [method-choice]: duplicate edges in Distance mode aggregate by mi
   expect_match(val_notices(res), "minimum distance")
 })
 
-test_that("AUD-jjarcdiagram-01: Valid -> Invalid -> Valid R6 lifecycle clears stale outputs on error", {
-  # Oracle: jamovi R6 reuse contract (no stale completed output beside an ERROR notice)
+test_that("AUD-jjarcdiagram-01: Valid -> Invalid R6 lifecycle leaves the previous outputs for jamovi to grey", {
+  # Oracle: jamovi greys the previous results under the error, so a refused run must not touch them
   Class <- getFromNamespace("jjarcdiagramClass", "ClinicoPath")
   Opts  <- getFromNamespace("jjarcdiagramOptions", "ClinicoPath")
   d <- data.frame(from = factor(c("A","B","C")), to = factor(c("B","C","D")), w = c(1, 0, 2))
@@ -438,13 +438,13 @@ test_that("AUD-jjarcdiagram-01: Valid -> Invalid -> Valid R6 lifecycle clears st
                           weightMode = "strength", showStats = TRUE, showSummary = TRUE), d)
   a$run()
   expect_match(val_strip_html(a$results$todo$content), "Network Analysis Complete")
+  shown <- function() vapply(c("todo", "networkStats", "reportSentence"), function(n) a$results[[n]]$content, "")
+  before <- shown()
 
   a$.__enclos_env__$private$.options <- Opts$new(source = "from", target = "to", weight = "w",
                                                  weightMode = "distance", showStats = TRUE, showSummary = TRUE)
   expect_match(val_error(a), "1 of 3 edge weights in 'w' are zero", fixed = TRUE)
-  expect_identical(val_strip_html(a$results$todo$content), "")
-  expect_identical(val_strip_html(a$results$networkStats$content), "")
-  expect_identical(val_strip_html(a$results$reportSentence$content), "")
+  expect_identical(shown(), before)
 })
 
 test_that("AUD-jjarcdiagram-02: mixed 12-order dynamic-range weights preserve exact betweenness", {

@@ -1,5 +1,5 @@
 # Backend lifecycle checks; native .omv restoration/export remains a separate gate.
-testthat::test_that('VAL-categorize-01 clears rendered results and recovers', {
+testthat::test_that('VAL-categorize-01 clears rendered results without a variable, keeps them when refused, and recovers', {
   ns <- asNamespace('ClinicoPath')
   o <- get('categorizeOptions', ns)$new(var='x', method='equal', nbins=2)
   a <- get('categorizeClass', ns)$new(options=o, data=data.frame(x=0:4))
@@ -7,21 +7,25 @@ testthat::test_that('VAL-categorize-01 clears rendered results and recovers', {
   expected <- a$results$freqTable$asDF
   testthat::expect_equal(expected$n, c(3L,2L))
   selected <- o$option('var')
+  shown <- function() list(a$results$freqTable$asDF, a$results$breakpointsTable$asDF, a$results$plot$state,
+    a$results$summaryText$content, a$results$rcode$content)
   for (invalid in c('empty','constant','missing')) {
+    before <- shown()
     selected$value <- if (invalid == 'empty') NULL else 'x'
     p$.data <- data.frame(x=if (invalid == 'constant') rep(1,5) else
       if (invalid == 'missing') rep(NA_real_,5) else 0:4)
     p$.init()
     if (invalid == 'empty') {
       testthat::expect_no_error(p$.run())
+      testthat::expect_equal(a$results$freqTable$rowCount, 0L, info=invalid)
+      testthat::expect_equal(a$results$breakpointsTable$rowCount, 0L, info=invalid)
+      testthat::expect_null(a$results$plot$state, info=invalid)
+      testthat::expect_identical(gsub('<[^>]*>', '', a$results$summaryText$content), '', info=invalid)
+      testthat::expect_identical(gsub('<[^>]*>', '', a$results$rcode$content), '', info=invalid)
     } else {
       testthat::expect_error(p$.run(), 'zero variability|0 non-missing')
+      testthat::expect_identical(shown(), before, info=invalid)
     }
-    testthat::expect_equal(a$results$freqTable$rowCount, 0L, info=invalid)
-    testthat::expect_equal(a$results$breakpointsTable$rowCount, 0L, info=invalid)
-    testthat::expect_null(a$results$plot$state, info=invalid)
-    testthat::expect_identical(gsub('<[^>]*>', '', a$results$summaryText$content), '', info=invalid)
-    testthat::expect_identical(gsub('<[^>]*>', '', a$results$rcode$content), '', info=invalid)
     selected$value <- 'x'; p$.data <- data.frame(x=0:4)
     p$.init(); p$.run()
     testthat::expect_equal(a$results$freqTable$asDF, expected, info=invalid)

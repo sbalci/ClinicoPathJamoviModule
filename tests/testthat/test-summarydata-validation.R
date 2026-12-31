@@ -743,7 +743,7 @@ test_that("SEC-summarydata-02: .run() rejects out-of-range decimal_places even u
     an$init(noThrow = TRUE)
     suppressWarnings(suppressMessages(an$run(noThrow = TRUE)))
     expect_identical(an$.__enclos_env__$private$.status, "error")
-    expect_identical(as.character(an$results$text$content), "<div></div>")
+    expect_identical(as.character(an$results$text$content), "")   # a refused run writes nothing
     expect_equal(an$results$statistics$rowCount, 0L)
   }
 })

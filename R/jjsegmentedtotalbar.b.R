@@ -293,19 +293,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
         },
 
-        # Clear all data-derived results so early returns or valid-to-invalid option
-        # transitions on a reused R6 instance never leave stale outputs on screen.
+        # Clear all data-derived results of a reused R6 instance. .run() calls this only
+        # once the inputs are accepted (or no variables are chosen).
         .resetResults = function() {
-            private$.noticeList <- list()
-            private$.processed_data <- NULL
-            private$.composition_data <- NULL
-            private$.var_labels <- NULL
-            private$.renderVarLabels <- NULL
-            private$.n_rows_analysed <- NULL
-            private$.x_levels_orig <- NULL
-            private$.missing_levels <- list()
-            private$.mainTest <- NULL
-
             if (!is.null(self$results$plot)) {
                 self$results$plot$setState(NULL)
             }
@@ -394,27 +384,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         },
 
         .run = function() {
-            # Sync plot dimensions and preset configuration on every run (jamovi may reuse R6 instance)
-            private$.syncPlotSize()
-            private$.applyPresetConfiguration()
-            if (self$options$analysis_preset != "custom") {
-                private$.updatePresetGuidance()
-            } else if (!is.null(self$results$preset_guidance)) {
-                self$results$preset_guidance$setContent("")
-            }
-
-            # Reset all outputs before checking inputs so invalid transitions leave no stale state
-            private$.resetResults()
-
-            # Check if required variables are specified
-            if (is.null(self$options$x_var) ||
-                is.null(self$options$y_var) ||
-                is.null(self$options$fill_var)) {
-                self$results$instructions$setContent(private$.instructionsHtml())
-                self$results$instructions$setVisible(TRUE)
-                private$.renderNotices()
-                return()
-            }
+            private$.noticeList <- list()
+            private$.processed_data <- NULL
+            private$.composition_data <- NULL
+            private$.var_labels <- NULL
+            private$.renderVarLabels <- NULL
+            private$.n_rows_analysed <- NULL
+            private$.x_levels_orig <- NULL
+            private$.missing_levels <- list()
+            private$.mainTest <- NULL
 
             # Get data
             data <- self$data
@@ -428,18 +406,42 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 facet_var <- NULL
             }
 
-            # Validate data
-            if (nrow(data) == 0) {
-                jmvcore::reject(.("No data available for analysis. Check the active row filters and selected variables."))
+            # Check if required variables are specified
+            configured <- !is.null(x_var) && !is.null(y_var) && !is.null(fill_var)
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            if (configured) {
+                # Validate data
+                if (nrow(data) == 0) {
+                    jmvcore::reject(.("No data available for analysis. Check the active row filters and selected variables."))
+                }
+
+                # Prepare data
+                private$.var_labels <- private$.extractVarLabels(data, c(x_var, y_var, fill_var, facet_var))
+                private$.renderVarLabels <- private$.var_labels
+                private$.processData(data, x_var, y_var, fill_var, facet_var)
+            }
+
+            # Sync plot dimensions and preset configuration on every run (jamovi may reuse R6 instance)
+            private$.syncPlotSize()
+            private$.applyPresetConfiguration()
+            if (self$options$analysis_preset != "custom") {
+                private$.updatePresetGuidance()
+            } else if (!is.null(self$results$preset_guidance)) {
+                self$results$preset_guidance$setContent("")
+            }
+
+            private$.resetResults()
+
+            if (!configured) {
+                self$results$instructions$setContent(private$.instructionsHtml())
+                self$results$instructions$setVisible(TRUE)
+                private$.renderNotices()
+                return()
             }
 
             # Hide onboarding instructions once active data processing begins
             self$results$instructions$setVisible(FALSE)
-
-            # Prepare data
-            private$.var_labels <- private$.extractVarLabels(data, c(x_var, y_var, fill_var, facet_var))
-            private$.renderVarLabels <- private$.var_labels
-            private$.processData(data, x_var, y_var, fill_var, facet_var)
 
             # Serialize processed data into the plot state so the plot re-renders
             # on option changes and survives reopening a saved .omv (which renders

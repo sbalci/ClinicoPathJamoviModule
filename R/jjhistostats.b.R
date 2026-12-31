@@ -1458,19 +1458,28 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
             # run ----
             .run = function() {
-                # A reused analysis can stop at the welcome screen or fail validation.
-                # Send a nonempty blank update before either path can retain prior results.
-                self$results$interpretation$setContent("<div></div>")
-                self$results$interpretation$setVisible(FALSE)
-                self$results$todo$setContent("")
-                self$results$todo$setVisible(FALSE)
-                .renderNativeNotices(self, list())
-
                 # Defensive: ensure clinical-preset overrides are populated even if a
                 # render/run path executes before .init(). private$overrides is instance
                 # state read by .prepareOptions() via private$.option();
                 # .applyClinicalPreset() is idempotent.
                 private$.applyClinicalPreset()
+
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                if (length(self$options$dep) > 0) {
+                    validation_result <- private$.validateInputs()
+                    if (!validation_result$valid)
+                        jmvcore::reject(validation_result$message)
+                    mydata <- private$.prepareData()
+                }
+
+                # A reused analysis can stop at the welcome screen.
+                # Send a nonempty blank update before it can retain prior results.
+                self$results$interpretation$setContent("<div></div>")
+                self$results$interpretation$setVisible(FALSE)
+                self$results$todo$setContent("")
+                self$results$todo$setVisible(FALSE)
+                .renderNativeNotices(self, list())
 
                 ## Initial Message ----
                 if (is.null(self$options$dep) || length(self$options$dep) == 0) {
@@ -1514,12 +1523,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                 } else {
 
-                    validation_result <- private$.validateInputs()
-                    if (!validation_result$valid)
-                        jmvcore::reject(validation_result$message)
-
-                    # Pre-process data, options, and aesthetics for performance
-                    mydata <- private$.prepareData()
+                    # Pre-process options and aesthetics for performance
                     private$.prepareOptions()
                     private$.prepareAesthetics()
                     

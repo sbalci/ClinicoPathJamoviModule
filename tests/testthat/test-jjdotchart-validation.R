@@ -500,8 +500,8 @@ test_that("C18 (VAL-jjdotchart-11): summary$columns$value$title updates dynamica
   expect_identical(r_np$summary$columns$value$title, "Median")
 })
 
-# Oracle: stateful R6 Valid -> Invalid -> Valid row-filter lifecycle clears stale table rows
-test_that("VAL-jjdotchart-12: live R6 Valid -> Invalid -> Valid filter transitions clear stale summary rows", {
+# Oracle: stateful R6 Valid -> Invalid -> Valid row-filter lifecycle keeps the table through a refusal
+test_that("VAL-jjdotchart-12: live R6 Valid -> Invalid -> Valid filter transitions keep the summary rows", {
   d <- data.frame(
     g = factor(rep(c("Lab_1", "Lab_2", "Lab_3", "Lab_4"), each = 4)),
     y = as.numeric(1:16)
@@ -510,14 +510,15 @@ test_that("VAL-jjdotchart-12: live R6 Valid -> Invalid -> Valid filter transitio
   ana <- ClinicoPath:::jjdotchartClass$new(options = opts, data = d)
   suppressWarnings(ana$run())
   expect_identical(nrow(ana$results$summary$asDF), 4L)
+  before <- ana$results$summary$asDF
 
   ana$.__enclos_env__$private$.data <- subset(d, g == "Lab_1")
   expect_error(suppressWarnings(ana$run()), "Only 1 group has data")
-  expect_identical(nrow(ana$results$summary$asDF), 0L)
+  expect_identical(ana$results$summary$asDF, before)
 
   ana$.__enclos_env__$private$.data <- d[0, , drop = FALSE]
   expect_error(suppressWarnings(ana$run()))
-  expect_identical(nrow(ana$results$summary$asDF), 0L)
+  expect_identical(ana$results$summary$asDF, before)
 
   ana$.__enclos_env__$private$.data <- d
   suppressWarnings(ana$run())

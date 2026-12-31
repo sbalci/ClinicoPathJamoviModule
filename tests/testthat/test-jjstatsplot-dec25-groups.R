@@ -31,7 +31,7 @@ dec25_visits <- function(d, type, brackets = FALSE, subtitle = TRUE) {
   ))
 }
 
-test_that("Within Groups clears reports before a rejected update and restores them", {
+test_that("Within Groups keeps its reports through a rejected update", {
   d <- data.frame(first = 1:33, second = (1:33) + sin(1:33), empty = NA_real_)
   opts <- dec25_groups("jjwithinstatsOptions")$new(
     dep1 = "first", dep2 = "second", showExplanations = TRUE, pairedEffects = TRUE,
@@ -42,18 +42,16 @@ test_that("Within Groups clears reports before a rejected update and restores th
   a$run()
   expect_match(a$results$summary$content, "All 33 subjects retained")
   expect_equal(nrow(a$results$pairedChanges$asDF), 1L)
+  shown <- function() list(a$results$pairedChanges$asDF, a$results$plot$visible, a$results$ggpubrPlot$visible,
+    vapply(c("summary", "interpretation", "todo"), function(n) a$results[[n]]$content, ""))
+  before <- shown()
   option <- opts$option("dep1")
   # jmvcore keeps only assigned variables when the original analysis is created.
   state <- a$.__enclos_env__$private
   state$.data$empty <- d$empty
   option$value <- "empty"
   expect_error(a$run(), "0 of 33")
-  expect_equal(nrow(a$results$pairedChanges$asDF), 0L)
-  for (name in c("summary", "interpretation", "todo")) {
-    expect_false(grepl("subjects retained|Test Used|Ready for analysis", a$results[[name]]$content))
-  }
-  expect_false(isTRUE(a$results$plot$visible))
-  expect_false(isTRUE(a$results$ggpubrPlot$visible))
+  expect_identical(shown(), before)
   option$value <- "first"
   a$run()
   expect_match(a$results$summary$content, "All 33 subjects retained")
@@ -61,8 +59,7 @@ test_that("Within Groups clears reports before a rejected update and restores th
   expect_true(a$results$plot$visible && a$results$ggpubrPlot$visible)
   option$value <- "second"
   expect_error(a$run(), "different variable")
-  expect_false(grepl("subjects retained", a$results$summary$content))
-  expect_equal(nrow(a$results$pairedChanges$asDF), 0L)
+  expect_identical(shown(), before)
 })
 
 test_that("Within Groups withholds undefined inference from both plots", {

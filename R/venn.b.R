@@ -92,6 +92,7 @@ vennClass <- if (requireNamespace('jmvcore'))
             .refreshMembership = FALSE,
 
             .noticeList = list(),
+            .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
             # Quote/backtick non-syntactic variable names and safely escape all
             # exported option values in R syntax so asSource() produces valid,
@@ -173,12 +174,55 @@ vennClass <- if (requireNamespace('jmvcore'))
                     title = title,
                     content = content
                 )
-                # Render immediately so early-return validation aborts still display the notice
-                private$.renderNotices()
+                if (!private$.checking) private$.renderNotices()
             },
 
             .renderNotices = function() {
                 .renderNativeNotices(self, private$.noticeList)
+            },
+
+            # Show the collected notices and clear the previous results, once a run is
+            # accepted or while it waits for variables or true levels. Html gets non-empty
+            # blank markup: the jamovi client skips an update whose content is "".
+            .startRun = function() {
+                private$.checking <- FALSE
+                private$.renderNotices()
+
+                # On reuse in R, synchronize the scaffold.
+                # In jamovi .init and clearWith normally supply the current structure.
+                selected <- private$.summaryRowVars()
+                summary <- self$results$summary
+                if (!identical(as.character(unlist(summary$rowKeys)), as.character(names(selected)))) {
+                    .deleteTableRows(summary)
+                    for (slot in names(selected))
+                        summary$addRow(rowKey = slot, values = list(
+                            variable = .descriptivesCellText(selected[[slot]])))
+                }
+                for (slot in names(selected))
+                    summary$setRow(rowKey = slot, values = list(
+                        variable = .descriptivesCellText(selected[[slot]]),
+                        trueCount = "", falseCount = "", totalCount = "", truePercentage = ""))
+
+                current <- make.names(c("Row", "Group", unname(selected)), unique = TRUE)
+                for (column in self$results$membershipTable$columns)
+                    column$setVisible(column$name %in% current)
+
+                for (img in c("plotGgvenn", "plotGgVennDiagram", "plotUpsetR", "plotComplexUpset"))
+                    self$results[[img]]$setState(NULL)
+                for (nm in c("clinicalSummary", "reportSentences", "setCalculations"))
+                    self$results[[nm]]$setContent("<div></div>")
+                self$results$summary$setNote("levels", NULL)
+                .deleteTableRows(self$results$membershipTable)
+                self$results$membershipTable$setNote("truncated", NULL)
+
+                # These panels depend only on the help options. Populate them even
+                # on a fresh run while the user is choosing variables and levels.
+                if (self$options$explanatory || self$options$aboutAnalysis)
+                    private$.generateAboutAnalysis()
+                if (self$options$explanatory || self$options$assumptions)
+                    private$.generateAssumptions()
+                if (self$options$showGlossary)
+                    private$.generateGlossary()
             },
 
             # library-audit 2026-09-16 ClinicoPathDescriptives [MEDIUM] DONE: summary has a fixed row set,
@@ -236,17 +280,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                                             collapse = ", ")))
                 }
 
-                # The summary counts are already blanked at the top of .run(). jamovi's
-                # top-level clearWith empties everything else when a true level changes;
-                # this covers a re-run of the same analysis object. Html gets non-empty
-                # blank markup: the jamovi client skips an update whose content is "".
-                for (img in c("plotGgvenn", "plotGgVennDiagram", "plotUpsetR", "plotComplexUpset"))
-                    self$results[[img]]$setState(NULL)
-                for (nm in c("clinicalSummary", "reportSentences", "setCalculations"))
-                    self$results[[nm]]$setContent("<div></div>")
-                self$results$summary$setNote("levels", NULL)
-                .deleteTableRows(self$results$membershipTable)
-                self$results$membershipTable$setNote("truncated", NULL)
+                private$.startRun()
                 TRUE
             },
 
@@ -328,26 +362,7 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                 # Reset notices at the start of each run
                 private$.noticeList <- list()
-                private$.renderNotices()
-
-                # On reuse in R, synchronize the scaffold before any validation return.
-                # In jamovi .init and clearWith normally supply the current structure.
-                selected <- private$.summaryRowVars()
-                summary <- self$results$summary
-                if (!identical(as.character(unlist(summary$rowKeys)), as.character(names(selected)))) {
-                    .deleteTableRows(summary)
-                    for (slot in names(selected))
-                        summary$addRow(rowKey = slot, values = list(
-                            variable = .descriptivesCellText(selected[[slot]])))
-                }
-                for (slot in names(selected))
-                    summary$setRow(rowKey = slot, values = list(
-                        variable = .descriptivesCellText(selected[[slot]]),
-                        trueCount = "", falseCount = "", totalCount = "", truePercentage = ""))
-
-                current <- make.names(c("Row", "Group", unname(selected)), unique = TRUE)
-                for (column in self$results$membershipTable$columns)
-                    column$setVisible(column$name %in% current)
+                private$.checking <- TRUE
 
                 # jamovi owns output invalidation. Only clear an output previously
                 # written by this same direct R instance when its selection changes.
@@ -361,25 +376,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                         output$setValues(character())
                     }
                 }
-
-                # Invalidate computed output before any validation return, including
-                # reused-object runs where the client has not applied clearWith.
-                for (img in c("plotGgvenn", "plotGgVennDiagram", "plotUpsetR", "plotComplexUpset"))
-                    self$results[[img]]$setState(NULL)
-                for (nm in c("clinicalSummary", "reportSentences", "setCalculations"))
-                    self$results[[nm]]$setContent("<div></div>")
-                self$results$summary$setNote("levels", NULL)
-                .deleteTableRows(self$results$membershipTable)
-                self$results$membershipTable$setNote("truncated", NULL)
-
-                # These panels depend only on the help options. Populate them even
-                # on a fresh run while the user is choosing variables and levels.
-                if (self$options$explanatory || self$options$aboutAnalysis)
-                    private$.generateAboutAnalysis()
-                if (self$options$explanatory || self$options$assumptions)
-                    private$.generateAssumptions()
-                if (self$options$showGlossary)
-                    private$.generateGlossary()
 
                 # Hide welcome panel before validation early-returns whenever both
                 # required variables are selected (VAL-venn-09).
@@ -516,6 +512,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Check if required variables (var1 and var2) are provided.
                 if (is.null(self$options$var1) || is.null(self$options$var2)) {
                     # Onboarding guidance is shown in the richer 'welcome' panel above.
+                    private$.startRun()
                     return()
                 } else {
                     # Before any data processing: a selected variable without its true
@@ -659,6 +656,10 @@ vennClass <- if (requireNamespace('jmvcore'))
                             })
                         }
                     }
+
+                    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                    #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                    private$.startRun()
 
                     # Store name mapping for use in plots and calculations
                     private$.name_mapping <- name_mapping
@@ -848,8 +849,8 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                     # Process each variable that was selected using helper function.
                     # Each slot fills its own .init() row (rowKey "var1".."var7"). A slot
-                    # whose stats come back NULL keeps the blanked counts set at the top
-                    # of .run(), so summaryData and the table rows are not assumed 1:1.
+                    # whose stats come back NULL keeps the blanked counts set by
+                    # .startRun(), so summaryData and the table rows are not assumed 1:1.
                     variables <- list(var1, var2, var3, var4, var5, var6, var7)
                     true_levels <- list(var1true, var2true, var3true, var4true,
                                         var5true, var6true, var7true)

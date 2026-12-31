@@ -23,7 +23,7 @@ test_that('DQ03 zero IQR: the Tukey rule is not applied to a non-constant variab
   else { expect_equal(row$outliers, 0); expect_equal(row$outlier_pct, 0) }
  }
 })
-test_that('DQ04 reused analyses clear HTML and plot state on invalid input and recover', {
+test_that('DQ04 reused analyses clear HTML and plot state when unset, keep them when refused, and recover', {
  ns <- asNamespace('ClinicoPath'); d <- data.frame(x=1:35,y=rep(c('a','b'),length.out=35))
  opts <- get('dataqualityOptions',ns)$new(vars=names(d),check_missing=TRUE,plot_data_overview=TRUE,
    plot_missing_patterns=TRUE,plot_data_types=TRUE,showExplanations=TRUE)
@@ -33,17 +33,21 @@ test_that('DQ04 reused analyses clear HTML and plot state on invalid input and r
  for(mode in c('unset','empty')) {
   if(mode=='unset') { opt <- opts$option('vars'); opt$value <- NULL } else {p$.data <- d[0,]}
   if (mode == "empty") {
+   shown <- function() list(lapply(c('text','summary','recommendations','explanations'), function(nm) a$results[[nm]]$content),
+     lapply(c('plotDataOverview','plotMissingPatterns','plotDataTypes'), function(nm) a$results[[nm]]$state))
+   before <- shown()
    expect_error(p$.run(), "Dataset contains no rows")
+   expect_identical(shown(), before)
    expect_true(isTRUE(a$results$qualitySummary$visible))
    expect_true(isTRUE(a$results$visualOverview$visible))
   } else {
    p$.run()
+   for(nm in c('text','summary','recommendations','explanations')) {
+    expect_false(grepl('Variable Quality Summary|Plain-Language Summary|Recommended Actions|Understanding Quality Metrics',
+       as.character(a$results[[nm]]$content)))
+   }
+   for(nm in c('plotDataOverview','plotMissingPatterns','plotDataTypes')) expect_null(a$results[[nm]]$state)
   }
-  for(nm in c('text','summary','recommendations','explanations')) {
-   expect_false(grepl('Variable Quality Summary|Plain-Language Summary|Recommended Actions|Understanding Quality Metrics',
-      as.character(a$results[[nm]]$content)))
-  }
-  for(nm in c('plotDataOverview','plotMissingPatterns','plotDataTypes')) expect_null(a$results[[nm]]$state)
   opt <- opts$option('vars'); opt$value <- names(d); p$.data <- d; p$.run()
   expect_identical(as.character(a$results$text$content),baseline)
   expect_true(all(vapply(c('plotDataOverview','plotMissingPatterns','plotDataTypes'),function(nm)!is.null(a$results[[nm]]$state),logical(1))))

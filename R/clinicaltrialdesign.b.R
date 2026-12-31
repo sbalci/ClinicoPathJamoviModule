@@ -57,8 +57,16 @@ clinicaltrialdesignClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
             .run = function() {
-                private$.init()
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                if (self$options$test_type == "mcnemar") {
+                    jmvcore::reject(paste("McNemar planning is unavailable: marginal proportions",
+                        "do not identify the two discordant-pair probabilities.",
+                        "No sample size or power has been calculated."))
+                }
                 paired <- self$options$test_type == "paired_ttest"
+                if (paired) private$.checkPairedPlanning()
+
+                private$.init()
                 for (name in c("design_summary", "power_results", "sample_size_breakdown",
                                "effect_size_analysis", "assumptions_check", "sensitivity_analysis",
                                "regulatory_considerations"))
@@ -74,11 +82,6 @@ clinicaltrialdesignClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     self$results[[name]]$setState(NULL)
                     self$results[[name]]$setVisible(!paired && self$options$show_plots &&
                         (name != "sample_size_plot" || self$options$calculation_type == "sample_size"))
-                }
-                if (self$options$test_type == "mcnemar") {
-                    jmvcore::reject(paste("McNemar planning is unavailable: marginal proportions",
-                        "do not identify the two discordant-pair probabilities.",
-                        "No sample size or power has been calculated."))
                 }
                 if (self$options$test_type == "paired_ttest") {
                     private$.runPairedPlanning()
@@ -350,7 +353,7 @@ clinicaltrialdesignClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
                 list(power = result$power, n = result$n, effect_size = result$d)
             },
-            .runPairedPlanning = function() {
+            .checkPairedPlanning = function() {
                 if (!requireNamespace("pwr", quietly = TRUE))
                     jmvcore::reject("The pwr package is required for paired t-test planning.")
                 if (self$options$trial_type != "superiority" ||
@@ -359,7 +362,8 @@ clinicaltrialdesignClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     self$options$multiple_comparisons != "none")
                     jmvcore::reject(paste("Paired t-test planning supports one continuous",
                         "superiority endpoint without interim analyses or multiplicity adjustment."))
-
+            },
+            .runPairedPlanning = function() {
                 for (name in c("design_summary", "power_results", "sample_size_breakdown",
                                "effect_size_analysis", "assumptions_check", "sensitivity_analysis"))
                     .deleteTableRows(self$results[[name]])

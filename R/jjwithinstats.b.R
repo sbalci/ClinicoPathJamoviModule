@@ -193,8 +193,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # init ----
 
         .init = function() {
-            # Preparation here can reject invalid measurement names before .run().
-            private$.clearResults()
             # Use configurable plot dimensions with smart scaling
             plotwidth <- if (!is.null(self$options$plotwidth)) self$options$plotwidth else 650
             plotheight <- if (!is.null(self$options$plotheight)) self$options$plotheight else 450
@@ -227,8 +225,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Clear any welcome message when variables are selected
                 self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
             } else {
-                # Hide plot when insufficient variables selected
-                self$results$plot$setVisible(visible = FALSE)
+                # Only here: preparation above can refuse, and jamovi does not restore a hidden plot.
+                private$.clearResults()
                 
                 # Show welcome message when insufficient variables
                 welcome_msg <- private$.welcomeMessage()
@@ -1287,7 +1285,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
         },
 
-        # Clear previous output before validation, including an incomplete selection.
+        # Clear previous output after validation, or for an incomplete selection.
         # jamovi skips empty HTML strings, so send a non-empty blank element.
         .clearResults = function() {
             private$.resetMessages()
@@ -1301,6 +1299,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # run ----
         .run = function() {
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            #   .prepareData() raises them; the call further down reuses its cached result.
+            if (!is.null(self$options$dep1) && !is.null(self$options$dep2))
+                private$.prepareData()
             private$.clearResults()
             # The explanations panel holds STATIC method text and its visibility
             # is governed declaratively by `visible: (showExplanations)` in

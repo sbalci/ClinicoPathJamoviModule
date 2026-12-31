@@ -192,14 +192,13 @@ test_that("one exclusion notice gives the final count, and no set-level power no
   expect_true(any(grepl("Sensitivity meta-regression on 7 studies", notes_of(r$metaregression), fixed = TRUE)))
   expect_match(txt, "1 of 9 studies have fractional counts", fixed = TRUE)   # the same denominator as above
 
-  # too few left: the notice says so instead of promising results, beside the error
+  # too few left: the error says why, and no notice is written over the previous results
   few <- dm_data()[1:4, ]; few$tp[1] <- NA; few$tp[2] <- few$tp[2] + 0.5
   a <- dm_class(few)
   expect_true(a$errored)
-  ftxt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", .native_notice_text(a)))
-  expect_match(ftxt, "2 of 4 studies were excluded before analysis, leaving 2 - too few to pool. Missing counts: 1 study/studies. Fractional counts: 1 study/studies.",
-               fixed = TRUE)
-  expect_false(grepl("All results below", ftxt, fixed = TRUE))
+  expect_match(a$results$.__enclos_env__$private$.error,
+               "1 study/studies have fractional counts, which leaves too few studies", fixed = TRUE)
+  expect_false(grepl("excluded before analysis", .native_notice_text(a), fixed = TRUE))
 })
 
 

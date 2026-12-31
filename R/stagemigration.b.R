@@ -3388,10 +3388,7 @@ stagemigrationClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             .run = function() {
                 # Main analysis execution
 
-                # Notices are rendered on EVERY exit path (completion, the welcome-state
-                # return(), and stop()), so a validation finding is never silently dropped.
                 private$.noticeList <- list()
-                on.exit(private$.renderNotices(), add = TRUE)
                 # One seed for every resampling step (bootstrap, cross-validation, SHAP subsampling),
                 # so the same data and options reproduce the same numbers.
                 set.seed(private$.seedValue())
@@ -3406,6 +3403,7 @@ stagemigrationClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # Show welcome message and exit
                     welcome_html <- private$.generateWelcomeMessage()
                     self$results$welcomeMessage$setContent(welcome_html)
+                    private$.renderNotices()
                     return()
                 }
 
@@ -3427,13 +3425,17 @@ stagemigrationClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     }
                 }
 
+                # Validate and prepare data. Every check comes first, so a refused run keeps the previous
+                # results and notices (guide section 5). From here on the notices are rendered on every
+                # exit path, so a validation finding is never silently dropped.
+                data <- private$.validateData()
+                on.exit(private$.renderNotices(), add = TRUE)
+
                 # ENHANCED FUNCTIONALITY - Apply clinical preset and guided mode
                 private$.showProgressIndicator("Initializing analysis configuration", 1, 5)
 
 
-                # Validate and prepare data
                 private$.showProgressIndicator("Validating and preparing data", 2, 5)
-                data <- private$.validateData()
 
                 # Clinical safety validation: Check event count for survival analysis adequacy
                 total_events <- sum(data[["event_binary"]], na.rm = TRUE)

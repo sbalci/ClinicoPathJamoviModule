@@ -12,7 +12,7 @@ local({
     covariate = "imaging_modality", meta_regression = TRUE
   )
 
-  test_that("diagnosticmeta clears stale notes, tables and plots across edits and rejection", {
+  test_that("diagnosticmeta clears stale notes across edits, and keeps the previous results on rejection", {
     d <- diag_data
     d$false_negatives[1] <- 0
     d$imaging_modality[1] <- NA
@@ -38,18 +38,17 @@ local({
     plots <- c("srocplot", "forestplot", "funnelplot")
     before <- lapply(targets, function(n) r[[n]]$asDF)
     expect_true(all(vapply(plots, function(n) !is.null(r[[n]]$state), logical(1))))
+    notes <- lapply(targets, function(n) r[[n]]$notes)
+    states <- lapply(plots, function(n) r[[n]]$state)
+    summary_text <- r$summary$content
+    expect_gt(nchar(summary_text), 0)
     p$.data$false_negatives[1] <- Inf
     expect_error(p$.run(), "Infinite diagnostic counts")
-    for (n in targets) expect_length(r[[n]]$notes, 0L)
-    expect_equal(r$individualstudies$rowCount, 0)
-    expect_equal(r$metaregression$rowCount, 0)
-    expect_true(all(is.na(r$bivariateresults$asDF$estimate)))
-    expect_true(all(is.na(r$predictiveValues$asDF$ppv)))
-    expect_true(all(is.na(r$heterogeneity$asDF$q_statistic)))
-    expect_true(all(is.na(r$hsrocresults$asDF$estimate)))
-    expect_true(all(is.na(r$publicationbias$asDF$statistic)))
-    expect_equal(r$summary$content, "")
-    for (n in plots) expect_null(r[[n]]$state)
+    # A refused run leaves the previous results for jamovi to grey.
+    expect_identical(lapply(targets, function(n) r[[n]]$asDF), before)
+    expect_identical(lapply(targets, function(n) r[[n]]$notes), notes)
+    expect_identical(lapply(plots, function(n) r[[n]]$state), states)
+    expect_identical(r$summary$content, summary_text)
     p$.data <- diag_data
     p$.run()
     expect_equal(lapply(targets, function(n) r[[n]]$asDF), before)

@@ -3064,14 +3064,19 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         private$.multiNoTime <- FALSE
         private$.cappedIds <- NULL
 
-        # Render whatever notices accumulated NO MATTER how this run ends.
-        # .renderNotices() used to be the final statement of .run(), so every
-        # early return (validation reject, processing error) and any crash
-        # silently discarded the very notices that explain the failure.
-        on.exit(private$.renderNotices(), add = TRUE)
-
         # Step 1: Initialize analysis and show guidance
         private$.initializeAnalysis()
+
+        # Steps 2 and 3: Validate inputs and data, process and analyze data
+        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+        #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+        #   A refusal writes only to the setup panels (guided mode, welcome text).
+        configured <- private$.validateInputsAndData()
+        if (configured) processed_data <- private$.processAndAnalyzeData()
+
+        # From here on, render whatever notices accumulated however this run ends
+        # (early return or crash). jamovi shows the message of a refused run itself.
+        on.exit(private$.renderNotices(), add = TRUE)
 
         # jamovi reuses this instance, and Table$addRow() never checks for an
         # existing rowKey, so a re-run that does not trip clearWith doubled
@@ -3083,14 +3088,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           .deleteTableRows(self$results[[tbl]])
         }
 
-        # Step 2: Validate inputs and data
-        if (!private$.validateInputsAndData()) {
-          return()
-        }
-
-        # Step 3: Process and analyze data
-        processed_data <- private$.processAndAnalyzeData()
-        if (is.null(processed_data)) {
+        if (!configured || is.null(processed_data)) {
           return()
         }
 
@@ -3108,7 +3106,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         private$.generateReportsAndContent(processed_data, results$metrics, results$person_time_metrics)
 
 
-        # (Notices render via the on.exit() registered at the top of .run().)
+        # (Notices render via the on.exit() registered in .run().)
 
       },
 

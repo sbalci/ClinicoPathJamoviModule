@@ -74,6 +74,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             private$.noticeList[[length(private$.noticeList) + 1]] <- list(
@@ -81,8 +82,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 title = title,
                 content = content
             )
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -204,16 +204,18 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # library-audit 2026-09-16 jjstatsplot [LOW] DONE: let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path setVisible(FALSE) (guide sections 5, 16)
         .run = function() {
             private$.noticeList <- list()
-            private$.renderNotices()
-            self$results$plot$setState(NULL)
 
             # Early exit when required variables are not yet selected
             if (is.null(self$options$dep) || is.null(self$options$group)) {
+                private$.checking <- FALSE
+                private$.renderNotices()
+                self$results$plot$setState(NULL)
                 return()
             }
-            self$results$todo$setContent("<div></div>")
-            self$results$todo$setVisible(FALSE)
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             if (!is.numeric(self$options$baseline) || length(self$options$baseline) != 1L || !is.finite(self$options$baseline)) {
                 jmvcore::reject(.("Baseline must be a single finite number."))
             }
@@ -231,7 +233,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # Prepare and validate data (propagates jmvcore::reject() directly to jamovi)
             data <- private$.cleanData()
-            if (is.null(data)) return()
+            private$.checking <- FALSE
+            private$.renderNotices()
+            self$results$plot$setState(NULL)
 
             # Checkpoint before statistical calculations
             private$.checkpoint()

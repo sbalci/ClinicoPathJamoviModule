@@ -45,8 +45,8 @@ testthat::test_that("the Summary is defined on every analysis path", {
         a <- run_outcomeorganizer_obj(
             d1, outcome = "st", outcomeLevel = "Dead", analysistype = ty,
             outputTable = TRUE)
-        testthat::expect_match(
-            paste(a$results$errors$content, a$results$todo$content),
+        # jamovi shows the refusal itself; the panels keep the previous results
+        testthat::expect_error(a$run(),
             "requires multiple event types|require multiple event types",
             info = ty)
     }

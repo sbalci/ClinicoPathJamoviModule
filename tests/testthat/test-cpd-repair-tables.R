@@ -41,9 +41,11 @@ test_that("Chi-square counts and the same dataset frequency are applied once", {
     other <- d
     attr(other, "jmv-weights-name") <- "other"
     a$.__enclos_env__$private$.data <- other
+    before <- a$results$plot$state
+    expect_false(is.null(before))
     expect_error(a$run(), "weight")
-    expect_equal(a$results$contingencyTable$rowCount, 0)
-    expect_null(a$results$plot$state)
+    check(a$results)
+    expect_identical(a$results$plot$state, before)
     a$.__enclos_env__$private$.data <- d
     a$run()
     check(a$results)

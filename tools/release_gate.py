@@ -2634,39 +2634,57 @@ def check_option_rows_in_run():
 
 
 _WIPE = re.compile(r'\bitem\$clear\(\)|\$setState\(\s*NULL|\.deleteTableRows\(|\$deleteRows\(\)|\$setContent\(\s*["\'](?:<div>\s*</div>)?["\']\s*\)')
-_WIPER = re.compile(r'\.(?:clear|reset|blank|empty)', re.I)
+_REJECT = re.compile(r'(?<![\w.$])(?:jmvcore::)?reject\(')
 
 
 def check_cleared_before_validation():
     """.run() that empties results and only then reaches a reject(): jamovi greys the previous results
-    under the error, so they have to be there still (section 5). check_error_presentation compares two
-    positions inside one method; this follows private$.helper() calls from .run()
-    (2026-12-29 meddecide [MEDIUM]: psychopdaROC, lassologistic, enhancedROC, decisioncompare, agreement)."""
+    under the error, so they have to be there still (section 5). Reads .run() in order: a clearing
+    write, or a private$.helper() that makes one, followed by a reject() or a helper that reaches one.
+    Not a hit: a clearing block that returns, the `todo` panel and help panels, a validator that already
+    passed before the first clearing, a helper named in `# late-reject: .helper <why it cannot refuse>`.
+    The second rule finds a clearing just above a reject() in any method.
+    (2026-12-29 meddecide [MEDIUM] at 5 sites; the first version of this check followed only helpers
+    named clear/reset/valid/check and saw 24 of the 39 shipped analyses that did it.)
+    ponytail: text order, not data flow; the *-refused-run-audit.R tests are the proof."""
     hits = []
     for p, name, src in _b_sources():
         body = {m: b for m, b, _ in _bodies(src)}
         run = body.get('.run')
         if not run:
             continue
-        wipe = {m for m, b in body.items() if _WIPER.match(m) and _WIPE.search(b)}
-        rej = {m for m, b in body.items() if re.search(r'(?<![\w.$])(?:jmvcore::)?reject\(', b)}
-        val = {m for m in body if re.search(r'valid|check', m, re.I) and _reach(body, m) & rej}
-        ev = [(m.start(), 'w') for m in re.finditer(r'\bitem\$clear\(\)|\bitem\$setState\(\s*NULL', run)]
-        for m in _CALL.finditer(run):
-            if m.group(1) in wipe:
-                ev.append((m.start(), 'w'))
-            elif m.group(1) in val:
-                ev.append((m.start(), 'v'))
-        ev += [(m.start(), 'v') for m in re.finditer(r'(?<![\w.$])(?:jmvcore::)?reject\(', run)]
-        ev.sort()
-        w = [x for x, k in ev if k == 'w']
+        waived = set(re.findall(r'#\s*late-reject:\s*(\.[A-Za-z_][\w.]*)', open(p, encoding='utf-8', errors='replace').read()))
+        rej = {m for m, b in body.items() if _REJECT.search(b)} - waived
+        reach = functools.lru_cache(maxsize=None)(lambda m: frozenset(_reach(body, m)) if m not in waived else frozenset())
+        wipe = {m for m, b in body.items() if _WIPE.search(b) and not _HELP_METHOD.search(m) and not reach(m) & rej}
+        code = _R_TOKEN.sub(lambda t: ' ' * len(t.group()) if t.group().startswith('#')     # brackets in strings
+                            else t.group()[0] + 'x' * (len(t.group()) - 2) + t.group()[-1], run)     # do not nest
+
+        def leaves(pos):
+            """The block around pos (inside .run()'s own braces) returns after it."""
+            opened = []
+            for i, c in enumerate(code[:pos]):
+                if c == '{':
+                    opened.append(i)
+                elif c == '}' and opened:
+                    opened.pop()
+            return any(re.search(r'\breturn\(', code[pos: _close(code, o + 1, '{}')]) for o in opened[1:])
+
+        calls = [(m.start(), m.group(1)) for m in _CALL.finditer(code)]
+        w = [m.start() for m in _WIPE.finditer(run) if code[m.start()] != ' ' and 'todo' not in run[max(0, m.start() - 14): m.start()]]
+        w = [x for x in w + [x for x, m in calls if m in wipe] if not leaves(x)]
+        late = False
+        if w:
+            passed = set().union(*[reach(m) for x, m in calls if x < min(w)])
+            late = any(m.start() > min(w) for m in _REJECT.finditer(code)) or \
+                any(x > min(w) and (reach(m) & rej) - passed for x, m in calls)
         near = any(_WIPE.search(b[max(0, r.start() - 700): r.start()]) and
                    not re.search(r'\breturn\(|\belse\b|= function', b[max(0, r.start() - 700): r.start()][_WIPE.search(b[max(0, r.start() - 700): r.start()]).end():])
-                   for b in body.values() for r in re.finditer(r'(?<![\w.$])(?:jmvcore::)?reject\(', b))
-        if near or w and any(k == 'v' and x > w[0] for x, k in ev):
+                   for b in body.values() for r in _REJECT.finditer(b))
+        if late or near:
             hits.append((_shipped(name), name))
     _report('cleared_before_validation', 'results emptied in .run() before validation ends', hits,
-            'analyses empty their results before the last validation, so an error shows over a blank pane (section 5)')
+            'analyses empty their results before the last validation, so an error shows over a blank pane (section 5)', fail=True)
 
 
 def check_generic_error_text():

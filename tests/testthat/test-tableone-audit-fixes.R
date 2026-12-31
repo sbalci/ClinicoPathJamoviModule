@@ -43,12 +43,11 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
   a <- tableone_audit_analysis(d, vars = "VisitDate", showSummary = TRUE, showReportSentence = TRUE)
   expect_error(a$run(), "Nothing to summarize")
   result <- a$results
-  expect_identical(result$reportSentence$content, "<div></div>")
-  expect_identical(result$summary$content, "<div></div>")
-  expect_match(result$assumptions$content, "Data quality check not performed")
+  for (name in c("reportSentence", "summary", "assumptions"))   # a refused run writes nothing
+    expect_identical(result[[name]]$content, "", info = name)
 })
 
-test_that("real protobuf style restoration cannot retain obsolete reports", {
+test_that("real protobuf style restoration replaces obsolete reports on an accepted run", {
   local_jamovi_protobuf()
   d <- data.frame(x = 1:40)
   origin <- tableone_audit_analysis(d, vars = "x", sty = "t1",
@@ -65,29 +64,31 @@ test_that("real protobuf style restoration cannot retain obsolete reports", {
     for (name in c("summary", "reportSentence", "assumptions")) {
       expect_true(restored$results[[name]]$.__enclos_env__$private$.stale, info = name)
     }
-    if (style == "t4") expect_error(restored$run(), "No selected categorical")
-    else restored$run()
-    expect_identical(restored$results$tablestyle1$content, "")
-    if (style == "t4") {
-      expect_match(tableone_freq_text(restored$results), "Not tabulated")
-      for (name in c("summary", "reportSentence")) {
-        expect_identical(restored$results[[name]]$content, "<div></div>", info = name)
-      }
-      expect_match(restored$results$assumptions$content, "Data quality check not performed")
+    if (style == "t4") {   # refused: the restored reports stay for jamovi to grey
+      shown <- function() lapply(c("tablestyle1", "summary", "reportSentence", "assumptions"),
+                                 function(name) restored$results[[name]]$content)
+      before <- shown()
+      expect_match(before[[3]], "40 cases")
+      expect_error(restored$run(), "No selected categorical")
+      expect_identical(shown(), before)
     } else {
+      restored$run()
+      expect_identical(restored$results$tablestyle1$content, "")
       expect_match(restored$results$reportSentence$content, "40 cases")
     }
     expect_type(RProtoBuf::serialize(restored$results$asProtoBuf(), NULL), "raw")
   }
 })
 
-test_that("all no-table and failed-engine paths clear restored outputs", {
+test_that("restored outputs are cleared without variables and kept when a run is refused or its engine fails", {
   local_jamovi_protobuf()
   origin <- tableone_audit_analysis(data.frame(x = 1:40), vars = "x",
                                     showSummary = TRUE, showReportSentence = TRUE,
                                     showAbout = TRUE)
   origin$run()
   saved <- origin$results$asProtoBuf()
+  shown <- function(r) lapply(c("tablestyle1", "summary", "reportSentence", "about", "assumptions"),
+                              function(name) r[[name]]$content)
   fixtures <- list(empty = data.frame(x = numeric()),
                    missing = data.frame(x = rep(NA_real_, 40)),
                    unsupported = data.frame(x = as.Date("2026-01-01") + 1:40),
@@ -101,24 +102,20 @@ test_that("all no-table and failed-engine paths clear restored outputs", {
     restored$init()
     restored$postInit()
     restored$results$fromProtoBuf(saved, c("vars", "excl", "showAbout"), character())
+    before <- shown(restored$results)
     if (label == "unselected") {
       restored$run()
+      expect_identical(restored$results$tablestyle1$content, "")
+      # Without a selection the assumptions panel stays hidden and empty.
+      for (name in c("summary", "reportSentence", "about", "assumptions")) {
+        expect_identical(restored$results[[name]]$content, "<div></div>", info = paste(label, name))
+      }
     } else {
       expected <- switch(label, no_complete = "0 of 2 retained", empty = "no rows",
                          "Nothing to summarize")
+      expect_match(before[[2]], "40", info = label)
       expect_error(restored$run(), expected)
-    }
-    expect_identical(restored$results$tablestyle1$content, "")
-    for (name in c("summary", "reportSentence", "about")) {
-      expect_identical(restored$results[[name]]$content, "<div></div>", info = paste(label, name))
-    }
-    # The panel is visible whenever variables are selected, so it must carry
-    # a body on every early return; without a selection it stays hidden/empty.
-    if (label %in% c("unselected", "no_complete")) {
-      expect_identical(restored$results$assumptions$content, "<div></div>", info = label)
-    } else {
-      expect_match(restored$results$assumptions$content,
-                   "Data quality check not performed", info = label)
+      expect_identical(shown(restored$results), before, info = label)
     }
   }
   ns <- environment(tableone)
@@ -132,9 +129,10 @@ test_that("all no-table and failed-engine paths clear restored outputs", {
   failed$postInit()
   failed$results$fromProtoBuf(saved, character(), character())
   # The subclass forces an engine error without changing dependency namespaces.
+  before <- shown(failed$results)
+  expect_match(before[[2]], "40")
   expect_error(failed$run(), "engine unavailable")
-  expect_identical(failed$results$summary$content, "<div></div>")
-  expect_identical(failed$results$reportSentence$content, "<div></div>")
+  expect_identical(shown(failed$results), before)
 })
 
 test_that("arsenal output exports whitespace without decoding user markup", {

@@ -20,7 +20,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
     inherit = tableoneBase,
     private = list(
         # One-line warnings and errors, rendered as native jmvcore::Notice
-        # banners when .run() exits (also on an early return).
+        # banners when .run() ends without refusing the input.
         .notices = list(),
         .addNotice = function(type, content)
             private$.notices[[length(private$.notices) + 1L]] <- list(type = type, content = content),
@@ -243,28 +243,24 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .run = function() {
-            # Restored Html content survives clearWith invalidation. Clear it
-            # explicitly, including optional outputs, before any early return.
-            private$.clearOutputs()
-            private$.setAboutContent()
-
             private$.notices <- list()
-            on.exit(.renderNativeNotices(self, private$.notices), add = TRUE)
 
             # If no variables are selected, show a welcome/instructions message.
             if (length(self$options$vars) == 0L) {
+                private$.startRun()
+                .renderNativeNotices(self, private$.notices)
+                self$results$todo$setVisible(TRUE)
                 self$results$todo$setContent(private$.buildWelcomeMessage())
                 return(invisible(NULL))  # Stop further processing until variables are selected.
-            } else {
-                # The Instructions panel holds the welcome text only.
-                self$results$todo$setContent("<div></div>")
-                self$results$todo$setVisible(FALSE)
             }
+            # The Instructions panel holds the welcome text only.
+            self$results$todo$setVisible(FALSE)
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
 
             # A loaded dataset with no rows is a row filter that excludes everything.
             if (is.null(self$data) || nrow(self$data) == 0) {
-                private$.setAssumptionsSkipped(
-                    .("No data quality check was performed because the dataset has no rows."))
                 jmvcore::reject(.("The data has no rows to summarize. If a row filter is active, it excludes every row; widen or remove it."),
                                 code = "no_rows")
             }
@@ -282,6 +278,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                      selection$frequency_skipped)) {
                 private$.populateReports(cohort, selection$vars)
             }
+            .renderNativeNotices(self, private$.notices)
         },
 
         .prepareVariables = function(selected_vars) {
@@ -350,8 +347,6 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             if (length(selected_vars) == 0) {
-                private$.setAssumptionsSkipped(
-                    .("No data quality check was performed because no selected variable could be summarized; the message at the top of the results explains why."))
                 jmvcore::reject(.("Nothing to summarize: no selected variable has recorded values in a supported storage type. Select at least one numeric, categorical, text or logical variable with recorded values."),
                                 code = "no_usable_variables")
             }
@@ -382,13 +377,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     }
                 }
                 selected_vars <- frequency_vars
-                if (length(selected_vars) == 0L) {
-                    .deleteTableRows(self$results$frequencyTable)
-                    private$.setFrequencyNotes(frequency_skipped, has_rows = FALSE)
-                    private$.setAssumptionsSkipped(
-                        .("No data quality check was performed because no selected variable could be tabulated in the Simple frequency tables style; the Frequency Tables panel below explains why."))
+                if (length(selected_vars) == 0L)
                     jmvcore::reject(private$.noFrequencyVariables(), code = "no_frequency_variables")
-                }
             }
 
             list(vars = selected_vars, frequency_skipped = frequency_skipped)
@@ -464,8 +454,14 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             private$.checkDataQuality(data, selected_vars, original_data, original_complete)
         },
 
+        # Called once a run is accepted or when no variable is chosen. Restored Html content
+        # survives clearWith invalidation, so it is cleared explicitly, optional outputs included.
+        .startRun = function() {
+            private$.clearOutputs()
+            private$.setAboutContent()
+        },
+
         .clearOutputs = function() {
-            self$results$todo$setVisible(TRUE)
             for (name in c("todo", "tablestyle1", "tablestyle2", "tablestyle3",
                            "reportSentence", "summary", "about",
                            "assumptions")) {
@@ -610,6 +606,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     else
                         .("Continuous variables are shown as mean (SD); categorical variables as N (percent of cases with a recorded value for that variable)."))
 
+                private$.startRun()
                 self$results$tablestyle1$setContent(paste0(rendered, legend))
 
             } else if (table_style == "t2") {
@@ -658,6 +655,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
+                private$.startRun()
                 self$results$tablestyle2$setContent(mytable)
 
             } else if (table_style == "t3") {
@@ -716,6 +714,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
+                private$.startRun()
                 self$results$tablestyle3$setContent(private$.normalizeArsenalHtml(mytable))
 
             } else if (table_style == "t4") {
@@ -727,12 +726,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # format and copies as markup (review guide section 26).
                 private$.checkpoint()
 
-                freq_table <- self$results$frequencyTable
-                .deleteTableRows(freq_table)
                 freq_state <- new.env(parent = emptyenv())
                 freq_state$first_error <- NULL
                 freq_state$skipped <- frequency_skipped
-                row_no <- 0L
+                freq_rows <- list()
                 tryCatch({
                     for (var in selected_vars) {
                         # Checkpoint for each variable processing (for incremental results)
@@ -814,15 +811,14 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             next
 
                         for (i in seq_len(nrow(freq))) {
-                            row_no <- row_no + 1L
                             valid <- freq[["valid_percent"]][i]
-                            freq_table$addRow(rowKey = row_no, values = list(
+                            freq_rows[[length(freq_rows) + 1L]] <- list(
                                 variable = private$.cellText(var),
                                 level = private$.cellText(freq[[1]][i]),
                                 n = freq[["n"]][i],
                                 percent = freq[["percent"]][i],
                                 # the missing row has no valid percent: blank, not NaN
-                                validPercent = if (is.na(valid)) "" else valid))
+                                validPercent = if (is.na(valid)) "" else valid)
                         }
                     }
                 }, error = function(e) {
@@ -832,17 +828,20 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         error = conditionMessage(e)))
                 })
 
-                private$.setFrequencyNotes(freq_state$skipped, has_rows = row_no > 0L)
-
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
+                if (!is.null(freq_state$first_error) && length(freq_rows) == 0L)
+                    private$.rejectPlain(private$.formatText(
+                        .("Error creating the Simple frequency tables: {error}. Check that categorical variables have valid data."),
+                        error = freq_state$first_error))
+
+                private$.startRun()
+                for (row_no in seq_along(freq_rows))
+                    self$results$frequencyTable$addRow(rowKey = row_no, values = freq_rows[[row_no]])
+                private$.setFrequencyNotes(freq_state$skipped, has_rows = length(freq_rows) > 0L)
                 if (!is.null(freq_state$first_error)) {
                     private$.setAssumptionsSkipped(
                         .("The data quality check was withheld because some frequency tables could not be produced; the Frequency Tables panel below explains why."))
-                    if (row_no == 0L)
-                        private$.rejectPlain(private$.formatText(
-                            .("Error creating the Simple frequency tables: {error}. Check that categorical variables have valid data."),
-                            error = freq_state$first_error))
                     private$.addNotice("WARNING",
                         .("Some frequency tables could not be produced. Review the Not tabulated details below. Supplementary summaries and copy-ready text are withheld because the output is incomplete."))
                     return(FALSE)
@@ -1370,7 +1369,6 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     !is.null(dim(value)) || is.list(value)
                 }, selected)
                 if (length(shaped) > 0L) {
-                    private$.clearOutputs()
                     message <- private$.formatText(
                         .("Unsupported non-scalar columns: {variables}. Matrix, array and list columns cannot be summarized. Select scalar columns or explicitly extract the intended measurements first."),
                         variables = paste(shaped, collapse = "; "))

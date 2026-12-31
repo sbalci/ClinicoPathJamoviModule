@@ -47,11 +47,11 @@ test_that("Benford locale, selection reset, fatal rejection and recovery agree",
   a$.__enclos_env__$private$.data <- d
   a$run()
   expect_equal(r$summary$asDF$value[1], "500")
+  shown <- function() list(r$summary$asDF, r$digitDistribution$asDF, r$binMembership$asDF, r$plot$state, r$text$content)
+  before <- shown()
   a$.__enclos_env__$private$.data <- data.frame(x = c(0, 1:50))
   expect_error(a$run(), "non-positive")
-  expect_null(r$plot$state)
-  expect_true(all(is.na(r$summary$asDF$value) | r$summary$asDF$value == ""))
-  expect_equal(r$digitDistribution$rowCount + r$binMembership$rowCount, 0L)
+  expect_identical(shown(), before)   # jamovi greys the previous results under the error
   a$.__enclos_env__$private$.data <- d
   a$run()
   expect_equal(r$summary$asDF$value[1], "500")
@@ -90,13 +90,12 @@ test_that("categorize preserves manual entry guidance and rejects invalid config
   expect_equal(a$results$freqTable$rowCount, 0L)
   cuts$value <- "10,20,30"
   a$run()
+  shown <- function() list(a$results$plot$state, a$results$freqTable$asDF, a$results$breakpointsTable$asDF,
+    lapply(c("rcode", "summaryText", "reportSentence"), function(item) a$results[[item]]$content))
+  before <- shown()
   a$.__enclos_env__$private$.data <- data.frame(x = rep(NA_real_, 60))
   expect_error(a$run(), "0 non-missing")
-  expect_null(a$results$plot$state)
-  expect_equal(a$results$freqTable$rowCount + a$results$breakpointsTable$rowCount, 0L)
-  for (item in c("rcode", "summaryText", "reportSentence")) {
-    expect_identical(a$results[[item]]$content, "<div></div>")
-  }
+  expect_identical(shown(), before)   # jamovi greys the previous results under the error
   a$.__enclos_env__$private$.data <- d
   expect_no_error(a$run())
   expect_gt(a$results$freqTable$rowCount, 0L)
@@ -177,12 +176,13 @@ test_that("configured fatal inputs fail through jamovi's noThrow handler", {
     a <- .cpd_quality_instance(name, d, var = "x")
     a$run(noThrow = TRUE)
     expect_identical(a$status, "complete")
-    expect_false(is.null(a$results$plot$state))
+    before <- a$results$plot$state
+    expect_false(is.null(before))
     a$.__enclos_env__$private$.data <- data.frame(x = rep(NA_real_, 100))
     a$run(noThrow = TRUE)
     expect_true(a$errored)
     expect_identical(a$status, "error")
-    expect_null(a$results$plot$state)
+    expect_identical(a$results$plot$state, before)
   }
 })
 

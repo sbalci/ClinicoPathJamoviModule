@@ -34,6 +34,11 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # NULL whenever the cut-off was not actually applied.
         .adminTime = NULL,
 
+        # TRUE until .startResults() has run: messages are held back, because a refused
+        # run must not show its warnings over the previous results.
+        .checking = FALSE,
+        .heldMessages = list(),
+
         # Notice management helpers ----
         # Notices render to dedicated Html outputs (errors / strongWarnings /
         # warnings / infoMessages) for multi-line rich HTML formatting.
@@ -61,6 +66,10 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .addHtmlMessage = function(type, title, message) {
+            if (private$.checking) {
+                private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
+                return(invisible(NULL))
+            }
             # The switch below matched "strongWarning" while every caller in this file
             # wrote "strong_warning", so both of them -- the date-serial no-op and the
             # "this cut-off would delete every event" refusal, the two loudest things
@@ -410,8 +419,6 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 message <- .("Administrative Censoring Time must be finite. Correct infinite or NaN cut-offs in the source data before recoding outcomes.")
             }
             if (!is.null(message)) {
-                private$.clearPanels()
-                private$.addNotice(jmvcore::NoticeType$ERROR, message)
                 jmvcore::reject(message)
             }
         },
@@ -1007,11 +1014,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     title <- .("Conflicting causes of death")
                                     detail <- paste(applied$conflict_note, review)
                                     # An empty cohort cannot support a zero-event estimate.
-                                    if (all(is.na(mydata[["myoutcome"]]))) {
-                                        private$.clearPanels()
-                                        private$.addHtmlMessage("error", title, detail)
+                                    if (all(is.na(mydata[["myoutcome"]])))
                                         jmvcore::reject(paste0(title, ". ", detail))
-                                    }
                                     private$.addHtmlMessage("strong_warning", title, detail)
                                 }
                             }
@@ -1846,9 +1850,20 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
-        .prepareOutcomeRun = function() {
-            # Reset notices at start of each run
+        # Remove the previous run's messages and welcome text, then show the messages held so far.
+        .startResults = function() {
+            private$.checking <- FALSE
             private$.resetNotices()
+            self$results$todo$setContent("<div></div>")
+            for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+            private$.heldMessages <- list()
+        },
+
+        .prepareOutcomeRun = function() {
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
+            private$.heldMessages <- list()
 
             # Reset the per-run recode state. .causeFactor persists on the R6
             # object between runs, so after a competing-risks run a switch to
@@ -1860,11 +1875,11 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Initial validation
             if (is.null(self$options$outcome)) {
+                private$.startResults()
                 private$.clearPanels()
                 private$.todo()
                 return()
             }
-            self$results$todo$setContent("<div></div>")
 
             if (nrow(self$data) == 0)
                 jmvcore::reject(.("Data contains no (complete) rows"))
@@ -1926,21 +1941,16 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.addNotice(jmvcore::NoticeType$INFO,
                         .("Guide: Use the dropdown menus to map your outcome values to the four standard categories: Dead of Disease, Dead of Other Causes, Alive with Disease, and Alive without Disease."))
 
+                    private$.startResults()
                     private$.clearPanels()
                     private$.insertNotices()
                     return()
                 }
             }
 
-            # Handle validation errors - add as notices
-            if (validation_results$should_stop) {
-                for (error_msg in validation_results$errors) {
-                    private$.addNotice(jmvcore::NoticeType$ERROR, error_msg)
-                }
-                private$.clearPanels()
-                private$.insertNotices()
+            # Validation errors stop the run; jamovi shows them
+            if (validation_results$should_stop)
                 jmvcore::reject(paste(unique(validation_results$errors), collapse = " "))
-            }
 
             # Add validation strong warnings, then warnings
             for (sw_msg in validation_results$strong_warnings) {
@@ -1965,6 +1975,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Organize outcomes (reuse labelled_data computed above to avoid a second
             # janitor::clean_names + labelled pass)
             results <- private$.organizeOutcomes(labelled_data)
+            private$.startResults()
             df_outcome <- results$df_outcome
             mydata <- results$mydata
             diagnostics <- results$diagnostics

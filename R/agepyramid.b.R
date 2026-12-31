@@ -53,6 +53,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Notice collection helpers using shared native jmvcore::Notice rendering
         # (plain text, severity-ordered, deduplicated, hides stale banners on rerun). ====
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
@@ -68,26 +69,28 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 title = title,
                 content = content
             )
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
             .renderNativeNotices(self, private$.noticeList)
         },
 
-        # A rejected run shows jamovi's error banner; any INFO/WARNING raised
-        # before the abort would otherwise stay in the notices panel beside it
+        # A rejected run shows jamovi's error banner over the previous results; any
+        # INFO/WARNING raised before the abort is held back by .checking
         # (e.g. "Some ages could not be used" next to "no valid rows").
-        .rejectClean = function(message) {
-            private$.noticeList <- list()
+        .rejectClean = function(message) jmvcore::reject(message),
+
+        # Show the collected notices and clear the previous results, once a run is
+        # accepted or while it waits for a variable or a gender level.
+        .startRun = function() {
+            private$.checking <- FALSE
             private$.renderNotices()
             private$.clearResults()
-            jmvcore::reject(message)
         },
 
-        # A run that draws nothing (waiting for a gender level, a configuration
-        # error) must not leave the previous run's numbers or narrative on screen.
+        # A run that draws nothing (waiting for a gender level) must not leave
+        # the previous run's numbers or narrative on screen.
         # In jamovi clearWith already resets these items when key options change;
         # an analysis object re-run in place gets no clearWith.
         .clearResults = function() {
@@ -171,7 +174,6 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             for (side in c("female", "male")) {
                 chosen <- if (side == "female") female_level else male_level
                 if (!is.null(chosen) && !(as.character(chosen) %in% declared)) {
-                    private$.clearResults()
                     msg <- if (side == "female") {
                         .fmt(.("The level '{level}' chosen under 'Female level' is not a level of '{gender}'. Levels available: {levels}."),
                              level = chosen, gender = gender, levels = list_levels(level_counts))
@@ -193,7 +195,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             if (is.null(female_level) && is.null(male_level)) {
-                private$.clearResults()
+                private$.startRun()
                 private$.addNotice(
                     "INFO",
                     .("Choose the Female and Male levels"),
@@ -212,7 +214,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 others <- level_counts[names(level_counts) != chosen]
                 # No other observed level: a single-gender cohort, drawn one-sided below.
                 if (length(others) > 0L) {
-                    private$.clearResults()
+                    private$.startRun()
                     # One whole sentence per side, so each translates with its own grammar.
                     if (is.null(male_level)) {
                         title <- .("Choose the Male level")
@@ -361,7 +363,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             n_final <- nrow(mydata)
             if (n_final == 0L) {
-                # .rejectClean() wipes the notices panel, including the WARNING
+                # A refused run shows no notices, including the WARNING
                 # above that names the age column, so the reject text itself has
                 # to say WHY every row went: unusable ages, zero/missing weights,
                 # unrecognized gender values, or source NAs removed by naOmit().
@@ -505,7 +507,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             # Guard the number of bands consistently across BOTH bin_width and
-            # custom_breaks by clearing results before rejection.
+            # custom_breaks.
             too_many_n <- attr(breaks_seq, "too_many_bands", exact = TRUE)
             n_bands <- if (!is.null(too_many_n)) too_many_n else (length(breaks_seq) - 1L)
             if (!is.finite(n_bands) || n_bands > 200) {
@@ -1163,14 +1165,10 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .run = function() {
             private$.noticeList <- list()
-            # Clear the panel up front: .renderNotices() is otherwise only reached
-            # from .addNotice(), so a run that raises nothing would leave the
-            # previous run's notices on screen.
-            private$.renderNotices()
 
             # Check if required options (age and gender) are provided
             if (is.null(self$options$age) || is.null(self$options$gender)) {
-                private$.clearResults()
+                private$.startRun()
                 private$.renderWelcome()
                 if (!is.null(self$options$age))
                     private$.addNotice("INFO", .("Choose Gender"),
@@ -1182,6 +1180,9 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             self$results$welcome$setVisible(FALSE)
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             if (nrow(self$data) == 0L)
                 private$.rejectClean(.("Data contains no (complete) rows"))
 
@@ -1368,6 +1369,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             total_weight <- sum(plotData$n, na.rm = TRUE)
             if (!is.finite(total_weight))
                 private$.rejectClean(.("The total weight is too large. Rescale all weights by the same factor and try again."))
+            private$.startRun()
             if (is_weighted) {
                 w_str <- private$.formatNumber(total_weight, 4L)
                 w_msg <- if (!is.null(w_info$name) && nzchar(w_info$name)) {

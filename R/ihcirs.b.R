@@ -35,16 +35,24 @@ ihcirsClass <- R6::R6Class(
                 "inputs stay blank. This does not apply a diagnostic cut-off.</p>"))
         },
         .run = function() {
-            .deleteTableRows(self$results$scores)
             intensity <- self$options$intensity
             percent <- self$options$percent
-            if (is.null(intensity) || !nzchar(intensity) ||
-                is.null(percent) || !nzchar(percent)) return()
-            if (identical(intensity, percent)) {
+            d <- self$data
+            ready <- !is.null(intensity) && nzchar(intensity) && !is.null(percent) && nzchar(percent)
+            if (ready && identical(intensity, percent)) {
                 jmvcore::reject("Select different columns for intensity and percentage.")
             }
-            d <- self$data
-            if (is.null(d) || nrow(d) == 0L) return()
+            ready <- ready && !is.null(d) && nrow(d) > 0L
+            if (ready && isTRUE(self$options$scoreOV)) {
+                row_nums <- suppressWarnings(as.integer(rownames(d)))
+                if (anyNA(row_nums) || any(row_nums < 1L) || anyDuplicated(row_nums)) {
+                    jmvcore::reject("Unable to map IRS values safely onto the original data rows.")
+                }
+            }
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            .deleteTableRows(self$results$scores)
+            if (!ready) return()
             grade <- jmvcore::toNumeric(d[[intensity]])
             pct <- jmvcore::toNumeric(d[[percent]])
             scored <- .aqp1_irs(grade, pct)
@@ -59,10 +67,6 @@ ihcirsClass <- R6::R6Class(
                 self$results$scores$addRow(rowKey = rownames(d)[i], values = values)
             }
             if (isTRUE(self$options$scoreOV)) {
-                row_nums <- suppressWarnings(as.integer(rownames(d)))
-                if (anyNA(row_nums) || any(row_nums < 1L) || anyDuplicated(row_nums)) {
-                    jmvcore::reject("Unable to map IRS values safely onto the original data rows.")
-                }
                 self$results$scoreOV$setRowNums(row_nums)
                 self$results$scoreOV$setValues(scored$score)
             }

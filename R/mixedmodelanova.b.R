@@ -2,12 +2,13 @@ mixedmodelanovaClass <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
     "mixedmodelanovaClass",
     inherit = mixedmodelanovaBase,
     private = list(
-        .run = function() {
-            private$.model <- NULL
+        .clearTables = function() {
             for (name in c("fixed_effects", "anova_table", "random_effects", "icc_table",
                            "effect_sizes", "posthoc", "assumptions"))
                 .deleteTableRows(self$results[[name]])
-
+        },
+        .run = function() {
+            private$.model <- NULL
             # Check if required packages are available
             if (!requireNamespace("lme4", quietly = TRUE)) {
                 jmvcore::reject("Package 'lme4' is required but not installed. Please install it.")
@@ -24,6 +25,7 @@ mixedmodelanovaClass <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 
             # Check if we have the minimum required variables
             if (is.null(dep) || length(random_fac) == 0) {
+                private$.clearTables()
                 return()
             }
 
@@ -49,6 +51,7 @@ mixedmodelanovaClass <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             # Build formula
             formula_str <- private$.buildFormula()
             if (is.null(formula_str)) {
+                private$.clearTables()
                 return()
             }
 
@@ -65,6 +68,9 @@ mixedmodelanovaClass <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             }, error = function(e) {
                 jmvcore::reject(paste("Model fitting failed:", conditionMessage(e)))
             })
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            private$.clearTables()
 
             # Store model for use by other methods
             private$.model <- model

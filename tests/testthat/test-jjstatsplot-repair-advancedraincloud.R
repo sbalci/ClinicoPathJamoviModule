@@ -11,7 +11,7 @@ advanced_repair <- function(name) {
   get(name, envir = asNamespace(package), inherits = FALSE)
 }
 
-test_that("clearing or rejecting either axis clears the entire Advanced Raincloud report", {
+test_that("clearing an axis clears the entire Advanced Raincloud report; a rejected one leaves it", {
   draw <- advanced_repair("advancedraincloud")
   d <- data.frame(id = factor(rep(seq_len(12), 2)),
                   visit = factor(rep(c("Pre", "Post"), each = 12)),
@@ -33,9 +33,15 @@ test_that("clearing or rejecting either axis clears the entire Advanced Rainclou
     saved <- opt$value
     for (cleared in c(TRUE, FALSE)) {
       opt$value <- if (cleared) NULL else "absent"
-      if (cleared) a$run() else expect_error(a$run())
-      expect_identical(panels[nzchar(visible_text())], character(), info = axis)
-      expect_null(r$plot$state)
+      if (cleared) {
+        a$run()
+        expect_identical(panels[nzchar(visible_text())], character(), info = axis)
+        expect_null(r$plot$state)
+      } else {
+        expect_error(a$run())
+        expect_identical(visible_text(), original, info = axis)
+        expect_true(r$plot$state$ready)
+      }
       opt$value <- saved
       a$run()
       expect_identical(visible_text(), original)
@@ -45,8 +51,8 @@ test_that("clearing or rejecting either axis clears the entire Advanced Rainclou
   transform <- a$options$option("log_transform")
   transform$value <- TRUE
   expect_error(a$run(), "negative")
-  expect_false(any(nzchar(visible_text())))
-  expect_null(r$plot$state)
+  expect_identical(visible_text(), original)
+  expect_true(r$plot$state$ready)
   transform$value <- FALSE
   a$run()
   expect_identical(visible_text(), original)

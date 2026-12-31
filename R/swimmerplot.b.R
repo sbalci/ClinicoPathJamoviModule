@@ -53,6 +53,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
         # Escape notice text and wrap it within the available results width.
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
         # The censoring coding decided once per run by .censorCoding().
         .censor_coding = NULL,
         # Patients whose every row was excluded: they leave every count and
@@ -70,8 +71,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .addNotice = function(type, title, content) {
             private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            # Render immediately so an early return still displays the notice
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -2752,16 +2753,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             self$results$instructions$setContent(html)
         },
 
-        .run = function() {
-            # Reset notice collection AND re-render immediately: a run that
-            # produces zero notices must clear the previous run's text, which
-            # only .addNotice() used to do.
-            private$.noticeList <- list()
-            private$.censor_coding <- NULL
-            private$.lostPatients <- character(0)
-            private$.nonRecistRowLabels <- character(0)
-            private$.groupConflicts <- 0L
-            private$.renderNotices()
+        # The only place that empties the results.
+        .clearRunResults = function() {
             self$results$plot$setState(NULL)
 
             # `instructions` has no clearWith rule covering every trigger, so an
@@ -2771,15 +2764,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # A nonempty blank HTML payload also replaces cached client content.
             # An empty string left the previous guidance visible after recovery.
             self$results$instructions$setContent('<div></div>')
-            # Guidance belongs to the empty state: the panel is hidden for a run that can
-            # proceed, and .showInstructions() brings it back with whatever it has to say.
-            self$results$instructions$setVisible(FALSE)
 
-            # Clear every repopulated output too. Each .update*() starts with its
-            # own deleteRows(), but those all run AFTER the four early returns
-            # below, so a run that aborts on validation used to leave the previous
-            # run's tables and prose sitting under the error. clearWith does not
-            # cover it: editing a cell in the spreadsheet changes no option.
+            # Clear every repopulated output too: a run with a variable box emptied
+            # fills none of them, and clearWith does not cover an edited cell.
             for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
                           "groupComparisonTest", "timelineData", "summaryData"))
                 .deleteTableRows(self$results[[tbl]])
@@ -2801,51 +2788,12 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
             # advancedMetrics rows are scaffolded in .init(), and jamovi can restore
             # a previous run's values into them. Blank them here, so an early
-            # return or error below leaves empty cells, not the last numbers.
+            # return leaves empty cells, not the last numbers.
             private$.resetAdvancedMetrics()
+        },
 
-            # Static educational panels: populate whenever requested, BEFORE any
-            # early return - previously an incomplete selection or a validation
-            # abort left visible-but-empty "Clinical Glossary" / "About" shells.
-            if (self$options$showGlossary)
-                private$.generateClinicalGlossary()
-            if (self$options$showAbout)
-                private$.generateAboutAnalysis()
-
-            # Enhanced instructions with comprehensive guidance
-            n_required <- sum(!vapply(
-                list(self$options$patientID, self$options$startTime, self$options$endTime),
-                is.null, logical(1)))
-
-            if (n_required < 3L) {
-                # Setting up an analysis is not an error. An analysis the user has just opened
-                # has nothing assigned yet, and one that is half filled in is simply not
-                # finished - in both cases the answer is guidance, not a red ERROR telling
-                # them they did something wrong. Nothing assigned: the instructions panel
-                # below already names the three variables and what each is for, so it speaks
-                # for itself. Partly assigned: say which boxes are still empty, as a NOTE.
-                #
-                # Each sentence is a whole translatable unit joined with paste(), the pattern
-                # the report builders use, rather than splicing variable names into a
-                # template - a spliced noun phrase cannot be inflected correctly in Turkish.
-                if (n_required > 0L) {
-                    still_empty <- c(
-                        if (is.null(self$options$patientID)) .("Patient ID is still empty."),
-                        if (is.null(self$options$startTime)) .("Start Time is still empty."),
-                        if (is.null(self$options$endTime))   .("End Time is still empty.")
-                    )
-                    private$.addNotice('INFO', .("Keep going - a few variables to add"),
-                        paste(c(still_empty,
-                                .("Fill them in at the top of the panel and the plot will appear.")),
-                              collapse = " "))
-                }
-
-                # Keep detailed HTML guidance
-                instructions <- private$.generateInstructions()
-                private$.showInstructions(instructions)
-                return()
-            }
-
+        # Every reject() of the analysis.
+        .checkTimeline = function() {
             # Fatal validation must reach jamovi's analysis error state.
             # Keep it outside the cleanup handler for downstream computations.
             validation_result <- private$.validateAndProcessData()
@@ -2905,6 +2853,72 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 private$.showInstructions(error_msg)
                 safe_msg <- gsub("{", "(", gsub("}", ")", as.character(validation_result$message), fixed = TRUE), fixed = TRUE)
                 jmvcore::reject(safe_msg, code = "invalid_timeline")
+            }
+
+            validation_result
+        },
+
+        .run = function() {
+            private$.noticeList <- list()
+            private$.censor_coding <- NULL
+            private$.lostPatients <- character(0)
+            private$.nonRecistRowLabels <- character(0)
+            private$.groupConflicts <- 0L
+
+            # Guidance belongs to the empty state: the panel is hidden for a run that can
+            # proceed, and .showInstructions() brings it back with whatever it has to say.
+            self$results$instructions$setVisible(FALSE)
+
+            # Static educational panels: populate whenever requested, BEFORE any
+            # early return - previously an incomplete selection or a validation
+            # abort left visible-but-empty "Clinical Glossary" / "About" shells.
+            if (self$options$showGlossary)
+                private$.generateClinicalGlossary()
+            if (self$options$showAbout)
+                private$.generateAboutAnalysis()
+
+            # Enhanced instructions with comprehensive guidance
+            n_required <- sum(!vapply(
+                list(self$options$patientID, self$options$startTime, self$options$endTime),
+                is.null, logical(1)))
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            #   Guidance written beside an error goes to the setup panel only.
+            private$.checking <- TRUE
+            if (n_required == 3L) validation_result <- private$.checkTimeline()
+            private$.checking <- FALSE
+            private$.clearRunResults()
+            # Also when there are none: that removes the previous run's text.
+            private$.renderNotices()
+
+            if (n_required < 3L) {
+                # Setting up an analysis is not an error. An analysis the user has just opened
+                # has nothing assigned yet, and one that is half filled in is simply not
+                # finished - in both cases the answer is guidance, not a red ERROR telling
+                # them they did something wrong. Nothing assigned: the instructions panel
+                # below already names the three variables and what each is for, so it speaks
+                # for itself. Partly assigned: say which boxes are still empty, as a NOTE.
+                #
+                # Each sentence is a whole translatable unit joined with paste(), the pattern
+                # the report builders use, rather than splicing variable names into a
+                # template - a spliced noun phrase cannot be inflected correctly in Turkish.
+                if (n_required > 0L) {
+                    still_empty <- c(
+                        if (is.null(self$options$patientID)) .("Patient ID is still empty."),
+                        if (is.null(self$options$startTime)) .("Start Time is still empty."),
+                        if (is.null(self$options$endTime))   .("End Time is still empty.")
+                    )
+                    private$.addNotice('INFO', .("Keep going - a few variables to add"),
+                        paste(c(still_empty,
+                                .("Fill them in at the top of the panel and the plot will appear.")),
+                              collapse = " "))
+                }
+
+                # Keep detailed HTML guidance
+                instructions <- private$.generateInstructions()
+                private$.showInstructions(instructions)
+                return()
             }
 
             tryCatch({

@@ -61,6 +61,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Notice collection: every notice is a native jmvcore::Notice rendered by
         # .renderNativeNotices() (plain text, no HTML). ====
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         # Label used to draw NA cells as their own stratum, and the rows
         # the main diagram was drawn from (both count and original row indices).
@@ -135,9 +136,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .reject = function(title, content) {
-            # No optional panel can re-use a failed main analysis.
-            private$.noticeList <- list()
-            private$.renderNotices()
             jmvcore::reject(paste0(title, ": ", content))
         },
 
@@ -155,8 +153,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 title = title,
                 content = content
             )
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -1226,6 +1223,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             flows$pct <- flows$n / sum(flows$n)
             private$.topFlow <- flows[1, , drop = FALSE]
+            private$.startRun()
 
             # Count the distinct observed paths that will actually be drawn
             # (after dropping NA-weight and zero-weight rows).
@@ -1691,19 +1689,25 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
         },
 
-        .run = function() {
-
+        # Show the collected notices and clear the previous results, once a run is
+        # accepted or when fewer than two variables are chosen.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
             .deleteTableRows(self$results$flowTable)
             self$results$flowTable$setNote("base", NULL)
+            self$results$plot$setState(NULL)
+            self$results$plot2$setState(NULL)
+        },
+
+        .run = function() {
+
             private$.noticeList <- list()
             private$.naLabel <- .("(Missing)")
             private$.mainPlotRows <- NULL
             private$.mainPlotRowIdx <- NULL
             private$.topFlow <- NULL
             private$.topFlowTies <- 1L
-            private$.renderNotices()
-            self$results$plot$setState(NULL)
-            self$results$plot2$setState(NULL)
 
             # Every user-visible string is wrapped in .(); HTML structure stays
             # outside the wrappers and translated text is escaped on the way in.
@@ -1713,6 +1717,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Input Validation ----
 
             if (is.null(self$options$vars) || length(self$options$vars) == 0) {
+                private$.startRun()
                 # ToDo Message ----
                 esc <- htmltools::htmlEscape
                 li <- function(head, body = NULL) {
@@ -1760,9 +1765,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 html$setContent(" ")
                 html$setVisible(FALSE)
 
-                # .run() has already cleared the tables, notices and both plots.
-                if (!private$.validateAlluvialInputs())
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                private$.checking <- TRUE
+                if (!private$.validateAlluvialInputs()) {
+                    private$.startRun()
                     return()
+                }
 
                 if (private$.usesWeight() && !is.null(attr(self$data, "jmv-weights", exact = TRUE))) {
                     if (!.descriptivesSameWeights(self$data, self$options$weight)) {
@@ -1774,8 +1783,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
 
                 main_state <- private$.prepareMainPlotState()
-                if (is.null(main_state))
+                if (is.null(main_state)) {
+                    private$.startRun()
                     return()
+                }
                 self$results$plot$setState(main_state)
 
                 if (!is.null(self$options$condensationvar) &&

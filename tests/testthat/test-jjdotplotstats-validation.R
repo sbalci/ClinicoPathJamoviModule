@@ -568,12 +568,12 @@ test_that("IND-jjdotplotstats-01: stateful R6 equal-dimension cell updates inval
   ana <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d1)
   suppressWarnings(ana$run())
   expect_true(isTRUE(ana$results$plot$state$valid))
+  before <- list(ana$results$plot$state, ana$results$explanation$content)
 
   d_const <- data.frame(y = rep(99, 12), g = d1$g)
   ana$.__enclos_env__$private$.data <- d_const
   expect_error(suppressWarnings(ana$run()), "no variation to compare")
-  expect_false(isTRUE(ana$results$plot$state$valid))
-  expect_identical(val_jdp_strip_html(ana$results$explanation$content), "")
+  expect_identical(list(ana$results$plot$state, ana$results$explanation$content), before)
 })
 
 # Oracle: uncomputable tests (zero-variance floor / binary separation) and Valid->Invalid transitions must never emit false prose
@@ -855,7 +855,7 @@ test_that("RR-jjdotplotstats-02: live R6 re-runs retain centrality-disagreement 
   expect_match(val_jdp_strip_html(.native_notice_text(ana_live$results)), "two central-tendency settings disagree")
 })
 
-test_that("RR-jjdotplotstats-03 & 04: 0-row filter resets render state/todo and non-finite testvalue renders safely", {
+test_that("RR-jjdotplotstats-03 & 04: 0-row filter keeps render state/todo and non-finite testvalue renders safely", {
   d2 <- val_jdp_ka2()
   opts <- ClinicoPath:::jjdotplotstatsOptions$new(dep = "y", group = "g")
   ana <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d2)
@@ -865,11 +865,10 @@ test_that("RR-jjdotplotstats-03 & 04: 0-row filter resets render state/todo and 
   # Simulate empty filtered dataset on a new run or non-finite testvalue
   ana_empty <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d2[0, , drop = FALSE])
   ana_empty$results$plot$setState(list(valid = TRUE))
-  ana_empty$results$todo$setContent("stale")
+  ana_empty$results$todo$setContent("previous")
   expect_error(ana_empty$run(), "no complete rows")
-  expect_false(isTRUE(ana_empty$results$plot$state$valid))
-  # cleared with blank markup, not "" (the jamovi client skips an empty Html update; module audit 2026-12-07)
-  expect_identical(ana_empty$results$todo$content, "<div></div>")
+  expect_true(isTRUE(ana_empty$results$plot$state$valid))
+  expect_identical(ana_empty$results$todo$content, "previous")
 
   res_inf_tv <- suppressWarnings(ClinicoPath::jjdotplotstats(
     data = d2, dep = "y", group = "g", testvalueline = TRUE, testvalue = Inf

@@ -20,7 +20,7 @@
              x, z, age, site = factor(sample(c("NE", "SW"), n, TRUE)))
 }
 
-test_that("adjusted text clears after a missing or unusable grouping choice and recovers", {
+test_that("adjusted text clears after a missing or unusable grouping choice, and a refused run writes none", {
   jsurv_local_engine()
   ns <- .model_hr_ns()
   d <- .model_hr_data()
@@ -64,10 +64,12 @@ test_that("adjusted text clears after a missing or unusable grouping choice and 
   }
   rejected <- make(outcome = "z")
   rejected$.load()
+  keys <- c(panels, "text", "text2", "multivariableCoxSummary")
+  preview <- html(jsurv_engine_results(rejected), keys)
   rejected$run(noThrow = TRUE)
-  wire <- jsurv_engine_results(rejected)
-  expect_true(all(html(wire, c(panels, "text", "text2", "multivariableCoxSummary")) ==
-                  "<div></div>"))
+  expect_true(rejected$errored)
+  # The panels stay as jamovi loaded them: the refused run writes nothing.
+  expect_identical(html(jsurv_engine_results(rejected), keys), preview)
   bad$.save()
   fresh <- make()
   fresh$.load()

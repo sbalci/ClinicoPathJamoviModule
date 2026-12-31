@@ -1848,7 +1848,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(outliers_found)
         },
 
-        .run = function() {
+        # Clear the previous results, once a run is accepted or when no variable is chosen.
+        .startRun = function() {
             # Dynamic rows and rendered content can survive option restoration.
             for (name in c("outliers", "duplicates", "patterns")) {
                 table <- self$results[[name]]
@@ -1867,7 +1868,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             .renderNativeNotices(self, list())
             self$results$qualityText$setContent("")
             self$results$outlierMethodSummary$setVisible(FALSE)
+            # Outlier visibility will be controlled dynamically based on results
+            self$results$noOutliers$setVisible(FALSE)  # Initially hidden, shown when no outliers
+            self$results$outliers$setVisible(FALSE)    # Initially hidden, shown when outliers found
+        },
 
+        .run = function() {
             private$.outlier_transform <- "none"
             private$.outlier_transform_skipped <- NULL
             private$.outliers_assessed <- FALSE
@@ -1880,6 +1886,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.clinical_rule <- NULL
             private$.clinical_skip_reason <- ""
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             private$.validateOptions()
 
             # Assigned only inside the numeric distribution block below. It is
@@ -1897,14 +1905,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Set visibility for all items
             self$results$todo$setVisible(!variable_selected)
-            # Clear any prior native notices up front; quality-threshold alerts
-            # are published near the end of a successful .run.
-            .renderNativeNotices(self, list())
             self$results$qualityText$setVisible(variable_selected)
             self$results$missingVals$setVisible(variable_selected)
-            # Outlier visibility will be controlled dynamically based on results
-            self$results$noOutliers$setVisible(FALSE)  # Initially hidden, shown when no outliers
-            self$results$outliers$setVisible(FALSE)    # Initially hidden, shown when outliers found
             self$results$distribution$setVisible(variable_selected && self$options$showDistribution)
             self$results$duplicates$setVisible(variable_selected && self$options$showDuplicates)
             self$results$patterns$setVisible(variable_selected && self$options$showPatterns)
@@ -1914,6 +1916,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Enhanced input validation with user guidance
             if (is.null(self$options$var)) {
+                private$.startRun()
                 for (name in c("missingVals", "outlierMethodSummary", "distribution")) {
                     table <- self$results[[name]]
                     .deleteTableRows(table)
@@ -1998,6 +2001,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # painting a red box into the welcome panel.
             if (!validation_results$is_valid)
                 jmvcore::reject(paste(validation_results$error_messages, collapse = " "), code = NULL)
+
+            private$.startRun()
 
             # Infinite values are treated as missing from here on. .validateData
             # has already counted them; left in place they turn mean(), sd() and

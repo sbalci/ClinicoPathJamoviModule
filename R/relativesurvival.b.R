@@ -84,13 +84,13 @@ relativesurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Check for relsurv package
             if (!requireNamespace('relsurv', quietly = TRUE)) {
                 jmvcore::reject(
-                    "The {relsurv} package is required for relative survival analysis. Please install it: install.packages('relsurv')"
+                    "The relsurv package is required for relative survival analysis. Please install it: install.packages('relsurv')"
                 )
             }
 
             if (!requireNamespace('survival', quietly = TRUE)) {
                 jmvcore::reject(
-                    "The {survival} package is required. Please install it: install.packages('survival')"
+                    "The survival package is required. Please install it: install.packages('survival')"
                 )
             }
 
@@ -960,9 +960,10 @@ relativesurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 } else if (model_type == "flexible") {
                     if (!requireNamespace('rstpm2', quietly = TRUE)) {
-                        jmvcore::reject(
-                            "The {rstpm2} package is required for flexible parametric models. Install: install.packages('rstpm2')"
-                        )
+                        # Only this part cannot be shown: the survival tables above it are valid.
+                        reg_table$setNote("error",
+                            "The rstpm2 package is required for flexible parametric models. Install: install.packages('rstpm2')")
+                        return()
                     }
                     # TODO (correctness): regression_model = "flexible" always fails - rstpm2::stpm2() evaluates
                     #   quote(gsm) in the caller's namespace, and ClinicoPath has no importFrom(rstpm2, gsm) (same in

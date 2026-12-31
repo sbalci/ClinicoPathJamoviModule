@@ -61,6 +61,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         .ss_done = FALSE,
         .ordinal = FALSE,
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
         #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
@@ -68,7 +69,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
             # Render immediately so a notice added before an early return survives.
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -854,8 +855,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .clearRunResults = function() {
-            # Data edits can rerun without clearWith. Clear previously computed
-            # results even if validation rejects the new data.
+            # Data edits can rerun without clearWith.
             self$results$interpretation$setContent("<div></div>")
             self$results$report_sentences$setContent("<div></div>")
             self$results$assumptions$setContent("<div></div>")
@@ -873,32 +873,13 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             self$results$spatialplot$setState(NULL)
         },
 
-        .run = function() {
-            private$.clearRunResults()
-            private$.syncOutputVisibility()
-            private$.noticeList <- list()
-            on.exit(private$.renderNotices(), add = TRUE)
-            # Unset Variable options cannot be tested reliably with a leading `!`
-            # in r.yaml (the expression is silently treated as always visible).
-            # Keep the welcome panel synchronized here on every option change.
-            has_regional_measurement <- private$.hasRegionalMeasurement()
-            self$results$welcome$setVisible(!has_regional_measurement)
-
-            # Reset per-run caches so a run that takes another path never shows
-            # values from the previous run.
-            private$.repro_stats <- NULL
-            private$.bias_stats <- NULL
-            private$.icc_info <- NULL
-            private$.vc_done <- FALSE
-            private$.vc_shares <- NULL
-            private$.ss_done <- FALSE
-            private$.ordinal <- FALSE
-
-            if (!has_regional_measurement) {
+        # Every reject() of the analysis. NULL: the selection is not complete yet.
+        .checkMeasurements = function() {
+            if (!private$.hasRegionalMeasurement()) {
                 if (!is.null(self$options$wholesection))
                     private$.addNotice("INFO", .("Complete the measurement selection"),
                         .("Select at least one regional measurement to compare with the reference."))
-                return()
+                return(NULL)
             }
 
             regional_count <- sum(!sapply(list(self$options$biopsy1, self$options$biopsy2,
@@ -914,7 +895,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (is.null(self$options$wholesection) && regional_count < 2) {
                 private$.addNotice("INFO", .("Complete the measurement selection"),
                     .("Select a reference measurement or a second distinct regional measurement to start the analysis."))
-                return()
+                return(NULL)
             }
 
             data <- self$data
@@ -948,7 +929,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (!has_reference && ncol(biopsy_data) < 2) {
                 private$.addNotice("INFO", .("Complete the measurement selection"),
                     .("Select a reference measurement or a second distinct regional measurement to start the analysis."))
-                return()
+                return(NULL)
             }
             min_cases <- private$.CLINICAL_CONSTANTS$MIN_CASES_ANALYSIS
 
@@ -1005,6 +986,42 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         .("%d of %d rows were not analyzed because they have fewer than 2 regional measurements."),
                     n_rows - n_usable, n_rows))
             }
+            list(whole_section = whole_section, biopsy_data = biopsy_data,
+                 spatial_regions = spatial_regions)
+        },
+
+        .run = function() {
+            private$.noticeList <- list()
+
+            # Reset per-run caches so a run that takes another path never shows
+            # values from the previous run.
+            private$.repro_stats <- NULL
+            private$.bias_stats <- NULL
+            private$.icc_info <- NULL
+            private$.vc_done <- FALSE
+            private$.vc_shares <- NULL
+            private$.ss_done <- FALSE
+            private$.ordinal <- FALSE
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
+            checked <- private$.checkMeasurements()
+            private$.checking <- FALSE
+
+            private$.clearRunResults()
+            private$.syncOutputVisibility()
+            private$.renderNotices()
+            # Unset Variable options cannot be tested reliably with a leading `!`
+            # in r.yaml (the expression is silently treated as always visible).
+            # Keep the welcome panel synchronized here on every option change.
+            self$results$welcome$setVisible(!private$.hasRegionalMeasurement())
+            if (is.null(checked)) return()
+
+            whole_section <- checked$whole_section
+            biopsy_data <- checked$biopsy_data
+            spatial_regions <- checked$spatial_regions
+            has_reference <- !is.null(whole_section)
 
             all_values <- abs(c(whole_section, as.matrix(biopsy_data)))
             all_values <- all_values[!is.na(all_values)]

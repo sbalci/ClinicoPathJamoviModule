@@ -76,11 +76,6 @@ economistplotsClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 self$results$main_plot$setSize(plot_width, plot_height)
             },
             .run = function() {
-                # Clear instructions if analysis is ready
-                if (!is.null(self$options$y_var) && !is.null(self$options$x_var)) {
-                    self$results$instructions$setContent("")
-                }
-
                 # Early validation
                 if (is.null(self$options$y_var)) {
                     return()
@@ -143,6 +138,9 @@ economistplotsClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 # Process data
                 private$.processed_data <- private$.process_data()
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
 
                 # Generate statistical analysis if requested
                 if (self$options$add_statistics) {

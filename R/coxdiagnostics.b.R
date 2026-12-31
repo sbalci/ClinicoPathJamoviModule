@@ -87,11 +87,6 @@ coxdiagnosticsClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 self$results$instructions$setContent(instructions_html)
             },
             .run = function() {
-                # Clear instructions if analysis is ready
-                if (!is.null(self$options$time) && !is.null(self$options$event) && !is.null(self$options$covariates)) {
-                    self$results$instructions$setContent("")
-                }
-
                 # Early validation
                 if (is.null(self$options$time)) {
                     return()
@@ -121,6 +116,9 @@ coxdiagnosticsClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 # Process data
                 private$.processed_data <- private$.process_data()
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
 
                 # Fit Cox model
                 private$.fit_cox_model()

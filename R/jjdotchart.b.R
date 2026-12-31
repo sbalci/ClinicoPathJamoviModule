@@ -34,6 +34,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .noticeList = list(),
         .inputsValid = FALSE,
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
         .prepared = NULL,
         .tab = NULL,
         .ostMain = NULL,
@@ -183,16 +184,11 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .addNotice = function(message, type = "INFO") {
             private$.noticeList[[length(private$.noticeList) + 1L]] <-
                 list(type = type, message = message)
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
             .renderNativeNotices(self, private$.noticeList)
-        },
-
-        .clearNotices = function() {
-            private$.noticeList <- list()
-            private$.renderNotices()
         },
 
         # statsExpressions labels the count "n_obs", but here it is the number of group
@@ -1010,7 +1006,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # ---- validation -------------------------------------------------------
 
-        .validate = function(prep, emit_notices = TRUE) {
+        .validate = function(prep) {
             mydata <- prep$data
 
             if (nrow(mydata) == 0L) {
@@ -1023,7 +1019,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 jmvcore::reject(
                     .("Reference value must be a finite number."))
             }
-            if (isTRUE(emit_notices) && prep$n_inf > 0L) {
+            if (prep$n_inf > 0L) {
                 private$.addNotice(.fmt(
                     .("{ninf} row(s) had an infinite value for '{dep}' and were excluded. Infinite values usually mean a division by zero or an out-of-range entry - check the source data."),
                     ninf = prep$n_inf,
@@ -1044,8 +1040,6 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     k = k
                 ))
             }
-
-            if (!isTRUE(emit_notices)) return(TRUE)
 
             private$.modeWarnings(tab)
             if (any(!is.finite(tab$value))) {
@@ -1342,30 +1336,41 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .run = function() {
-            private$.clearNotices()
-            private$.clearTableRows(self$results$summary)
-            private$.resetWeightedTable()
-            private$.syncTableTitles()
-            private$.syncPlotSizes()
+            private$.noticeList <- list()
             private$.inputsValid <- FALSE
-            private$.publishValidity(FALSE)
             private$.prepared <- NULL
             private$.tab <- NULL
             private$.ostMain <- NULL
             private$.splitCache <- NULL
 
-            # Reject configured fatal inputs after invalidating every old output.
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             if (!is.null(self$options$dep) && !is.null(self$options$group)) {
+                private$.checking <- TRUE
                 selected <- c(self$options$dep, self$options$group, self$options$grvar)
                 if (anyDuplicated(selected) > 0L)
                     jmvcore::reject(.("Measurement, Groups, and Split By must be distinct variables."))
                 if (nrow(self$data) == 0L)
                     jmvcore::reject(.("Data contains no rows."))
-                prepared <- private$.prepareData()
-                if (is.null(prepared))
+                prep <- private$.prepareData()
+                if (is.null(prep))
                     jmvcore::reject(.("A selected variable was not found in the data. Check the Measurement, Groups, and Split By selections."))
-                private$.validate(prepared, emit_notices = FALSE)
+                if (prep$n_dropped > 0L) {
+                    private$.addNotice(.fmt(
+                        .("{ndrop} row(s) with missing values were excluded."),
+                        ndrop = prep$n_dropped
+                    ), "INFO")
+                }
+                private$.validate(prep)
             }
+            private$.checking <- FALSE
+
+            private$.renderNotices()
+            private$.clearTableRows(self$results$summary)
+            private$.resetWeightedTable()
+            private$.syncTableTitles()
+            private$.syncPlotSizes()
+            private$.publishValidity(FALSE)
 
             if (is.null(self$options$dep) || is.null(self$options$group)) {
                 missing_slots <- c(
@@ -1393,18 +1398,6 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
 
-            # Configured fatal preconditions were checked before result clearing.
-
-            prep <- private$.prepareData()
-            if (is.null(prep)) return()
-            if (prep$n_dropped > 0L) {
-                private$.addNotice(.fmt(
-                    .("{ndrop} row(s) with missing values were excluded."),
-                    ndrop = prep$n_dropped
-                ), "INFO")
-            }
-
-            if (!private$.validate(prep)) return()
             private$.inputsValid <- TRUE
             private$.publishValidity(TRUE)
 

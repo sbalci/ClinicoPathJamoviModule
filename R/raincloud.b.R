@@ -279,11 +279,22 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
         },
 
         .run = function() {
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            configured <- !is.null(self$options$dep_var) && !is.null(self$options$group_var)
+            if (configured) {
+                # Validate dataset
+                if (nrow(self$data) == 0) {
+                    jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
+                }
+
+                prep <- private$.prepare_data()
+            }
+
             # Native notices persist across option changes, including when the
             # comparison is disabled and its generator does not run.
             private$.clearComparisonNotices()
 
-            # Invalidate every previous result before a configured input can be rejected.
             self$results$plot$setState(NULL)
             for (name in c("statistics", "normality", "pairwise"))
                 private$.clearTable(self$results[[name]])
@@ -298,7 +309,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 self$results$comparison$setRow(rowKey = "test", values = list(
                     method = "", statistic = "", df1 = "", df2 = "", p = "", effect_size = ""))
 
-            if (is.null(self$options$dep_var) || is.null(self$options$group_var)) {
+            if (!configured) {
                 private$.clearTable(self$results$comparison)
 
                 intro_msg <- paste0(
@@ -337,12 +348,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 self$results$todo$setContent("")
             }
 
-            # Validate dataset
-            if (nrow(self$data) == 0) {
-                jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
-            }
-
-
             # Get data and variables
             dataset <- self$data
             dep_var <- self$options$dep_var
@@ -350,7 +355,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             facet_var <- self$options$facet_var
             color_var <- self$options$color_var
 
-            prep <- private$.prepare_data()
             stats_data <- prep$stats_data
             plot_data <- prep$plot_data
             raw_subset <- prep$raw_subset

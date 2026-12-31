@@ -52,7 +52,7 @@ test_that("alluvial validates the plotted total and isolates optional panel fail
   expect_null(r$plot2$state)
 })
 
-test_that("alluvial condensation responds to the row basis and clears configured errors", {
+test_that("alluvial condensation responds to the row basis and survives configured errors", {
   d <- data.frame(x = factor(c("a", "a", "b", "b")), y = factor(c("a", "b", "a", "b")),
                   w = c(32L, 18L, 23L, 27L))
   attr(d, "jmv-weights") <- d$w
@@ -67,11 +67,10 @@ test_that("alluvial condensation responds to the row basis and clears configured
     expect_equal(a$results$plot2$state$n_rows, n)
     expect_equal(a$results$plot2$state$cond_data$value[2], 100 * 4 / n)
   }
+  before <- list(a$results$plot$state, a$results$plot2$state, a$results$flowTable$asDF)
   .cpd_set_plot_option(a, "vars", c("x", "x"))
   expect_error(a$run(), "Duplicate Variables")
-  expect_null(a$results$plot$state)
-  expect_null(a$results$plot2$state)
-  expect_equal(a$results$flowTable$rowCount, 0)
+  expect_identical(list(a$results$plot$state, a$results$plot2$state, a$results$flowTable$asDF), before)
   .cpd_set_plot_option(a, "vars", "x")
   expect_error(a$run(), NA)
   .cpd_set_plot_option(a, "vars", c("x", "y"))

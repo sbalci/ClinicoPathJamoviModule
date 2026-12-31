@@ -56,8 +56,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit warnings via shared native jmvcore::Notice helper (guide §13)
         .warnings = list(),
 
-        # Clear tabular and narrative outputs so an early error exit never leaves
-        # stale results from a previous run on a reused R6 analysis instance.
+        # Clear tabular and narrative outputs. Called only once nothing can refuse the run any more.
         .clearOutputs = function() {
             .deleteTableRows(self$results$table)
             self$results$table$setNote("seed", NULL)
@@ -945,14 +944,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 .run = function() {
 
-    # Keep pooled chart hidden whenever a grouping variable is active
-    self$results$plot$setVisible(is.null(self$options$grvar))
-
     # Initialize warnings and per-run tracking state
     private$.warnings <- list()
-    # Validation may reject before returning a value. Clear the previous analysis first.
-    private$.clearOutputs()
-    private$.displayWarnings()
     private$.winsor_collapsed <- character(0)
     private$.effective_partial <- FALSE
     private$.partial_fallback_groups <- character(0)
@@ -960,35 +953,36 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private$.pearson_curved <- character(0)
     private$.stratum_has_missing <- FALSE
 
-    # Initial Message ----
-    if ( is.null(self$options$dep) || length(self$options$dep) < 2 ) {
-
-        self$results$todo$setContent(private$.welcomeMessage())
-
-        return()
-
-    } else {
-
-        # Clear welcome message and show processing message
-        todo <- .("<br>You have selected to use a correlation matrix to compare continuous variables.<br><hr>")
-
-        self$results$todo$setContent(todo)
-
+    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+    #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+    configured <- length(self$options$dep) >= 2
+    if (configured) {
         if (nrow(self$data) == 0) {
             jmvcore::reject(.('Data contains no complete rows after filtering. Please check for missing values.'))
         }
 
         # Validate inputs before processing
-        if (!private$.validateInputs()) {
-            private$.clearOutputs()
-            private$.displayWarnings()
-            return()
-        }
+        private$.validateInputs()
         private$.validateClinicalInputs()
 
         # Pre-process data and options for performance
         mydata <- private$.prepareData()
         options_data <- private$.prepareOptions()
+    }
+
+    # Keep pooled chart hidden whenever a grouping variable is active
+    self$results$plot$setVisible(is.null(self$options$grvar))
+
+    # Initial Message ----
+    if (!configured) {
+
+        private$.clearOutputs()
+        private$.displayWarnings()
+        self$results$todo$setContent(private$.welcomeMessage())
+
+        return()
+
+    } else {
 
         if (length(private$.invalid_colors) > 0L) {
             private$.addWarning("WARNING", sprintf(
@@ -997,11 +991,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
 
         # Populate the correlation table exactly once here (grouped when a
-        # grouping variable is set, ungrouped otherwise).
+        # grouping variable is set, ungrouped otherwise). It clears the previous
+        # outputs itself, after the last check that can refuse the run.
         private$.populateTable(
             mydata, options_data,
             group = if (!is.null(self$options$grvar)) self$options$grvar else NULL
         )
+
+        # Clear welcome message and show processing message
+        todo <- .("<br>You have selected to use a correlation matrix to compare continuous variables.<br><hr>")
+
+        self$results$todo$setContent(todo)
 
         if (length(private$.winsor_collapsed) > 0L) {
             private$.addWarning("WARNING", sprintf(
@@ -1627,11 +1627,14 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 .populateTable = function(mydata, options_data, group = NULL) {
     table <- self$results$table
-    # Clear existing rows - jamovi tables use deleteRows(), not clear()
-    .deleteTableRows(table)
-    # Bayesian and robust bootstrap estimates depend on the random seed
-    table$setNote("seed", if (options_data$typestatistics %in% c("bayes", "robust"))
-        .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()), init = FALSE)
+    start_table <- function() {
+        private$.clearOutputs()
+        # Bayesian and robust bootstrap estimates depend on the random seed
+        table$setNote("seed", if (options_data$typestatistics %in% c("bayes", "robust"))
+            .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()), init = FALSE)
+    }
+    # A split run is never refused here; a pooled run can be, after its correlations are computed.
+    if (!is.null(group)) start_table()
     private$.pair_n <- integer(0)
     private$.n_valid_pairs <- 0L
     private$.n_partial_pairs <- 0L
@@ -1641,7 +1644,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         res <- private$.computeCorrelations(df, options_data)
         if (!is.null(res) && any(res$bayes_boundary)) {
             if (is.null(group) && all(is.na(res$r))) {
-                private$.clearOutputs()
                 jmvcore::reject(.("No Bayesian correlation could be estimated for perfectly or nearly collinear pairs. Check for duplicate variables or deterministic transformations."))
             }
             private$.addWarning("WARNING", if (is.null(group))
@@ -1677,7 +1679,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         if (is.null(res) || nrow(res) == 0 || all(is.na(res$r))) {
             if (is.null(group)) {
                 if (n_bayes_failed > 0L && n_bayes_failed == nrow(res)) {
-                    private$.clearOutputs()
                     jmvcore::reject(.("The Bayesian computation failed for every variable pair. This is a numerical failure of the sampler, not a property of the data: try another random seed or check the variables for extreme values."))
                 }
                 if (length(private$.winsor_collapsed) > 0L) {
@@ -1693,6 +1694,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             return(invisible(NULL))
         }
+        if (is.null(group)) start_table()
         if (identical(options_data$typestatistics, "parametric") && !any(res$partial))
             private$.pearsonShapeFlags(df, res, if (is.null(group)) NULL else grp_label)
         if (isTRUE(options_data$partial) && !any(res$partial)) {

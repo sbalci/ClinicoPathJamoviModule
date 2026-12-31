@@ -348,7 +348,7 @@ test_that("B03/B04 preset initialization survives and manual default choices sel
   expect_identical(m$private$.option("typestatistics"), "parametric")
 })
 
-test_that("B05 valid-invalid-valid dotchart runs clear and restore validity and rows", {
+test_that("B05 valid-invalid-valid dotchart runs keep validity and rows through the refusal", {
   data <- data.frame(value = 1:8, group = factor(rep(c("A", "B"), each = 4)))
   m <- jjb_model("jjdotchart", data,
                  list(dep = "value", group = "group", resultssubtitle = FALSE))
@@ -366,10 +366,10 @@ test_that("B05 valid-invalid-valid dotchart runs clear and restore validity and 
   expect_identical(m$self$results$summary$rows, 2L)
   m$env$self$data <- data[FALSE, ]
   expect_error(m$private$.run(), "no rows")
-  expect_false(m$self$results$plot$state)
-  expect_false(m$self$results$plot2$state)
-  expect_identical(m$self$results$summary$rows, 0L)
-  expect_identical(m$self$results$weightsensitivity$rows, 0L)
+  expect_true(m$self$results$plot$state)
+  expect_true(m$self$results$plot2$state)
+  expect_identical(m$self$results$summary$rows, 2L)
+  expect_identical(m$self$results$weightsensitivity$rows, 3L)
   m$env$self$data <- data
   m$private$.run()
   expect_true(m$self$results$plot$state)

@@ -142,14 +142,15 @@ missingdataClass <- if (requireNamespace("jmvcore")) R6::R6Class("missingdataCla
                 
                 self$results$todo$setContent(intro_msg)
                 return()
-            } else {
-                self$results$todo$setContent("")
             }
 
             # Validate dataset
             if (nrow(self$data) == 0) {
                 jmvcore::reject("The provided dataset contains no rows. Please check your data and try again.")
             }
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$todo$setContent("")
 
             # Enhanced package dependency checking
             package_status <- private$.check_package_dependencies()

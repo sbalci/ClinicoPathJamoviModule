@@ -221,7 +221,6 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             title = title,
             content = content
         )
-        # Render immediately so early-return validation aborts still display the notice
         private$.renderNotices()
     },
 
@@ -503,14 +502,14 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         vo$addRow(rowKey = "complete_vars", values = list(metric = .("Complete Variables")))
     },
 
-    # Invalidate cached values on every dataset transition. Panel visibility
-    # follows the options, so a rejection preserves the configured layout.
+    # Clear the previous values once a run is accepted or no variable is chosen.
+    # Panel visibility follows the options.
     .resetQualityOutputs = function(selected) {
         qs <- self$results$qualitySummary
         vars <- unique(as.character(self$options$vars))
         if (!identical(as.character(unlist(qs$rowKeys, use.names = FALSE)), vars)) {
             # On a reused instance .init() may still describe a previous
-            # selection. Rebuild labels in the new order, even on rejection.
+            # selection. Rebuild labels in the new order.
             .deleteTableRows(qs)
             for (v in vars)
                 qs$addRow(rowKey = v, values = list(variable = .descriptivesCellText(v)))
@@ -538,8 +537,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         self$results$summary$setContent("<div></div>")
         self$results$recommendations$setContent("<div></div>")
         self$results$explanations$setContent("<div></div>")
-        # Invalidate old drawings before ordinary validation returns. A later
-        # valid run below repopulates only the requested plots.
+        # A valid run repopulates only the requested plots.
         self$results$plotDataOverview$setState(NULL)
         self$results$plotMissingPatterns$setState(NULL)
         self$results$plotDataTypes$setState(NULL)
@@ -547,16 +545,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .run = function() {
-        # Validate numeric options before blanking any result panels so a
-        # rejected option preserves jamovi's greyed error presentation.
+        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+        #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
         validated_threshold <- private$.validatedThreshold()
 
-        # Reset notices so the same message is not appended once per run cycle
-        private$.noticeList <- list()
-        private$.renderNotices()
-
         var_list <- unique(as.character(self$options$vars))
-        private$.resetQualityOutputs(length(var_list) > 0L)
         if (length(var_list) > 0L) {
             if (nrow(self$data) == 0L)
                 jmvcore::reject(.("Dataset contains no rows. Please provide data with at least one observation."),
@@ -566,6 +559,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 jmvcore::reject(.("Variables not found in dataset: {}. Please check variable names and try again."),
                                 code = NULL, paste(missing_vars, collapse = ", "))
         }
+
+        # Reset notices so the same message is not appended once per run cycle
+        private$.noticeList <- list()
+        private$.renderNotices()
+        private$.resetQualityOutputs(length(var_list) > 0L)
 
         h <- private$.h
         li <- private$.li

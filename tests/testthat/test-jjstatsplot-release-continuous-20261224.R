@@ -151,7 +151,7 @@ test_that("Kruskal-Wallis retains the test but never invents an interval on fail
   expect_match(paste(deparse(bad), collapse = " "), "interval unavailable")
 })
 
-test_that("histogram interpretation clears on empty, invalid and disabled reruns", {
+test_that("histogram interpretation clears on empty and disabled reruns and stays on invalid ones", {
   histogram <- continuous_release("jjhistostats")
   r <- histogram(data = continuous_groups(), dep = "score", showInterpretation = TRUE)
   analysis <- r$plot$analysis
@@ -164,19 +164,23 @@ test_that("histogram interpretation clears on empty, invalid and disabled reruns
     expect_false(r$interpretation$visible)
     expect_identical(r$interpretation$content, "<div></div>")
   }
+  notices <- function() vapply(r$items, function(i) inherits(i, "Notice") && isTRUE(i$visible), logical(1))
+  shown <- notices()
   for (input in list(character(), "missing")) {
     dep$value <- input
     if (length(input)) {
       expect_error(analysis$run(), "not present")
       expect_false(r$todo$visible)
+      expect_true(r$interpretation$visible)
+      expect_identical(r$interpretation$content, original)
+      expect_identical(notices(), shown)
     } else {
       analysis$run()
       expect_true(r$todo$visible)
       expect_match(r$todo$content, "Getting started")
+      blank()
+      expect_false(any(notices()))
     }
-    blank()
-    expect_false(any(vapply(r$items, function(i) inherits(i, "Notice") && isTRUE(i$visible),
-                            logical(1))))
     dep$value <- "score"
     analysis$run()
     expect_true(r$interpretation$visible)
@@ -187,7 +191,7 @@ test_that("histogram interpretation clears on empty, invalid and disabled reruns
   blank()
 })
 
-test_that("between-group reports clear before validation rejects changed inputs", {
+test_that("between-group reports stay as they were when validation rejects changed inputs", {
   between <- continuous_release("jjbetweenstats")
   r <- between(data = continuous_groups(), dep = "score", group = "g",
                showexplanations = TRUE, resultssubtitle = TRUE)
@@ -195,12 +199,12 @@ test_that("between-group reports clear before validation rejects changed inputs"
   dep <- analysis$options$option("dep")
   original <- r$report$content
   expect_match(original, "score", fixed = TRUE)
+  panels <- function() lapply(c("clinicalSummary", "mecGuidance", "diagnostics", "about", "summary",
+    "assumptions", "interpretation", "report"), function(panel) r[[panel]]$content)
+  before <- panels()
   dep$value <- "missing"
   expect_error(analysis$run(), "not found")
-  for (panel in c("clinicalSummary", "mecGuidance", "diagnostics", "about", "summary",
-                  "assumptions", "interpretation", "report")) {
-    expect_identical(r[[panel]]$content, "<div></div>", info = panel)
-  }
+  expect_identical(panels(), before)
   dep$value <- "score"
   analysis$run()
   expect_identical(r$report$content, original)

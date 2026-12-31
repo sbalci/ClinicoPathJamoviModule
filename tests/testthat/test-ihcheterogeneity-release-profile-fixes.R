@@ -217,7 +217,7 @@ test_that("the ICCs state the complete cases they rest on (R36)", {
 })
 
 
-test_that("a rejected run blanks the previous narrative (R37)", {
+test_that("a rejected run keeps the previous narrative for jamovi to grey (R37)", {
     a <- ClinicoPath:::ihcheterogeneityClass$new(
         options = ClinicoPath:::ihcheterogeneityOptions$new(wholesection = "w", biopsy1 = "a", showInterpretation = TRUE,
                                                             showSummary = TRUE, showReportSentences = TRUE, showAssumptions = TRUE),
@@ -227,7 +227,7 @@ test_that("a rejected run blanks the previous narrative (R37)", {
     a$init(noThrow = TRUE); a$run(noThrow = TRUE)
     expect_true(a$errored)
     for (nm in panels)
-        expect_false(grepl("OLD VERDICT", a$results[[nm]]$content, fixed = TRUE), info = nm)
+        expect_identical(a$results[[nm]]$content, "<p>OLD VERDICT</p>", info = nm)
 })
 
 

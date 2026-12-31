@@ -2041,13 +2041,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # run ----
         .run = function() {
-            # Clear messages, notices, explanation, and cached validity at start of new run
+            # Clear messages and cached validity at start of new run
             private$.messages <- NULL
-            private$.clearNotices()
-            # Cleared before any refusal, and with markup: the jamovi client skips "" updates.
-            self$results$todo$setContent("<div></div>")
-            if (!is.null(self$results$explanation))
-                self$results$explanation$setContent("<div></div>")
             private$.inputsValid <- FALSE
             private$.splitValid <- TRUE
             private$.subtitleFallback <- NULL
@@ -2056,9 +2051,17 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.captionCache <- NULL
             private$.captionUnavailable <- NULL
             private$.lastExactP <- NA_real_
-            private$.publishRenderState()
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             if (!is.null(self$options$dep) && !is.null(self$options$group))
                 private$.validateInputs(emit_notices = FALSE)
+
+            private$.clearNotices()
+            # With markup: the jamovi client skips "" updates.
+            self$results$todo$setContent("<div></div>")
+            if (!is.null(self$results$explanation))
+                self$results$explanation$setContent("<div></div>")
+            private$.publishRenderState()
 
             # Initial Message ----
             if (is.null(self$options$dep) || is.null(self$options$group)) {
@@ -2078,15 +2081,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.publishRenderState()
                 return()
             } else {
-                if (nrow(self$data) == 0) {
-                    self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
-                    private$.publishRenderState()
-                    jmvcore::reject(.("Data contains no complete rows after filtering. Please check for missing values."))
-                }
-
-                private$.inputsValid <- FALSE
-                private$.splitValid <- TRUE
-                private$.publishRenderState()
                 tryCatch({
                     mydata <- private$.prepareData(emit_messages = TRUE)
                     options_data <- private$.prepareOptions(emit_messages = TRUE)

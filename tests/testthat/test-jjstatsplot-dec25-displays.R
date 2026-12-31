@@ -15,7 +15,7 @@ display_data <- function() {
   data.frame(g = factor(j), y = j + rep(-5:5, 3) / 50, x = seq_along(j))
 }
 
-test_that("rejected measurements clear reports before restoration on the same analysis", {
+test_that("rejected measurements leave the reports as they were on the same analysis", {
   d <- display_data()
   for (name in c("raincloud", "jjridges", "linechart")) {
     args <- switch(name,
@@ -34,18 +34,15 @@ test_that("rejected measurements clear reports before restoration on the same an
     content <- function() vapply(fields, function(n) {
       trimws(gsub("<[^>]+>", "", r[[n]]$content))
     }, "")
+    tables <- function() if (name == "linechart") list(r$summary$asDF, r$correlation$asDF) else r$statistics$asDF
     before <- content()
+    filled <- tables()
     expect_true(nzchar(before[1]), info = name)
     state$.data$y[] <- NA_real_
     expect_error(a$run())
-    expect_false(any(nzchar(content())), info = name)
-    expect_null(r$plot$state)
-    if (name == "linechart") {
-      expect_false(any(is.finite(r$summary$asDF$value)))
-      expect_false(any(is.finite(r$correlation$asDF$value)))
-    } else {
-      expect_equal(r$statistics$rowCount, 0)
-    }
+    expect_identical(content(), before, info = name)
+    expect_true(isTRUE(r$plot$state$ready), info = name)
+    expect_identical(tables(), filled, info = name)
     state$.data$y <- d$y
     a$run()
     expect_identical(content(), before)

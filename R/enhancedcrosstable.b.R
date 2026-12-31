@@ -81,10 +81,6 @@ enhancedcrosstableClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6
         },
         
         .run = function() {
-            # Clear instructions if analysis is ready
-            if (!is.null(self$options$vars) && !is.null(self$options$by_var)) {
-                self$results$instructions$setContent("")
-            }
             
             # Early validation
             if (is.null(self$options$vars) || length(self$options$vars) == 0) {
@@ -112,6 +108,9 @@ enhancedcrosstableClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6
             # Process data
             private$.processed_data <- private$.process_data()
             
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$instructions$setContent("")
+
             # Generate crosstable - simplified implementation for MVP
             private$.generate_crosstable_simple()
             

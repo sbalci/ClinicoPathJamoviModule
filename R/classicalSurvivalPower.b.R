@@ -111,11 +111,6 @@ classicalSurvivalPowerClass <- if (requireNamespace("jmvcore", quietly = TRUE)) 
                 self$results$instructions$setContent(instructions_html)
             },
             .run = function() {
-                # Clear instructions when parameters are set
-                if (isTRUE(self$options$calculation_type != "") && isTRUE(self$options$method != "")) {
-                    self$results$instructions$setContent("")
-                }
-
                 # Check for required packages
                 if (!requireNamespace("gsDesign", quietly = TRUE)) {
                     jmvcore::reject("Package 'gsDesign' is required for survival power analysis.")
@@ -124,6 +119,9 @@ classicalSurvivalPowerClass <- if (requireNamespace("jmvcore", quietly = TRUE)) 
                 # Before the catch-all below: reject() raises a plain simpleError, which
                 # that handler would show as red text instead of jamovi's error state.
                 private$.validate_options()
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
 
                 # Perform calculations
                 tryCatch(

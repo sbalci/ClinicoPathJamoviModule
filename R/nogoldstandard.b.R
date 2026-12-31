@@ -36,6 +36,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
             # Estimators are reused during bootstrap. Their main-fit warnings must not be
             # repeated once per resample; bootstrap failures are summarized separately.
             .noticeSuppressed = FALSE,
+            .checking = FALSE,   # TRUE until every reject() has passed: a refused run must not show its warnings
 
             # A results item that may not exist in the compiled .h.R yet: jmvcore raises
             # rather than returning NULL, so a bare self$results$x would crash every run
@@ -122,8 +123,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     title = title,
                     content = content
                 )
-                # Render immediately so early-return validation aborts still display the notice
-                private$.renderNotices()
+                # Render immediately so an early return still displays the notice
+                if (!private$.checking) private$.renderNotices()
             },
             .renderNotices = function() {
                 # Native jmvcore::Notice banners through the module's shared renderer: most severe
@@ -275,6 +276,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         percentage = table_data$percentage[i]
                     ))
                 }
+            },
+            # Remove the previous run's text and show the notices collected so far.
+            .startResults = function() {
+                private$.checking <- FALSE
+                self$results$diagnostics$setContent("")
+                self$results$clinical_summary$setContent("")
+                private$.renderNotices()
             },
             # A successful incomplete-selection return must not retain previous estimates.
             .clearWelcomeResults = function() {
@@ -457,17 +465,12 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 list(background = background, references = references)
             },
             .run = function() {
-                # Notices are rendered on EVERY exit path (completion, the welcome-state
-                # return(), and each jmvcore::reject() below), so a validation abort never
-                # leaves the previous run's "Important Information" panel on screen.
                 private$.noticeList <- list()
-                on.exit(private$.renderNotices(), add = TRUE)
+                private$.checking <- TRUE
                 private$.diagLines <- character(0)
-                self$results$diagnostics$setContent("")
                 private$.boot_cache <- NULL
                 private$.degenerateCI <- FALSE
                 private$.preset_info <- NULL
-                self$results$clinical_summary$setContent("")
 
                 # .init() sees only the initial option values. Refresh this optional panel's
                 # CONTENT on every run so switching it on after analysis creation does not
@@ -480,6 +483,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
 
                 # Show welcome message if needed and return early if instructions are displayed
                 if (private$.showWelcomeMessage()) {
+                    private$.startResults()
                     pending <- private$.pendingSlots()
                     if (length(pending) > 0)
                         private$.addNotice("INFO", .("Positive level not selected"),
@@ -498,10 +502,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # Direct R reuse does not rerun .init(); restore cleared option-owned rows.
-                if (isTRUE(private$.welcomeCleared))
-                    private$.initTables(private$.configuredTests())
-
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                #   The model and its bootstrap are computed first too; the tables are filled below.
                 if (nrow(self$data) == 0) {
                     jmvcore::reject(.("Data contains no rows"))
                 }
@@ -760,6 +763,11 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 private$.checkpoint() # Before result population
+
+                private$.startResults()
+                # Direct R reuse does not rerun .init(); restore cleared option-owned rows.
+                if (isTRUE(private$.welcomeCleared))
+                    private$.initTables(private$.configuredTests())
 
                 # Update results
                 if (!is.null(results)) {

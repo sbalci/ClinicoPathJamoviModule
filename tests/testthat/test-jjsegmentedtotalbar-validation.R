@@ -682,7 +682,7 @@ test_that("VAL-jjsegmentedtotalbar-09 (C23, C25 / IR-13): show_counts standalone
   ))
 })
 
-test_that("VAL-jjsegmentedtotalbar-10 (IR-05, IR-06, IR-11, IR-14): uniform null prose, stale-state clearing, CMH stratification, temporal warning, and Haberman explanation", {
+test_that("VAL-jjsegmentedtotalbar-10 (IR-05, IR-06, IR-11, IR-14): uniform null prose, refused runs keep results, CMH stratification, temporal warning, and Haberman explanation", {
   # 1. Exact uniform null table (IR-05)
   d_null <- data.frame(
     arm  = factor(c("ArmA", "ArmA", "ArmB", "ArmB"), levels = c("ArmA", "ArmB")),
@@ -699,7 +699,7 @@ test_that("VAL-jjsegmentedtotalbar-10 (IR-05, IR-06, IR-11, IR-14): uniform null
   expect_match(null_clin, "uniform across all categories", fixed = TRUE)
   expect_match(strip_html(res_null$explanations$content), "Haberman (1973)", fixed = TRUE)
 
-  # 2. Stale-state clearing under a simulated option change on a reused R6 instance (IR-06).
+  # 2. A refused run after a simulated option change on a reused R6 instance keeps the results (IR-06).
   # This direct bound-option fixture is not a native client option-change cycle.
   d_cont <- data.frame(
     arm = factor(c("A", "A", "B", "B")),
@@ -712,11 +712,13 @@ test_that("VAL-jjsegmentedtotalbar-10 (IR-05, IR-06, IR-11, IR-14): uniform null
   )
   a_trans <- stb_internal("jjsegmentedtotalbarClass")$new(options = opts_trans, data = d_cont)
   suppressWarnings(a_trans$run())
+  shown <- function() list(a_trans$results$summary$asDF, a_trans$results$plot$state,
+                           a_trans$results$clinical_summary$content)
+  before <- shown()
+  expect_equal(before[[1]]$total_observations[1], 11.5)
   opts_trans$.__enclos_env__$private$..y_is_count$.__enclos_env__$private$.value <- TRUE
   expect_error(suppressWarnings(a_trans$run()), "Case frequencies must be whole numbers")
-  expect_true(is.na(a_trans$results$summary$asDF$total_observations[1]))
-  expect_null(a_trans$results$plot$state)
-  expect_equal(strip_html(a_trans$results$clinical_summary$content), "")
+  expect_equal(shown(), before)
 
   # 3. Simpson's paradox prevention via CMH stratification under facet_var (IR-11)
   d_simpson <- data.frame(

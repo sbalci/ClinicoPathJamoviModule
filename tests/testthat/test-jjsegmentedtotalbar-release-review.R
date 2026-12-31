@@ -481,16 +481,17 @@ test_that("FIX-2: dynamic footnotes clear on R6 reuse and persist across .omv pr
     expect_false("stdres_note" %in% names(an1$results$statistical_tests$notes))
     expect_true("count_assumption" %in% names(an1$results$statistical_tests$notes))
 
-    # Invalid data transition must clear summary summed_value note as well
+    # A refused data transition leaves the notes of the previous run in place
     d_bad <- data.frame(
         cat = factor(c("A", "B")),
         seg = factor(c("X", "Y")),
         cnt = c(-5, 10)
     )
+    shown <- list(an1$results$summary$notes, an1$results$statistical_tests$notes)
+    expect_true("summed_value" %in% names(shown[[1]]))
     an1$.__enclos_env__$private$.data <- d_bad
     expect_error(an1$run(), "require non-negative values")
-    expect_false("summed_value" %in% names(an1$results$summary$notes))
-    expect_false("count_assumption" %in% names(an1$results$statistical_tests$notes))
+    expect_equal(list(an1$results$summary$notes, an1$results$statistical_tests$notes), shown)
 })
 
 test_that("FIX-3: .plot() returns FALSE on early-exit guards and restores NULL preset from state", {

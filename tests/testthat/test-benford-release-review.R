@@ -292,14 +292,17 @@ test_that("the bin listing shows the user's own variable name, unescaped", {
   expect_false(grepl("Serum_Na_mmol_L", as.character(res$text2$content), fixed = TRUE))
 })
 
-test_that("Benford rejects fatal input while preserving a non-finite warning", {
+test_that("Benford shows a non-finite warning on an accepted run and none beside a refusal", {
   skip_if_not_installed("benford.analysis")
   ns <- asNamespace("ClinicoPath")
   a <- ns$benfordClass$new(options = ns$benfordOptions$new(var = "v", digits = 1),
                           data = data.frame(v = c(benford_data(20, 61), Inf, -Inf, NaN)))
   expect_error(a$run(), "too few valid observations")
-  expect_true("WARNING" %in% .native_notice_types(a$results))
-  expect_false(grepl("STRONG_WARNING", .native_notice_text(a$results), fixed = TRUE))
+  expect_length(.native_notice_types(a$results), 0L)
+  accepted <- benford(data = data.frame(v = c(benford_data(400, 61), Inf, -Inf, NaN)), var = "v", digits = 1)
+  expect_true("WARNING" %in% .native_notice_types(accepted))
+  expect_match(.native_notice_text(accepted), "3 values", fixed = TRUE)
+  expect_false(grepl("STRONG_WARNING", .native_notice_text(accepted), fixed = TRUE))
 
   # INFO renders as a native INFO notice, not as a warning
   ok <- benford(data = data.frame(v = benford_data(400, 62)), var = "v", digits = 2)

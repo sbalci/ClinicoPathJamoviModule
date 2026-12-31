@@ -42,7 +42,7 @@ test_that("unrelated large distances cannot create or erase a shortest-path tie"
   }
 })
 
-test_that("rejected frequency edits clear prior HTML and recover on the same analysis", {
+test_that("rejected frequency edits keep the prior HTML and recover on the same analysis", {
   d <- expand.grid(k = 0:10, j = 1:3)
   d <- transform(d, g = LETTERS[j], h = ifelse(k %% 2 == 1, "D", "E"),
                  n = 1 + (k + j) %% 3, bad = -1.5)
@@ -73,12 +73,12 @@ test_that("rejected frequency edits clear prior HTML and recover on the same ana
       a$run()
     }
     a$run()
-    expect_match(contents(a)[1], "66")
+    before <- contents(a)
+    expect_match(before[1], "66")
     expect_error(change("bad"))
-    expect_false(any(nzchar(contents(a))))
+    expect_identical(contents(a), before)
     fresh <- new_analysis("bad")
     expect_error(fresh$run())
-    expect_identical(contents(a), contents(fresh))
     change("n")
     expect_match(contents(a)[1], "66")
   }

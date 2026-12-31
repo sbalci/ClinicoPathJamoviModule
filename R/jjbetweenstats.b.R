@@ -2147,8 +2147,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .run = function() {
             withr::local_preserve_seed()
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            deps <- private$.depVars()
+            mydata <- if (length(deps) > 0L && !is.null(self$options$group) && private$.validateInputs()) {
+                private$.checkpoint()
+                private$.prepareData()
+            }
+
             # The client skips empty HTML strings. Clear prior data-dependent content
-            # before both incomplete selections and validation errors can return.
+            # before an incomplete selection can return.
             private$.syncValidityNotice(character())
             self$results$mecGuidance$setContent("<div></div>")
             self$results$diagnostics$setContent("<div></div>")
@@ -2159,7 +2167,6 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$interpretation$setContent("<div></div>")
             self$results$report$setContent("<div></div>")
 
-            deps <- private$.depVars()
             if (length(deps) == 0L || is.null(self$options$group)) {
                 partial <- (length(deps) > 0L) || !is.null(self$options$group)
                 missing_hint <- if (partial) {
@@ -2194,18 +2201,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             self$results$todo$setContent("<div></div>")  # "" is skipped by the client; the welcome stayed on screen
 
-            if (!private$.validateInputs())
+            if (is.null(mydata))
                 return()
 
-            private$.checkpoint()
-
-            mydata <- private$.prepareData()
             private$.syncValidityNotice(private$.strongNoticeMessages)
 
             mec_html <- private$.endpointGuidanceHtml()
             self$results$mecGuidance$setContent(if (nzchar(mec_html)) mec_html else "<div></div>")
 
             diag_html <- if (is.null(private$.diagnosticsHtml)) "" else private$.diagnosticsHtml
+            # late-reject: .subtitleDiagnosticsHtml calls .subsetStratifiedVar(reject_if_empty = FALSE)
             sub_html <- if (is.null(mydata)) "" else private$.subtitleDiagnosticsHtml(mydata)
             diag_html <- private$.mergeDiagnosticsHtml(diag_html, sub_html)
             # release review 2026-12-06 [LOW]: with the Split By disclosure gone this panel is often

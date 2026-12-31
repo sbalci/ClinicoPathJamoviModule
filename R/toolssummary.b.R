@@ -38,16 +38,16 @@ toolssummaryClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 html <- self$results$todo
                 html$setContent(todo)
                 return()
-            } else {
-                # Clear the todo message when variables are selected
-                html <- self$results$todo
-                html$setContent("")
             }
 
             # Check for data
             if (nrow(self$data) == 0) {
                 jmvcore::reject('Data contains no (complete) rows')
             }
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            html <- self$results$todo
+            html$setContent("")
 
             # Prepare Data
             data <- self$data

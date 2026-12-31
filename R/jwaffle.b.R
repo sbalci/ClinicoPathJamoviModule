@@ -157,12 +157,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .cached_palette = NULL,
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             private$.noticeList[[length(private$.noticeList) + 1]] <- list(
                 type = type, title = title, content = content
             )
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()   # render-state: .checking (FALSE on a fresh object)
         },
 
         .renderNotices = function() {
@@ -1444,13 +1445,18 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         
-        .run = function() {
-            # An invalid frequency variable can abort before optional outputs
-            # are refreshed. Clear the previous run before any validation.
-            private$.resetMessages()
+        # Show the held notices and clear the previous run's panels.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
             for (id in c("todo", "analysisSummary", "methodExplanation"))
                 self$results[[id]]$setContent("<div></div>")
+        },
+
+        .run = function() {
+            private$.noticeList <- list()
             if (is.null(self$options$groups)) {
+                private$.startRun()
                 todo <- paste0(
                     "<div style='background: rgba(138, 155, 172, 0.06); color: inherit; ",
                     "padding: 30px; border-radius: 8px; border: 1px solid rgba(138, 155, 172, 0.35); ",
@@ -1491,18 +1497,20 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             private$.requireData(self$data)
 
             # Validate inputs before processing. The rejection itself carries the message:
             # jamovi shows it as the analysis's error state, so it is not also written into
             # the todo panel (that showed the user the same message twice; check-module
-            # 2026-11-27, notices guide section 13.6). The handler only drops what a failed
-            # run must not leave behind, then re-raises the original condition.
+            # 2026-11-27, notices guide section 13.6). The handler only drops the cached plot,
+            # then re-raises the original condition.
             tryCatch({
                 private$.validateInputs()
             }, error = function(e) {
                 private$.cached_plot <- NULL
-                self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
                 stop(e)
             })
 
@@ -1514,6 +1522,9 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             invisible(private$.prepareOptions())
 
             private$.requireData(mydata)
+            if (self$options$showSummaries || self$options$showExplanations)   # may refuse; cached for below
+                private$.getAggregate(mydata, private$.optVar("groups"), private$.optVar("facet"), private$.optVar("counts"))
+            private$.startRun()
 
             # Generate analysis summary and explanations if requested
             if (self$options$showSummaries || self$options$showExplanations) {

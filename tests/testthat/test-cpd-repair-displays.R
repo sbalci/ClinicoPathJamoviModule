@@ -12,7 +12,7 @@
   })), collapse = " ")
 }
 
-test_that("age pyramid clears both tables, images and text before rejecting a rerun", {
+test_that("age pyramid keeps both tables, images and text when it rejects a rerun", {
   d <- data.frame(age = 20:39, sex = factor(rep(c("F", "M"), 10)))
   a <- .cpd_display_instance(
     "agepyramid", d, age = "age", gender = "sex", female = "F", male = "M",
@@ -22,6 +22,9 @@ test_that("age pyramid clears both tables, images and text before rejecting a re
   r <- a$results
   reference <- r$pyramidTable$asDF
   expect_gt(nrow(reference), 0L)
+  shown <- function() list(r$pyramidTable$asDF, r$dataInfo$asDF, r$pyramidTable$notes$pct$note, r$plot$state,
+                           r$plotGGCharts$state, r$summary$content, r$explanations$content)
+  before <- shown()
   breaks <- a$options$option("custom_breaks")
   for (failure in c("range", "empty", "missing")) {
     a$.__enclos_env__$private$.data <- switch(failure,
@@ -29,13 +32,7 @@ test_that("age pyramid clears both tables, images and text before rejecting a re
     )
     if (failure == "range") breaks$value <- "150,160"
     expect_error(a$run())
-    expect_equal(nrow(r$pyramidTable$asDF), 0L)
-    expect_equal(nrow(r$dataInfo$asDF), 0L)
-    expect_null(r$pyramidTable$notes$pct)
-    expect_null(r$plot$state)
-    expect_null(r$plotGGCharts$state)
-    expect_equal(trimws(r$summary$content), "")
-    expect_equal(trimws(r$explanations$content), "")
+    expect_identical(shown(), before, info = failure)   # jamovi greys them under the error
     a$.__enclos_env__$private$.data <- d
     breaks$value <- ""
     a$run()
@@ -92,6 +89,7 @@ test_that("weighted diagrams restart from the same source rows when options chan
   weight <- f$options$option("weight")
   for (source in list(NULL, "w", "alternate", "w", NULL, NULL)) {
     weight$value <- source
+    before <- list(f$results$plot$state, f$results$plot2$state, f$results$flowTable$asDF)
     if (identical(source, "alternate"))
       expect_error(f$run(), "Conflicting Weights")
     else
@@ -106,9 +104,7 @@ test_that("weighted diagrams restart from the same source rows when options chan
       expect_equal(sum(f$results$flowTable$asDF$w), 6)
       expect_equal(f$results$plot2$state$cond_data$value[2], 100)
     } else {
-      expect_null(f$results$plot$state)
-      expect_null(f$results$plot2$state)
-      expect_equal(f$results$flowTable$rowCount, 0L)
+      expect_identical(list(f$results$plot$state, f$results$plot2$state, f$results$flowTable$asDF), before)
     }
   }
   tree <- .cpd_display_instance("vartree", d, vars = c("a", "b"), pattern = TRUE,

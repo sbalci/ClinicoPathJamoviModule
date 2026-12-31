@@ -460,6 +460,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       .landmarkMissing = NULL,
       .coxCache = NULL,
       .coxComputed = FALSE,
+      # TRUE until .startResults() has run: messages are held back, because a refused
+      # run must not show its warnings over the previous results.
+      .checking = FALSE,
+      .heldMessages = list(),
 
       # R6 locks the private environment, so a field must be DECLARED here before
       # anything may assign to it. These were only ever assigned (in .init() and
@@ -485,6 +489,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       .plotBy = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$by,
 
       .addHtmlMessage = function(type, title, message) {
+          # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
+          if (private$.checking) {
+              private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
+              return(invisible(NULL))
+          }
           output_name <- switch(type,
               "error" = "errors",
               "strongWarning" = "strongWarnings",
@@ -641,13 +650,29 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               self$results[[nm]]$setContent("")
       },
 
-      # The score, grouping and plot can each become unavailable independently.
-      # Replace prior patient values before a new fit or an early return.
+      # The only place that empties the results: the first call of a run clears them and
+      # shows the messages held so far, later calls do nothing. .cox_model_impl() calls it
+      # once the model is fitted, .run() when it ends without one.
+      # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+      #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+      .startResults = function() {
+          if (!private$.checking) return(invisible(NULL))
+          private$.checking <- FALSE
+          .populateSurvivalTable(self$results$fittedTable, data.frame())
+          private$.initializeMessageOutputs()
+          private$.blankHtmlPanels()
+          private$.clearUnavailableModelOutputs()
+          # The scaffolded C-index rows can hold values jamovi copied back from
+          # the previous run.
+          private$.blankCIndexValidationRows()
+          for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+          private$.heldMessages <- list()
+          invisible(NULL)
+      },
+
+      # Columns in the user's data sheet, which jamovi does not grey under an error:
+      # replace prior patient values on every run, also when it is refused.
       .resetRiskOutputs = function() {
-          .deleteTableRows(self$results$riskScoreTable)
-          self$results$riskGroupPlot$setState(NULL)
-          for (nm in c("riskScoreMetrics", "risk_score_analysis2", "riskScoreSummary"))
-              self$results[[nm]]$setContent("<div></div>")
           if (is.null(self$data)) return()
           if (!isTRUE(self$options$calculateRiskScore) &&
               !isTRUE(self$results$addRiskScore$enabled) &&
@@ -1412,13 +1437,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Add this to get stratification variables
         labels_stratvar <- self$options$stratvar
         mystratvar_labelled <- names(all_labels)[match(labels_stratvar, all_labels)]
-
-        # Set stratification explanation
-        strat_vars_display <- htmltools::htmlEscape(paste(self$options$stratvar, collapse = ", "))
-        self$results$stratificationExplanation$setContent(paste0(
-          "<p><strong>", .("Stratification Variables:"), "</strong> ", strat_vars_display, "</p>",
-          "<p>", .("The Cox model is stratified by these variables, allowing for different baseline hazards in each stratum while estimating common covariate effects."), "</p>"
-        ))
         }
 
 
@@ -1684,15 +1702,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               "4. ", .("Examine observations with negative times for data errors")
           )
           
-          self$results$todo$setVisible(TRUE)
-          self$results$todo$setContent(paste0("<b>", .("Error:"), "</b> ", error_msg))
-
           # Stop the analysis with the tailored message. Returning NULL here would
           # feed NULL into .cleandata_impl's dplyr::left_join(), which throws a
-          # cryptic error that .executeAnalysis() then surfaces in `todo`, clobbering
-          # the specific negative-time guidance above. reject() carries error_msg
-          # through as conditionMessage(), so the guidance survives. (error_msg is a
-          # pre-formatted literal with no '%', so it is safe as a reject format.)
+          # cryptic error. reject() carries error_msg through as conditionMessage(),
+          # so the guidance reaches jamovi's error box. (error_msg is a pre-formatted
+          # literal with no '%', so it is safe as a reject format.)
           jmvcore::reject(error_msg)
         }
 
@@ -2189,11 +2203,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       # Each component is conditionally executed based on user options
       .performSurvivalAnalysis = function(cleaneddata) {
 
-        # Stop if Empty Data
-        if (nrow(self$data) == 0) {
-          jmvcore::reject(.("Data contains no (complete) rows"))
-        }
-
         # Fit central Cox model once for downstream plots
         cox_model <- private$.cox_model()
 
@@ -2204,6 +2213,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Short-circuit if model fails
         if (is.null(cox_model)) {
           return(NULL)
+        }
+
+        # Set stratification explanation
+        if (self$options$use_stratify && !is.null(self$options$stratvar)) {
+          strat_vars_display <- htmltools::htmlEscape(paste(self$options$stratvar, collapse = ", "))
+          self$results$stratificationExplanation$setContent(paste0(
+            "<p><strong>", .("Stratification Variables:"), "</strong> ", strat_vars_display, "</p>",
+            "<p>", .("The Cox model is stratified by these variables, allowing for different baseline hazards in each stratum while estimating common covariate effects."), "</p>"
+          ))
         }
 
         # Image state is serialised into the .omv, so it carries only what a
@@ -2360,23 +2378,21 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Tables and separately rendered forests compare levels to the first
         # level. Sum contrasts can silently match the wrong numeric labels.
         withr::local_options(contrasts = c("contr.treatment", "contr.poly"))
-        .populateSurvivalTable(self$results$fittedTable, data.frame())
         private$.resetComputeCaches()
-        private$.initializeMessageOutputs()
-        # Clear restored results before validation can reject, and before any
-        # optional branch can return without producing its own replacement.
-        private$.blankHtmlPanels()
-        private$.clearUnavailableModelOutputs()
+        private$.checking <- TRUE
+        on.exit(private$.checking <- FALSE, add = TRUE)   # refused: a later redraw must not clear
+        private$.heldMessages <- list()
         private$.resetRiskOutputs()
-        # Before any early return: the scaffolded C-index rows can hold values
-        # jamovi copied back from the previous run.
-        private$.blankCIndexValidationRows()
         # Modular execution using helper functions
-        if (!private$.validateAndPrepare()) return()
+        if (!private$.validateAndPrepare()) {
+          private$.startResults()
+          return()
+        }
 
         # Execute main analysis
         analysis_results <- private$.executeAnalysis()
         if (is.null(analysis_results)) {
+          private$.startResults()
           private$.clearUnavailableModelOutputs()
           private$.blankHtmlPanels()
           # The outcome coding does not depend on the withheld model: keep it visible.
@@ -2759,6 +2775,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               model = TRUE
             ))
         }
+
+        # Every check has passed and the model exists: from here on results are written.
+        private$.startResults()
 
         failed_fit <- .coxConvergenceFailures(warn_env$msgs)
         if (length(failed_fit)) {
@@ -4108,13 +4127,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           corrected = .("Optimism-corrected C-index"))
       }
 
-      # Blank the value cells of the scaffolded rows. Called at the top of .run(),
-      # before validation: on reload jamovi copies the previous run's cells into
-      # every row with the same key unless a changed option is in this table's
-      # clearWith, so a run that stops early (multievent without dod/dooc, a
-      # jmvcore::reject() in .executeAnalysis()) would otherwise leave the old
-      # C-index values under the new error. Only rows .init() laid down are
-      # touched; setRow() on a missing rowKey errors.
+      # Blank the value cells of the scaffolded rows. Called by .startResults():
+      # on reload jamovi copies the previous run's cells into every row with the
+      # same key unless a changed option is in this table's clearWith, so a run
+      # that ends early (multievent without any level assigned) would otherwise
+      # keep the old C-index values. Only rows .init() laid down are touched;
+      # setRow() on a missing rowKey errors.
       ,
       .blankCIndexValidationRows = function() {
         tbl <- self$results$cindexValidation
@@ -4134,7 +4152,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         tbl <- self$results$cindexValidation
         # The apparent/optimism/corrected rows are scaffolded in .init() and
-        # blanked at the top of .run() (.blankCIndexValidationRows()), so a
+        # blanked by .startResults() (.blankCIndexValidationRows()), so a
         # competing-risks, failed or early-returning run shows no old numbers.
 
         is_cr <- private$.isCompetingRisk()

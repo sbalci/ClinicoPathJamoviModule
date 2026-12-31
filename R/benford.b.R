@@ -73,6 +73,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Publish native notices as they are collected, including early exits.
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates and computes: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
@@ -85,8 +86,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             private$.noticeList[[length(private$.noticeList) + 1]] <- list(
                 type = type, title = title, content = content)
-            # Render immediately so early-return validation aborts still display
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -952,8 +952,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     value = "", interpretation = ""))
         },
 
-        # Clear all prior data before validation, including when the variable
-        # was removed, and discard any partial output after a computation error.
+        # Clear all prior data once a run is accepted, and when the variable was removed.
         .clearComputed = function() {
             .deleteTableRows(self$results$digitDistribution)
             self$results$digitDistribution$setNote("precision", NULL, init = FALSE)
@@ -966,11 +965,16 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .rejectAnalysis = function(title, content) {
-            msg <- .("Not computed because the analysis stopped. The reason is given above.")
-            self$results$text$setContent(msg)
-            self$results$text2$setContent(msg)
-            self$results$reportSentence$setContent(paste0("<p><em>", msg, "</em></p>"))
             jmvcore::reject(.noticeText(paste(title, content)))
+        },
+
+        .showWelcome = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
+            private$.clearComputed()
+            self$results$welcome$setContent(private$.generateWelcomeHtml())
+            self$results$welcome$setVisible(TRUE)
+            private$.setComputedVisible(FALSE)
         },
 
         # Visibility follows selection, never whether a computation succeeded.
@@ -1134,23 +1138,18 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # cycles, so reset it first or the same notice accumulates N times
             # over N runs.
             private$.noticeList <- list()
-            private$.renderNotices()
-
-            private$.clearComputed()
 
             # Welcome message when no variable selected
             if (is.null(self$options$var)) {
-                self$results$welcome$setContent(private$.generateWelcomeHtml())
-                self$results$welcome$setVisible(TRUE)
-                private$.setComputedVisible(FALSE)
+                private$.showWelcome()
                 return()
             }
             self$results$welcome$setVisible(FALSE)
             private$.setComputedVisible(TRUE)
 
-            self$results$explanation$setContent(private$.generateClinicalExplanation())
-            self$results$todo$setContent(private$.generateGuidelinesHtml())
-
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             private$.validate()
 
             mydata <- self$data
@@ -1190,6 +1189,13 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # Generate clinical interpretation before formatting text panels
                 # so MAD label reliability is consistent across every output.
                 interpretation <- private$.interpretResults(bfd.cp, suspects_safe, var)
+
+                # The two text helpers below also fill their tables, so clear first.
+                private$.checking <- FALSE
+                private$.renderNotices()
+                private$.clearComputed()
+                self$results$explanation$setContent(private$.generateClinicalExplanation())
+                self$results$todo$setContent(private$.generateGuidelinesHtml())
 
                 enhanced_text <- private$.generateEnhancedTextOutput(
                     bfd.cp, var_cleaned, digits,
@@ -1234,7 +1240,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # values, so an error here is unexpected: report R's message as it is
         # rather than guess a cause from English words in it.
         .handleRunError = function(e) {
-            private$.clearComputed()
             private$.rejectAnalysis(.("Benford analysis could not be completed"),
                 .fmt(.("No results below were produced for this variable. The error reported was: {msg}"),
                      msg = conditionMessage(e)))

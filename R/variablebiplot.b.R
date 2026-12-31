@@ -123,27 +123,6 @@ variablebiplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     self$results$assumptions$setContent(warning_msg)
                 }
 
-                # Check feature types
-                for (feat in self$options$features) {
-                    feat_data <- private$.getVarData(feat)
-                    if (is.factor(feat_data) && !is.ordered(feat_data)) {
-                        self$results$todo$setContent(paste0(
-                            "<div style='padding: 1em; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; color: inherit;'>",
-                            "<p><b> Feature Type Error:</b></p>",
-                            "<p>Feature <b>'", htmltools::htmlEscape(feat), "'</b> is categorical (nominal factor). ",
-                            "Biplot analysis requires <b>numeric or ordinal</b> features.</p>",
-                            "<p><b>Solutions:</b></p>",
-                            "<ul>",
-                            "<li>Remove this feature, or</li>",
-                            "<li>Convert to numeric (if it represents ordered categories like grade), or</li>",
-                            "<li>Use dummy coding (create separate 0/1 variables for each category)</li>",
-                            "</ul>",
-                            "</div>"
-                        ))
-                        return(FALSE)
-                    }
-                }
-
                 # Clear todo if all validations pass
                 self$results$todo$setContent("")
                 return(TRUE)
@@ -360,36 +339,8 @@ variablebiplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             },
 
             #---------------------------------------------
-            .run = function() {
-                # DEBUG: Log entry to .run()
-
-                # Validate inputs first
-                valid <- private$.validateInputs()
-                if (!valid) {
-                    return()
-                }
-
-                # Add checkpoint for cancellation
-                private$.checkpoint()
-
-                # Perform method-specific validation and warnings
-                private$.validateMethodChoice()
-
-                # Get data
-                groupVar <- self$options$groupVar
-                features <- self$options$features
-                method <- self$options$method
-
-
-                # Progress feedback
-                self$results$biplot$setState(paste0(
-                    "Preparing data for ",
-                    toupper(method), " analysis..."
-                ))
-                private$.checkpoint()
-
-                data <- self$data
-
+            # Complete cases of the grouping variable and the features, or a refusal.
+            .extractData = function(groupVar, features) {
                 # Extract variables using safe accessor with improved error handling
                 tryCatch({
                 group_data <- jmvcore::toNumeric(private$.getVarData(groupVar))
@@ -422,6 +373,36 @@ variablebiplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 if (nrow(feature_data) < 10) {
                     jmvcore::reject("Insufficient complete cases for analysis. Found {} complete cases, need at least 10. ({} cases excluded due to missing data)", code = NULL, nrow(feature_data), n_missing)
                 }
+
+                list(features = feature_data, group = group_factor)
+            },
+            .run = function() {
+                # DEBUG: Log entry to .run()
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                checked <- if (!is.null(self$options$groupVar) && length(self$options$features) >= 2)
+                    private$.extractData(self$options$groupVar, self$options$features)
+
+                # Setup messages and warnings
+                valid <- private$.validateInputs()
+                if (!valid) {
+                    return()
+                }
+
+                # Add checkpoint for cancellation
+                private$.checkpoint()
+
+                # Perform method-specific validation and warnings
+                private$.validateMethodChoice()
+
+                # Get data
+                groupVar <- self$options$groupVar
+                features <- self$options$features
+                method <- self$options$method
+
+
+                feature_data <- checked$features
+                group_factor <- checked$group
 
                 # Store feature names
                 feature_names <- features

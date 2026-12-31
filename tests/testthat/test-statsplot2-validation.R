@@ -607,7 +607,7 @@ test_that("IR-statsplot2-05: Repeated continuous sample-size assumption checks c
   expect_match(r_rep5$notices, "n=5", fixed = TRUE)
 })
 
-test_that("IR-statsplot2-06: Blocking error clears stale summary and explanation HTML content", {
+test_that("IR-statsplot2-06: Blocking error leaves the previous summary and explanation HTML in place", {
   opts_cls <- get("statsplot2Options", inherits = TRUE)
   anl_cls  <- get("statsplot2Class", inherits = TRUE)
   d_const <- data.frame(y = rep(5, 12), g = factor(rep(c("A", "B"), each = 6)))
@@ -615,12 +615,12 @@ test_that("IR-statsplot2-06: Blocking error clears stale summary and explanation
     options = opts_cls$new(dep = "y", group = "g", showSummary = TRUE, showExplanations = TRUE),
     data = d_const
   )
-  a$results$summary$setContent("<p>STALE SUMMARY</p>")
-  a$results$ExplanationMessage$setContent("<p>STALE EXPLANATION</p>")
-  # A constant outcome is rejected since 1.1.6; the stale content must still be gone.
+  a$results$summary$setContent("<p>PREVIOUS SUMMARY</p>")
+  a$results$ExplanationMessage$setContent("<p>PREVIOUS EXPLANATION</p>")
+  # A constant outcome is rejected since 1.1.6; jamovi greys the previous content under the error.
   expect_error(a$run(), "takes a single value")
-  expect_false(grepl("STALE SUMMARY", sp2_strip_html(a$results$summary$content), fixed = TRUE))
-  expect_false(grepl("STALE EXPLANATION", sp2_strip_html(a$results$ExplanationMessage$content), fixed = TRUE))
+  expect_identical(a$results$summary$content, "<p>PREVIOUS SUMMARY</p>")
+  expect_identical(a$results$ExplanationMessage$content, "<p>PREVIOUS EXPLANATION</p>")
 })
 
 test_that("IR-statsplot2-07: Character column with > 20 unique values triggers the same high-cardinality guard as factor", {

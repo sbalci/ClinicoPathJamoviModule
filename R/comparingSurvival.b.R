@@ -122,8 +122,6 @@ comparingSurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(times) || is.null(status) || is.null(groups)) {
                 private$.initInstructions()
                 return()
-            } else {
-                self$results$text$setContent("")
             }
 
             # Get data
@@ -132,15 +130,17 @@ comparingSurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 jmvcore::reject("Data contains no rows")
             }
 
+            # Add checkpoint before analysis
+            private$.checkpoint()
+
+            # Every check comes first, and outside the tryCatch below, which would turn a refusal into a
+            # message over empty tables. A refused run keeps the previous results (guide section 5).
+            survData <- private$.prepareSurvivalData(data, times, status, groups)
+            self$results$text$setContent("")
+
             # Perform survival comparison analysis
             tryCatch({
 
-                # Add checkpoint before analysis
-                private$.checkpoint()
-
-                # Validate and prepare data
-                survData <- private$.prepareSurvivalData(data, times, status, groups)
-                
                 # Add checkpoint after data preparation
                 private$.checkpoint()
 
@@ -287,6 +287,10 @@ comparingSurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_after <- nrow(survData)
             n_excluded <- n_before - n_after
             
+            if (n_after < 10) {
+                jmvcore::reject("Insufficient observations after landmark time for analysis")
+            }
+
             exclusion_msg <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>",
                 "<strong>Landmark Analysis Applied:</strong><br>",
@@ -300,9 +304,6 @@ comparingSurvivalClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             self$results$landmarkNote$setContent(exclusion_msg)
             
-            if (n_after < 10) {
-                jmvcore::reject("Insufficient observations after landmark time for analysis")
-            }
             
             return(survData)
         },

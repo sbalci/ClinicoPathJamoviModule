@@ -63,6 +63,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             entry <- list(type = type, title = title, content = content)
@@ -75,7 +76,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     return(invisible(NULL))
             }
             private$.noticeList[[length(private$.noticeList) + 1]] <- entry
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()   # render-state: .checking (FALSE on a fresh object)
         },
 
         .renderNotices = function() {
@@ -108,18 +109,23 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.updateAssumptionsPanel()
         },
 
+        # Show the held notices and clear the previous network's panels.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
+            for (name in c("todo", "networkStats", "assumptions", "reportSentence", "glossary"))
+                self$results[[name]]$setContent("<div></div>")
+        },
+
         # Run function
         .run = function() {
 
             private$.noticeList <- list()
-            # Clear results from the previous network before validating the new inputs.
-            private$.renderNotices()
-            for (name in c("todo", "networkStats", "assumptions", "reportSentence", "glossary"))
-                self$results[[name]]$setContent("<div></div>")
 
             # Check for required variables
             if (is.null(self$options$source) || is.null(self$options$target) || 
                 length(self$options$source) == 0 || length(self$options$target) == 0) {
+                private$.startRun()
                 todo <- paste(
                     .("<br>Welcome to ClinicoPath Arc Diagram"),
                     "<br><br>",
@@ -139,7 +145,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             if (is.null(self$data))
                 jmvcore::reject(.("No data available. Please load a dataset and re-run the analysis."))
 
@@ -166,6 +174,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(network_data)) {
                 jmvcore::reject(.("The network could not be prepared from the selected data."))
             }
+            private$.startRun()
             private$.updateAssumptionsPanel()
             
             # Generate network statistics

@@ -38,6 +38,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
         .suppressNotices = FALSE,
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         # Collects per-comparison assumption-violation auto-switch messages so a
         # single summarized notice is shown instead of one per pairwise comparison
@@ -88,7 +89,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 content = content
             )
             # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()   # render-state: .checking (FALSE on a fresh object)
         },
 
         .renderNotices = function() {
@@ -873,8 +874,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
 
-        .run = function() {
-            # A configured input can fail before the next report is generated.
+        # Clear the previous run's results and show the held notices.
+        .startRun = function() {
             self$results$plot$setState(NULL)
             for (name in c("clinicalSummary", "reportSummary", "interpretation",
                            "aboutPanel", "assumptionsPanel"))
@@ -884,15 +885,22 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
             for (key in c("seed", "effsize_method"))
                 self$results$tests$setNote(key, NULL, init = FALSE)
-            private$.assumptionSwitches <- character(0)
-
-            # Reset notice list and hide stale native notices from any previous run
-            private$.noticeList <- list()
+            private$.checking <- FALSE
             private$.renderNotices()
+        },
 
-            if (is.null(self$options$x_var) || is.null(self$options$y_var))
+        .run = function() {
+            private$.assumptionSwitches <- character(0)
+            private$.noticeList <- list()
+
+            if (is.null(self$options$x_var) || is.null(self$options$y_var)) {
+                private$.startRun()
                 return()
+            }
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             # Apply clinical preset if selected (must be done before other processing)
             private$.applyClinicalPreset(emit_notices = TRUE)
             # Re-apply the fill-legend override wiped by .applyClinicalPreset()
@@ -911,6 +919,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Validate data and collect additional warnings (rejects propagate, as above;
             # an empty prepared dataset is rejected there too)
             data_warnings <- private$.validateData(plot_data)
+            private$.startRun()
 
             self$results$instructions$setVisible(visible = FALSE)
             self$results$tests$setVisible(visible = private$.option("show_stats"))

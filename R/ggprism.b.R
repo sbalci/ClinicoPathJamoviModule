@@ -83,25 +83,11 @@ ggprismClass <- if (requireNamespace("jmvcore")) {
 
                     self$results$instructions$setContent(intro_msg)
                     return()
-                } else {
-                    self$results$instructions$setContent("")
                 }
 
                 # Validate dataset
                 if (nrow(self$data) == 0) {
                     jmvcore::reject("Error: The provided dataset contains no complete rows. Please check your data and try again.")
-                }
-
-                # Safely require ggprism
-                if (!requireNamespace("ggprism", quietly = TRUE)) {
-                    error_msg <- "
-                <div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>
-                <h4>ggprism Package Required</h4>
-                <p>The ggprism package is required for GraphPad Prism style plots.</p>
-                <p>Please install it using: <code>install.packages('ggprism')</code></p>
-                </div>"
-                    self$results$prism_guide$setContent(error_msg)
-                    return()
                 }
 
                 # Get data and variables
@@ -125,6 +111,21 @@ ggprismClass <- if (requireNamespace("jmvcore")) {
 
                 if (nrow(analysis_data) == 0) {
                     jmvcore::reject("Error: No complete cases found for the selected variables.")
+                }
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
+
+                # Safely require ggprism
+                if (!requireNamespace("ggprism", quietly = TRUE)) {
+                    error_msg <- "
+                <div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>
+                <h4>ggprism Package Required</h4>
+                <p>The ggprism package is required for GraphPad Prism style plots.</p>
+                <p>Please install it using: <code>install.packages('ggprism')</code></p>
+                </div>"
+                    self$results$prism_guide$setContent(error_msg)
+                    return()
                 }
 
                 # Convert variables to appropriate types

@@ -132,7 +132,7 @@ advancedbarplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # Check data compatibility with statistical tests
                 if (self$options$add_statistics) {
                     if (self$options$stat_method %in% c("ttest", "wilcox")) {
-                        x_levels <- length(unique(self$data[[self$options$x_var]]))
+                        x_levels <- length(unique(stats::na.omit(self$data[[self$options$x_var]])))
                         if (x_levels != 2) {
                             errors <- c(errors, paste("Selected statistical test requires exactly 2 groups, found", x_levels))
                         }
@@ -144,11 +144,6 @@ advancedbarplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
             },
             .run = function() {
-                # Clear instructions if analysis is ready
-                if (!is.null(self$options$x_var) && !is.null(self$options$y_var)) {
-                    self$results$instructions$setContent("")
-                }
-
                 # Early validation
                 if (is.null(self$options$x_var)) {
                     return()
@@ -158,30 +153,11 @@ advancedbarplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     return()
                 }
 
-                # Enhanced input validation
-                tryCatch(
-                    {
-                        private$.validate_inputs()
-                    },
-                    error = function(e) {
-                        # Note: this tryCatch catches the jmvcore::reject() condition raised in
-                        # .validate_inputs and re-routes it to setContent, which means the user
-                        # never sees jamovi's native error UI. If you want reject to surface
-                        # natively, drop this tryCatch entirely.
-                        self$results$approach_description$setContent(
-                            paste0(
-                                "<div style='color: red; background-color: rgba(255, 33, 33, 0.08); padding: 10px; border-radius: 5px;'>",
-                                "<strong>Validation Error:</strong> ", htmltools::htmlEscape(e$message), "</div>"
-                            )
-                        )
-                        return()
-                    }
-                )
-
                 # Data validation
                 if (nrow(self$data) == 0) {
                     jmvcore::reject("Data contains no (complete) rows")
                 }
+                private$.validate_inputs()
 
                 # Process data with caching
                 cached_data <- private$.get_cached_data()
@@ -190,6 +166,9 @@ advancedbarplotClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 } else {
                     private$.processed_data <- private$.process_data()
                 }
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
 
                 # Generate approach description
                 private$.generate_approach_description()

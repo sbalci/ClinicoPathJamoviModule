@@ -42,7 +42,7 @@ test_that("both fatal time-type mismatches enter jamovi's error state", {
   expect_match(date_analysis$results$instructions$content, "Date/time")
 })
 
-test_that("a failed rerun clears the previous timeline and can recover", {
+test_that("a refused rerun keeps the previous timeline and can recover", {
   data <- data.frame(id = c("A", "B"), start = 0, end = c(5, 8))
   analysis <- new_swimmerplot_lifecycle(data, exportTimeline = TRUE)
   analysis$run(noThrow = TRUE)
@@ -53,13 +53,14 @@ test_that("a failed rerun clears the previous timeline and can recover", {
   expect_gt(nchar(analysis$results$instructions$content), 0)
   expect_identical(trimws(gsub("<[^>]+>", "", analysis$results$instructions$content)), "")
 
+  shown <- function() list(analysis$results$plot$state, analysis$results$timelineData$asDF,
+                           analysis$results$summary$asDF)
+  before <- shown()
   analysis$.__enclos_env__$private$.data$end <- c(-1, -2)
   analysis$run(noThrow = TRUE)
   expect_identical(analysis$status, "error")
   expect_true(analysis$errored)
-  expect_null(analysis$results$plot$state)
-  expect_equal(analysis$results$timelineData$rowCount, 0)
-  expect_true(all(is.na(analysis$results$summary$asDF$value)))
+  expect_identical(shown(), before)
 
   analysis$.__enclos_env__$private$.data <- data
   analysis$run(noThrow = TRUE)

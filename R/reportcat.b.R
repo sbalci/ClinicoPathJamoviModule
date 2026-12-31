@@ -51,25 +51,17 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Check if any variables have been selected.
             # Enhanced welcome message with HTML formatting for a more user-friendly experience.
             if (length(self$options$vars) == 0) {
-                private$.resetOutputs()
-                todo <- glue::glue("
-        <div style='font-family: Arial, sans-serif;'>
-          <h2>{welcome_title}</h2>
-          <p>{tool_description}</p>
-          <p><strong>{instructions_label}:</strong> {instructions_text}
-          {variable_types_note}</p>
-          <hr>
-        </div>",
-        welcome_title = .("Welcome to ClinicoPath"),
-        tool_description = .("This tool generates a summary of your selected categorical variables."),
-        instructions_label = .("Instructions"),
-        instructions_text = .("Please select the Variables you wish to analyze."),
-        variable_types_note = .("Only Nominal, Ordinal, or Categorical variables (factors) are allowed.")
-        )
-                self$results$todo$setContent(todo)
-                self$results$todo$setVisible(TRUE)
+                private$.showWelcome()
                 return()
             } else {
+
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: jamovi restores the previous text but
+                #   not that it was shown, so show it again; a refused run then has it to grey.
+                for (item in c("text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
+                    if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
+                        self$results[[item]]$setVisible(TRUE)
+                if (self$results$frequencies$rowCount > 0L)
+                    self$results$frequencies$setVisible(TRUE)
 
                 # Fatal validation goes through jmvcore::reject(): jamovi greys
                 # the pane and shows the message with the previous results left
@@ -288,6 +280,26 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
                 private$.publishNotices(notices)
             }
+        },
+
+        .showWelcome = function() {
+            private$.resetOutputs()
+            todo <- glue::glue("
+        <div style='font-family: Arial, sans-serif;'>
+          <h2>{welcome_title}</h2>
+          <p>{tool_description}</p>
+          <p><strong>{instructions_label}:</strong> {instructions_text}
+          {variable_types_note}</p>
+          <hr>
+        </div>",
+        welcome_title = .("Welcome to ClinicoPath"),
+        tool_description = .("This tool generates a summary of your selected categorical variables."),
+        instructions_label = .("Instructions"),
+        instructions_text = .("Please select the Variables you wish to analyze."),
+        variable_types_note = .("Only Nominal, Ordinal, or Categorical variables (factors) are allowed.")
+        )
+            self$results$todo$setContent(todo)
+            self$results$todo$setVisible(TRUE)
         },
 
         # Summarize a single categorical variable as formatted HTML lines

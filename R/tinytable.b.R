@@ -65,15 +65,36 @@ tinytableClass <- if (requireNamespace("jmvcore")) R6::R6Class("tinytableClass",
                 self$results$todo$setVisible(TRUE)
                 self$results$todo$setContent(intro_msg)
                 return()
-            } else {
-                self$results$todo$setVisible(FALSE)
-                self$results$todo$setContent("")
             }
 
             # Validate dataset
             if (nrow(self$data) == 0) {
                 jmvcore::reject("The provided dataset contains no complete rows. Please check your data and try again.")
             }
+
+            # Get data and variables
+            dataset <- self$data
+            vars <- self$options$vars
+            group_var <- self$options$group_var
+            table_type <- self$options$table_type
+
+            # Prepare analysis data
+            if (!is.null(group_var) && group_var != "") {
+                analysis_data <- dataset[c(vars, group_var)]
+            } else {
+                analysis_data <- dataset[vars]
+            }
+            
+            # Remove rows with all missing values for selected variables
+            analysis_data <- analysis_data[rowSums(!is.na(analysis_data[vars])) > 0, , drop = FALSE]
+            
+            if (nrow(analysis_data) == 0) {
+                jmvcore::reject("No data available for the selected variables.")
+            }
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$todo$setVisible(FALSE)
+            self$results$todo$setContent("")
 
             # Enhanced package checking with better error messages
             missing_packages <- character(0)
@@ -101,26 +122,6 @@ tinytableClass <- if (requireNamespace("jmvcore")) R6::R6Class("tinytableClass",
                 </div>")
                 self$results$interpretation$setContent(error_msg)
                 return()
-            }
-
-            # Get data and variables
-            dataset <- self$data
-            vars <- self$options$vars
-            group_var <- self$options$group_var
-            table_type <- self$options$table_type
-
-            # Prepare analysis data
-            if (!is.null(group_var) && group_var != "") {
-                analysis_data <- dataset[c(vars, group_var)]
-            } else {
-                analysis_data <- dataset[vars]
-            }
-            
-            # Remove rows with all missing values for selected variables
-            analysis_data <- analysis_data[rowSums(!is.na(analysis_data[vars])) > 0, ]
-            
-            if (nrow(analysis_data) == 0) {
-                jmvcore::reject("No data available for the selected variables.")
             }
 
             # Generate table based on type with error handling

@@ -356,15 +356,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .run = function() {
                 # Reset per-run private state and accumulated analysis notes at the top of
                 # every run so stale caches never survive early returns or option edits.
-                # The desktop client can skip empty strings. Send explicit blank markup.
-                for (name in c("todo", "statistics", "comparisons", "interpretation",
-                               "effect_sizes", "change_analysis", "clinical_report", "methods_text"))
-                    self$results[[name]]$setContent("<div></div>")
-                self$results$plot$setState(NULL)
-                private$.initNativeTables()
-                for (name in c("summaryTable", "comparisonTable", "effectSizeTable",
-                               "changeSummaryTable", "responseTable", "missingDataTable"))
-                    private$.resetNativeTable(name)
                 private$.analysis_notes <- list()
                 private$.analysis_data <- NULL
                 private$.comparison_results <- NULL
@@ -375,11 +366,48 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.n_outliers_removed <- 0L
                 private$.n_outliers_winsorized <- 0L
                 private$.log_offset <- 0
-                private$.renderAnalysisNotes()
+
+                # Get data and variables
+                y_var <- self$options$y_var
+                x_var <- self$options$x_var
+                fill_var <- self$options$fill_var
+                id_var <- self$options$id_var
+                cov_var <- self$options$cov_var
+
+                configured <- length(y_var) && length(x_var) && y_var != "" && x_var != ""
+                prep <- NULL
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                if (configured) {
+                    # Validate option values (rejects surface to the user here, not in .init())
+                    private$.validate_options()
+
+                    # Validate dataset
+                    if (nrow(self$data) == 0) {
+                        jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
+                    }
+
+                    if (requireNamespace("ggrain", quietly = TRUE)) {
+                        if (self$options$show_longitudinal && (is.null(id_var) || id_var == "")) {
+                            private$.addAnalysisNote(.("Longitudinal connections were requested but no ID variable is set; connections were not drawn. Select a Longitudinal ID variable to enable them."))
+                        }
+                        prep <- private$.prepare_analysis_data(emit_notes = TRUE)
+                    }
+                }
+
+                # The desktop client can skip empty strings. Send explicit blank markup.
+                for (name in c("todo", "statistics", "comparisons", "interpretation",
+                               "effect_sizes", "change_analysis", "clinical_report", "methods_text"))
+                    self$results[[name]]$setContent("<div></div>")
+                self$results$plot$setState(NULL)
+                private$.initNativeTables()
+                for (name in c("summaryTable", "comparisonTable", "effectSizeTable",
+                               "changeSummaryTable", "responseTable", "missingDataTable"))
+                    private$.resetNativeTable(name)
+                .renderNativeNotices(self, NULL)
 
                 # Check if required variables have been selected
-                if (!length(self$options$y_var) || !length(self$options$x_var) ||
-                    self$options$y_var == "" || self$options$x_var == "") {
+                if (!configured) {
                     intro_msg <- paste0(
                         "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                         "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Advanced Raincloud Plots!"), "</h3>",
@@ -422,17 +450,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # Validate option values (rejects surface to the user here, not in .init())
-                private$.validate_options()
-
-                # Validate dataset
-                if (nrow(self$data) == 0) {
-                    jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
-                }
-
-                # Safely require ggrain. Surface hard-dependency error via native jmvcore::Notice
+                # prep is NULL only without ggrain. Surface hard-dependency error via native jmvcore::Notice
                 # so it is always visible regardless of optional panel toggles.
-                if (!requireNamespace("ggrain", quietly = TRUE)) {
+                if (is.null(prep)) {
                     .renderNativeNotices(self, list(list(
                         type = "ERROR",
                         title = .("ggrain Package Required"),
@@ -441,18 +461,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # Get data and variables
-                y_var <- self$options$y_var
-                x_var <- self$options$x_var
-                fill_var <- self$options$fill_var
-                id_var <- self$options$id_var
-                cov_var <- self$options$cov_var
-
-                if (self$options$show_longitudinal && (is.null(id_var) || id_var == "")) {
-                    private$.addAnalysisNote(.("Longitudinal connections were requested but no ID variable is set; connections were not drawn. Select a Longitudinal ID variable to enable them."))
-                }
-
-                prep <- private$.prepare_analysis_data(emit_notes = TRUE)
                 dataset <- prep$source_data
                 analysis_data <- prep$data
                 analysis_vars <- prep$analysis_vars

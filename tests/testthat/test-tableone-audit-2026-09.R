@@ -16,18 +16,17 @@ test_that("a catalogue placeholder typo degrades the sentence instead of abortin
   expect_identical(format_text("No tokens here"), "No tokens here")
 })
 
-test_that("assumptions panel is never a visible empty heading", {
+test_that("assumptions panel is never a visible empty heading after a completed run", {
   skipped <- "Data quality check not performed"
   expect_error(tableone(data.frame(x = numeric()), "x"), "no rows")
   expect_error(tableone(data.frame(x = rep(NA_real_, 40)), "x"), "Nothing to summarize")
   # listwise deletion emptied the frame
   expect_error(tableone(data.frame(x = c(NA, 2), y = c(1, NA)), c("x", "y"),
                         excl = TRUE), "left no cases")
-  # The failed object retains useful feedback about the excluded measurement.
+  # The error names the cause; a refused run writes nothing into the panel.
   a <- tableone_audit_2026_analysis(data.frame(x = 1:40), vars = "x", sty = "t4")
   expect_error(a$run(), "No selected categorical")
-  expect_match(a$results$assumptions$content, "could be tabulated")
-  expect_match(a$results$assumptions$content, skipped)
+  expect_identical(a$results$assumptions$content, "")
   # success path still produces the real check
   ok <- tableone(data.frame(x = 1:40), "x")$assumptions$content
   expect_match(ok, "Data Quality Check")

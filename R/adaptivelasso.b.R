@@ -44,6 +44,10 @@ adaptivelassoClass <- R6::R6Class(
                 return()
             }
 
+            # Refuse an impossible lambda setting here, before anything is written: inside the tryCatch
+            # below the refusal became a message over an empty results pane (guide section 5).
+            private$.buildLambdaSequence()
+
             private$.hideMessage()
 
             # Prepare data and validate inputs

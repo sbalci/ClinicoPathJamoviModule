@@ -403,7 +403,7 @@ test_that("IND-JJCORRMAT-01: partial Bayesian uses exact effective sample size n
   expect_gt(rw$cred_high, 0)
 })
 
-test_that("IND-JJCORRMAT-02: reused R6 instance clears stale outputs on error and invalidates cache on value edits", {
+test_that("IND-JJCORRMAT-02: reused R6 instance keeps its outputs on error and invalidates cache on value edits", {
   # Oracle: jamovi lifecycle state hygiene on reused Analysis instance
   set.seed(1)
   d1 <- data.frame(a = 1:25, b = 1:25 + rnorm(25, 0, 0.1))
@@ -420,13 +420,11 @@ test_that("IND-JJCORRMAT-02: reused R6 instance clears stale outputs on error an
   a_obj$run()
   expect_lt(a_obj$results$table$asDF$r[1], -0.9)
 
-  # Transition to empty data must clear stale rows and narrative
+  # A refused transition to empty data leaves the rows and narrative for jamovi to grey
+  before <- list(a_obj$results$table$asDF, a_obj$results$interpretation$content)
   a_obj$.__enclos_env__$private$.data <- data.frame(a = numeric(0), b = numeric(0))
   expect_error(a_obj$run(), "no complete rows")   # refused via jmvcore::reject()
-  expect_equal(a_obj$results$table$rowCount, 0L)
-  # module audit 2026-12-07 [LOW] (C2): cleared with "<div></div>" (the client skips ""), so assert
-  # that no visible text remains rather than an empty string.
-  expect_false(nzchar(gsub("<[^>]*>", "", a_obj$results$interpretation$content)))
+  expect_identical(list(a_obj$results$table$asDF, a_obj$results$interpretation$content), before)
 })
 
 test_that("IND-JJCORRMAT-04: constant or post-winsorization collapsed control var drops Partial label and warns", {

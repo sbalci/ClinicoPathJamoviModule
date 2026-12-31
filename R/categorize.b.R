@@ -783,9 +783,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(code)
         },
 
-        # Reset all result containers at the start of .run() so stale notices,
-        # tables, plots, or Output columns never persist across run cycles or
-        # early validation exits.
+        # Reset all result containers, so stale notices, tables or plots never
+        # persist into a run that is accepted or ends early.
         .resetResults = function() {
             .renderNativeNotices(self, list())
             .deleteTableRows(self$results$freqTable)
@@ -797,6 +796,23 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$reportSentence$setContent("<div></div>")
             self$results$rcode$setContent("<div></div>")
             self$results$plot$setState(NULL)
+        },
+
+        .showWelcome = function() {
+            private$.resetResults()
+            self$results$todo$setContent(private$.buildWelcomeHtml())
+        },
+
+        # Replace the previous results with the variable summary, once a run is accepted.
+        .startResults = function(varname, x_clean, n_total, n_valid, n_missing) {
+            private$.resetResults()
+            self$results$todo$setContent("<div></div>")
+            self$results$summaryText$setContent(
+                private$.buildSummaryHtml(varname, x_clean, n_total, n_valid, n_missing))
+        },
+
+        # The added data column is not greyed by jamovi, so it is reset even when a run is refused.
+        .resetOutput = function() {
             if (self$results$addtodata$isFilled()) {
                 # Same name rule as .run(): a run that stops early must not
                 # retitle the user's named column back to <var>_cat.
@@ -1185,16 +1201,16 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .run = function() {
 
-            # Clear previous outputs before any early return can fire.
-            private$.resetResults()
+            private$.resetOutput()
 
             # Input Validation ----
             if (is.null(self$options$var) || length(self$options$var) == 0) {
-                self$results$todo$setContent(private$.buildWelcomeHtml())
+                private$.showWelcome()
                 return()
-            } else {
-                self$results$todo$setContent("<div></div>")
             }
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
 
             # Get data ----
             varname <- self$options$var
@@ -1245,10 +1261,6 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             n_total <- length(x)
             n_valid <- sum(!is.na(x))
             n_missing <- sum(is.na(x))
-
-            # Variable summary ----
-            self$results$summaryText$setContent(
-                private$.buildSummaryHtml(varname, x_clean, n_total, n_valid, n_missing))
 
             # Calculate breaks ----
             method <- self$options$method
@@ -1307,6 +1319,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (is.null(manual_breaks) || (is.character(manual_breaks) &&
                     length(manual_breaks) == 1L && !is.na(manual_breaks) &&
                     !nzchar(trimws(manual_breaks)))) {
+                    private$.startResults(varname, x_clean, n_total, n_valid, n_missing)
                     .renderNativeNotices(self, list(list(type = "INFO",
                         content = .("Enter comma-separated numeric break points, for example 10, 20, 30."))))
                     return()
@@ -1507,6 +1520,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Category labels collided: {nbreaks} break points define {nint} intervals but only {ncat} distinct categories were produced, so two or more intervals would be merged into one row. The frequency table and the added variable would not match the break points, so no results are shown. Choose a different label style (Numbered or Lettered), or reduce the number of categories so the boundaries are further apart."),
                     nbreaks = length(breaks), nint = n_categories, ncat = nlevels(x_cat)))
             }
+
+            private$.startResults(varname, x_clean, n_total, n_valid, n_missing)
 
             # Cache the computed breaks in plot state so the render callback
             # (.plot) draws them instead of recomputing from self$data /

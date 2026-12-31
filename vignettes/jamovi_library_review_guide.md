@@ -327,7 +327,7 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 38 | R-formatted numbers pushed into `type: text` table columns | R2 JJ, R8 MD, R10 JJ (`linechart`, `lollipop`, plus indirect `list()` in `jjsegmentedtotalbar::detailed_stats`) → 0 shipped across all five siblings since 2026-12-05 (2 unshipped debt); `check_text_number_cells` **FAIL** | LOW |
 | 39 | Non-3-part semver `minApp` (YAML float `28.0` crashes `jamovi-compiler`) or CRAN-snapshot dependency floor exceeding `minApp` (`ggforce >= 0.5.0` vs jamovi 2.7's `0.4.2`) | JJ 1.1.9 maintainer build feedback (2026-12-05) → `minApp: 28.0.0`, 0 across all six trees; `check_min_app` **FAIL** | HIGH (build break) |
 | 40 | One row per selected variable (or per pair) added in `.run()` under a computed key | MD 25 tables in `enhancedROC`, `psychopdaROC` and `agreement` (round 11; the §6 class for the fifth round in this module) → 0 shipped in all five modules; `check_option_rows_in_run` **FAIL** | MEDIUM |
-| 41 | Results emptied in `.run()` before the last validation | MD 5 (round 11) → 0; still open elsewhere: CPD 9, JJ 9, OP 4, JS 2; `check_cleared_before_validation` WARN | MEDIUM |
+| 41 | Results emptied in `.run()` before the last validation | MD 5 (round 11), then 41 across all five modules (CPD 13, JJ 18, OP 5, JS 3, MD 2) → 0 everywhere since 2026-12-31 (26 unshipped fixed the same day); `check_cleared_before_validation` **FAIL** | MEDIUM |
 | 42 | An analysis whose answer exists only as text | MD 3 (kappa planners, round 11) → 0 everywhere; `check_answer_without_table` **FAIL** | MEDIUM |
 | 43 | An error whose text names no problem ("Validation failed") | MD 1 analysis, 12 sites (round 11) → 0 everywhere; `check_generic_error_text` **FAIL** | LOW |
 | 44 | `title: ''` on a Table | MD 7 tables (round 11) → 0 everywhere; `check_untitled_tables` **FAIL** | LOW |
@@ -679,8 +679,8 @@ The user mistypes one setting and the whole pane collapses, then rebuilds once t
 ```r
 .run = function() {
     checked <- private$.checkSettings()   # every reject() lives here; touches no result
-    if (is.null(checked)) return()        # not configured yet: say what to choose
     private$.startRun()                   # the only place that clears
+    if (is.null(checked)) return()        # not configured yet: say what to choose
     private$.computeAndFill(checked)
 }
 ```
@@ -692,13 +692,45 @@ Two things to know when splitting an existing method:
 - Checks that need prepared data (a class with one case, a subgroup level with none) belong in the
   first part too. Prepare the data there and hand it over; do not prepare it twice.
 
-**Enforce it:** `check_cleared_before_validation` (WARN) follows calls out of `.run()` and compares the first
-clearing with the last validation. On the audited build it finds `agreement`, `lassologistic` and
-`psychopdaROC`; it misses `enhancedROC` (clears through a named list of panels) and `decisioncompare`
-(clears inside a helper called for another reason). The proof is a run-time test: fill the results, set one
-invalid option, run again, and require the results to be identical (meddecide audit test, "a refused
-... run leaves the previous results untouched"). Open in shipped analyses of other modules on
-2026-12-30: ClinicoPathDescriptives 9, jjstatsplot 9, OncoPath 4, jsurvival 2.
+**Enforce it:** `check_cleared_before_validation` (**FAIL** since 2026-12-31) reads `.run()` in order: a
+clearing write, or a helper that makes one, followed by a `reject()` or a helper that reaches one. Not a
+hit: a block that clears and returns, `todo` and help panels, a validator that already passed. When a
+later helper cannot refuse, say why beside the call: `# late-reject: .helper <why>` (two in use:
+`jjbetweenstats`, `psychopdaROC`). The proof is a run-time test: fill the results, set one invalid
+option, run again, and require identical results (`test-<module>-refused-run-audit.R`, one per module).
+
+### Follow-up in the other modules (2026-12-31)
+
+The first version of the check followed only helpers with names like `clear` and `valid` and listed 24
+shipped analyses. Read in order, `.run()` showed the same fault in 39, and tests found two more. All
+are fixed, and so are the 26 parked analyses the check listed: the count is 0 everywhere. On the old
+code, 10 of those 26 lost results or hid the refusal (a `reject()` inside a catch-all `tryCatch`, section 16);
+the other 16 only cleared a panel that was already empty. `test-zzz-unpublished-refused-run.R` covers them.
+
+**A refusal must carry its own explanation.** A refused run shows no notices, so a detail that used to
+sit in a warning beside the error belongs in the `reject()` text: which constant predictors were
+removed (`lassocox`), how many studies were left out and why (`diagnosticmeta`).
+
+**What the user keeps is part of the old pane, not all of it.** After a refused run jamovi itself drops
+every table and plot whose `clearWith` names the changed option or variable, and table rows that
+`.init()` does not lay down. `Html` and `Preformatted` text stays. In 181 save, reload and run tests
+the share of values that stayed ranged from 2% to 100%, with a median of 25%. So a narrow, correct
+`clearWith` and rows in `.init()` (section 6) decide how much is left to grey.
+
+Traps met on the way:
+
+- **Visibility is not restored.** A panel that `.run()` had shown with `setVisible(TRUE)` is hidden again
+  when the next run is refused, although its text is still there. Show it before validating if it holds
+  text (`reportcat`, `crosstable`).
+- **`.init()` can empty the pane too.** `jjwithinstats` hid its plot there.
+- **Held-back warnings.** While validating, `.addNotice()` stores and does not render (`.checking`). If
+  a renderer calls the same method, add `# render-state: .checking (FALSE on a fresh object)`.
+- **`Output` columns are different.** A column written to the data sheet is not greyed, so a refused run
+  still clears it (`lassocox`, `multisurvival`).
+- **An explanation given only as a warning is lost with the refusal.** Put the reason in the error text.
+- **Old tests can demand the fault.** 44 older test files had to change, most because they required
+  empty results after an error. Search for `rowCount, 0` and `expect_null(...state)` after an
+  `expect_error()`.
 
 ---
 

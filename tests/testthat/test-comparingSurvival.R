@@ -260,14 +260,14 @@ test_that("comparingsurvival handles edge cases", {
         group = factor(c("A", "A", "B", "B"))
     )
     
-    testthat::expect_silent({
+    testthat::expect_error({
         results <- ClinicoPath::comparingSurvival(
             data = tiny_data,
             times = "time",
             status = "status",
             groups = "group"
         )
-    })
+    }, "Insufficient complete observations")
     
     # Test 7: All events censored in one group
     censored_data <- data.frame(
@@ -276,14 +276,14 @@ test_that("comparingsurvival handles edge cases", {
         group = factor(c("A", "A", "A", "A", "B", "B", "B", "B"))
     )
     
-    testthat::expect_silent({
+    testthat::expect_error({
         results <- ClinicoPath::comparingSurvival(
             data = censored_data,
             times = "time",
             status = "status",
             groups = "group"
         )
-    })
+    }, "Insufficient complete observations")
     
     # Test 8: Single group (should show error)
     single_group_data <- data.frame(
@@ -420,7 +420,7 @@ test_that("comparingsurvival with realistic data", {
     
     # Test with melanoma data
     if (exists("melanoma")) {
-        testthat::expect_silent({
+        testthat::expect_error({
             results <- ClinicoPath::comparingSurvival(
                 data = melanoma,
                 times = "time",
@@ -429,7 +429,7 @@ test_that("comparingsurvival with realistic data", {
                 ciyn = TRUE,
                 timeunits = "Days"
             )
-        })
+        }, "must be binary")   # status is coded 1/2/3
     }
     
     # Test with colon data

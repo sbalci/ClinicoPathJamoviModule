@@ -118,6 +118,16 @@ jjsyndromicplotClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
 
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            if (length(self$options$vars) >= 3) {
+                if (nrow(self$data) == 0)
+                    jmvcore::reject(.('Data contains no (complete) rows'))
+                pca_rows <- self$data[, self$options$vars, drop = FALSE]
+                if (!identical(self$options$missing, "mean_imputation")) pca_rows <- jmvcore::naOmit(pca_rows)
+                if (nrow(pca_rows) < 3)
+                    jmvcore::reject(.('Insufficient data for PCA. Need at least 3 complete observations.'))
+            }
+
             # Reset notice collection
             private$.noticeList <- list()
 
@@ -163,11 +173,6 @@ jjsyndromicplotClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<br>Syndromic plot generated for Principal Component Analysis.<br><hr>")
 
                 self$results$todo$setContent(todo)
-
-                if (nrow(self$data) == 0) {
-                    private$.setNotice("Data contains no complete rows after removing missing values.", type = 1)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
-                }
             }
 
             # Apply clinical preset
@@ -421,12 +426,6 @@ jjsyndromicplotClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     self$results$warnings$setVisible(TRUE)
                     return()
                 }
-            }
-
-            # Check for sufficient data
-            if (nrow(pca_matrix) < 3) {
-                private$.setNotice("Insufficient data for PCA. Need at least 3 complete observations.", type = 1)
-                jmvcore::reject(.('Insufficient data for PCA. Need at least 3 complete observations.'))
             }
 
             # Run PCA

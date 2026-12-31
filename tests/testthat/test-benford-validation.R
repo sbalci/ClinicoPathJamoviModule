@@ -637,7 +637,7 @@ test_that("release-review: plot .createImage() performs zero dataset reads (requ
   expect_identical(reads, 0L)
 })
 
-test_that("release-review: reused instance clears stale outputs on invalid edit and recovers identically", {
+test_that("release-review: reused instance keeps its outputs on a refused edit and recovers identically", {
   skip_if_not_installed("benford.analysis")
   data("benford_test", package = "ClinicoPath")
   ns <- asNamespace("ClinicoPath")
@@ -661,17 +661,14 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_identical(ana$results$summary$asDF$value[1], "500")
   expect_false(is.null(ana$results$plot$state))
 
-  # Valid -> invalid data edit must clear stale outputs while keeping layout visible (Rule 5)
+  # A refused data edit keeps the previous outputs, which jamovi greys, and the layout (Rule 5)
+  shown <- function() list(ana$results$summary$asDF, ana$results$plot$state,
+    lapply(c("text", "text2", "reportSentence"), function(item) ana$results[[item]]$content))
+  before <- shown()
   df_cur$population_size[1] <- -5
   ana$.__enclos_env__$private$.data <- NULL
   expect_error(ana$run(), "non-positive")
-  sdf_inv <- ana$results$summary$asDF
-  expect_null(ana$results$plot$state)
-  # the stale text is replaced by the reason it is empty, not by a blank under a title
-  for (item in c("text", "text2", "reportSentence"))
-    expect_match(ana$results[[item]]$content, "^(<p><em>)?Not computed because the analysis stopped", info = item)
-  expect_true(all(is.na(sdf_inv$value) | sdf_inv$value == ""))
-  expect_true(all(is.na(sdf_inv$interpretation) | sdf_inv$interpretation == ""))
+  expect_identical(shown(), before)
   expect_true(isTRUE(ana$results$summary$visible))
 
   # Invalid -> valid recovery must match a fresh run with zero duplicate notices

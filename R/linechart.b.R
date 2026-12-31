@@ -224,7 +224,24 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .run = function() {
-            # Keep the fixed labels but invalidate estimates before validation.
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            #   Validation failures propagate directly via jmvcore::reject() to jamovi's native error.
+            configured <- !is.null(self$options$xvar) && !is.null(self$options$yvar)
+            if (configured) {
+                if (is.null(self$data) || nrow(self$data) == 0) {
+                    jmvcore::reject(.("The dataset has no rows, so there is nothing to chart. If a row filter is active, it may be excluding every case."))
+                }
+
+                # Check runtime dependencies (propagates jmvcore::reject() if missing)
+                private$.checkDependencies()
+
+                # Prepare and validate data (propagates jmvcore::reject() on invalid input)
+                private$.checkpoint()  # Checkpoint before expensive data cleaning
+                data <- private$.cleanData()
+            }
+
+            # Keep the fixed labels but invalidate the previous estimates.
             self$results$plot$setState(NULL)
             self$results$naturalSummary$setContent("<div></div>")
             self$results$assumptions$setContent("<div></div>")
@@ -238,26 +255,13 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
             on.exit(private$.flushNotices(), add = TRUE)
 
-            # Early exits for missing variables or empty data.
-            # Validation failures propagate directly via jmvcore::reject() to
-            # jamovi's native error banner without catching or hiding panels.
-            if (is.null(self$options$xvar) || is.null(self$options$yvar)) {
+            # Early exit for missing variables.
+            if (!configured) {
                 return()
-            }
-
-            if (is.null(self$data) || nrow(self$data) == 0) {
-                jmvcore::reject(.("The dataset has no rows, so there is nothing to chart. If a row filter is active, it may be excluding every case."))
             }
 
             # Hide onboarding welcome panel once both required variables are set
             self$results$todo$setVisible(FALSE)
-
-            # Check runtime dependencies (propagates jmvcore::reject() if missing)
-            private$.checkDependencies()
-
-            # Prepare and validate data (propagates jmvcore::reject() on invalid input)
-            private$.checkpoint()  # Checkpoint before expensive data cleaning
-            data <- private$.cleanData()
 
             # Emit data-quality jamovi Notices (STRONG_WARNING / WARNING at top, INFO at bottom)
             no_band <- private$.checkDataQuality(data)

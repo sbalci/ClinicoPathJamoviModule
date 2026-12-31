@@ -411,11 +411,34 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
         .run = function() {
 
+            # Check if required variables have been selected
+            configured <- !(is.null(self$options$x_var) || is.null(self$options$y_var) || is.null(self$options$group_var) ||
+                self$options$x_var == "" || self$options$y_var == "" || self$options$group_var == "")
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            if (configured) {
+                # ggforce (>= 0.5.0) computes concave hulls itself: geom_mark_hull()
+                # carries its own C++ port of concaveman, so neither the concaveman
+                # package nor V8 is needed and there is no convex fallback.
+                if (!requireNamespace("ggforce", quietly = TRUE))
+                    jmvcore::reject(.("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis."))
+
+                # Validate numeric plot options before data prep/rendering
+                private$.validate_numeric_options()
+
+                # Prepare data using cached method
+                prepared <- private$.prepare_data()
+                if (is.null(prepared)) {
+                    # All three variables are selected (checked above), so reaching
+                    # here means the dataset is empty or absent. Previously every
+                    # panel was simply left blank with no explanation.
+                    jmvcore::reject(.("No data to plot: the dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded."))
+                }
+            }
+
             # Reset per run: .addNotice() appends, so without this the same
             # notice would accumulate once per run cycle. on.exit() renders them
-            # on EVERY exit path -- .run() has three early returns below, and a
-            # trailing .renderNotices() would silently drop the notices on all
-            # three.
+            # on every exit path of an accepted run, early returns included.
             private$.noticeList <- list()
             on.exit(private$.renderNotices(), add = TRUE)
 
@@ -428,9 +451,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             self$results$statistics$setNote("n1_sd", NULL, init = FALSE)
             self$results$plot$setState(NULL)
 
-            # Check if required variables have been selected
-            if (is.null(self$options$x_var) || is.null(self$options$y_var) || is.null(self$options$group_var) ||
-                self$options$x_var == "" || self$options$y_var == "" || self$options$group_var == "") {
+            if (!configured) {
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                     "<h3 style='color: inherit; margin-top: 0;'> ", .("Welcome to Hull Plot Visualization!"), "</h3>",
@@ -459,24 +480,6 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 return()
             } else {
                 self$results$todo$setContent("<div></div>")   # "" would leave the welcome text on screen
-            }
-
-            # ggforce (>= 0.5.0) computes concave hulls itself: geom_mark_hull()
-            # carries its own C++ port of concaveman, so neither the concaveman
-            # package nor V8 is needed and there is no convex fallback.
-            if (!requireNamespace("ggforce", quietly = TRUE))
-                jmvcore::reject(.("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis."))
-
-            # Validate numeric plot options before data prep/rendering
-            private$.validate_numeric_options()
-
-            # Prepare data using cached method
-            prepared <- private$.prepare_data()
-            if (is.null(prepared)) {
-                # All three variables are selected (checked above), so reaching
-                # here means the dataset is empty or absent. Previously every
-                # panel was simply left blank with no explanation.
-                jmvcore::reject(.("No data to plot: the dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded."))
             }
 
             plot_data <- prepared$data

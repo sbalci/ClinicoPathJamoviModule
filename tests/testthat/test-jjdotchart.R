@@ -882,7 +882,7 @@ test_that("security hardening: syntax codegen, non-finite testvalue, self-refere
     mc <- match.call(jjdotchart, parsed[[1]])
     expect_true(all(names(mc)[-1] %in% names(formals(jjdotchart))))
 
-    # 2. Non-finite testvalue raises the framework error after invalidating results.
+    # 2. Non-finite testvalue raises the framework error and draws nothing on a first run.
     for (bad_tv in list(NA_real_, NaN, Inf, -Inf)) {
         an_tv <- pkg_ns$jjdotchartClass$new(
             options = pkg_ns$jjdotchartOptions$new(dep = "v", group = "g", testvalue = bad_tv),
@@ -893,7 +893,7 @@ test_that("security hardening: syntax codegen, non-finite testvalue, self-refere
                      "Reference value must be a finite number.", fixed = TRUE)
         res_tv <- an_tv$results
         expect_equal(res_tv$summary$rowCount, 0L)
-        expect_identical(res_tv$plot$state, FALSE)
+        expect_false(isTRUE(res_tv$plot$state))
         expect_false(grepl("zero discrepancy", dc_notices(res_tv), fixed = TRUE))
     }
 
@@ -1000,7 +1000,7 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
     expect_length(warns, 0L)
     for (r_dup in list(r_dup1, r_dup2, r_dup3)) {
         expect_equal(r_dup$summary$rowCount, 0L)
-        expect_identical(r_dup$plot$state, FALSE)
+        expect_false(isTRUE(r_dup$plot$state))
     }
 
     # 2. Per-item clearWith isolates display toggles and cosmetic plot options

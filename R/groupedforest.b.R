@@ -64,8 +64,6 @@ groupedforestClass <- if (requireNamespace("jmvcore")) R6::R6Class("groupedfores
                 
                 self$results$todo$setContent(intro_msg)
                 return()
-            } else {
-                self$results$todo$setContent("")
             }
 
             # Validate dataset
@@ -112,6 +110,9 @@ groupedforestClass <- if (requireNamespace("jmvcore")) R6::R6Class("groupedfores
             grouped_results <- private$.perform_grouped_analysis(analysis_data, time_var, event_var, 
                                                                 treatment_var, grouping_var, covariates)
             
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$todo$setContent("")
+
             # Generate statistics table
             if (self$options$show_statistics && !is.null(grouped_results)) {
                 stats_html <- private$.generate_statistics_table(grouped_results)

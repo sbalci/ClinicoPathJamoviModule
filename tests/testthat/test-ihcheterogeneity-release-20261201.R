@@ -40,7 +40,7 @@ test_that("only individual Spearman correlations get Fisher intervals", {
     expect_true(is.finite(res$reproducibilitytable$getRow(rowKey = 1)$ci_lower$value))
 })
 
-test_that("an invalid data edit clears IHC results, and restoring the data recomputes them", {
+test_that("an invalid data edit keeps the previous IHC results, and restoring the data recomputes them", {
     d <- data.frame(ref = seq(19.5, 63.5, by = 4))
     d$a <- d$ref + rep(c(-8, 1, 9), 4)
     d$b <- d$ref + rep(c(10, -12, 3), 4)
@@ -63,13 +63,15 @@ test_that("an invalid data edit clears IHC results, and restoring the data recom
     expect_true(all(rows_before > 0))
     expect_true(all(vapply(images, function(plot) !is.null(plot$state), logical(1))))
 
+    cells <- lapply(tables, function(table) table$asDF)
+    notes <- lapply(tables, function(table) table$notes)
+    states <- lapply(images, function(plot) plot$state)
     private$.data$a[1] <- Inf
     expect_error(run(), "Infinite biomarker measurements")
-    for (table in tables) {
-        expect_equal(table$rowCount, 0)
-        expect_length(table$notes, 0)
-    }
-    for (plot in images) expect_null(plot$state)
+    # A refused run leaves the previous results for jamovi to grey.
+    expect_identical(lapply(tables, function(table) table$asDF), cells)
+    expect_identical(lapply(tables, function(table) table$notes), notes)
+    expect_identical(lapply(images, function(plot) plot$state), states)
 
     private$.data <- d
     run()

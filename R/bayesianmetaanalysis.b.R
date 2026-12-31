@@ -9,10 +9,13 @@ bayesianmetaanalysisClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::
         # Notices are rendered to a dedicated Html output to avoid the protobuf
         # serialization error caused by jmvcore::Notice objects passed to
         # self$results$insert(). type = error | strongWarning | warning | info.
-        .resetNotices = function() {
+        # They are collected in .noticeHtml and shown once every check has passed.
+        .noticeHtml = "",
+        .checking = FALSE,
+        .renderNotices = function() {
             if (!is.null(self$results$notices)) {
-                self$results$notices$setContent("")
-                self$results$notices$setVisible(FALSE)
+                self$results$notices$setContent(private$.noticeHtml)
+                self$results$notices$setVisible(nzchar(private$.noticeHtml))
             }
         },
 
@@ -26,17 +29,14 @@ bayesianmetaanalysisClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::
                 "info"          = "#5bc0de",
                 "#f0ad4e"
             )
-            current <- self$results$notices$content
-            if (is.null(current))
-                current <- ""
             new_message <- sprintf(
                 '<div style="margin: 10px 0; padding: 10px; border-left: 4px solid %s; background-color: rgba(138, 155, 172, 0.06); color: inherit;"><strong>%s:</strong> %s</div>',
                 border_color,
                 htmltools::htmlEscape(title),
                 htmltools::htmlEscape(message)
             )
-            self$results$notices$setContent(paste0(current, new_message))
-            self$results$notices$setVisible(TRUE)
+            private$.noticeHtml <- paste0(private$.noticeHtml, new_message)
+            if (!private$.checking) private$.renderNotices()
         },
 
         .init = function() {
@@ -91,19 +91,19 @@ bayesianmetaanalysisClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::
             effectSize <- jmvcore::toNumeric(data[[self$options$effectSize]])
             standardError <- jmvcore::toNumeric(data[[self$options$standardError]])
             
-            # Reset notices for this run (avoid accumulation across runs)
-            private$.resetNotices()
+            # Reset notices for this run (avoid accumulation across runs). A refused run keeps the previous
+            # results, so nothing is written until the model is fitted (guide section 5).
+            private$.noticeHtml <- ""
+            private$.checking <- TRUE
 
             # Check for missing values
             if (any(is.na(effectSize)) || any(is.na(standardError))) {
                 jmvcore::reject("Missing values detected in effect size or standard error")
-                return()
             }
 
             # Standard errors must be strictly positive
             if (any(standardError <= 0)) {
                 jmvcore::reject("Standard errors must be positive; found one or more values <= 0.")
-                return()
             }
 
             # Warn when there are too few studies for reliable random-effects estimation
@@ -143,36 +143,38 @@ bayesianmetaanalysisClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::
                         effectSize, standardError, studyId, covariates
                     )
                 }
-                
-                # Populate results
-                private$.populateModelSummary(results)
-                private$.populateStudyEffects(results)
-                private$.populateMCMCDiagnostics(results)
-                
-                if (!is.null(covariates)) {
-                    private$.populateMetaRegression(results)
-                }
-                
-                if (self$options$publicationBias) {
-                    private$.assessPublicationBias(effectSize, standardError)
-                }
-                
-                if (self$options$posteriorPredictive) {
-                    private$.performPosteriorPredictiveCheck(results)
-                }
-                
-                # Create plots if requested
-                if (self$options$plotForest) {
-                    private$.prepareForestPlot(results)
-                }
-
-                if (self$options$plotPosterior) {
-                    private$.preparePosteriorPlot(results)
-                }
-                
             }, error = function(e) {
                 jmvcore::reject("Analysis failed: {}", code = NULL, htmltools::htmlEscape(e$message))
             })
+
+            private$.checking <- FALSE
+            private$.renderNotices()
+
+            # Populate results
+            private$.populateModelSummary(results)
+            private$.populateStudyEffects(results)
+            private$.populateMCMCDiagnostics(results)
+            
+            if (!is.null(covariates)) {
+                private$.populateMetaRegression(results)
+            }
+            
+            if (self$options$publicationBias) {
+                private$.assessPublicationBias(effectSize, standardError)
+            }
+            
+            if (self$options$posteriorPredictive) {
+                private$.performPosteriorPredictiveCheck(results)
+            }
+            
+            # Create plots if requested
+            if (self$options$plotForest) {
+                private$.prepareForestPlot(results)
+            }
+
+            if (self$options$plotPosterior) {
+                private$.preparePosteriorPlot(results)
+            }
         },
         
         .runFixedEffectsModel = function(effectSize, standardError, studyId, covariates) {

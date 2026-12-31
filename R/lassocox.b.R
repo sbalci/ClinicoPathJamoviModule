@@ -177,6 +177,33 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .run = function() {
+            private$.clearRiskScore()
+
+            # Collect warnings during the pipeline so they appear in jamovi GUI
+            warn_env <- new.env(parent = emptyenv())
+            warn_env$collected <- character(0)
+            warn_env$stability <- character(0)
+            collect_warning <- function(w) {
+                if (inherits(w, "lassocox_instability")) {
+                    warn_env$stability <- c(warn_env$stability, conditionMessage(w))
+                } else warn_env$collected <- c(warn_env$collected, conditionMessage(w))
+                invokeRestart("muffleWarning")
+            }
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            #   Errors are deliberately NOT caught: a catch-all here swallowed every
+            #   jmvcore::reject() raised by .cleanData()/.fitModel() into a red box (section 16).
+            if (!private$.dependencyError() && private$.inputsReady() && NROW(self$data) > 0) {
+                withCallingHandlers({
+                    # Prepare and validate data
+                    data <- private$.cleanData()
+
+                    # Fit Lasso-Cox model
+                    results <- if (!is.null(data)) private$.fitModel(data)
+                }, warning = collect_warning)
+            }
+
             private$.clearAnalysisOutputs(keep_rows = TRUE, clear_todo = FALSE)
             private$.initializeExplanations()
             if (private$.dependencyError()) return()
@@ -198,14 +225,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     "</p></div>"))
             }
 
-            # Collect warnings during the pipeline so they appear in jamovi GUI
-            warn_env <- new.env(parent = emptyenv())
-            warn_env$collected <- character(0)
-            warn_env$stability <- character(0)
-
-            # Shown on exit, so they also appear when the run ends in a jmvcore::reject():
-            # "Removed constant explanatory variables: ..." is the reason for the refusal
-            # that follows it, and was lost when this ran only after a completed fit.
+            # Shown on exit, so the warnings of the steps below are included.
             # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
             #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
             on.exit({
@@ -225,20 +245,9 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 }
             }, add = TRUE)
 
-            # Warnings are collected into the results panel. Errors are deliberately
-            # NOT caught: a catch-all here swallowed every jmvcore::reject() raised by
-            # .cleanData()/.fitModel() into a red box and deleted the fixed table rows
-            # built in .init(). jamovi shows the message and keeps the results in place
-            # (jamovi_library_review_guide.md section 16).
+            if (is.null(results)) return()
+
             withCallingHandlers({
-                    # Prepare and validate data
-                    data <- private$.cleanData()
-                    if (is.null(data)) return()
-
-                    # Fit Lasso-Cox model
-                    results <- private$.fitModel(data)
-                    if (is.null(results)) return()
-
                     # Suitability includes diagnostics for the selected model, so it
                     # must run after fitting rather than screening unrelated variables.
                     if (self$options$suitabilityCheck) {
@@ -256,12 +265,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     private$.savePlotData(results)
 
                 },
-                warning = function(w) {
-                    if (inherits(w, "lassocox_instability")) {
-                        warn_env$stability <- c(warn_env$stability, conditionMessage(w))
-                    } else warn_env$collected <- c(warn_env$collected, conditionMessage(w))
-                    invokeRestart("muffleWarning")
-                }
+                warning = collect_warning
             )
         },
 
@@ -291,6 +295,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             for (name in c("cv_plot", "coef_plot", "path_plot", "survival_plot")) {
                 self$results[[name]]$setState(NULL)
             }
+            private$.clearRiskScore()
+        },
+
+        # A column in the user's data sheet, which jamovi does not grey under an error:
+        # cleared on every run, also when it is refused.
+        .clearRiskScore = function() {
             if (!is.null(self$results$riskScore) && !is.null(self$data)) {
                 row_nums <- .survivalRowIds(self$data)
                 self$results$riskScore$setRowNums(row_nums)
@@ -380,15 +390,19 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 length(unique(vals)) <= 1
             })
             constant_var_names <- names(predictors)[constant_vars]
+            constant_note <- NULL
             if (any(constant_vars)) {
                 constant_var_names <- names(predictors)[constant_vars]
                 predictors <- predictors[, !constant_vars, drop = FALSE]
                 explanatory_vars <- names(predictors)
-                warning(.fmt(.('Removed constant explanatory variables: {vars}'),
-                    vars = paste(constant_var_names, collapse = ", ")))
+                # Also part of the refusals below: a refused run does not show its warnings.
+                constant_note <- .fmt(.('Removed constant explanatory variables: {vars}'),
+                    vars = paste(constant_var_names, collapse = ", "))
+                warning(constant_note)
             }
             if (ncol(predictors) == 0) {
-                jmvcore::reject(.("No valid explanatory variables remain after removing constant predictors."))
+                jmvcore::reject(paste(c(.("No valid explanatory variables remain after removing constant predictors."),
+                    constant_note), collapse = " "))
             }
             # Complete-case filtering across all analysis inputs
             complete <- complete.cases(time, status, predictors)
@@ -436,7 +450,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     nEvents = n_events, nCensored = n_censored))
             }
 
-            design_info <- private$.buildDesignMatrix(predictors, valid_outcome, complete, n_events)
+            design_info <- private$.buildDesignMatrix(predictors, valid_outcome, complete, n_events, constant_note)
             X <- design_info$X
             encoding <- design_info$encoding
             factor_levels <- design_info$factor_levels
@@ -617,7 +631,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             )
         },
 
-        .buildDesignMatrix = function(predictors, valid_outcome, complete, n_events) {
+        .buildDesignMatrix = function(predictors, valid_outcome, complete, n_events, constant_note = NULL) {
             # Explicit treatment contrasts avoid dependence on global contrast options,
             # ordered-factor polynomial defaults, or custom factor contrast attributes.
             predictors_cc <- predictors[complete, , drop = FALSE]
@@ -641,6 +655,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             encoding <- NULL
             removed_design_columns <- character()
             cc_constant_factors <- character()
+            design_note <- function(vars) .fmt(
+                .("Removed design columns constant in complete cases: {vars}."), vars = paste(vars, collapse = ", "))
             # Only model.matrix() is guarded: a tryCatch around this whole block re-wrapped
             # the jmvcore::reject() messages below as "Error creating design matrix: ...".
             for (var_name in factor_predictors) {
@@ -670,7 +686,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 factor_predictors <- setdiff(factor_predictors, cc_constant_factors)
                 ordered_predictors <- setdiff(ordered_predictors, cc_constant_factors)
                 if (ncol(predictors_cc) == 0) {
-                    jmvcore::reject(.("No valid explanatory variables remain after removing constant predictors."))
+                    jmvcore::reject(paste(c(.("No valid explanatory variables remain after removing constant predictors."),
+                        design_note(cc_constant_factors), constant_note), collapse = " "))
                 }
             }
 
@@ -704,13 +721,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
             valid_cols <- column_variance > 0
             removed_design_columns <- c(cc_constant_factors, colnames(X)[!valid_cols])
-            if (length(removed_design_columns) > 0) warning(.fmt(
-                .("Removed design columns constant in complete cases: {vars}."),
-                vars = paste(removed_design_columns, collapse = ", ")))
+            if (length(removed_design_columns) > 0) warning(design_note(removed_design_columns))
             X <- X[, valid_cols, drop = FALSE]
             encoding <- encoding[valid_cols, , drop = FALSE]
             if (ncol(X) < 2) {
-                jmvcore::reject(.("At least two non-constant encoded predictor columns are required by this LASSO engine."))
+                jmvcore::reject(paste(c(.("At least two non-constant encoded predictor columns are required by this LASSO engine."),
+                    if (length(removed_design_columns) > 0) design_note(removed_design_columns), constant_note), collapse = " "))
             }
 
             if (length(factor_predictors) > 0) {

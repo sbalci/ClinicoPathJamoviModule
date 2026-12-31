@@ -2512,6 +2512,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         markers <- private$.markerStrata(data)
         fits <- private$.analyzeMarkers(data, markers, positiveClass, classLabels, cut)
         private$.drawCombinedPlots(fits$plotDataList)
+        # late-reject: .runDelong repeats the checks .checkSettings() has already made
         private$.runDelong(data, positiveClass)
         private$.fillAucSummary(data, fits$aucList, markers$subGroup, positiveClass, unit_note)
         private$.fillThresholdTable()

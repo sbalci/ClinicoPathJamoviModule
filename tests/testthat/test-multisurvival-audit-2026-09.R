@@ -52,6 +52,7 @@ suppressWarnings(suppressMessages({
       mystratvar_labelled = NULL),
     .addHtmlMessage = function(type, title, message)
       rec$msgs <- c(rec$msgs, paste0(type, " | ", title, " | ", message)),
+    .startResults = function() invisible(NULL),
     .isCompetingRisk = function(...) FALSE,
     .checkpoint = function(...) invisible(NULL)
   )

@@ -1134,6 +1134,40 @@ with tempfile.TemporaryDirectory() as m:
     assert len(rg.WARN) == 2 and '1 strings spell "cutoff"' in rg.WARN[0], rg.WARN
 print('round-11 meddecide checks: ok')
 
+# 2026-12-31: a clearing followed by a refusal, in the shapes the first version of the check missed.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/0000.yaml', 'name: fake\n')
+    helpers = """
+    .prepare = function() {
+        if (nrow(self$data) == 0) jmvcore::reject("Data contains no rows")
+    },
+    .start = function() {
+        .deleteTableRows(self$results$tab)
+    },
+    .methodGuide = function() {
+        self$results$guide$setContent("")
+    }"""
+    for name, run in (
+            ('badinline', 'self$results$text$setContent("<div></div>")\n        d <- private$.prepare()'),
+            ('badhelper', 'private$.start()\n        d <- private$.prepare()'),
+            ('baddirect', 'self$results$plot$setState(NULL)\n        if (nrow(self$data) == 0) jmvcore::reject("Data contains no rows")'),
+            ('goodorder', 'd <- private$.prepare()\n        private$.start()'),
+            ('goodreturn', 'if (is.null(self$options$x)) {\n            private$.start()\n            return()\n        }\n        d <- private$.prepare()'),
+            ('goodagain', 'd <- private$.prepare()\n        private$.start()\n        d <- private$.prepare()'),
+            ('goodguide', 'private$.methodGuide()\n        self$results$todo$setContent("")\n        d <- private$.prepare()'),
+            ('goodwaived', 'private$.start()\n        # late-reject: .prepare has rows here\n        d <- private$.prepare()')):
+        write(m, 'jamovi/%s.a.yaml' % name, 'name: %s\nmenuGroup: Fake\noptions: []\n' % name)
+        write(m, 'R/%s.b.R' % name, '%sClass <- R6::R6Class("%sClass", private = list(\n    .run = function() {\n        %s\n    },%s\n))\n'
+              % (name, name, run, helpers))
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_cleared_before_validation()
+    assert len(rg.FAIL) == 1 and rg.FAIL[0].startswith('3 shipped') and \
+        rg.FAIL[0].endswith(': baddirect, badhelper, badinline'), rg.FAIL
+print('results emptied before validation: ok')
+
 # library-audit 2026-12-29 OncoPath: the same, for the classes of that round.
 with tempfile.TemporaryDirectory() as m:
     subprocess.run(['git', 'init', '-q', m], check=True)

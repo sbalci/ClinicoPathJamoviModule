@@ -310,7 +310,7 @@ test_that("a colon in a factor level is refused with advice that works in jamovi
   expect_identical(firth, "ran")
 })
 
-test_that("LASSO Cox shows the warnings that explain a refusal", {
+test_that("LASSO Cox keeps its notes out of the results when it refuses", {
   set.seed(8)
   n <- 80
   d <- data.frame(time = round(rexp(n, 0.1), 2) + 0.1,
@@ -318,8 +318,10 @@ test_that("LASSO Cox shows the warnings that explain a refusal", {
                   a = rnorm(n), constant1 = 5, constant2 = "same")
   a <- af23_run("lassocox", d, list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
     explanatory = c("a", "constant1", "constant2")), run = FALSE)
-  expect_error(a$run())
-  expect_match(a$results$todo$content, "constant1", fixed = TRUE)
+  before <- a$results$todo$content
+  expect_error(a$run(), "non-constant")
+  # A note written here would sit over the previous results, which jamovi keeps and greys.
+  expect_identical(a$results$todo$content, before)
 })
 
 test_that("LASSO Cox explains a one-valued outcome without talking about competing events", {

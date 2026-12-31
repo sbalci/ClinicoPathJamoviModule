@@ -55,6 +55,7 @@ diagnosticmetaClass <- R6::R6Class(
         # Accumulated user-facing notices for the current run; reset at the top
         # of .run() and rendered into the `notices` Html item.
         .noticeList = NULL,
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
 
         .metaforMethod = function(method) {
@@ -161,7 +162,7 @@ diagnosticmetaClass <- R6::R6Class(
                                      list(list(type = type, title = title, content = content)))
             # Render immediately so a notice added just before an early return
             # is never lost.
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -497,20 +498,23 @@ diagnosticmetaClass <- R6::R6Class(
             # to be written before the fractional-count step, so its "remaining"
             # count could exceed the number of studies actually analysed.
             n_excluded <- sum(drop) + n_fractional
+            excluded_note <- NULL
             if (n_excluded > 0) {
-                private$.addNotice("WARNING", .("Studies excluded"), paste(sprintf(
+                # Also part of the refusals below: a refused run does not show its notices.
+                excluded_note <- paste(sprintf(
                     if (nrow(meta_data) >= 3)
                         .("%d of %d studies were excluded before analysis. All results below are based on the remaining %d studies.")
                     else
                         .("%d of %d studies were excluded before analysis, leaving %d - too few to pool."),
-                    n_excluded, original_n, nrow(meta_data)), paste(reasons, collapse = " ")))
+                    n_excluded, original_n, nrow(meta_data)), paste(reasons, collapse = " "))
+                private$.addNotice("WARNING", .("Studies excluded"), excluded_note)
             }
             # Say WHY when the fractional exclusion empties the analysis; the
             # generic "at least 3 studies" message below would not mention counts.
             if (n_fractional > 0 && nrow(meta_data) < 3)
                 jmvcore::reject(
-                    .fmt(.("Cell counts must be whole numbers, and {n} study/studies have fractional counts, which leaves too few studies. Enter the number of participants in each cell of the 2x2 table (TP, FP, FN, TN)."),
-                         n = n_fractional),
+                    paste(.fmt(.("Cell counts must be whole numbers, and {n} study/studies have fractional counts, which leaves too few studies. Enter the number of participants in each cell of the 2x2 table (TP, FP, FN, TN)."),
+                         n = n_fractional), excluded_note),
                     code = "fractional_counts")
 
             # Two studies sharing an identifier (or none at all) are drawn on one
@@ -547,9 +551,9 @@ diagnosticmetaClass <- R6::R6Class(
                 # analysis-level error. Writing this into the instructions panel
                 # left the pane looking healthy, so a hard stop read as advice.
                 jmvcore::reject(
-                    .fmt(
+                    paste(c(.fmt(
                         .("At least 3 studies with complete diagnostic test data are required ({n} found)."),
-                        n = nrow(meta_data)),
+                        n = nrow(meta_data)), excluded_note), collapse = " "),
                     code = "insufficient_studies")
             }
 
@@ -560,13 +564,8 @@ diagnosticmetaClass <- R6::R6Class(
         },
 
         .run = function() {
-            # Data edits can bypass clearWith. Clear before validation and optional fits.
-            private$.clearComputedResults()
-
-            # Reset the notices accumulator and clear any banner content left
-            # from the previous run cycle; every .addNotice() below re-renders.
             private$.noticeList <- list()
-            private$.renderNotices()
+            private$.checking <- TRUE
 
             private$.continuity_correction <- FALSE
             private$.pooled_sensitivity <- NULL
@@ -586,13 +585,6 @@ diagnosticmetaClass <- R6::R6Class(
             private$.zero_margin <- list(fp = FALSE, fn = FALSE)
             private$.repeated_ids <- FALSE
 
-            # Check if data is ready
-            if (is.null(self$data)) {
-                # Show instructions when no data
-                self$results$instructions$setVisible(TRUE)
-                return()
-            }
-            
             # Get variables with safe escaping for special characters
             # Use raw option values as column-name lookup keys. The previous
             # .escapeVar() helper mangled names containing spaces/punctuation
@@ -610,6 +602,26 @@ diagnosticmetaClass <- R6::R6Class(
             all_provided <- !is.null(study_var) && !is.null(tp_var) &&
                           !is.null(fp_var) && !is.null(fn_var) && !is.null(tn_var)
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            ready <- all_provided && !is.null(self$data) && nrow(self$data) > 0
+            # The setup panel follows the options, also under an error: it is not a result.
+            self$results$instructions$setVisible(!ready)
+            if (ready) {
+                if (anyDuplicated(c(tp_var, fp_var, fn_var, tn_var)))
+                    jmvcore::reject(
+                        .("Choose a different column for each of TP, FP, FN and TN."),
+                        code = "duplicate_count_columns")
+                meta_data <- private$.cleanStudyCounts(study_var, tp_var, fp_var, fn_var, tn_var)
+            }
+
+            # Data edits can bypass clearWith, so clear here, before the optional fits. Show the
+            # notices collected so far; every .addNotice() below re-renders.
+            private$.clearComputedResults()
+            private$.checking <- FALSE
+            private$.renderNotices()
+            if (is.null(self$data)) return()
+
             # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: setting up an analysis is not an error.
             #   Nothing assigned emits no notice - the instructions panel already names every variable
             #   and what it is for. A partial selection gets an INFO naming the boxes that are still
@@ -618,7 +630,6 @@ diagnosticmetaClass <- R6::R6Class(
             #   Each sentence is a whole translatable unit joined with paste(), not a spliced noun
             #   phrase, so it can be inflected correctly in every language.
             if (!all_provided) {
-                self$results$instructions$setVisible(TRUE)
                 n_set <- sum(!vapply(list(study_var, tp_var, fp_var, fn_var, tn_var),
                                      is.null, logical(1)))
                 if (n_set > 0L) {
@@ -647,22 +658,10 @@ diagnosticmetaClass <- R6::R6Class(
             # excludes every row): stay idle, as for an incomplete selection, but
             # say why nothing appears.
             if (nrow(self$data) == 0) {
-                self$results$instructions$setVisible(TRUE)
                 private$.addNotice("WARNING", .("Data contains no rows"),
                     .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
                 return()
             }
-
-            # All variables provided - hide instructions and proceed with analysis
-            self$results$instructions$setVisible(FALSE)
-
-            if (anyDuplicated(c(tp_var, fp_var, fn_var, tn_var)))
-                jmvcore::reject(
-                    .("Choose a different column for each of TP, FP, FN and TN."),
-                    code = "duplicate_count_columns")
-            
-            meta_data <- private$.cleanStudyCounts(study_var, tp_var, fp_var, fn_var, tn_var)
-
 
             prepared_data <- private$.prepareAnalysisData(meta_data)
             analysis_data <- prepared_data$analysis_data

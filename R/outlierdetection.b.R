@@ -257,7 +257,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
         .resetMessages = function() {
             private$.messages <- list()
             private$.warningsBlocks <- list()
-            .renderNativeNotices(self, list())
         },
 
         # Render all accumulated notices through the shared native Notice
@@ -306,8 +305,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 .deleteTableRows(tbl)
                 for (k in names(tbl$notes)) tbl$setNote(k, NULL)
             }
-            # Hide any dynamically added outlier_table columns so a failed run never
-            # leaves stale column headers from an earlier method visible on an empty table.
+            # Hide any dynamically added outlier_table columns so a run never
+            # leaves stale column headers from an earlier method visible.
             ot <- self$results$outlier_table
             for (cn in names(ot$columns)) {
                 ot$getColumn(cn)$setVisible(FALSE)
@@ -317,6 +316,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             for (i in seq_len(es$rowCount)) {
                 es$setRow(rowNo = i, values = list(count = "", pct = "", details = ""))
             }
+        },
+
+        # Clear the previous results, once a run is accepted or when the selection is incomplete.
+        .startRun = function() {
+            private$.clearResultOutputs()
+            self$results$plot$setState(NULL)
+            .renderNativeNotices(self, list())
         },
 
         .selectionReady = function() {
@@ -718,14 +724,15 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # iqr_zero_vars, failed_methods, validation errors/warnings/info,
             # seed_text). Keep escaping any new dynamic
             # value interpolated into HTML.
-            # Invalidate prior computed outputs before any validation return.
-            private$.clearResultOutputs()
-            self$results$plot$setState(NULL)
-
-            # Reset messages
             private$.resetMessages()
 
-            if (!private$.selectionReady()) return()
+            if (!private$.selectionReady()) {
+                private$.startRun()
+                return()
+            }
+
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
             private$.checkMethods()
             cohort <- private$.screeningCohort()
             n_input <- cohort$n_input
@@ -756,6 +763,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             ) else NULL
             seed_html <- if (!is.null(seed_text)) paste0("<p><em>", htmltools::htmlEscape(seed_text), "</em></p>") else ""
 
+            private$.startRun()
             if (self$options$show_outlier_table) {
                 self$results$outlier_summary$setContent(paste0(plain_summary, seed_html))
                 private$.populateOutlierTable(outlier_results, analysis_data, original_n, seed_text)

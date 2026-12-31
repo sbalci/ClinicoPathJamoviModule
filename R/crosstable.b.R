@@ -183,6 +183,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # no HTML notice panel: the former errorNotice and dataQualityNotice
             # items were a second presentation of the same messages. ====
             .noticeList = list(),
+            .checking = FALSE,   # TRUE until the table is built: a refused run must not show its warnings
 
             .addNotice = function(type, title, content) {
                 duplicate <- vapply(private$.noticeList, function(notice) {
@@ -198,8 +199,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     title = title,
                     content = content
                 )
-                # Render immediately so early-return validation aborts still display the notice
-                private$.renderNotices()
+                if (!private$.checking) private$.renderNotices()
             },
 
             .renderNotices = function() {
@@ -261,7 +261,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
             # Pass dynamic labels as a value so braces remain literal.
             .rejectTable = function(title, detail) {
-                private$.clearComputedResults()
                 jmvcore::reject("{}", code = NULL, .noticeText(c(title, detail)))
             },
 
@@ -637,8 +636,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                 # Each variable starts on its labelled row after Total N (%).
                 var_rows <- setdiff(which(nzchar(df[[1]])), 1L)
-                if (length(var_rows) != length(myvars))
-                    jmvcore::reject(.("Could not align test results with the variable labels in the table."))
                 valid_label <- .("{estimate} (n = {n})")
                 cat_missing_notes <- character(0)
                 for (i in seq_len(nrow(df))) {
@@ -755,7 +752,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             .run = function() {
                 # Reset notices so the same message is not appended once per run cycle
                 private$.noticeList <- list()
-                private$.renderNotices()
 
                 sty <- self$options$sty
                 if (!is.character(sty) || length(sty) != 1L ||
@@ -772,6 +768,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     jmvcore::reject(.("Invalid p-value adjustment method selected."))
                 # If required options are missing, show a welcome message with instructions.
                 if (length(self$options$vars) == 0 || length(self$options$group) == 0) {
+                    private$.checking <- FALSE
+                    private$.renderNotices()
                     private$.clearComputedResults()
                     # Reserve the welcome-only state for an untouched analysis.
                     if (length(self$options$vars) || length(self$options$group)) {
@@ -815,6 +813,14 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     self$results$todo$setVisible(FALSE)
                 }
 
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                private$.checking <- TRUE
+                # jamovi restores the previous text but not that it was shown.
+                for (item in c("qvalueExplanation", "notes"))
+                    if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
+                        self$results[[item]]$setVisible(TRUE)
+
                 # Provide additional information when using 'finalfit' style.
                 if (sty == "finalfit") {
                     # p_cont_para is hard-coded to "aov" in the summary_factorlist()
@@ -829,7 +835,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     todo2 <- " "
                     self$results$todo2$setVisible(FALSE)
                 }
-                self$results$todo2$setContent(todo2)
 
                 # Check if data has complete rows.
                 if (nrow(self$data) == 0) {
@@ -1103,8 +1108,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Generate table based on selected style. Each engine lives in its
                 # own method and returns the rendered HTML plus the per-variable
                 # p-values it displayed, or NULL after reporting its error. The
-                # finalfit engine fills its native Table itself and returns no HTML.
-                private$.clearComputedResults(clear_method_note = FALSE)
+                # finalfit engine returns the data of its native Table instead of HTML.
                 blocked <- validation_results$blocked_anova
                 anova_note <- NULL
                 if (length(blocked)) {
@@ -1121,13 +1125,24 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     gtsummary = private$.tableGtsummary(mydata, myvars, mygroup, original_names_mapping),
                     private$.tableTangram(mydata, myvars, mygroup, original_names_mapping)
                 )
+
+                # The table is built: only now replace the previous results.
+                private$.checking <- FALSE
+                private$.renderNotices()
+                private$.clearComputedResults(clear_method_note = FALSE)
+                self$results$todo2$setContent(todo2)
                 if (is.null(built)) return()
+                if (!is.null(built$qvalue)) {
+                    self$results$qvalueExplanation$setContent(built$qvalue)
+                    self$results$qvalueExplanation$setVisible(TRUE)
+                }
                 if (!identical(sty, "finalfit")) {
                     table_item <- switch(sty, arsenal = "tablestyle1",
                                          gtsummary = "tablestyle3", "tablestyle4")
                     self$results$get(table_item)$setContent(built$html)
                     self$results$get(table_item)$setVisible(TRUE)
                 } else {
+                    private$.fillFinalfitTable(built$table, built$pvalues, mydata, myvars, mygroup)
                     self$results$finalfitTable$setVisible(TRUE)
                 }
 
@@ -1550,7 +1565,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 restored <- match(names(tablefinalfit), names(masked$map))
                 names(tablefinalfit)[!is.na(restored)] <- masked$map[restored[!is.na(restored)]]
                 pvalues <- private$.pvaluesFromFinalfit(mydata, myvars, mygroup, name_mapping, blocked)
-                private$.fillFinalfitTable(tablefinalfit, pvalues, mydata, myvars, mygroup)
+                # Each variable starts on its labelled row after Total N (%).
+                if (length(setdiff(which(nzchar(tablefinalfit[[1]])), 1L)) != length(myvars))
+                    jmvcore::reject(.("Could not align test results with the variable labels in the table."))
                 unavailable <- which(!is.finite(pvalues$p) & !(myvars %in% blocked))
                 note <- NULL
                 if (length(unavailable)) {
@@ -1565,7 +1582,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     }
                     private$.addNotice("WARNING", .("Some tests could not be computed"), note)
                 }
-                list(html = NULL, pvalues = pvalues, method_note = note)
+                list(html = NULL, table = tablefinalfit, pvalues = pvalues, method_note = note)
             },
 
             .tableGtsummary = function(mydata, myvars, mygroup, name_mapping) {
@@ -1809,6 +1826,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 )
 
                 # Add adjustment explanation (only if adjustment is applied)
+                qvalue_explanation <- NULL
                 if (p_adjust_method != "none") {
                     # Determine method type
                     is_fdr <- p_adjust_method %in% c("BH", "BY")
@@ -1893,15 +1911,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                             "</div>"
                         )
                     }
-
-                    self$results$qvalueExplanation$setContent(qvalue_explanation)
-                    self$results$qvalueExplanation$setVisible(TRUE)
-                } else {
-                    self$results$qvalueExplanation$setContent(" ")
-                    self$results$qvalueExplanation$setVisible(FALSE)
                 }
 
-                list(html = table_html, pvalues = pvalues,
+                list(html = table_html, pvalues = pvalues, qvalue = qvalue_explanation,
                      method_note = if (length(mc_fisher_vars$vars))
                          .fmt(.("Fisher p-values for {variables} were estimated by Monte Carlo simulation with 10,000 draws (random seed {seed})."),
                               variables = paste(mc_labels, collapse = ", "), seed = 20260101L) else NULL)

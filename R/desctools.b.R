@@ -98,8 +98,6 @@ desctoolsClass <- if (requireNamespace("jmvcore")) {
 
                     self$results$instructions$setContent(instructions_html)
                     return()
-                } else {
-                    self$results$instructions$setContent("")
                 }
 
                 # Get data
@@ -107,6 +105,9 @@ desctoolsClass <- if (requireNamespace("jmvcore")) {
                 if (nrow(data) == 0) {
                     jmvcore::reject("Data contains no rows")
                 }
+
+                # Every check comes first, so a refused run keeps the previous results (guide section 5).
+                self$results$instructions$setContent("")
 
                 # Perform selected analyses
                 tryCatch(

@@ -76,13 +76,13 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_false(grepl("[[:alnum:]]", a$results$summary$content))
   expect_equal(a$results$smdTable$rowCount, 0)
   set("showSummary", TRUE); set("showSMD", TRUE); run()
-  # Rejecting a new selection must clear the old comparison.
+  # Rejecting a new selection keeps the old comparison for jamovi to grey.
+  shown <- function() list(a$results$summary$content, a$results$tablestyle3$content, a$results$smdTable$asDF)
+  before <- shown()
+  expect_match(before[[1]], "[[:alnum:]]")
   p$.data$grp <- factor(rep("A", nrow(d)))
-  expect_error(run(), "Only one group")
-  expect_false(grepl("[[:alnum:]]", a$results$summary$content))
-  expect_false(grepl("[[:alnum:]]", a$results$tablestyle3$content))
-  expect_true(all(is.na(a$results$smdTable$asDF$smd)))
-  expect_false(a$results$notes$visible)
+  expect_error(p$.run(), "Only one group")   # .init() alone lays the SMD rows afresh
+  expect_identical(shown(), before)
 })
 
 test_that("VAL-crosstable-03 restored options cannot insert executable syntax", {

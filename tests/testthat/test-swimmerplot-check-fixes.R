@@ -1090,12 +1090,9 @@ test_that("severity messages all arrive in one panel", {
 })
 
 
-test_that("an aborted run does not leave the previous run's tables behind", {
-  # Was (C2): the reset at the top of .run() cleared four items; the other nine
-  # were cleared inside their own .update*() methods, which all run AFTER the
-  # validation early-returns. Editing the spreadsheet changes no option, so
-  # clearWith never fired and a validation error appeared above last run's
-  # fully-populated tables.
+test_that("a refused first run shows empty tables, not placeholder values", {
+  # A new analysis that is refused has nothing to show. A refused RErun keeps the
+  # previous results for jamovi to grey: test-swimmerplot-error-state.R.
   d <- data.frame(id = paste0("P", 1:8), start = 0, end = c(4, 8, 12, 16, 20, 24, 28, 32),
                   resp = rep(c("CR", "PR", "SD", "PD"), 2), stringsAsFactors = FALSE)
   o <- ClinicoPath:::swimmerplotOptions$new(
@@ -1108,7 +1105,7 @@ test_that("an aborted run does not leave the previous run's tables behind", {
   expect_gt(an$results$timelineData$rowCount, 0)
   expect_gt(nchar(paste(an$results$interpretation$content, collapse = "")), 0)
 
-  # re-run the same results object after the data goes bad
+  # a new analysis on bad data
   bad <- d; bad$end <- -1
   an$.__enclos_env__$private$.resetSummaryTable()
   an2 <- ClinicoPath:::swimmerplotClass$new(options = o, data = bad)

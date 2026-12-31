@@ -583,7 +583,7 @@ test_that("IR-outlierdetection-05 standard Z uses finite centered coordinates at
   expect_equal(fit$plot$state$score, as.numeric(abs(x - mean(x)) / stats::sd(x) > 2.5))
 })
 
-test_that("IR-outlierdetection-08 valid -> n=0 lifecycle transition hides stale dynamic outlier_table columns", {
+test_that("IR-outlierdetection-08 valid -> refused n=0 rerun keeps the outlier_table rows and columns", {
   ns <- asNamespace("ClinicoPath")
   d <- data.frame(x = c(stats::rnorm(30), 50))
   opts <- get("outlierdetectionOptions", ns)$new(
@@ -593,14 +593,15 @@ test_that("IR-outlierdetection-08 valid -> n=0 lifecycle transition hides stale 
   a <- get("outlierdetectionClass", ns)$new(options = opts, data = d)
   suppressWarnings(suppressMessages(a$run()))
   expect_gt(a$results$outlier_table$rowCount, 0L)
+  vis_cols <- function() names(a$results$outlier_table$columns)[
+    vapply(a$results$outlier_table$columns, function(cc) isTRUE(cc$visible), logical(1))
+  ]
+  before <- list(a$results$outlier_table$asDF, vis_cols())
+  expect_gt(length(before[[2]]), 0L)
 
   a$.__enclos_env__$private$.data <- d[0, , drop = FALSE]
   expect_error(a$run(), "no rows")
-  vis_cols <- names(a$results$outlier_table$columns)[
-    vapply(a$results$outlier_table$columns, function(cc) isTRUE(cc$visible), logical(1))
-  ]
-  expect_equal(a$results$outlier_table$rowCount, 0L)
-  expect_length(vis_cols, 0L)
+  expect_identical(list(a$results$outlier_table$asDF, vis_cols()), before)
 })
 
 test_that("IR-outlierdetection-09 expected flag rate uses exact qnorm(0.75) and discloses Mahalanobis 0.10% MVN rate", {

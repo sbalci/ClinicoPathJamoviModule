@@ -38,6 +38,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
             # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
             .noticeList = list(),
+            .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
             .addNotice = function(type, title, content) {
                 if (isTRUE(private$.suppress_notices)) return(invisible(NULL))
@@ -61,8 +62,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     title = title,
                     content = content
                 )
-                # Render immediately so early-return validation aborts still display the notice
-                private$.renderNotices()
+                if (!private$.checking) private$.renderNotices()   # render-state: .checking (FALSE on a fresh object)
             },
 
             .renderNotices = function() {
@@ -1182,14 +1182,22 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 self$results$plot$setSize(dims$default$width, dims$default$height)
             },
 
-            .run = function() {
-
-                private$.noticeList <- list()
+            # Show the held notices and clear the previous run's panels.
+            .startRun = function() {
+                private$.checking <- FALSE
                 private$.renderNotices()
                 # module audit 2026-12-07 [LOW] (C2): the client skips an "" Html update, so a
                 # ticked panel kept its old text when the run ended early.
                 self$results$summary$setContent("<div></div>")
                 self$results$ExplanationMessage$setContent("<div></div>")
+            },
+
+            .run = function() {
+
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                private$.noticeList <- list()
+                private$.checking <- TRUE
 
                 analysis_info <- NULL
 
@@ -1201,6 +1209,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 
                 # If no variables selected, show initial message
                 if (is.null(analysis_info)) {
+                    private$.startRun()
 
                     todo <- paste0(
                         "<div style='padding: 20px; background-color: rgba(88, 88, 88, 0.06); border-radius: 8px; color: inherit;'>",
@@ -1223,9 +1232,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 }
                 
-                # Clear todo message
-                self$results$todo$setVisible(FALSE)
-
                 # Surface any missing optional packages through the notices output. .init writes
                 # install guidance to ExplanationMessage for the no-variable case, but .run
                 # overwrites ExplanationMessage once variables are selected, so route the guidance
@@ -1260,12 +1266,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Explanation and interpretation are opt-in (jamovi convention:
                 # educational panels render only when the user enables them).
-                if (self$options$showExplanations) {
-                    self$results$ExplanationMessage$setContent(paste0(
+                explanation <- if (self$options$showExplanations) {
+                    paste0(
                         "<div style='font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;'>",
                         private$.generateExplanationMessage(analysis_info),
                         private$.generateClinicalInterpretation(analysis_info),
-                        "</div>"))
+                        "</div>")
                 }
 
                 # Validate the prepared data before reporting success. .validatePlotData adds
@@ -1479,6 +1485,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     private$.cached_plot <- plot
                     private$.cached_prepared <- prepared_data
                     stats <- private$.extractStats(plot)
+
+                    private$.startRun()
+                    self$results$todo$setVisible(FALSE)
+                    if (!is.null(explanation))
+                        self$results$ExplanationMessage$setContent(explanation)
+
                     has_test <- analysis_info$plot_type %in% c(
                         "independent_factor_continuous", "independent_continuous_continuous",
                         "independent_factor_factor", "independent_continuous_factor",

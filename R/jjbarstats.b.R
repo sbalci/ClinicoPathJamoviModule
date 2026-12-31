@@ -26,6 +26,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
             .noticeList = list(),
             .gofWarnings = NULL,
+            .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
             .addNotice = function(type, title, content) {
                 private$.noticeList[[length(private$.noticeList) + 1]] <- list(
@@ -33,8 +34,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     title = title,
                     content = content
                 )
-                # Render immediately so early-return validation aborts still display the notice
-                private$.renderNotices()
+                if (!private$.checking) private$.renderNotices()
             },
 
             .renderNotices = function() {
@@ -1711,17 +1711,41 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 # Reset per-run state so notices do not accumulate across successive
                 # runs / plot resizes.
                 private$.noticeList <- list()
-                private$.renderNotices()
+                configured <- !is.null(self$options$dep) && !is.null(self$options$group)
+
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                if (configured) {
+                    private$.checking <- TRUE
+                    # Basic data check
+                    if (nrow(self$data) == 0) {
+                        jmvcore::reject(.("Dataset is empty. Please ensure your data contains observations."))
+                    }
+
+                    # Checkpoint before data validation and preparation
+                    private$.checkpoint(flush = FALSE)
+                    # Use cached data validation and preparation
+                    start_time <- Sys.time()
+                    prepared_data <- private$.getCachedData()
+                    prep_time <- round(difftime(Sys.time(), start_time, units = "secs"), 2)
+
+                    # Emit data-quality notices (visible in the GUI) and resolve the
+                    # paired override BEFORE the summary narrative is generated so the
+                    # reported test matches what the plot will actually run.
+                    private$.emitDataQualityNotices(prepared_data)
+                    private$.resolvePairedOverride(prepared_data)
+                }
+                private$.checking <- FALSE
 
                 private$.clearAnalysisText()
+                private$.renderNotices()
 
                 # Always generate About content
                 private$.generateAboutContent()
 
                 # Initial Message ----
-                if (is.null(self$options$dep) ||
-                    is.null(self$options$group)) {
-                    
+                if (!configured) {
+
                     todo <- paste0(
                         "<div style='padding: 15px; background-color: rgba(33, 144, 255, 0.11); border-left: 4px solid #0066cc; margin: 10px 0; color: inherit;'>",
                         "<h4 style='color: #0066cc; margin-top: 0;'> ", .("Getting Started"), "</h4>",
@@ -1745,20 +1769,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     return()
 
                 } else {
-                    # Enhanced data validation with better error messages and caching
                     tryCatch({
-                        # Basic data check
-                        if (nrow(self$data) == 0) {
-                            jmvcore::reject(.("Dataset is empty. Please ensure your data contains observations."))
-                        }
-                        
-                        # Checkpoint before data validation and preparation
-                        private$.checkpoint(flush = FALSE)
-                        # Use cached data validation and preparation
-                        start_time <- Sys.time()
-                        prepared_data <- private$.getCachedData()
-                        prep_time <- round(difftime(Sys.time(), start_time, units = "secs"), 2)
-                        
                         n_na_attr <- attr(prepared_data, "n_na_dropped")
                         n_dropped <- if (!is.null(n_na_attr)) as.integer(n_na_attr) else (nrow(self$data) - nrow(prepared_data))
                         n_effective <- private$.getEffectiveSampleSize(prepared_data)
@@ -1826,12 +1837,6 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         )
                         
                         self$results$todo$setContent(todo)
-
-                        # Emit data-quality notices (visible in the GUI) and resolve the
-                        # paired override BEFORE the summary narrative is generated so the
-                        # reported test matches what the plot will actually run.
-                        private$.emitDataQualityNotices(prepared_data)
-                        private$.resolvePairedOverride(prepared_data)
 
                         # Rows lost to missing values were only ever message()d, which
                         # jamovi does not show; say it where the reader is.
@@ -1973,7 +1978,6 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         }
 
                     }, error = function(e) {
-                        private$.clearAnalysisText()
                         # Reset cache on error and let jmvcore::reject() / jamovi present the error once
                         private$.cached_data <- NULL
                         private$.validation_passed <- FALSE

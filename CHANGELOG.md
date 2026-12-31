@@ -5,6 +5,19 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — an input error left the results pane empty in 41 analyses
+
+- **Failure mode.** `.run()` cleared tables and plots, then refused the input. jamovi greys the previous results under an
+  error, but there were none left. Older tests required exactly that, from an earlier fix for stale results; 44 test files had to change.
+- **Detection signal.** `check_cleared_before_validation` listed 24 shipped analyses. It matched helper names. Reading
+  `.run()` in order found 39, and running each analysis twice found two more.
+- **Prevention rule.** Validate, then clear, then compute. The check reads order and is now FAIL. Each module has a
+  `test-<module>-refused-run-audit.R` that refuses a second run and requires identical results. Guide section 5.
+- **Follow-up, the 26 unpublished analyses.** All fixed; on the old code 10 lost results or hid the refusal. Two checks
+  had been hidden by the same code: `advancedbarplot` counted a missing group as a group, so a t-test on two groups was
+  "refused" in a red box, and `tinytable` stopped with an R error for a single variable. When a swallowed error starts
+  to be shown, first check that the condition behind it is right.
+
 ## 2026-12-31 — a percentage check that read the sign and not the word
 
 - **Failure mode.** `check_percent_titles` counted five published columns holding 82.5 instead of 0.825. There were nine:

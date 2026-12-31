@@ -58,6 +58,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .pairwise_results = NULL,
             .category_results = NULL,
             .noticeList = NULL,
+            .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
             .style_clustering_results = NULL,
             .rater_metadata = NULL,
             .retained_rows = NULL,
@@ -427,6 +428,31 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Reset messages
                 private$.resetMessages()
 
+                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                if (length(self$options$vars) >= 2) {
+                    private$.checking <- TRUE
+                    if (nrow(self$data) < 2) {
+                        jmvcore::reject(.("Agreement analysis requires at least 2 cases (observations)."))
+                    }
+
+                    if (anyDuplicated(self$options$vars)) {
+                        jmvcore::reject(.("Select distinct reader columns."))
+                    }
+                    if (any(self$options$referenceStandard %in% self$options$vars)) {
+                        jmvcore::reject(.("The reference must be a separate column from the reader ratings."))
+                    }
+
+                    # Enhanced data validation
+                    private$.validateData()
+
+                    # Prepare data
+                    private$.prepareData()
+                }
+                private$.checking <- FALSE
+                private$.clearDerivedResults()
+                private$.renderNotices()
+
                 # Early return if no variables selected
                 if (is.null(self$options$vars) || length(self$options$vars) == 0) {
                     self$results$todo$setVisible(TRUE)
@@ -454,28 +480,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                if (nrow(self$data) < 2) {
-                    jmvcore::reject(.("Agreement analysis requires at least 2 cases (observations)."))
-                }
-
-                if (anyDuplicated(self$options$vars)) {
-                    jmvcore::reject(.("Select distinct reader columns."))
-                }
-                if (any(self$options$referenceStandard %in% self$options$vars)) {
-                    jmvcore::reject(.("The reference must be a separate column from the reader ratings."))
-                }
-
                 # jamovi runs .init() with the columns but no data rows, so every
                 # row set that depends on cases or observed categories (style
                 # groups, trend bins, consensus, case difficulty, categories) is
                 # empty there. Rebuild the rows now that the data are present.
                 private$.initializeRows()
-
-                # Enhanced data validation
-                private$.validateData()
-
-                # Prepare data
-                private$.prepareData()
 
                 # Krippendorff's alpha and pairwise Cohen analyses can use
                 # partially observed cases even when no row is complete across
@@ -672,14 +681,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 severity <- match.arg(severity, c("error", "strong_warning", "warning", "info"))
                 private$.noticeList <- c(private$.noticeList,
                     list(list(type = toupper(severity), title = "", content = as.character(msg))))
-                private$.renderNotices()
+                if (!private$.checking) private$.renderNotices()
             },
             .renderNotices = function() {
                 .renderNativeNotices(self, private$.noticeList)
             },
 
-            # Clear derived data before validation, including data used by renderers.
-            .resetMessages = function() {
+            # Results that .initializeRows() does not rebuild.
+            .clearDerivedResults = function() {
                 for (name in private$.plotNames()) self$results[[name]]$setState(NULL)
                 for (tbl_name in c("styleSummaryTable", "discordantCasesTable",
                                    "styleGroupSummary", "styleGroupProfiles",
@@ -687,6 +696,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                                    "referenceComparison")) {
                     .deleteTableRows(self$results[[tbl_name]])
                 }
+            },
+
+            # Clear derived data before validation, including data used by renderers.
+            .resetMessages = function() {
                 private$.plot_case_labels <- NULL
                 private$.distance_metric <- NULL
                 private$.noticeList <- NULL
@@ -703,7 +716,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 private$.pairwise_results <- NULL
                 private$.category_results <- NULL
                 private$.style_clustering_results <- NULL
-                private$.renderNotices()
             },
 
             # addNA() gives missing ratings a nonmissing integer code. Restore

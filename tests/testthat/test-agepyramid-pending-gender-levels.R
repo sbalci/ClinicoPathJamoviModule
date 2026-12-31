@@ -181,10 +181,13 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale numb
     expect_equal(pg_bands(a$results), pg_expected, ignore_attr = TRUE)
     expect_false(grepl("Choose the", .native_notice_text(a$results), fixed = TRUE))
 
-    # same through the existing equal-levels error
+    # the equal-levels error is refused: the previous results stay for jamovi to grey
+    before <- a$results$plot$state
+    expect_false(is.null(before))
     female_opt$value <- "Male"
     expect_error(priv$.run(), "different levels")
-    pg_expect_nothing_drawn(a$results, "equal levels")
+    expect_equal(pg_bands(a$results), pg_expected, ignore_attr = TRUE)
+    expect_identical(a$results$plot$state, before)
 
     female_opt$value <- "Female"
     priv$.run()

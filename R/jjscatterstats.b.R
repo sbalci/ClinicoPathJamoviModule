@@ -87,11 +87,21 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            if (!is.null(self$options$dep) && !is.null(self$options$group)) {
+                if (nrow(self$data) == 0)
+                    jmvcore::reject(.('Data contains no (complete) rows'))
+                private$.warningList <- list()
+                checkData <- private$.prepData()
+                data_warnings <- private$.warningList   # shown below, in their usual place
+            }
+
             # Reset collected warnings and hide stale native notices from any previous run.
             private$.warningList <- list()
             .renderNativeNotices(self, list())
             # An empty string is ignored by the client. Replace the old HTML
-            # before any missing-input return or data validation can interrupt us.
+            # before any missing-input return can interrupt us.
             self$results$summary$setContent("<div></div>")
             self$results$explanations$setContent("<div></div>")
             self$results$presetInfo$setContent("<div></div>")
@@ -114,9 +124,6 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<br>", .("You have selected to use a scatter plot with correlation analysis."), "<br><hr>")
 
                 self$results$todo$setContent(todo)
-
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
             }
 
             private$.applyClinicalPreset()
@@ -136,7 +143,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # a constant dep variable rendered a scatter plot with no warning, while the same
             # data through .plot3 correctly reported "Correlation not computed". Running the
             # check in .run() means it fires whichever plots are on screen.
-            checkData <- private$.prepData()
+            private$.warningList <- c(private$.warningList, data_warnings)
             # A Nominal integer column arrives as an unordered factor carrying its codes;
             # toNumeric() correlates those codes, which are labels, not measurements.
             for (v in unique(c(self$options$dep, self$options$group))) {

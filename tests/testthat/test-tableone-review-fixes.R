@@ -85,7 +85,7 @@ test_that("original non-scalar columns are rejected before framework flattening"
   analysis <- tableone_review_analysis(d, vars = "m")
   expect_error(analysis$init(noThrow = TRUE), NA)
   expect_identical(analysis$status, "error")
-  expect_identical(analysis$results$summary$content, "<div></div>")
+  expect_identical(analysis$results$summary$content, "")   # a refused run writes nothing
 })
 
 test_that("escaping cannot change factor codes or missingness", {

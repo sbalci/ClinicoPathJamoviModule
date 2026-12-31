@@ -64,8 +64,6 @@ enhancedtablesClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 welcome_html <- private$.create_welcome_message()
                 self$results$instructions$setContent(welcome_html)
                 return()
-            } else {
-                self$results$instructions$setContent("")
             }
             
             # Validate data
@@ -73,6 +71,9 @@ enhancedtablesClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 jmvcore::reject("Data contains no (complete) rows", code = NULL)
             }
             
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$instructions$setContent("")
+
             # Check for gt package
             if (!requireNamespace("gt", quietly = TRUE)) {
                 error_msg <- paste(

@@ -50,6 +50,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
 
         # Keep native notices deduplicated within each run.
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
@@ -63,7 +64,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             private$.noticeList[[length(private$.noticeList) + 1]] <- list(
                 type = type, title = title, content = content)
             # Render immediately so an early-return path still shows the notice.
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -82,17 +83,19 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             self$results$reportSentences$setContent("<div></div>")
         },
 
-        .run = function() {
-        # Reset per-run state (the R6 instance persists across runs).
-        private$.shapiroCache <- list()
-        .deleteTableRows(self$results$statistics)
-        private$.clearComputedOutputs()
-        self$results$aboutAnalysis$setContent("<div></div>")
-        self$results$glossary$setContent("<div></div>")
-        private$.noticeList <- list()
-        private$.renderNotices()
-        # Check if variables have been selected. If not, display a welcoming message with instructions.
-        if (length(self$options$vars) == 0) {
+        # Show the collected notices and clear the previous results, once a run is
+        # accepted or when no variable is chosen.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
+            .deleteTableRows(self$results$statistics)
+            private$.clearComputedOutputs()
+            self$results$aboutAnalysis$setContent("<div></div>")
+            self$results$glossary$setContent("<div></div>")
+        },
+
+        .showWelcome = function() {
+            private$.startRun()
             intro_msg <- paste0(
                 "<h3>", .("Welcome to ClinicoPath Descriptives!"), "</h3>",
                 "<p>", .("This tool generates descriptive statistics for numeric variables. Select one or more continuous variables from the options panel."), "</p>",
@@ -106,10 +109,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 self$results$aboutAnalysis$setContent("<div></div>")
                 self$results$glossary$setContent("<div></div>")
             }
+        },
+
+        .run = function() {
+        # Reset per-run state (the R6 instance persists across runs).
+        private$.shapiroCache <- list()
+        private$.noticeList <- list()
+        # Check if variables have been selected. If not, display a welcoming message with instructions.
+        if (length(self$options$vars) == 0) {
+            private$.showWelcome()
             return()
         } else {
-            # Clear any introductory message if variables are selected.
-            self$results$todo$setContent("<div></div>")
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             # The condition is zero ROWS, not zero complete rows - the two send
             # a user looking in completely different places, and the usual cause
             # of an empty frame here is an over-restrictive row filter.
@@ -174,12 +187,14 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             vars <- setdiff(vars, vars_to_remove)
 
             if (length(vars) == 0L) {
-                private$.noticeList <- list()
-                private$.renderNotices()
                 jmvcore::reject(
                     .("No usable numeric variables remain. Every selected variable is nonnumeric or entirely missing. Check the selection and active filters."),
                     code = "no_usable_variables")
             }
+
+            private$.startRun()
+            # Clear any introductory message if variables are selected.
+            self$results$todo$setContent("<div></div>")
 
             # Summaries use each variable's own non-missing observations rather
             # than a common complete-case subset. Surface conditions that make

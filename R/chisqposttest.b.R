@@ -116,6 +116,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # centralizes all analysis notices in plain text (project convention:
         # notice content must be plain text, no HTML). ====
         .noticeList = list(),
+        .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
@@ -131,8 +132,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 title = title,
                 content = content
             )
-            # Render immediately so early-return validation aborts still display the notice
-            private$.renderNotices()
+            if (!private$.checking) private$.renderNotices()
         },
 
         .renderNotices = function() {
@@ -1516,10 +1516,32 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(list(text = sprintf("[%.3f, %.3f]", interval[1], interval[2]), method = ci_method))
         },
         
+        # Show the collected notices and clear the previous results, once a run is
+        # accepted or when the variables are not all chosen.
+        .startRun = function() {
+            private$.checking <- FALSE
+            private$.renderNotices()
+
+            # The aggregated-counts panel is visible:(counts) in the .r.yaml, so it is
+            # written here, also when the setup is incomplete, whenever a counts variable is
+            # set. Explicitly distinguish observed frequency counts from survey weights.
+            if (!is.null(self$options$counts)) {
+                weight_info <- htmltools::div(
+                    style = "padding: 10px; background-color: rgba(33, 181, 248, 0.14); border-left: 4px solid #0277bd; margin: 10px 0; color: inherit;",
+                    htmltools::h5(.("Aggregated Frequency Counts"), style = "color: inherit; margin-top: 0;"),
+                    htmltools::p(.("The data is being treated as observed integer frequency counts (each row supplies the case count for a category combination). Do not enter survey or sampling weights here: standard chi-square tests require unweighted case counts and are invalid for probability-weighted survey data."))
+                )
+                self$results$weightedDataInfo$setContent(as.character(weight_info))
+            }
+
+            private$.clearComputedResults()
+        },
+
         # Helper method to handle initial setup and validation
         .handleInitialSetup = function() {
             # ToDo Message ----
             if (is.null(self$options$rows) || is.null(self$options$cols)) {
+                private$.startRun()
                 todo <- paste0("
                 <br>", .("Welcome to Chi-Square Post-Hoc Tests"), "
                 <br><br>
@@ -1709,6 +1731,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             chiSqTest <- tryCatch(
                 private$.chisqQuiet(contTable, correct = FALSE),
                 error = function(e) jmvcore::reject(sprintf(failure_tpl, conditionMessage(e))))
+
+            private$.startRun()
 
             # Add omnibus results to the table ----
             #
@@ -2315,8 +2339,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
         },
         
-        # Clear computed output after a normal validation return, or before filling
-        # optional panels for a new valid run. Keep the fixed omnibus row scaffold.
+        # Clear computed output when variables are missing, or before filling
+        # the results of a new valid run. Keep the fixed omnibus row scaffold.
         .clearComputedResults = function(clear_main = TRUE) {
             for (name in c("posthocTable", "exportTable")) {
                 .deleteTableRows(self$results[[name]])
@@ -2464,26 +2488,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Reset the notice buffer: without this the same notice is appended once
             # per run cycle and the panel grows a duplicate on every option change.
             private$.noticeList <- list()
-            private$.renderNotices()
 
-            # The aggregated-counts panel is visible:(counts) in the .r.yaml, so it is
-            # written here, before any early return, whenever a counts variable is
-            # set. Explicitly distinguish observed frequency counts from survey weights.
-            if (!is.null(self$options$counts)) {
-                weight_info <- htmltools::div(
-                    style = "padding: 10px; background-color: rgba(33, 181, 248, 0.14); border-left: 4px solid #0277bd; margin: 10px 0; color: inherit;",
-                    htmltools::h5(.("Aggregated Frequency Counts"), style = "color: inherit; margin-top: 0;"),
-                    htmltools::p(.("The data is being treated as observed integer frequency counts (each row supplies the case count for a category combination). Do not enter survey or sampling weights here: standard chi-square tests require unweighted case counts and are invalid for probability-weighted survey data."))
-                )
-                self$results$weightedDataInfo$setContent(as.character(weight_info))
-            }
-
-            # Clear before validation so a rejected run never retains old estimates.
-            private$.clearComputedResults()
             if (!private$.handleInitialSetup()) {
                 return()
             }
 
+            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
+            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            private$.checking <- TRUE
             # Prepare and validate data
             data_info <- private$.prepareAndValidateData()
             # Defense-in-depth option domain backstops (guard callers bypassing init())

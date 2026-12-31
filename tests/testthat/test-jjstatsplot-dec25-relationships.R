@@ -24,7 +24,7 @@ dec25_rel_notices <- function(a) {
   paste(vapply(shown, function(x) x$content, ""), collapse = " ")
 }
 
-test_that("a rejected correlation matrix update clears the old results before validation", {
+test_that("a rejected correlation matrix update leaves the old results in place", {
   d <- expand.grid(k = 0:10, j = 1:3)
   d$x <- d$j + .02 * (d$k - 5)
   d$y <- d$j + .13 * ((d$k^2) %% 5)
@@ -43,17 +43,19 @@ test_that("a rejected correlation matrix update clears the old results before va
   change("x")
   first <- a$results$table$asDF
   expect_match(a$results$summary$content, "33 observations")
+  panels <- function(results) vapply(c("summary", "interpretation", "assumptions", "about"),
+                                     function(key) results[[key]]$content, "")
+  shown <- list(panels(a$results), dec25_rel_notices(a$results))
   expect_error(change("sparse"), "qualify")
+  expect_equal(a$results$table$asDF, first)
+  expect_identical(list(panels(a$results), dec25_rel_notices(a$results)), shown)
   fresh <- dec25_relation("jjcorrmatClass")$new(
     options = opts$new(dep = c("sparse", "y"), showexplanations = TRUE), data = d
   )
   expect_error(fresh$run(), "qualify")
-  for (results in list(a$results, fresh$results)) {
-    expect_equal(results$table$rowCount, 0L)
-    for (key in c("summary", "interpretation", "assumptions", "about"))
-      expect_identical(results[[key]]$content, "<div></div>")
-    expect_false(grepl("Computed", dec25_rel_notices(results)))
-  }
+  expect_equal(fresh$results$table$rowCount, 0L)
+  expect_false(any(nzchar(gsub("<[^>]+>", "", panels(fresh$results)))))
+  expect_false(grepl("Computed", dec25_rel_notices(fresh$results)))
   change("x")
   expect_equal(a$results$table$asDF, first)
   expect_match(a$results$summary$content, "33 observations")

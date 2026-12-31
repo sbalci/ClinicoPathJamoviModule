@@ -342,11 +342,6 @@ basegraphicsClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Initialize warnings list (avoid Notice serialization errors)
             private$.warnings <- list()
 
-            # Clear instructions if analysis is ready
-            if (!is.null(self$options$x_var) && self$options$plot_type != "") {
-                self$results$instructions$setContent("")
-            }
-
             # Early validation
             if (is.null(self$options$x_var) && !(self$options$plot_type %in% c("pairs", "matplot"))) {
                 return()
@@ -356,6 +351,9 @@ basegraphicsClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (nrow(self$data) == 0) {
                 jmvcore::reject("Data contains no (complete) rows")
             }
+
+            # Every check comes first, so a refused run keeps the previous results (guide section 5).
+            self$results$instructions$setContent("")
 
             # Store initial data for comparison
             initial_data <- self$data
