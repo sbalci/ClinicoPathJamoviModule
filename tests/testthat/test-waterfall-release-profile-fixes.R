@@ -3,7 +3,7 @@
 # Record: quality-reports/fix-waterfall-2026-10-19/README.md
 
 wr <- function(d, ...) suppressWarnings(ClinicoPath::waterfall(data = d, ...))
-wn <- function(res) paste(res$notices$content, collapse = " ")
+wn <- function(res) paste(.native_notice_text(res), collapse = " ")
 wcounts <- function(res) { s <- res$summaryTable$asDF; stats::setNames(s$n, s$category) }
 wnotes <- function(tbl) paste(vapply(tbl$notes, function(n) n$note, ""), collapse = " ")
 wplot <- function(res, item, fun) {
@@ -196,9 +196,8 @@ test_that("R85/R86/R87/R88/R90: interface definitions", {
         NULL
     }
     expect_true("VariableSupplier" %in% path_to(u, "annotationVars"))
-    # R86: notices right after the guidance panels
-    items <- vapply(r$items, `[[`, "", "name")
-    expect_equal(which(items == "notices"), which(items == "todo2") + 1L)
+    # R86: messages are jamovi's own banners, not a results item
+    expect_false("notices" %in% vapply(r$items, `[[`, "", "name"))
     # R87: titles say what the options control; the time unit is not spider-only
     opt <- function(n) Filter(function(o) identical(o$name, n), a$options)[[1]]
     expect_identical(opt("timeUnitLabel")$title, "Time unit")

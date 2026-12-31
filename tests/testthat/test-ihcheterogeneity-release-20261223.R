@@ -63,9 +63,9 @@ local({
     expect_false(grepl("Agreement thresholds met", interp, fixed = TRUE))
     expect_match(interp, "Agreement not confirmed, the difference changes with the level:", fixed = TRUE)
     expect_match(res$summary$content, "agreement was not confirmed, because a difference between measurements changes with the level", fixed = TRUE)
-    expect_match(res$notices$content, "Difference changes with the level", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Difference changes with the level", fixed = TRUE)
     # Never graded material: the material banner stays off.
-    expect_false(grepl("Material systematic difference", res$notices$content, fixed = TRUE))
+    expect_false(grepl("Material systematic difference", .native_notice_text(res), fixed = TRUE))
     # Control: the slope-1 region without bias alone keeps "Agreement thresholds met".
     res <- ihc(data = scale_bias, wholesection = "ws", biopsy1 = "c2", showInterpretation = TRUE)
     expect_match(res$samplingbiastable$asDF$clinical_impact[1], "ruled out, within the 5% margin", fixed = TRUE)

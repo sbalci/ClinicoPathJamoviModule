@@ -98,7 +98,7 @@ test_that("the recommendations box can be unticked whatever Clinical interpretat
     # the INFO still tells a user who ticked it why nothing appears
     res <- ClinicoPath::ihcheterogeneity(data = noisy_pair(30, 1), wholesection = "ref", biopsy1 = "b1",
                                          showInterpretation = FALSE, generate_recommendations = TRUE)
-    expect_match(txt(res$notices$content), "Recommendations not shown", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "Recommendations not shown", fixed = TRUE)
 })
 
 test_that("advanced option panels start collapsed; Analysis Configuration stays open (L3)", {
@@ -128,7 +128,7 @@ test_that("hidden plots get no state and each plot stores only its own small fra
                  apply(d[, c("whole", "b1", "b2")], 1, function(v) sd(v) / mean(v) * 100), tolerance = 1e-10)
     ss <- r$spatialplot$state
     expect_equal(ss$Region, c("A", "B"))
-    expect_equal(ss$CV, r$spatialanalysistable$asDF$cv_percent, tolerance = 1e-10)
+    expect_equal(ss$CV, 100 * r$spatialanalysistable$asDF$cv_percent, tolerance = 1e-10)
     grDevices::png(tempfile(fileext = ".png")); on.exit(grDevices::dev.off(), add = TRUE)
     priv <- an$.__enclos_env__$private
     expect_true(priv$.variabilityplot(r$variabilityplot, ggtheme = ggplot2::theme_grey(), theme = list()))

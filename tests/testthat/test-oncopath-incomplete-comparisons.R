@@ -14,17 +14,17 @@ local({
   test_that("diagnosticmeta starts with instructions when no columns are assigned", {
     x <- diagnostic(studies)
     expect_true(x$instructions$visible)
-    expect_false(x$notices$visible)
+    expect_length(.native_notices(x), 0)
     expect_true(all(is.na(x$bivariateresults$asDF$estimate)))
-    expect_true(diagnostic(studies, study = "study")$notices$visible)
+    expect_gt(length(.native_notices(diagnostic(studies, study = "study"))), 0)
   })
 
   test_that("IHC starts with the welcome panel when no columns are assigned", {
     x <- ihc(cases)
     expect_true(x$welcome$visible)
-    expect_false(x$notices$visible)
+    expect_length(.native_notices(x), 0)
     expect_equal(x$samplingbiastable$rowCount, 0)
-    expect_true(ihc(cases, wholesection = "wholesection")$notices$visible)
+    expect_gt(length(.native_notices(ihc(cases, wholesection = "wholesection"))), 0)
   })
 
   fit <- function(d, ...) {
@@ -67,8 +67,8 @@ local({
              show_individual_studies = TRUE)
     expect_equal(x$individualstudies$asDF$sensitivity[1], 0)
     expect_gt(x$bivariateresults$asDF$estimate[1], ref$bivariateresults$asDF$estimate[1])
-    expect_match(x$notices$content, "which cell is zero")
-    expect_false(grepl("pulled toward lower values", x$notices$content, fixed = TRUE))
+    expect_match(.native_notice_text(x), "which cell is zero")
+    expect_false(grepl("pulled toward lower values", .native_notice_text(x), fixed = TRUE))
   })
 
   compare <- function(d, ...) {

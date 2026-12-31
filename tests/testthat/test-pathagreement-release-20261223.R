@@ -70,7 +70,7 @@ local({
     expect_equal(res$krippTable$asDF$alpha, oracle_alpha, tolerance = 1e-8)
     expect_equal(res$iccTable$asDF$icc_value, oracle_icc, tolerance = 1e-8)
     expect_match(res$gwetACTable$asDF$coefficient[2], "ordinal weights", fixed = TRUE)
-    msgs <- res$warnings$content
+    msgs <- .native_notice_text(res)
     expect_match(msgs, "one shared ordered scale", fixed = TRUE)
     expect_match(msgs, "r2: Absent", fixed = TRUE)
     expect_false(grepl("unordered text categories", msgs, fixed = TRUE))
@@ -83,7 +83,7 @@ local({
       r2 = ordered(rep(c("Benign", "EIN"), 10), levels = c("EIN", "Benign"))
     )
     res <- pa(data = d, vars = c("r1", "r2"), wght = "equal", kripp = TRUE, krippMethod = "ordinal")
-    msgs <- res$warnings$content
+    msgs <- .native_notice_text(res)
     expect_match(msgs, "r1 places Benign before EIN, but r2 places EIN before Benign", fixed = TRUE)
     expect_match(msgs, "category orders could not be combined", fixed = TRUE)
     expect_false(grepl("unordered text categories", msgs, fixed = TRUE))
@@ -97,7 +97,7 @@ local({
     b <- ifelse(a == "B", "C", a)
     d <- data.frame(r1 = ordered(a, c("A", "B", "D")), r2 = ordered(b, c("A", "C", "D")))
     res <- pa(data = d, vars = c("r1", "r2"), wght = "squared")
-    expect_match(res$warnings$content, "No rater used both B and C", fixed = TRUE)
+    expect_match(.native_notice_text(res), "No rater used both B and C", fixed = TRUE)
     expect_identical(res$kappaTable$asDF$method, "Cohen's Kappa")
   })
 
@@ -112,8 +112,8 @@ local({
     res <- pa(data = d, vars = c("r1", "r2"), wght = "squared", kripp = TRUE, krippMethod = "ordinal")
     expect_equal(res$kappaTable$asDF$kappa, irr::kappa2(data.frame(x, y))$value, tolerance = 1e-10)
     expect_identical(res$kappaTable$asDF$method, "Cohen's Kappa")
-    expect_match(res$warnings$content, "Weighted kappa requires ordered factors", fixed = TRUE)
-    expect_match(res$warnings$content, "unordered text categories", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Weighted kappa requires ordered factors", fixed = TRUE)
+    expect_match(.native_notice_text(res), "unordered text categories", fixed = TRUE)
   })
 
   # F3 ---------------------------------------------------------------------
@@ -205,7 +205,7 @@ local({
     y <- x[c(2:18, 1)]
     d <- data.frame(a = ordered(x, c("I", "II", "III")), b = ordered(y, c("I", "III", "II")))
     res <- pa(data = d, vars = c("a", "b"), kripp = TRUE, krippMethod = "interval")
-    msgs <- res$warnings$content
+    msgs <- .native_notice_text(res)
     expect_match(msgs, "these rating variables are ordered text categories", fixed = TRUE)
     expect_false(grepl("unordered text categories", msgs, fixed = TRUE))
   })
@@ -235,13 +235,13 @@ local({
     lv <- as.character(0:3)
     vk <- vcd::Kappa(table(factor(d$r1, lv), factor(d$r2, lv)), weights = "Fleiss-Cohen")$Weighted[["value"]]
     expect_equal(res$kappaTable$asDF$kappa[1], vk, tolerance = 1e-8)
-    expect_false(grepl("therefore use nominal scoring", res$warnings$content, fixed = TRUE))
+    expect_false(grepl("therefore use nominal scoring", .native_notice_text(res), fixed = TRUE))
   })
 
   test_that("pathagreement: an order conflict says ICC is not calculated, not 'nominal'", {
     lv <- c("A", "B", "C"); x <- rep(lv, 6); y <- x[c(2:18, 1)]
     res <- pa(data = data.frame(a = ordered(x, lv), b = ordered(y, rev(lv))), vars = c("a", "b"), icc = TRUE)
-    msgs <- res$warnings$content
+    msgs <- .native_notice_text(res)
     expect_match(msgs, "Gwet's AC2 therefore use nominal scoring, and ICC is not calculated.", fixed = TRUE)
     expect_false(grepl("ICC and Gwet's AC2 therefore use nominal", msgs, fixed = TRUE))
   })
@@ -272,7 +272,7 @@ local({
     k <- res$krippTable$asDF
     expect_identical(as.character(k$data_type[1]), "nominal")
     expect_equal(k$alpha[1], irr::kripp.alpha(rbind(t, u), "nominal")$value, tolerance = 1e-8)
-    expect_match(res$warnings$content, "Krippendorff's alpha and Gwet's AC2 therefore use nominal scoring", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Krippendorff's alpha and Gwet's AC2 therefore use nominal scoring", fixed = TRUE)
     # Integer grades that merge by value keep ordinal alpha.
     m <- data.frame(r1 = ordered(c(0, 0, 1, 1, 2, 2, 0, 1, 2, 2)), r2 = ordered(c(0, 0, 0, 3, 3, 3, 0, 3, 3, 3)))
     res <- pa(data = m, vars = c("r1", "r2"), kripp = TRUE, krippMethod = "ordinal")
@@ -395,7 +395,7 @@ local({
       if (lang == "tr") opts$.__enclos_env__$private$.translator <- tr
       a <- fn("pathagreementClass")$new(options = opts, data = runs[[nm]]$d)
       a$init(); a$run()
-      text <- gsub("\\s+", " ", gsub("<[^>]+>", " ", a$results$warnings$content))
+      text <- gsub("\\s+", " ", gsub("<[^>]+>", " ", .native_notice_text(a)))
       expect_match(text, runs[[nm]][[lang]], fixed = TRUE, info = paste(nm, lang))
     }
   })

@@ -67,7 +67,6 @@ No result item in `.r.yaml` carries a `description:`, so the final column record
 | Output ID | Type | Title | Visible When |
 | :--- | :--- | :--- | :--- |
 | `instructions` | `Html` | `Getting Started` | `true` (the backend then calls `setVisible(FALSE)` once all five required variables are assigned) |
-| `notices` | `Html` | `Notices` | always |
 | `summary` | `Html` | `Analysis Summary` | `(show_analysis_summary)` |
 | `about` | `Html` | `About This Analysis` | `(show_methodology)` |
 | `bivariateresults` | `Table` | `Bivariate Meta-Analysis Results` | `(bivariate_analysis)` |
@@ -87,6 +86,8 @@ No result item in `.r.yaml` carries a `description:`, so the final column record
 | `funnelplot_explanation` | `Html` | `Funnel Plot Explanation` | `(show_plot_explanations && funnel_plot && publication_bias)` |
 
 None of the three Images declares `requiresData`, which is correct: each renderer works from the frame stashed by `image$setState()` and never reaches `self$data`. The `refs:` block cites `ClinicoPathJamoviModule`, `mada`, `metafor`, `CochraneDTAHandbook2023`, `DeeksMacaskillIrwig2005`, `ZwindermanBossuyt2008`, `RileyHigginsDeeks2011`, `SweetingSuttonLambert2004` and `HollingBoehningBoehning2012`.
+
+Messages are not a result item: since OncoPath 1.2.3 every error, warning and note is a native jamovi notice at the top of the results, raised through `.renderNativeNotices()` (`R/utils-native-notices.R`). Percentages are stored as proportions in `format: pc` columns.
 
 ## 4. Architecture & Data Flow Diagram
 

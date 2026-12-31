@@ -75,16 +75,15 @@ pathagreement(
   ordinalCutoff = "",
   nearCutoffLevels = "",
   readerPairs = "all",
-  readerPair1 = "",
-  readerPair2 = "",
+  readerPair1 = NULL,
+  readerPair2 = NULL,
   readerCaseLimit = 50,
   readerCluster = NULL,
   readerIntervals = TRUE,
   readerBootstrap = FALSE,
   readerConfidence = 0.95,
   showKappaBalanced = FALSE,
-  compositeReader = "",
-  readerCode = FALSE,
+  compositeReader = NULL,
   referenceType = "legacy",
   referenceDescription = "",
   targetDefinition = "",
@@ -100,8 +99,8 @@ pathagreement(
   readerModalityComparison = FALSE,
   modalityPopulation = "determinate",
   readerTransitions = FALSE,
-  transitionBaseline = "",
-  transitionComparison = ""
+  transitionBaseline = NULL,
+  transitionComparison = NULL
 )
 }
 \arguments{
@@ -364,9 +363,11 @@ subset.}
 \item{readerPairs}{Choose all pairs or one named pair. One pair is required
 for the exploratory composite.}
 
-\item{readerPair1}{Exact name of the first selected reader column.}
+\item{readerPair1}{First reader of the selected pair, one of the selected
+reader columns.}
 
-\item{readerPair2}{Exact name of the second selected reader column.}
+\item{readerPair2}{Second reader of the selected pair, one of the selected
+reader columns.}
 
 \item{readerCaseLimit}{Limit the displayed list across pairs; all cases
 still contribute to aggregate estimates.}
@@ -389,9 +390,6 @@ pair/reference common cases. No clinical acceptance thresholds.}
 
 \item{compositeReader}{Which member of the selected pair supplies balanced
 accuracy for the exploratory score.}
-
-\item{readerCode}{Display the selected options as an R call using a data
-frame named your_data.}
 
 \item{referenceType}{.}
 
@@ -428,15 +426,16 @@ p-values.}
 
 \item{readerTransitions}{.}
 
-\item{transitionBaseline}{.}
+\item{transitionBaseline}{Reader column that supplies the first reading of
+an ordered category transition.}
 
-\item{transitionComparison}{.}
+\item{transitionComparison}{Reader column that supplies the second reading
+of an ordered category transition.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 \code{results$overviewTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$kappaTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$iccTable} \tab \tab \tab \tab \tab a table \cr
@@ -492,7 +491,6 @@ A results object containing:
 \code{results$readerOriginalAgreement} \tab \tab \tab \tab \tab a table \cr
 \code{results$cutoffDisagreementCases} \tab \tab \tab \tab \tab a table \cr
 \code{results$kappaBalancedTable} \tab \tab \tab \tab \tab a table \cr
-\code{results$readerRCode} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$readerAvailability} \tab \tab \tab \tab \tab a table \cr
 \code{results$readerMapping} \tab \tab \tab \tab \tab a table \cr
 \code{results$readerObservedAgreement} \tab \tab \tab \tab \tab a table \cr

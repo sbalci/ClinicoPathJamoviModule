@@ -10,32 +10,6 @@ items:
       type: Html
       visible: true
 
-    - name: notices
-      title: Notices
-      type: Html
-      clearWith:
-          - study
-          - true_positives
-          - false_positives
-          - false_negatives
-          - true_negatives
-          - zero_cell_correction
-          - method
-          - confidence_level
-          - meta_regression
-          - covariate
-          - publication_bias
-          - bivariate_analysis
-          - hsroc_analysis
-          - heterogeneity_analysis
-          - show_individual_studies
-          - forest_plot
-          - sroc_plot
-          - funnel_plot
-          - show_analysis_summary
-          - show_interpretation
-          - show_methodology
-
     - name: summary
       title: Analysis Summary
       type: Html
@@ -161,9 +135,9 @@ items:
           type: number
           format: zto,pvalue
         - name: i_squared
-          title: "I\u00B2 (%)"
+          title: "I\u00B2"
           type: number
-          format: zto
+          format: pc
         - name: tau_squared
           title: "\u03C4\u00B2"
           type: number
@@ -263,29 +237,29 @@ items:
           title: Study
           type: text
         - name: sensitivity
-          title: "Sensitivity (%)"
+          title: Sensitivity
           type: number
-          format: dp:1
+          format: pc
         - name: sens_ci_lower
           title: CI Lower
           type: number
-          format: dp:1
+          format: pc
         - name: sens_ci_upper
           title: CI Upper
           type: number
-          format: dp:1
+          format: pc
         - name: specificity
-          title: "Specificity (%)"
+          title: Specificity
           type: number
-          format: dp:1
+          format: pc
         - name: spec_ci_lower
           title: CI Lower
           type: number
-          format: dp:1
+          format: pc
         - name: spec_ci_upper
           title: CI Upper
           type: number
-          format: dp:1
+          format: pc
         - name: tp
           title: TP
           type: integer

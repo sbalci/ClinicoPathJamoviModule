@@ -2,7 +2,7 @@
 # (docs/audit/MODULE_AUDIT_REPORT_20261019-1535.md in OncoPath).
 
 wa <- function(d, ...) suppressWarnings(ClinicoPath::waterfall(data = d, ...))
-wa_n <- function(res) paste(res$notices$content, collapse = " ")
+wa_n <- function(res) paste(.native_notice_text(res), collapse = " ")
 
 test_that("no evaluable patient stops the run instead of an ERROR banner over empty tables", {
     d <- data.frame(pid = c("A", "B", "C"), t = 0, size = c(20, 30, 40))

@@ -28,7 +28,7 @@ test_that("WF-2: a supplied NE is not evaluable, not a threshold responder", {
     d <- data.frame(id = paste0("p", 1:5), v = c(-50, -45, 0, 10, 30), cat = c("NE", NA, NA, NA, NA))
     r <- wr2(d, patientID = "id", responseVar = "v", responseCategoryVar = "cat")
     expect_match(wr2_metric(r, "Objective Response Rate (CR+PR)"), "25.0%", fixed = TRUE)   # 1/4
-    expect_false(grepl("override ignored", paste(r$notices$content, collapse = " "), fixed = TRUE))
+    expect_false(grepl("override ignored", paste(.native_notice_text(r), collapse = " "), fixed = TRUE))
 })
 
 test_that("WF-4: an all-patients DCR row and an exclusion count beside the categories", {

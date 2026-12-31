@@ -801,17 +801,21 @@ options:
       description:
         R: Choose all pairs or one named pair. One pair is required for the exploratory composite.
     - name: readerPair1
-      title: First reader column name
-      type: String
-      default: ''
+      title: First reader of the pair
+      type: Variable
+      suggested: [nominal, ordinal, continuous]
+      permitted: [factor, numeric]
+      default: null
       description:
-        R: Exact name of the first selected reader column.
+        R: First reader of the selected pair, one of the selected reader columns.
     - name: readerPair2
-      title: Second reader column name
-      type: String
-      default: ''
+      title: Second reader of the pair
+      type: Variable
+      suggested: [nominal, ordinal, continuous]
+      permitted: [factor, numeric]
+      default: null
       description:
-        R: Exact name of the second selected reader column.
+        R: Second reader of the selected pair, one of the selected reader columns.
     - name: readerCaseLimit
       title: Maximum displayed disagreements
       type: Integer
@@ -859,18 +863,13 @@ options:
         R: Module-specific exploratory score sqrt(BA * Cohen's kappa), with BA from the explicitly selected
           reader on the pair/reference common cases. No clinical acceptance thresholds.
     - name: compositeReader
-      title: Accuracy reader column name
-      type: String
-      default: ''
+      title: Reader for balanced accuracy
+      type: Variable
+      suggested: [nominal, ordinal, continuous]
+      permitted: [factor, numeric]
+      default: null
       description:
         R: Which member of the selected pair supplies balanced accuracy for the exploratory score.
-    - name: readerCode
-      title: Reproducible reader R code
-      type: Bool
-      default: false
-      description:
-        R: Display the selected options as an R call using a data frame named your_data.
-
     - name: referenceType
       title: Reference interpretation
       type: List
@@ -971,12 +970,20 @@ options:
       type: Bool
       default: false
     - name: transitionBaseline
-      title: Baseline reader column name (wide input)
-      type: String
-      default: ''
+      title: Baseline reader (wide input)
+      type: Variable
+      suggested: [nominal, ordinal, continuous]
+      permitted: [factor, numeric]
+      default: null
+      description:
+        R: Reader column that supplies the first reading of an ordered category transition.
     - name: transitionComparison
-      title: Comparison reader column name (wide input)
-      type: String
-      default: ''
+      title: Comparison reader (wide input)
+      type: Variable
+      suggested: [nominal, ordinal, continuous]
+      permitted: [factor, numeric]
+      default: null
+      description:
+        R: Reader column that supplies the second reading of an ordered category transition.
 
 ...

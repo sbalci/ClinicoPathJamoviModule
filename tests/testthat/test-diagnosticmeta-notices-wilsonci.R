@@ -38,7 +38,7 @@ run_dm <- function(data, ...) {
 }
 
 notices_text <- function(res) {
-    gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " "))
+    gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " "))
 }
 
 # ==============================================================================
@@ -57,8 +57,8 @@ test_that("Individual study table reports Wilson score CIs matching an independe
                       "spec_ci_lower", "spec_ci_upper") %in% names(tab)))
 
     for (i in seq_len(nrow(d))) {
-        sens_ref <- wilson_ref(d$tp[i], d$tp[i] + d$fn[i]) * 100
-        spec_ref <- wilson_ref(d$tn[i], d$tn[i] + d$fp[i]) * 100
+        sens_ref <- wilson_ref(d$tp[i], d$tp[i] + d$fn[i])
+        spec_ref <- wilson_ref(d$tn[i], d$tn[i] + d$fp[i])
         expect_equal(tab$sens_ci_lower[i], sens_ref[1], tolerance = 1e-8)
         expect_equal(tab$sens_ci_upper[i], sens_ref[2], tolerance = 1e-8)
         expect_equal(tab$spec_ci_lower[i], spec_ref[1], tolerance = 1e-8)
@@ -77,7 +77,7 @@ test_that("Individual study Wilson CIs honour the confidence level option", {
     res90 <- run_dm(d, show_individual_studies = TRUE, confidence_level = 90)
     tab90 <- res90$individualstudies$asDF
 
-    ref90 <- wilson_ref(d$tp[1], d$tp[1] + d$fn[1], conf = 0.90) * 100
+    ref90 <- wilson_ref(d$tp[1], d$tp[1] + d$fn[1], conf = 0.90)
     expect_equal(tab90$sens_ci_lower[1], ref90[1], tolerance = 1e-8)
     expect_equal(tab90$sens_ci_upper[1], ref90[2], tolerance = 1e-8)
 
@@ -88,7 +88,7 @@ test_that("Individual study Wilson CIs honour the confidence level option", {
                     tab95$sens_ci_upper - tab95$sens_ci_lower))
 })
 
-test_that("Wilson CIs remain inside [0, 100] at extreme proportions", {
+test_that("Wilson CIs remain inside [0, 1] at extreme proportions", {
     skip_if_not_installed("mada")
 
     d <- studies_df()
@@ -96,11 +96,11 @@ test_that("Wilson CIs remain inside [0, 100] at extreme proportions", {
     res <- run_dm(d, show_individual_studies = TRUE)
     tab <- res$individualstudies$asDF
 
-    expect_true(all(tab$sens_ci_lower >= 0 & tab$sens_ci_upper <= 100))
-    expect_true(all(tab$spec_ci_lower >= 0 & tab$spec_ci_upper <= 100))
-    # Perfect proportion: upper bound 100, lower bound < 100 (Wilson, not Wald)
-    expect_equal(tab$sens_ci_upper[1], 100, tolerance = 1e-8)
-    expect_lt(tab$sens_ci_lower[1], 100)
+    expect_true(all(tab$sens_ci_lower >= 0 & tab$sens_ci_upper <= 1))
+    expect_true(all(tab$spec_ci_lower >= 0 & tab$spec_ci_upper <= 1))
+    # Perfect proportion: upper bound 1, lower bound < 1 (Wilson, not Wald)
+    expect_equal(tab$sens_ci_upper[1], 1, tolerance = 1e-8)
+    expect_lt(tab$sens_ci_lower[1], 1)
 })
 
 # ==============================================================================
@@ -206,7 +206,7 @@ test_that("notices do not accumulate across run cycles", {
     analysis$run()
     analysis$run()   # second cycle on the same instance
 
-    content <- analysis$results$notices$content
+    content <- .native_notice_text(analysis)
     hits <- gregexpr("Studies excluded", content, fixed = TRUE)[[1]]
     expect_equal(sum(hits > 0), 1)
 })

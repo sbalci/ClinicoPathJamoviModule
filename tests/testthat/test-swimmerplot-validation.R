@@ -433,7 +433,7 @@ test_that("D06-D11 Degenerate conditions, synonyms, and UTF-8 column headers", {
     r_na_rows <- q(swimmerplot(data = df_na_rows, patientID = "id", startTime = "start", endTime = "end",
                                responseVar = "resp"))
     expect_equal(val_summary(r_na_rows$summary$asDF, "Number of Patients"), 1.0)
-    expect_true(grepl("3 of 4 rows were excluded", r_na_rows$notices$content))
+    expect_true(grepl("3 of 4 rows were excluded", .native_notice_text(r_na_rows)))
 
     # D07: Zero follow-up duration (end == start)
     df_zero_dur <- data.frame(
@@ -442,7 +442,7 @@ test_that("D06-D11 Degenerate conditions, synonyms, and UTF-8 column headers", {
     r_zero_dur <- q(swimmerplot(data = df_zero_dur, patientID = "id", startTime = "start", endTime = "end",
                                 responseVar = "resp"))
     expect_equal(val_summary(r_zero_dur$summary$asDF, "Mean Duration"), 0.0)
-    expect_true(grepl("Zero follow-up time", r_zero_dur$notices$content))
+    expect_true(grepl("Zero follow-up time", .native_notice_text(r_zero_dur)))
 
     # D08: Single group in groupVar
     df_single_grp <- data.frame(
@@ -455,7 +455,7 @@ test_that("D06-D11 Degenerate conditions, synonyms, and UTF-8 column headers", {
 
     # D09: Partial input (startTime and endTime NULL)
     r_partial <- q(swimmerplot(data = df_hand, patientID = "id", startTime = NULL, endTime = NULL))
-    expect_true(grepl("Start Time is still empty|Keep going", r_partial$notices$content))
+    expect_true(grepl("Start Time is still empty|Keep going", .native_notice_text(r_partial)))
 
     # D10: Response synonym normalization
     df_syn <- data.frame(
@@ -516,10 +516,10 @@ test_that("E01-E08 High-risk option pairs behave consistently", {
                                  endTime = "end", censorVar = "censor", responseVar = "resp",
                                  censorCoding = "two_event"))
     expect_equal(val_adv(r_censor_12$advancedMetrics$asDF, "median_followup"), 30.0)
-    expect_true(grepl("chosen Censoring coding", r_censor_12$notices$content))
+    expect_true(grepl("chosen Censoring coding", .native_notice_text(r_censor_12)))
     r_censor_12u <- q(swimmerplot(data = df_censor_12, patientID = "id", startTime = "start",
                                   endTime = "end", censorVar = "censor", responseVar = "resp"))
-    expect_true(grepl("Choose the censoring coding", r_censor_12u$notices$content))
+    expect_true(grepl("Choose the censoring coding", .native_notice_text(r_censor_12u)))
 
     # E04: sortOrder duration_desc vs duration_asc
     r_sort_desc <- q(swimmerplot(data = df_hand, patientID = "id", startTime = "start", endTime = "end",
@@ -561,7 +561,7 @@ test_that("E01-E08 High-risk option pairs behave consistently", {
                            milestone2Name = "Assess", milestone2Date = "end",
                            maxMilestones = 1))
     expect_equal(r_mm1$milestoneTable$rowCount, 1)
-    expect_true(grepl("Milestone slots not shown", r_mm1$notices$content))
+    expect_true(grepl("Milestone slots not shown", .native_notice_text(r_mm1)))
 })
 
 test_that("F01-F02 Monte Carlo validation test sanity checks", {

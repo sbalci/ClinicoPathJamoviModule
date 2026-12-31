@@ -167,7 +167,7 @@ test_that("a cohort with no baseline visit is refused with an explanation", {
     diameter = "diameter", isNewLesion = "isNewLesion", baselineTimepoint = 0)
 
   expect_equal(result$targetSumTable$rowCount, 0)
-  notices <- gsub("<[^>]*>", " ", paste(as.character(result$notices$content), collapse = " "))
+  notices <- gsub("<[^>]*>", " ", paste(as.character(.native_notice_text(result)), collapse = " "))
   expect_match(notices, "Baseline Timepoint Not Found")
 })
 
@@ -177,7 +177,7 @@ test_that("a cohort with no baseline visit is refused with an explanation", {
 # ---------------------------------------------------------------------------
 
 wr_notices <- function(result) {
-  gsub("[[:space:]]+", " ", paste(as.character(result$notices$content), collapse = " "))
+  gsub("[[:space:]]+", " ", paste(as.character(.native_notice_text(result)), collapse = " "))
 }
 wr_run <- function(d, ...) {
   args <- utils::modifyList(list(

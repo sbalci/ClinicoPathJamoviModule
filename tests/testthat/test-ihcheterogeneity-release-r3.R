@@ -61,7 +61,7 @@ local({
     tab <- r$spatialanalysistable$asDF
     expect_equal(tab$n_cases, c(3, 5))
     expect_equal(tab$n_cv, c(1, 5))
-    expect_equal(tab$cv_percent[1], 100 * sd(c(20, 35)) / mean(c(20, 35)))
+    expect_equal(tab$cv_percent[1], sd(c(20, 35)) / mean(c(20, 35)))
     expect_match(r$compartmentComparison$notes$cv_counts$note, "A (1/3)", fixed = TRUE)
   })
 

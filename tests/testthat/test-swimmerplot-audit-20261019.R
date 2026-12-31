@@ -9,21 +9,21 @@ test_that("F1: an Ongoing/Completed column is not read as censoring automaticall
                     st = rep(c("Ongoing", "Completed"), 3))
     r <- sa(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "st",
             personTimeAnalysis = TRUE)
-    expect_match(sa_txt(r$notices$content), "Censoring variable not readable", fixed = TRUE)
+    expect_match(sa_txt(.native_notice_text(r)), "Censoring variable not readable", fixed = TRUE)
     expect_equal(NROW(r$plot$state$arrow_data), 0)
     m <- r$advancedMetrics$asDF
     expect_match(m$metric_name[1], "not readable", fixed = TRUE)
     expect_equal(m$metric_value[1], stats::median(d$end))
     # the plain state words are still read as named
     d$st <- rep(c("alive", "dead"), 3)
-    expect_match(sa_txt(sa(data = d, patientID = "id", startTime = "start", endTime = "end",
-                           censorVar = "st")$notices$content), "was read by its words", fixed = TRUE)
+    expect_match(sa_txt(.native_notice_text(sa(data = d, patientID = "id", startTime = "start", endTime = "end",
+                           censorVar = "st"))), "was read by its words", fixed = TRUE)
 })
 
 test_that("F2: a response variable with no values says why ORR and DCR are blank", {
     d <- data.frame(id = sprintf("P%d", 1:4), start = 0, end = 3:6, resp = factor(rep(NA, 4), levels = "CR"))
     r <- sa(data = d, patientID = "id", startTime = "start", endTime = "end", responseVar = "resp")
-    expect_match(sa_txt(r$notices$content), "No patient has a recorded value in the response variable", fixed = TRUE)
+    expect_match(sa_txt(.native_notice_text(r)), "No patient has a recorded value in the response variable", fixed = TRUE)
 })
 
 test_that("F3: a row dropped as invalid does not anchor the relative display", {
@@ -38,7 +38,7 @@ test_that("F4/F5: an unreadable event time is named, in whole sentences", {
                     ev = c("Tox", "Tox", NA, NA), evt = c("3", "abc", NA, NA))
     r <- sa(data = d, patientID = "id", startTime = "start", endTime = "end",
             showEventMarkers = TRUE, eventVar = "ev", eventTimeVar = "evt")
-    nt <- sa_txt(r$notices$content)
+    nt <- sa_txt(.native_notice_text(r))
     expect_match(nt, "1 of 2 event markers are not shown.", fixed = TRUE)
     expect_match(nt, "1 have an event time that could not be read, for example 'abc'.", fixed = TRUE)
     expect_false(grepl("with no event time", nt, fixed = TRUE))

@@ -70,7 +70,7 @@
   pending_pair <- o$readerWorkflow == "ordinal_cutoff" && o$readerFormat == "wide" &&
     o$readerTransitions && (!nzchar(o$transitionBaseline) || !nzchar(o$transitionComparison))
   setting(.("Status"), if (pending_pair)
-    .("Enter both baseline and comparison reader column names to see ordinal transitions.")
+    .("Choose the baseline and comparison readers to see ordinal transitions.")
     else .("Ready"))
   setting(.("Workflow"), switch(o$readerWorkflow, binary = .("Binary reader diagnostics"),
     numeric_cutoff = .("Numeric clinical cutoff"), ordinal_cutoff = .("Ordinal clinical cutoff")))

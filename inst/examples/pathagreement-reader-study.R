@@ -27,7 +27,7 @@ result <- ClinicoPath::pathagreement(reader_study,
   readerAllObservedAgreement = TRUE, readerModalityComparison = TRUE,
   modalityPopulation = "all_observed", readerCluster = "patient_id",
   readerBootstrap = TRUE, bootstrapSamples = 1000, seed = 42,
-  readerTransitions = TRUE, readerCode = TRUE)
+  readerTransitions = TRUE)
 print(result)
 
 # Article microscopy aggregate count fixture: arithmetic only.

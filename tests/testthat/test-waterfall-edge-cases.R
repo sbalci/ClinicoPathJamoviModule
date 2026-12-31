@@ -20,6 +20,7 @@ data(waterfall_large, package = "ClinicoPath")
 # jamovi analyses report problems through result elements, never by throwing an
 # R condition -- throwing would break the GUI. Assert on the rendered text.
 wf_text <- function(result, element = "notices") {
+  if (identical(element, "notices")) return(gsub("[[:space:]]+", " ", .native_notice_text(result)))
   el <- result[[element]]
   if (is.null(el)) return("")
   gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(as.character(el$content), collapse = " ")))

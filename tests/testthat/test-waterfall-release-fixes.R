@@ -3,7 +3,7 @@
 # report. Expected values are computed by hand from the data in each test, not from the module.
 
 wf_run <- function(d, ...) ClinicoPath::waterfall(data = d, ...)
-wf_notices <- function(res) paste(res$notices$content, collapse = " ")
+wf_notices <- function(res) paste(.native_notice_text(res), collapse = " ")
 wf_counts <- function(res) {
   s <- res$summaryTable$asDF
   stats::setNames(s$n, s$category)

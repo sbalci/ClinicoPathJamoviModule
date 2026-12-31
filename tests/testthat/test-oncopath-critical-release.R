@@ -59,7 +59,7 @@ test_that("swimmer refuses the comparison for conflicting patient groups regardl
             # with the whole run (2026-11-07 pre-submission review).
             r <- swimmerplot(d[idx, ], patientID = "id", startTime = "start",
                              endTime = "end", groupVar = "group", responseVar = "resp")
-            expect_match(r$notices$content, "conflicting non-missing group values", fixed = TRUE)
+            expect_match(.native_notice_text(r), "conflicting non-missing group values", fixed = TRUE)
             expect_equal(r$groupComparisonTest$rowCount, 0)
             expect_equal(r$summary$asDF$value[1], count)
             # The group feeds only the response comparison; without one it is

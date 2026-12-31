@@ -489,6 +489,16 @@ plan_module <- function(m, routes, index, reg, ignore = character()) {
     if (compared < 0L || (compared == 0L && release$date < m$minimum_release$date))
       release <- m$minimum_release
   }
+  # library-audit 2026-12-29 OncoPath [LOW] DONE: no version bump without a changelog heading. Same match as
+  #   release.yaml, which publishes "Release x.y.z." when it finds none; four-part versions are not published.
+  news <- file.path(dir, "NEWS.md")
+  if (grepl("^[0-9]+[.][0-9]+[.][0-9]+$", release$version) && file.exists(news)) {
+    headings <- grep("^#+[[:space:]]", readLines(news, warn = FALSE), value = TRUE)
+    esc <- gsub(".", "\\.", release$version, fixed = TRUE)
+    if (!any(grepl(paste0("(^|[^0-9.])", esc, "([^0-9.]|$)"), headings)))
+      errors <- c(errors, sprintf("%s: NEWS.md has no heading for %s -- add \"# %s %s (%s)\" with what changed, then rerun",
+                                  m$name, release$version, pkg, release$version, release$date))
+  }
   description <- list(pkg = pkg, version = release$version, date = release$date,
                       collate = if (desc::desc_has_fields("Collate", file = file.path(dir, "DESCRIPTION")))
                         desc::desc_get_collate(file = file.path(dir, "DESCRIPTION")) else character(),

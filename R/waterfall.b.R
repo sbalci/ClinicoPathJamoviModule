@@ -84,15 +84,15 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .cappedIds = NULL,
 
         # Add a notice to the collection
-        # library-audit 2026-09-22 OncoPath [LOW] REJECTED: a jmvcore::Notice holds one plain-text string
-        #   with no title; these panels are a title plus a paragraph (agreed 2026-10-23). Guide section 13.
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
+        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
-          private$.noticeList <- notice_append(private$.noticeList, type, title, content)
+          private$.noticeList <- c(private$.noticeList,
+                                     list(list(type = type, title = title, content = content)))
         },
 
-        # Render collected notices (shared renderer, R/utils-notices.R)
         .renderNotices = function() {
-          self$results$notices$setContent(notice_panel_html(self, private$.noticeList))
+          .renderNativeNotices(self, private$.noticeList)
         },
 
         # Calculate statistical power for response rates
@@ -1943,9 +1943,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           )
         }))
         pt_by_category$response_cat <- factor(pt_by_category$response_cat, levels = c("CR", "PR", "SD", "PD"))
-        pt_by_category$pct_patients <- pt_by_category$patients / total_patients * 100
+        pt_by_category$pct_patients <- pt_by_category$patients / total_patients
         pt_by_category$pct_time <- if (total_person_time > 0)
-          pt_by_category$person_time / total_person_time * 100 else 0
+          pt_by_category$person_time / total_person_time else 0
 
         response_rate <- if (total_person_time > 0) total_response_time / total_person_time * 100 else NA_real_
 
@@ -2096,12 +2096,6 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           return(FALSE)
         }
 
-        # Clear welcome messages if validation passed
-        if (!isTRUE(self$options$enableGuidedMode)) {
-          self$results$todo2$setVisible(FALSE)
-          self$results$todo2$setContent("")
-        }
-
         return(TRUE)
       },
 
@@ -2154,12 +2148,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         validation_messages <- attr(validated_data, "validation_messages")
         data_valid_flag <- isTRUE(attr(validated_data, "data_valid"))
 
-        # FATAL validation: keep the rich HTML guidance in todo2 (it survives
-        # because the reject below aborts before anything hides it again).
-        if (length(validation_messages) > 0 && !data_valid_flag &&
-            !isTRUE(self$options$enableGuidedMode)) {
-          self$results$todo2$setVisible(TRUE)
-          self$results$todo2$setContent(paste(validation_messages, collapse = ""))
+        # Fatal: jamovi's error banner shows the message, so the welcome panel goes.
+        if (!data_valid_flag && !isTRUE(self$options$enableGuidedMode)) {
           self$results$todo$setVisible(FALSE)
         }
 
@@ -2183,10 +2173,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           return(NULL)
         }
 
-        # NON-FATAL validation warnings go to the always-rendered notices panel.
-        # They used to be written to todo2 and then wiped three statements later
-        # whenever validation passed, so the user never saw them (missing
-        # response counts, >200% growth, negative time values, ...).
+        # Non-fatal validation warnings are raised as a notice.
         if (length(validation_messages) > 0) {
           plain <- gsub("<br>", " ", paste(validation_messages, collapse = " "), fixed = TRUE)
           # Strip known tags only: messages quote "<-100%" and ">200%" as text, and
@@ -2213,8 +2200,6 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Clear todo messages for successful validation
         if (!isTRUE(self$options$enableGuidedMode)) {
           self$results$todo$setVisible(FALSE)
-          self$results$todo2$setVisible(FALSE)
-          self$results$todo2$setContent("")
         }
 
         # Process data
@@ -2770,9 +2755,10 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               pt$addRow(rowKey = i, values = private$.tableValues(list(
                 category = cat_i,
                 patients = by_cat$patients[i],
-                patient_pct = sprintf("%.1f%%", by_cat$pct_patients[i]),
+                # library-audit 2026-12-29 OncoPath [LOW] DONE: numbers in `format: pc` columns, not text
+                patient_pct = by_cat$pct_patients[i],
                 person_time = private$.timeText(by_cat$person_time[i]),
-                time_pct = sprintf("%.1f%%", by_cat$pct_time[i]),
+                time_pct = by_cat$pct_time[i],
                 median_time = if (is_responder_cat) private$.timeText(by_cat$median_time_to_response[i]) else "",
                 median_duration = if (is_responder_cat) {
                   # "not reached" only when it is estimable (>= 2 measured responders)
@@ -2785,9 +2771,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             pt$addRow(rowKey = nrow(by_cat) + 1, values = private$.tableValues(list(
               category = .("Total"),
               patients = person_time_metrics$summary$total_patients,
-              patient_pct = if (person_time_metrics$summary$total_patients > 0) "100.0%" else "0.0%",
+              patient_pct = if (person_time_metrics$summary$total_patients > 0) 1 else 0,
               person_time = private$.timeText(person_time_metrics$summary$total_person_time),
-              time_pct = if (person_time_metrics$summary$total_person_time > 0) "100.0%" else "0.0%",
+              time_pct = if (person_time_metrics$summary$total_person_time > 0) 1 else 0,
               median_time = "",
               median_duration = ""
             )))
@@ -3984,16 +3970,16 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         ecm <- self$results$enhancedClinicalMetrics
         orr_values <- list(
           metric = .("Objective Response Rate (ORR)"),
-          value = if (is.na(metrics$ORR)) .("not estimable") else sprintf("%.1f%%", metrics$ORR),
-          ci_lower = round(orr_ci[1] * 100, 1),
-          ci_upper = round(orr_ci[2] * 100, 1),
+          value = n_responders / n_total,
+          ci_lower = orr_ci[1],
+          ci_upper = orr_ci[2],
           interpretation = private$.interpretORR(metrics$ORR, n_responders, n_total)
         )
         dcr_values <- list(
           metric = .("Disease Control Rate (DCR)"),
-          value = if (is.na(metrics$DCR)) .("not estimable") else sprintf("%.1f%%", metrics$DCR),
-          ci_lower = round(dcr_ci[1] * 100, 1),
-          ci_upper = round(dcr_ci[2] * 100, 1),
+          value = n_dcr / n_total,
+          ci_lower = dcr_ci[1],
+          ci_upper = dcr_ci[2],
           interpretation = private$.interpretDCR(metrics$DCR, n_dcr, n_total)
         )
         if (1 %in% ecm$rowKeys) ecm$setRow(rowKey = 1, values = private$.tableValues(orr_values))
@@ -4011,7 +3997,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           self$results$copyReadyReport$setContent(paste0(
             "<div style='background-color: rgba(33, 166, 255, 0.07); padding: 15px; border: 1px solid #0369a1; border-radius: 5px; margin: 10px 0; color: inherit;'>",
             "<h4 style='color: inherit; margin-top: 0;'>", .("Copy-Ready Report Sentences"), "</h4>",
-            "<p>", .("No evaluable patients: response rates cannot be reported. See the Important Information panel for why patients were not evaluable."), "</p>",
+            "<p>", .("No evaluable patients: response rates cannot be reported. The notices above say why patients were not evaluable."), "</p>",
             "</div>"))
           return()
         }
@@ -4192,39 +4178,28 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_patients = dplyr::n(),
             n_responders = sum(recist_category %in% c("CR", "PR"), na.rm = TRUE),
             n_dcr = sum(recist_category %in% c("CR", "PR", "SD"), na.rm = TRUE),
-            orr = (n_responders / n_patients) * 100,
-            dcr = (n_dcr / n_patients) * 100,
+            orr = n_responders / n_patients,
+            dcr = n_dcr / n_patients,
             .groups = "drop"
           )
 
         # Calculate confidence intervals for each group
-        group_stats <- group_stats %>%
-          dplyr::rowwise() %>%
-          dplyr::mutate(
-            orr_ci = if (n_patients > 0) {
-              ci <- tryCatch({
-                binom.test(n_responders, n_patients)$conf.int
-              }, error = function(e) c(NA, NA))
-              sprintf("%.1f-%.1f%%", ci[1] * 100, ci[2] * 100)
-            } else "---",
-            dcr_ci = if (n_patients > 0) {
-              ci <- tryCatch({
-                binom.test(n_dcr, n_patients)$conf.int
-              }, error = function(e) c(NA, NA))
-              sprintf("%.1f-%.1f%%", ci[1] * 100, ci[2] * 100)
-            } else "---"
-          ) %>%
-          dplyr::ungroup()
+        exact_ci <- function(k, n) tryCatch(stats::binom.test(k, n)$conf.int,
+                                            error = function(e) c(NA_real_, NA_real_))
 
         # Populate group comparison table
         for (i in seq_len(nrow(group_stats))) {
+          orr_ci <- exact_ci(group_stats$n_responders[i], group_stats$n_patients[i])
+          dcr_ci <- exact_ci(group_stats$n_dcr[i], group_stats$n_patients[i])
           self$results$groupComparisonTable$addRow(rowKey = i, values = private$.tableValues(list(
             group = .rocLabel(group_stats$patient_group[i], note = FALSE),
             n_patients = group_stats$n_patients[i],
-            orr = round(group_stats$orr[i], 1),
-            orr_ci = group_stats$orr_ci[i],
-            dcr = round(group_stats$dcr[i], 1),
-            dcr_ci = group_stats$dcr_ci[i]
+            orr = group_stats$orr[i],
+            orr_ci_lower = orr_ci[1],
+            orr_ci_upper = orr_ci[2],
+            dcr = group_stats$dcr[i],
+            dcr_ci_lower = dcr_ci[1],
+            dcr_ci_upper = dcr_ci[2]
           )))
         }
         self$results$groupComparisonTable$setNote("denom",

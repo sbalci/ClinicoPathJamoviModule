@@ -30,7 +30,7 @@ testthat::test_dir("tests/testthat", filter = "^waterfall($|-)")
 | `test-waterfall-large-patient-ids.R` | Exact grouping of numeric patient IDs beyond 15 digits (avoiding `as.character()` scientific-notation collisions). |
 | `test-waterfall-recist-validation.R` | Adapted RECIST v1.1 percentage cut-points (`-100%`, `-30%`, `+20%`), floating-point boundary tolerances, and the >= 5 mm absolute increase rule. |
 | `test-waterfall-validation.R` | Input data validation, duplicate `time = 0` rejection, negative time warnings, and percentage scale diagnostics. |
-| `test-waterfall-audit-fixes.R` | Audit regressions for plot state payloads, theme-safe HTML notices, and fixed-row `.init()` table skeletons. |
+| `test-waterfall-audit-fixes.R` | Audit regressions for plot state payloads, notices, and fixed-row `.init()` table skeletons. |
 | `test-waterfall-check-fixes.R` | Schema wiring and option validation checks. |
 | `test-waterfall-i18n-checks.R` | Internationalization catalog and `.()` wrapper checks. |
 | `test-waterfall-jamovify.R` | `jmvcore` helper migration and `toNumeric` safety checks. |

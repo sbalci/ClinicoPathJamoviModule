@@ -7,6 +7,6 @@ test_that("diagnostic marginal tests and fixed-effect uncertainty are described 
   expect_false(grepl("no better than chance", notes, fixed = TRUE))
   expect_false(grepl("narrower than", notes, fixed = TRUE))
   expect_match(notes, "non-significant heterogeneity test does not establish", fixed = TRUE)
-  expect_false(grepl("narrower than", x$notices$content, fixed = TRUE))
-  expect_match(x$notices$content, "not merely because a heterogeneity test is non-significant", fixed = TRUE)
+  expect_false(grepl("narrower than", .native_notice_text(x), fixed = TRUE))
+  expect_match(.native_notice_text(x), "not merely because a heterogeneity test is non-significant", fixed = TRUE)
 })

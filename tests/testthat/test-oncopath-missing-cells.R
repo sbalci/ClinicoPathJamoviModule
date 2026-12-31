@@ -37,7 +37,7 @@ engine_run <- function(fn, data, ...) {
   analysis
 }
 
-notice_text <- function(analysis) paste(analysis$results$notices$content, collapse = " ")
+notice_text <- function(analysis) paste(.native_notice_text(analysis), collapse = " ")
 
 dm_counts <- list(study = "study", true_positives = "true_positives", false_positives = "false_positives",
                   false_negatives = "false_negatives", true_negatives = "true_negatives")

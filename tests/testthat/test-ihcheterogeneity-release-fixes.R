@@ -164,7 +164,7 @@ test_that("the gate counts cases with a reference value, not rows (I06, I07, I08
 test_that("the small-sample notice and Study Design line count usable cases (I07, I08)", {
     d <- clean(20); d$whole[-(1:7)] <- NA                 # 7 usable cases in 20 rows
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
-    expect_match(txt(res$notices$content), "7 cases", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "7 cases", fixed = TRUE)
     expect_match(txt(res$interpretation$content), "7 cases", fixed = TRUE)
     # the correlations and the bias test use the same 7 cases
     bt <- res$samplingbiastable$asDF
@@ -369,8 +369,8 @@ test_that("a constant reference is named and never shown as NaN (I28)", {
     df <- res$reproducibilitytable$asDF
     expect_false(any(is.nan(df$value)))
     expect_true(any(grepl("absolute agreement", df$metric)))
-    expect_match(txt(c(res$notices$content, res$interpretation$content)), "whole", fixed = TRUE)
-    expect_match(txt(res$notices$content), "constant", ignore.case = TRUE)
+    expect_match(txt(c(.native_notice_text(res), res$interpretation$content)), "whole", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "constant", ignore.case = TRUE)
 })
 
 # ── K. Closed-form mean squares (I32) ─────────────────────────────────────────
@@ -623,7 +623,7 @@ test_that("the biopsy plot draws a reference-design state saved without ref_labe
     expect_true(an$.__enclos_env__$private$.biopsyplot(an$results$biopsyplot, ggtheme = ggplot2::theme_grey(), theme = list()))
 
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", biopsies = "b1")
-    expect_match(txt(res$notices$content), "selected more than once", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "selected more than once", fixed = TRUE)
     icc <- res$reproducibilitytable$asDF
     expect_equal(icc$value[grepl("absolute agreement", icc$metric)],
                  psych::ICC(as.matrix(d[, c("whole", "b1", "b2")]), lmer = FALSE)$results$ICC[2], tolerance = 1e-8)
@@ -652,7 +652,7 @@ test_that("regions measured in different cases give 'not estimable', never a sil
     expect_true(is.na(row$value))
     expect_match(row$interpretation, "Not estimable", fixed = TRUE)
     expect_match(note_text(res$reproducibilitytable), "Only 3 cases have every measurement", fixed = TRUE)
-    expect_match(txt(res$notices$content), "ICC not estimable", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "ICC not estimable", fixed = TRUE)
     expect_false(grepl("The ICC(2,1) was", txt(res$report_sentences$content), fixed = TRUE))
 })
 
@@ -816,7 +816,7 @@ test_that("the reference selected again as a region is analysed once, as the ref
     d <- clean(30)
     both <- ihc(d, wholesection = "whole", biopsy1 = "whole", biopsy2 = "b1")
     only <- ihc(d, wholesection = "whole", biopsy1 = "b1")
-    expect_match(txt(both$notices$content), "analyzed as the reference only", fixed = TRUE)
+    expect_match(txt(.native_notice_text(both)), "analyzed as the reference only", fixed = TRUE)
     expect_equal(both$reproducibilitytable$asDF, only$reproducibilitytable$asDF)
 })
 
@@ -959,7 +959,7 @@ test_that("a reference name with braces reaches the error message intact (FC10)"
 test_that("Statistical Interpretation states this run's variance shares, and nothing when they are not estimable (FC12)", {
     res <- ihc(margin_data(), wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2",
                generate_recommendations = TRUE, variance_components = TRUE)
-    pc <- res$variancetable$asDF$percentage
+    pc <- 100 * res$variancetable$asDF$percentage
     expect_match(txt(res$interpretation$content), sprintf(
         "Of the total variance, %.0f%% lies between cases, %.0f%% within cases (sampling and scoring error) and %.0f%% between measurement methods",
         pc[1], pc[2], pc[3]), fixed = TRUE)
@@ -1007,7 +1007,7 @@ test_that("Methods describe only the tests that ran; the small-sample message ap
     expect_match(methods, "Fisher z", fixed = TRUE)
     small <- ihc(data.frame(whole = c(10, 20, 30, 40, 50, 60), b1 = c(11, 19, 32, 41, 48, 62), b2 = c(9, 22, 29, 38, 51, 59)),
                  wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
-    expect_match(txt(small$notices$content), "Small sample", fixed = TRUE)
+    expect_match(txt(.native_notice_text(small)), "Small sample", fixed = TRUE)
     expect_false(grepl("Small sample size", txt(small$interpretation$content), fixed = TRUE))
 })
 
@@ -1037,14 +1037,14 @@ test_that("each limit of agreement carries the Bland & Altman (1999) 95% CI", {
 test_that("data-quality checks are notices, not a box inside the interpretation", {
     d <- clean(); d$b1[1] <- -5
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
-    expect_match(txt(res$notices$content), "Data quality Negative values detected", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "Data quality: Negative values detected", fixed = TRUE)
     expect_false(grepl("Data Quality Warnings|Negative values", txt(res$interpretation$content)))
 })
 
 test_that("a material difference is also a strong warning, listed before warnings and info", {
     d <- rbind(opposite_bias(), data.frame(whole = NA, b1 = 1, b2 = 2))   # one row dropped -> INFO notice first
-    notes <- txt(ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")$notices$content)
-    expect_match(notes, "Material systematic difference Region(s) 'b1', 'b2' are offset from the reference", fixed = TRUE)
+    notes <- txt(.native_notice_text(ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")))
+    expect_match(notes, "Material systematic difference: Region(s) 'b1', 'b2' are offset from the reference", fixed = TRUE)
     expect_lt(regexpr("Material systematic difference", notes, fixed = TRUE),
               regexpr("Cases not analyzed", notes, fixed = TRUE))
 })
@@ -1053,7 +1053,7 @@ test_that("a hidden variability plot is explained", {
     d <- data.frame(whole = rep(0, 12), b1 = rep(0, 12), b2 = rep(0, 12))
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
     expect_false(res$variabilityplot$visible)
-    expect_match(txt(res$notices$content), "Variability plot not drawn", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "Variability plot not drawn", fixed = TRUE)
 })
 
 test_that("the moderate verdict and its relaxed band are labelled a heuristic", {

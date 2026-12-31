@@ -95,12 +95,12 @@ test_that("percentages keep the digits that decide their band", {
 
 test_that("zero-FP notice claims no unbounded LR+ when some studies have false positives", {
   d <- ps_twenty(); d$fp <- 0; d$fp[c(1, 5, 9, 13)] <- 3
-  txt <- ps_text(ps_run(d)$results$notices$content)
+  txt <- ps_text(.native_notice_text(ps_run(d)))
   expect_match(txt, "Specificity set by the continuity correction", fixed = TRUE)
   expect_no_match(txt, "no upper limit", fixed = TRUE)
   # with no false positive anywhere the clause is true and stays
   d$fp <- 0
-  txt0 <- ps_text(ps_run(d)$results$notices$content)
+  txt0 <- ps_text(.native_notice_text(ps_run(d)))
   expect_match(txt0, "LR+ would have no upper limit the data can set", fixed = TRUE)
 })
 

@@ -54,7 +54,7 @@ result <- pathagreement(
   clinicalCutoff = "50", positiveRule = "ge", nearCutoffWidth = "5",
   readerPopulation = "both", readerCaseLimit = 12,
   readerBootstrap = TRUE, bootstrapSamples = 1000, seed = 42,
-  readerConfidence = .95, readerCode = TRUE)
+  readerConfidence = .95)
 result$readerDataSummary$asDF
 result$readerAccuracyTable$asDF[c("reader", "population", "n", "tp", "fn", "tn", "fp", "metric", "estimate", "status")]
 ```

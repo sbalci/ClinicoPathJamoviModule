@@ -36,7 +36,7 @@ test_that("one offset region names only itself, not the regions that agree (R24)
     expect_match(b$clinical_impact[1], "ruled out", fixed = TRUE)
     expect_match(b$clinical_impact[2], "shown to exceed", fixed = TRUE)
     expect_match(b$clinical_impact[3], "shown to exceed", fixed = TRUE)
-    notice <- txt(res$notices$content)
+    notice <- txt(.native_notice_text(res))
     expect_match(notice, "Region 'C' differs systematically from every other region", fixed = TRUE)
     expect_false(grepl("'A'", notice, fixed = TRUE))
     interp <- txt(res$interpretation$content)
@@ -45,7 +45,7 @@ test_that("one offset region names only itself, not the regions that agree (R24)
     expect_match(txt(res$summary$content), "region 'C' differs systematically from the other regions", fixed = TRUE)
     # two regions: the pair is named, neither slot is the culprit
     two <- ihc(one_offset(), biopsy1 = "A", biopsy2 = "C")
-    expect_match(txt(two$notices$content), "Regions differ systematically by more than the 5% margin ('C' vs 'A')", fixed = TRUE)
+    expect_match(txt(.native_notice_text(two)), "Regions differ systematically by more than the 5% margin ('C' vs 'A')", fixed = TRUE)
 })
 
 
@@ -65,12 +65,12 @@ test_that("the default output states the scope and points only at visible panels
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1")
     expect_match(notes_of(res$reproducibilitytable), "not an assay or external validation", fixed = TRUE)
     expect_match(notes_of(res$reproducibilitytable), "Each row must be a different patient.", fixed = TRUE)
-    notice <- txt(res$notices$content)
+    notice <- txt(.native_notice_text(res))
     expect_match(notice, "Material systematic difference", fixed = TRUE)
     expect_false(grepl("see the Clinical Assessment", notice, ignore.case = TRUE))
     expect_match(notice, "Tick Clinical interpretation under Output Options", fixed = TRUE)
     # with the panel on, the pointer leads to it
-    expect_match(txt(ihc(d, wholesection = "whole", biopsy1 = "b1", showInterpretation = TRUE)$notices$content),
+    expect_match(txt(.native_notice_text(ihc(d, wholesection = "whole", biopsy1 = "b1", showInterpretation = TRUE))),
                  "See the Clinical Assessment.", fixed = TRUE)
 })
 
@@ -95,7 +95,7 @@ test_that("with one comparison the sentences quote the interval the rule used (R
 test_that("a bimodal marker raises no outlier warning (R28)", {
     set.seed(28); n <- 30; er <- c(runif(24, 75, 98), runif(6, 0, 3))
     d <- data.frame(whole = er, b1 = pmax(0, er + rnorm(n, 0, 2)), b2 = pmax(0, er + rnorm(n, 0, 2)))
-    expect_false(grepl("outlier", txt(ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")$notices$content),
+    expect_false(grepl("outlier", txt(.native_notice_text(ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2"))),
                        ignore.case = TRUE))
 })
 
@@ -212,7 +212,7 @@ test_that("the ICCs state the complete cases they rest on (R36)", {
     d$b3[1:6] <- w[1:6] + rnorm(6, 0, 2)
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", biopsy3 = "b3", showReportSentences = TRUE)
     expect_match(notes_of(res$reproducibilitytable), "The ICCs use the 6 cases with every measurement; 24 case(s)", fixed = TRUE)
-    expect_match(txt(res$notices$content), "The ICCs rest on only 6 cases with every measurement (of 30 analyzed)", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "The ICCs rest on only 6 cases with every measurement (of 30 analyzed)", fixed = TRUE)
     expect_match(txt(res$report_sentences$content), "The ICC was computed on the 6 cases with every measurement.", fixed = TRUE)
 })
 
@@ -254,7 +254,7 @@ test_that("variance components give the reason that applies when no region reach
 
 test_that("the sampling strategy is visible with the default outputs (R41)", {
     set.seed(41); w <- runif(20, 20, 80); d <- data.frame(whole = w, b1 = w + rnorm(20))
-    note <- function(s) txt(ihc(d, wholesection = "whole", biopsy1 = "b1", sampling_strategy = s)$notices$content)
+    note <- function(s) txt(.native_notice_text(ihc(d, wholesection = "whole", biopsy1 = "b1", sampling_strategy = s)))
     expect_match(note("systematic"), "Sampling strategy recorded as systematic", fixed = TRUE)
     expect_match(note("random"), "Sampling strategy recorded as random", fixed = TRUE)
     expect_false(grepl("Sampling strategy", note("unknown"), fixed = TRUE))
@@ -264,7 +264,7 @@ test_that("the sampling strategy is visible with the default outputs (R41)", {
 test_that("recommendations requested without the panel that shows them say so (R42)", {
     set.seed(42); w <- runif(20, 20, 80); d <- data.frame(whole = w, b1 = w + rnorm(20))
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", generate_recommendations = TRUE)
-    expect_match(txt(res$notices$content), "tick Clinical interpretation under Output Options to see them", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "tick Clinical interpretation under Output Options to see them", fixed = TRUE)
     path <- testthat::test_path("..", "..", "jamovi", "ihcheterogeneity.a.yaml")
     skip_if_not(file.exists(path), "jamovi yaml not available in the installed test context")
     opts <- yaml::read_yaml(path)$options
@@ -327,10 +327,10 @@ test_that("one region is named only when the pattern implicates it alone (R24 cu
     d4 <- data.frame(A = t0 + rnorm(n), B = t0 + rnorm(n), C = t0 + rnorm(n), D = t0 + 5 + rnorm(n))
     r4 <- ihc(d4, biopsy1 = "A", biopsy2 = "B", biopsy3 = "C", biopsy4 = "D")
     expect_equal(nrow(r4$samplingbiastable$asDF), 6)
-    expect_match(txt(r4$notices$content), "Region 'D' differs systematically from every other region", fixed = TRUE)
+    expect_match(txt(.native_notice_text(r4)), "Region 'D' differs systematically from every other region", fixed = TRUE)
     # two regions offset in opposite directions: no single region is to blame
     opp <- data.frame(A = t0 + 4 + rnorm(n), B = t0 + rnorm(n), C = t0 - 4 + rnorm(n))
     ro <- ihc(opp, biopsy1 = "A", biopsy2 = "B", biopsy3 = "C")
-    expect_match(txt(ro$notices$content), "Regions differ systematically by more than the 5% margin (", fixed = TRUE)
-    expect_false(grepl("differs systematically from every other region", txt(ro$notices$content), fixed = TRUE))
+    expect_match(txt(.native_notice_text(ro)), "Regions differ systematically by more than the 5% margin (", fixed = TRUE)
+    expect_false(grepl("differs systematically from every other region", txt(.native_notice_text(ro)), fixed = TRUE))
 })

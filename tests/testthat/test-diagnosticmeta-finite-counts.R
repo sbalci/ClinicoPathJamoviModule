@@ -30,6 +30,6 @@ test_that("NaN diagnostic counts follow the disclosed missing-study path", {
   result <- diagnosticmeta(d, study = "study", true_positives = "tp",
                            false_negatives = "fn", false_positives = "fp",
                            true_negatives = "tn")
-  expect_match(result$notices$content, "1 of 6 studies were excluded", fixed = TRUE)
+  expect_match(.native_notice_text(result), "1 of 6 studies were excluded", fixed = TRUE)
   expect_true(all(is.finite(result$bivariateresults$asDF$estimate)))
 })

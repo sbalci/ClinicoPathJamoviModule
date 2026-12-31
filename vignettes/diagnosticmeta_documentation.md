@@ -20,15 +20,15 @@ Three things to know before reading the table:
 | `false_positives` | UI Control `false_positives` | `self$options$false_positives` | Every table and plot (one cell of the 2x2 every model is fitted to) |
 | `false_negatives` | UI Control `false_negatives` | `self$options$false_negatives` | Every table and plot (one cell of the 2x2 every model is fitted to) |
 | `true_negatives` | UI Control `true_negatives` | `self$options$true_negatives` | Every table and plot (one cell of the 2x2 every model is fitted to) |
-| `covariate` | UI Control `covariate` | `self$options$covariate` | `metaregression` (also half of that table's `visible:` expression); exclusions disclosed in `notices` |
+| `covariate` | UI Control `covariate` | `self$options$covariate` | `metaregression` (also half of that table's `visible:` expression); exclusions disclosed in notices |
 | `bivariate_analysis` | UI Control `bivariate_analysis` | `self$options$bivariate_analysis` | `bivariateresults`; also `summary` (chooses `.generateSummary()` vs `.generateBasicSummary()`) and the pooled point on `forestplot` / `srocplot` |
 | `hsroc_analysis` | UI Control `hsroc_analysis` | `self$options$hsroc_analysis` | `hsrocresults` |
-| `meta_regression` | UI Control `meta_regression` | `self$options$meta_regression` | `metaregression`; `notices` when no covariate is set |
+| `meta_regression` | UI Control `meta_regression` | `self$options$meta_regression` | `metaregression`; a notice when no covariate is set |
 | `heterogeneity_analysis` | UI Control `heterogeneity_analysis` | `self$options$heterogeneity_analysis` | `heterogeneity` |
 | `publication_bias` | UI Control `publication_bias` | `self$options$publication_bias` | `publicationbias` (row scaffolded in `.init()`); also gates `funnelplot` in both `.run()` and its `visible:` expression |
 | `confidence_level` | UI Control `confidence_level` | `self$options$confidence_level` | CI columns of `bivariateresults`, `hsrocresults` and `individualstudies`; confidence/prediction regions on `srocplot`; intervals on `forestplot`; `summary` text |
-| `method` | UI Control `method` | `self$options$method` | `bivariateresults`, `hsrocresults`, `heterogeneity`, `metaregression`; method name and fixed-effect caveats in `notices` and table notes |
-| `zero_cell_correction` | UI Control `zero_cell_correction` | `self$options$zero_cell_correction` | Every model table and plot (the corrected counts); the correction is disclosed in `notices` |
+| `method` | UI Control `method` | `self$options$method` | `bivariateresults`, `hsrocresults`, `heterogeneity`, `metaregression`; method name and fixed-effect caveats in notices and table notes |
+| `zero_cell_correction` | UI Control `zero_cell_correction` | `self$options$zero_cell_correction` | Every model table and plot (the corrected counts); the correction is disclosed in notices |
 | `forest_plot` | UI Control `forest_plot` | `self$options$forest_plot` | `forestplot` Image (`renderFun: .forestplot`); also gates `forestplot_explanation` visibility |
 | `sroc_plot` | UI Control `sroc_plot` | `self$options$sroc_plot` | `srocplot` Image (`renderFun: .srocplot`); also gates `srocplot_explanation` visibility |
 | `funnel_plot` | UI Control `funnel_plot` | `self$options$funnel_plot` | `funnelplot` Image (`renderFun: .funnelplot`); also gates `funnelplot_explanation` visibility |

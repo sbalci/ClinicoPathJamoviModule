@@ -5,7 +5,7 @@ stage: 0
 compilerMode: tame
 children:
   - type: VariableSupplier
-    persistentItems: false
+    persistentItems: true
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
@@ -78,143 +78,50 @@ children:
             maxItemCount: 1
             isTarget: true
             enable: (readerFormat:long && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: First Reader of the Pair
+        children:
+          - type: VariablesListBox
+            name: readerPair1
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:wide && readerPairs:selected && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: Second Reader of the Pair
+        children:
+          - type: VariablesListBox
+            name: readerPair2
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:wide && readerPairs:selected && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: Reader for Balanced Accuracy
+        children:
+          - type: VariablesListBox
+            name: compositeReader
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:wide && showKappaBalanced && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: Baseline Reader (transitions)
+        children:
+          - type: VariablesListBox
+            name: transitionBaseline
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerTransitions && readerFormat:wide && readerWorkflow:ordinal_cutoff)
+      - type: TargetLayoutBox
+        label: Comparison Reader (transitions)
+        children:
+          - type: VariablesListBox
+            name: transitionComparison
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerTransitions && readerFormat:wide && readerWorkflow:ordinal_cutoff)
   - type: ComboBox
     name: readerWorkflow
   - type: CollapseBox
-    label: Reference Interpretation and Reader Study Design
-    collapsed: true
-    children:
-    - type: ComboBox
-      name: readerFormat
-      enable: (!readerWorkflow:off)
-    - type: ComboBox
-      name: referenceType
-    - type: TextBox
-      name: referenceDescription
-      format: string
-    - type: TextBox
-      name: targetDefinition
-      format: string
-    - type: TextBox
-      name: baselineModality
-      format: string
-      enable: (readerFormat:long && !readerWorkflow:off)
-    - type: TextBox
-      name: comparisonModality
-      format: string
-      enable: (readerFormat:long && !readerWorkflow:off)
-    - type: CheckBox
-      name: readerNondiagnostic
-      enable: (!readerWorkflow:off)
-    - type: CheckBox
-      name: readerAllObservedAgreement
-      enable: (readerNondiagnostic || readerFormat:long)
-    - type: CheckBox
-      name: readerModalityComparison
-      enable: (readerFormat:long && !readerWorkflow:off)
-    - type: CheckBox
-      name: readerTransitions
-      enable: (readerWorkflow:ordinal_cutoff)
-    - type: TextBox
-      name: readerNondiagnosticLevel
-      format: string
-      enable: (readerNondiagnostic)
-    - type: ComboBox
-      name: modalityPopulation
-      enable: (readerFormat:long && readerModalityComparison)
-    - type: TextBox
-      name: transitionBaseline
-      format: string
-      enable: (readerTransitions && readerFormat:wide)
-    - type: TextBox
-      name: transitionComparison
-      format: string
-      enable: (readerTransitions && readerFormat:wide)
-  - type: CollapseBox
-    label: Reader Accuracy and Cutoff Agreement
-    collapsed: true
-    children:
-    - type: LayoutBox
-      margin: large
-      children:
-      - type: TextBox
-        name: readerPositive
-        enable: (readerWorkflow:binary)
-        format: string
-      - type: TextBox
-        name: readerNegative
-        enable: (readerWorkflow:binary)
-        format: string
-      - type: CheckBox
-        name: referenceAccuracy
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: TextBox
-        name: referencePositive
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-        format: string
-      - type: TextBox
-        name: referenceNegative
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-        format: string
-      - type: ComboBox
-        name: readerPopulation
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: TextBox
-        name: clinicalCutoff
-        enable: (readerWorkflow:numeric_cutoff)
-        format: string
-      - type: ComboBox
-        name: positiveRule
-        enable: (readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: TextBox
-        name: nearCutoffWidth
-        enable: (readerFormat:wide && readerWorkflow:numeric_cutoff)
-        format: string
-      - type: TextBox
-        name: ordinalCutoff
-        enable: (readerWorkflow:ordinal_cutoff)
-        format: string
-      - type: TextBox
-        name: nearCutoffLevels
-        enable: (readerFormat:wide && readerWorkflow:ordinal_cutoff)
-        format: string
-      - type: ComboBox
-        name: readerPairs
-        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
-      - type: TextBox
-        name: readerPair1
-        enable: (readerFormat:wide && readerPairs:selected)
-        format: string
-      - type: TextBox
-        name: readerPair2
-        enable: (readerFormat:wide && readerPairs:selected)
-        format: string
-      - type: TextBox
-        name: readerCaseLimit
-        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
-        format: number
-      - type: CheckBox
-        name: readerIntervals
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: CheckBox
-        name: readerBootstrap
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: TextBox
-        name: readerConfidence
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-        format: number
-      - type: CheckBox
-        name: showKappaBalanced
-        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
-      - type: TextBox
-        name: compositeReader
-        enable: (readerFormat:wide && showKappaBalanced)
-        format: string
-      - type: CheckBox
-        name: readerCode
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-  - type: CollapseBox
-    label: 'Step 1: Core Agreement Analysis'
+    label: Core Agreement Analysis
     collapsed: false
     children:
       - type: LayoutBox
@@ -249,7 +156,7 @@ children:
             enable: (readerWorkflow:off)
             label: Conger's exact kappa (rater-specific marginals)
   - type: CollapseBox
-    label: 'Step 2: Clinical Output and Interpretation'
+    label: Clinical Output and Interpretation
     collapsed: false
     children:
       - type: LayoutBox
@@ -287,7 +194,7 @@ children:
             label: Weighted kappa guide
             enable: (readerWorkflow:off && (!wght:unweighted))
   - type: CollapseBox
-    label: 'Step 3: Visualization (optional)'
+    label: Agreement Heatmap
     collapsed: true
     children:
       - type: LayoutBox
@@ -308,7 +215,7 @@ children:
             label: Color theme
             enable: (readerWorkflow:off && (heatmap))
   - type: CollapseBox
-    label: 'Advanced: Consensus Analysis'
+    label: Consensus Analysis
     collapsed: true
     children:
       - type: LayoutBox
@@ -331,7 +238,7 @@ children:
             label: Case-by-case consensus results
             enable: (readerWorkflow:off && (consensus))
   - type: CollapseBox
-    label: 'Advanced: Statistical Methods (Krippendorff, ICC, Gwet, etc.)'
+    label: 'Other Agreement Coefficients (Krippendorff, ICC, Gwet, PABAK)'
     collapsed: true
     children:
       - type: LayoutBox
@@ -383,7 +290,7 @@ children:
             label: Interval method
             enable: (readerWorkflow:off && (bootstrap || agreementStabilityAnalysis))
   - type: CollapseBox
-    label: 'Advanced: Diagnostic Style Clustering (Usubutun method)'
+    label: Diagnostic Style Clustering (Usubutun method)
     collapsed: true
     children:
       - type: LayoutBox
@@ -436,7 +343,7 @@ children:
             label: Discordant case analysis
           - type: CheckBox
             name: identifyDiscordant
-            label: High-disagreement cases
+            label: Cases above a cross-group disagreement threshold
             enable: (readerWorkflow:off && (performClustering))
           - type: TextBox
             name: discordantThreshold
@@ -445,7 +352,7 @@ children:
             enable: (readerWorkflow:off && (performClustering && identifyDiscordant))
           - type: CheckBox
             name: identifyDiscordantCases
-            label: Cases distinguishing diagnostic styles
+            label: Cases where groups differ in their most common diagnosis
             enable: (readerWorkflow:off && (performClustering))
       - type: LayoutBox
         margin: large
@@ -473,44 +380,12 @@ children:
             name: raterCharacteristics
             label: Association with rater characteristics
             enable: (readerWorkflow:off && (performClustering))
-          - type: Label
-            label: Rater characteristics are read from META_ rows in the dataset (see guide below).
           - type: CheckBox
             name: useMetadataRows
-            label: Metadata rows in the dataset (see guide below)
+            label: META_ rows in the dataset describe the raters
             enable: (performClustering && raterCharacteristics || readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: LayoutBox
-        margin: large
-        children:
-          - type: Label
-            label: >
-              Metadata Rows Method Guide:
-
-
-              Select the case ID column before enabling metadata rows. Use the
-              following format so these rows can be excluded from case counts.
-
-
-              1. Add rows at the bottom of your data
-
-              2. Set case_id to: META_experience, META_specialty,
-                 META_institution, or META_volume
-              3. Fill rater columns with corresponding values
-
-
-              Example:
-
-              case_id          | Rater_A | Rater_B | Rater_C
-
-              1                | EIN     | Benign  | EIN
-
-              2                | Benign  | Benign  | Adenoca
-
-              META_experience  | 25      | 13      | 8
-
-              META_specialty   | GYN     | GYN     | GEN
   - type: CollapseBox
-    label: 'Advanced: Detailed Analysis (pairwise, bias, trends)'
+    label: 'Detailed Analysis (pairwise, bias, trends)'
     collapsed: true
     children:
       - type: LayoutBox
@@ -561,7 +436,7 @@ children:
             enable: (readerWorkflow:off)
             label: Agreement stability (bootstrap)
   - type: CollapseBox
-    label: 'Planning: Study Design and Sample Size'
+    label: Study Design and Sample Size
     collapsed: true
     children:
       - type: LayoutBox
@@ -582,7 +457,117 @@ children:
             format: number
             enable: (readerWorkflow:off && (sampleSizePlanning))
   - type: CollapseBox
-    label: 'Technical: System Options'
+    label: Reference Interpretation and Reader Study Design
+    collapsed: true
+    children:
+    - type: ComboBox
+      name: readerFormat
+      enable: (!readerWorkflow:off)
+    - type: ComboBox
+      name: referenceType
+    - type: TextBox
+      name: referenceDescription
+      format: string
+    - type: TextBox
+      name: targetDefinition
+      format: string
+    - type: TextBox
+      name: baselineModality
+      format: string
+      enable: (readerFormat:long && !readerWorkflow:off)
+    - type: TextBox
+      name: comparisonModality
+      format: string
+      enable: (readerFormat:long && !readerWorkflow:off)
+    - type: CheckBox
+      name: readerNondiagnostic
+      enable: (!readerWorkflow:off)
+    - type: CheckBox
+      name: readerAllObservedAgreement
+      enable: (readerNondiagnostic || readerFormat:long)
+    - type: CheckBox
+      name: readerModalityComparison
+      enable: (readerFormat:long && !readerWorkflow:off)
+    - type: CheckBox
+      name: readerTransitions
+      enable: (readerWorkflow:ordinal_cutoff)
+    - type: TextBox
+      name: readerNondiagnosticLevel
+      format: string
+      enable: (readerNondiagnostic)
+    - type: ComboBox
+      name: modalityPopulation
+      enable: (readerFormat:long && readerModalityComparison)
+  - type: CollapseBox
+    label: Reader Accuracy and Cutoff Agreement
+    collapsed: true
+    children:
+    - type: LayoutBox
+      margin: large
+      children:
+      - type: TextBox
+        name: readerPositive
+        enable: (readerWorkflow:binary)
+        format: string
+      - type: TextBox
+        name: readerNegative
+        enable: (readerWorkflow:binary)
+        format: string
+      - type: CheckBox
+        name: referenceAccuracy
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: TextBox
+        name: referencePositive
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        format: string
+      - type: TextBox
+        name: referenceNegative
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        format: string
+      - type: ComboBox
+        name: readerPopulation
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: TextBox
+        name: clinicalCutoff
+        enable: (readerWorkflow:numeric_cutoff)
+        format: string
+      - type: ComboBox
+        name: positiveRule
+        enable: (readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: TextBox
+        name: nearCutoffWidth
+        enable: (readerFormat:wide && readerWorkflow:numeric_cutoff)
+        format: string
+      - type: TextBox
+        name: ordinalCutoff
+        enable: (readerWorkflow:ordinal_cutoff)
+        format: string
+      - type: TextBox
+        name: nearCutoffLevels
+        enable: (readerFormat:wide && readerWorkflow:ordinal_cutoff)
+        format: string
+      - type: ComboBox
+        name: readerPairs
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
+      - type: TextBox
+        name: readerCaseLimit
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
+        format: number
+      - type: CheckBox
+        name: readerIntervals
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: CheckBox
+        name: readerBootstrap
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: TextBox
+        name: readerConfidence
+        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        format: number
+      - type: CheckBox
+        name: showKappaBalanced
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
+  - type: CollapseBox
+    label: Additional Output
     collapsed: true
     children:
       - type: LayoutBox

@@ -5,7 +5,7 @@
 
 notes_of <- function(tbl) vapply(tbl$notes, function(x) paste(x$note, collapse = " "), "")
 notice_text <- function(res) gsub("\\s+", " ", gsub("<[^>]+>", " ",
-                                                    paste(res$notices$content, collapse = " ")))
+                                                    paste(.native_notice_text(res), collapse = " ")))
 
 dm_data <- function() data.frame(
   study = paste0("S", 1:12),

@@ -72,7 +72,6 @@
 
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
-| `notices` | `Html` | `Important Information` | Structured warning, strong-warning, and info notices |
 | `instructions` | `Html` | `Instructions` | Onboarding instructions shown before required variables are assigned |
 | `plot` | `Image` | `Patient Timeline Visualization` | Swimmer plot (`renderFun: .plot`, 900x600) |
 | `summary` | `Table` | `Timeline Summary Statistics` | Cohort counts, follow-up summaries, and response category rates |
@@ -88,6 +87,8 @@
 | `clinicalGlossary` | `Html` | `Clinical Glossary` | Definitions of clinical and statistical terms |
 | `copyReadyReport` | `Html` | `Copy-Ready Manuscript Text` | Pre-formatted manuscript methods and results paragraph |
 | `aboutAnalysis` | `Html` | `About This Analysis` | Methodology and missing-data rules |
+
+Messages are not a result item: since OncoPath 1.2.3 every error, warning and note is a native jamovi notice at the top of the results, raised through `.renderNativeNotices()` (`R/utils-native-notices.R`). Percentages are stored as proportions in `format: pc` columns.
 
 ## 4. Architecture & Data Flow Diagram
 

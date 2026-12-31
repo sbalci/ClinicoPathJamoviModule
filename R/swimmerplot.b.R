@@ -65,16 +65,17 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # comparison is skipped (with a note) rather than failing the run.
         .groupConflicts = 0L,
 
-        # library-audit 2026-09-22 OncoPath [LOW] REJECTED: a jmvcore::Notice holds one plain-text string
-        #   with no title; these panels are a title plus a paragraph (agreed 2026-10-23). Guide section 13.
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
+        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
-            private$.noticeList <- notice_append(private$.noticeList, type, title, content)
+            private$.noticeList <- c(private$.noticeList,
+                                     list(list(type = type, title = title, content = content)))
             # Render immediately so early-return validation aborts still display the notice
             private$.renderNotices()
         },
 
         .renderNotices = function() {
-            self$results$notices$setContent(notice_panel_html(self, private$.noticeList))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Row index of each patient's EARLIEST start, one entry per row.
@@ -485,58 +486,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             ))
         },
         
-        # Enhanced data validation with detailed error reporting
-        .validateAndProcessData = function() {
-            required_vars <- c("patientID", "startTime", "endTime")
-            missing_vars <- required_vars[sapply(required_vars, function(x) is.null(self$options[[x]]))]
-            
-            if (length(missing_vars) > 0) {
-                return(list(
-                    error = TRUE,
-                    message = .fmt(.("Missing required variables: {vars}"), vars = paste(missing_vars, collapse = ", "))
-                ))
-            }
-            
-            df <- self$data
-            
-            # Extract and process core variables
-            patient_data <- tryCatch({
-                pid_raw <- .patientIDLabels(df[[self$options$patientID]])
-                pid_raw[!is.na(pid_raw) & !nzchar(trimws(pid_raw))] <- NA_character_
-                data.frame(
-                    patient_id = pid_raw,
-                    start_time = private$.timeColumn(self$options$startTime),
-                    end_time = private$.timeColumn(self$options$endTime),
-                    stringsAsFactors = FALSE
-                )
-            }, error = function(e) {
-                return(list(
-                    error = TRUE,
-                    message = .fmt(.("Error processing core variables: {message}"), message = e$message)
-                ))
-            })
-            
-            # Check if data extraction failed
-            if (!is.null(patient_data$error) && patient_data$error) {
-                return(patient_data)
-            }
-            
-            time_vars <- c(self$options$startTime, self$options$endTime)
-            for (i in seq_along(time_vars)) {
-                variable <- time_vars[i]
-                values <- patient_data[[c("start_time", "end_time")[i]]]
-                numeric_values <- if (inherits(values, c("Date", "POSIXt"))) {
-                    as.numeric(values)
-                } else suppressWarnings(as.numeric(as.character(values)))
-                bad_rows <- which(is.infinite(numeric_values))
-                if (length(bad_rows)) {
-                    safe_msg <- gsub("{", "(", gsub("}", ")", sprintf(
-                        .("Infinite time values in variable '%s', analysis row(s) %s. Enter finite start and end times or mark unavailable values as missing."),
-                        variable, paste(utils::head(bad_rows, 10), collapse = ", ")), fixed = TRUE), fixed = TRUE)
-                    jmvcore::reject(safe_msg, code = "nonfinite_times")
-                }
-            }
-
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: time conversion and the exclusion
+        #   notice moved out of .validateAndProcessData().
+        # Parses or converts start_time/end_time and re-bases them for relative
+        # display. Returns the data frame, or a list describing why it stopped.
+        .convertTimes = function(patient_data) {
             # Enhanced time processing
             if (self$options$timeType != "datetime") {
                 private$.addNotice("INFO", .("Time units"), sprintf(
@@ -734,65 +688,12 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     }
                 }
             }
-            
-            # Add response/status variable if provided
-            if (!is.null(self$options$responseVar)) {
-                # A blank cell is a missing response, not a category: it would
-                # otherwise be a non-RECIST value and withhold the rates.
-                resp <- as.factor(df[[self$options$responseVar]])
-                # "NA" / "N/A" written as text are missing values too; they used
-                # to be read as NE and reported as "NE Rate".
-                resp_txt <- tolower(trimws(as.character(resp)))
-                resp[!is.na(resp) & (!nzchar(resp_txt) | resp_txt %in% c("na", "n/a"))] <- NA
-                # An explicit NA level (addNA) also means no recorded response.
-                patient_data$response <- droplevels(resp, exclude = NA)
 
-                # A second, NORMALISED column for the figure. The lanes were
-                # coloured by the raw factor while every table tabulated the
-                # normalised label, so a file mixing "complete response",
-                # "Complete Response" and "CR" drew three different colours and
-                # three legend keys for the one row the summary called "CR".
-                # Ordered clinically (CR, PR, SD, PD, NE, then anything else)
-                # rather than alphabetically, which interleaved PD between PR
-                # and SD in the legend.
-                lab <- private$.normalizeResponses(patient_data$response)
-                known <- c("CR", "PR", "SD", "PD", "NE")
-                lvls <- c(known[known %in% lab], sort(unique(lab[!lab %in% known & !is.na(lab)])))
-                patient_data$response_label <- factor(lab, levels = lvls)
-            }
+            patient_data
+        },
 
-            # Add censoring/event status variable if provided
-            if (!is.null(self$options$censorVar)) {
-                patient_data$censor_status <- df[[self$options$censorVar]]
-            }
-
-            # Add grouping variable if provided
-            if (!is.null(self$options$groupVar)) {
-                # A blank cell is a missing group, not an unnamed group of its own.
-                grp <- as.factor(df[[self$options$groupVar]])
-                grp[!is.na(grp) & !nzchar(trimws(as.character(grp)))] <- NA
-                patient_data$patient_group <- droplevels(grp)
-            }
-
-            # Data validation
-            valid_rows <- !is.na(patient_data$patient_id) & 
-                         !is.na(patient_data$start_time) & 
-                         !is.na(patient_data$end_time) &
-                         patient_data$end_time >= patient_data$start_time
-            
-            if (sum(valid_rows) == 0) {
-                return(list(
-                    error = TRUE,
-                    message = .("No valid data rows after validation. Check that end times are >= start times and all required data is present.")
-                ))
-            }
-            
-            # Disclose the exclusion. .validateClinicalData() below runs on the
-            # ALREADY-filtered frame, so its "these will be excluded from
-            # analysis" warnings can never fire for the rows this filter drops -
-            # patients disappeared from the figure and from every denominator
-            # with nothing said. Row counts drive clinical interpretation, so the
-            # exclusion has to be visible.
+        # Says how many rows were dropped, why, and what they carried.
+        .reportExcludedRows = function(patient_data, valid_rows) {
             n_dropped <- sum(!valid_rows)
             if (n_dropped > 0) {
                 n_bad_id    <- sum(is.na(patient_data$patient_id))
@@ -894,6 +795,124 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         reasons), collapse = " ")
                 )
             }
+        },
+
+        # Enhanced data validation with detailed error reporting
+        .validateAndProcessData = function() {
+            required_vars <- c("patientID", "startTime", "endTime")
+            missing_vars <- required_vars[sapply(required_vars, function(x) is.null(self$options[[x]]))]
+            
+            if (length(missing_vars) > 0) {
+                return(list(
+                    error = TRUE,
+                    message = .fmt(.("Missing required variables: {vars}"), vars = paste(missing_vars, collapse = ", "))
+                ))
+            }
+            
+            df <- self$data
+            
+            # Extract and process core variables
+            patient_data <- tryCatch({
+                pid_raw <- .patientIDLabels(df[[self$options$patientID]])
+                pid_raw[!is.na(pid_raw) & !nzchar(trimws(pid_raw))] <- NA_character_
+                data.frame(
+                    patient_id = pid_raw,
+                    start_time = private$.timeColumn(self$options$startTime),
+                    end_time = private$.timeColumn(self$options$endTime),
+                    stringsAsFactors = FALSE
+                )
+            }, error = function(e) {
+                return(list(
+                    error = TRUE,
+                    message = .fmt(.("Error processing core variables: {message}"), message = e$message)
+                ))
+            })
+            
+            # Check if data extraction failed
+            if (!is.null(patient_data$error) && patient_data$error) {
+                return(patient_data)
+            }
+            
+            time_vars <- c(self$options$startTime, self$options$endTime)
+            for (i in seq_along(time_vars)) {
+                variable <- time_vars[i]
+                values <- patient_data[[c("start_time", "end_time")[i]]]
+                numeric_values <- if (inherits(values, c("Date", "POSIXt"))) {
+                    as.numeric(values)
+                } else suppressWarnings(as.numeric(as.character(values)))
+                bad_rows <- which(is.infinite(numeric_values))
+                if (length(bad_rows)) {
+                    safe_msg <- gsub("{", "(", gsub("}", ")", sprintf(
+                        .("Infinite time values in variable '%s', analysis row(s) %s. Enter finite start and end times or mark unavailable values as missing."),
+                        variable, paste(utils::head(bad_rows, 10), collapse = ", ")), fixed = TRUE), fixed = TRUE)
+                    jmvcore::reject(safe_msg, code = "nonfinite_times")
+                }
+            }
+
+            # A list instead of a data frame is an early stop: mismatched type,
+            # dates found in raw input, or an error message.
+            patient_data <- private$.convertTimes(patient_data)
+            if (!is.data.frame(patient_data)) return(patient_data)
+
+            # Add response/status variable if provided
+            if (!is.null(self$options$responseVar)) {
+                # A blank cell is a missing response, not a category: it would
+                # otherwise be a non-RECIST value and withhold the rates.
+                resp <- as.factor(df[[self$options$responseVar]])
+                # "NA" / "N/A" written as text are missing values too; they used
+                # to be read as NE and reported as "NE Rate".
+                resp_txt <- tolower(trimws(as.character(resp)))
+                resp[!is.na(resp) & (!nzchar(resp_txt) | resp_txt %in% c("na", "n/a"))] <- NA
+                # An explicit NA level (addNA) also means no recorded response.
+                patient_data$response <- droplevels(resp, exclude = NA)
+
+                # A second, NORMALISED column for the figure. The lanes were
+                # coloured by the raw factor while every table tabulated the
+                # normalised label, so a file mixing "complete response",
+                # "Complete Response" and "CR" drew three different colours and
+                # three legend keys for the one row the summary called "CR".
+                # Ordered clinically (CR, PR, SD, PD, NE, then anything else)
+                # rather than alphabetically, which interleaved PD between PR
+                # and SD in the legend.
+                lab <- private$.normalizeResponses(patient_data$response)
+                known <- c("CR", "PR", "SD", "PD", "NE")
+                lvls <- c(known[known %in% lab], sort(unique(lab[!lab %in% known & !is.na(lab)])))
+                patient_data$response_label <- factor(lab, levels = lvls)
+            }
+
+            # Add censoring/event status variable if provided
+            if (!is.null(self$options$censorVar)) {
+                patient_data$censor_status <- df[[self$options$censorVar]]
+            }
+
+            # Add grouping variable if provided
+            if (!is.null(self$options$groupVar)) {
+                # A blank cell is a missing group, not an unnamed group of its own.
+                grp <- as.factor(df[[self$options$groupVar]])
+                grp[!is.na(grp) & !nzchar(trimws(as.character(grp)))] <- NA
+                patient_data$patient_group <- droplevels(grp)
+            }
+
+            # Data validation
+            valid_rows <- !is.na(patient_data$patient_id) & 
+                         !is.na(patient_data$start_time) & 
+                         !is.na(patient_data$end_time) &
+                         patient_data$end_time >= patient_data$start_time
+            
+            if (sum(valid_rows) == 0) {
+                return(list(
+                    error = TRUE,
+                    message = .("No valid data rows after validation. Check that end times are >= start times and all required data is present.")
+                ))
+            }
+            
+            # Disclose the exclusion. .validateClinicalData() below runs on the
+            # ALREADY-filtered frame, so its "these will be excluded from
+            # analysis" warnings can never fire for the rows this filter drops -
+            # patients disappeared from the figure and from every denominator
+            # with nothing said. Row counts drive clinical interpretation, so the
+            # exclusion has to be visible.
+            private$.reportExcludedRows(patient_data, valid_rows)
 
             patient_data$.src_row <- seq_len(nrow(patient_data))
             patient_data <- patient_data[valid_rows, , drop = FALSE]
@@ -2869,17 +2888,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     code = "dates_on_raw_timeline")
             }
 
-            # Check for validation errors
+            # Check for validation errors. reject() below shows the message in
+            # jamovi's own error banner; the panel only lists what to look at.
             if (isTRUE(validation_result$error)) {
                 error_msg <- paste0(
-                    "<div style='background-color: rgba(220, 53, 69, 0.12); color: inherit; padding: 15px; border: 1px solid #dc3545; border-radius: 5px; margin: 10px;'>",
-                    "<h4>", .("Data Validation Error"), "</h4>",
-                    .fmt(
-                        .("<p><strong>Error:</strong> {message}</p>"),
-                        message = htmltools::htmlEscape(
-                            as.character(validation_result$message)
-                        )
-                    ),
+                    "<div>",
                     "<p><strong>", .("Please check:"), "</strong></p>",
                     "<ul>",
                     "<li>", .("All required variables are selected"), "</li>",
@@ -2917,7 +2930,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # Information" blocks.
                 if (length(warning_messages) > 0)
                     private$.addNotice("INFO", .("Analysis Information"),
-                        paste(warning_messages, collapse = "\n"))
+                        paste(warning_messages, collapse = " "))
                 # Show note if an absolute axis makes a duration reference line meaningless.
                 # This used to be gated on dates alone, so raw numeric times with
                 # Relative off drew the median and protocol lines at duration
@@ -3072,12 +3085,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 try(self$results$plot$setState(NULL), silent = TRUE)
 
                 error_msg <- paste(
-                    "<div style='background-color: rgba(220, 53, 69, 0.12); color: inherit; padding: 10px; border: 1px solid #dc3545; border-radius: 5px;'>",
-                    "<h4>", .("Error in Swimmer Plot Analysis"), "</h4>",
-                    .fmt(
-                        .("<p><strong>Error:</strong> {message}</p>"),
-                        message = htmltools::htmlEscape(as.character(e$message))
-                    ),
+                    "<div>",
                     "<p><strong>", .("Suggestions:"), "</strong></p>",
                     "<ul>",
                     "<li>", .("Ensure all required variables are selected"), "</li>",
@@ -3089,8 +3097,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 )
                 private$.showInstructions(error_msg)
                 # Preserve the original condition so jamovi records the failure.
-                # The instructions retain the detailed guidance without a second
-                # ERROR notice duplicating jamovi's analysis-level message.
+                # The instructions list what to check; the message itself is in
+                # jamovi's error banner.
                 stop(e)
             })
         },
@@ -3144,7 +3152,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                                       response = .rocLabel(response, note = FALSE),
                                       n = stats$response_counts[[response]],
                                       N = stats$response_denominator),
-                        value = round(stats$response_percentages[[response]], 1)
+                        value = stats$response_percentages[[response]]
                     )
                     if (any(vapply(summary_table$rowKeys, identical, logical(1), row_key)))
                         summary_table$setRow(rowKey = row_key, values = private$.tableValues(row_values))
@@ -3160,8 +3168,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         metric = .fmt(.("No recorded response ({n}/{N})"),
                                       n = stats$n_response_missing,
                                       N = stats$response_denominator),
-                        value = round(stats$n_response_missing /
-                                      stats$response_denominator * 100, 1))
+                        value = stats$n_response_missing / stats$response_denominator * 100)
                     # NOT "response_<x>": a response level literally spelled
                     # "missing" produces exactly that key, and this row then
                     # overwrote the category's own row.
@@ -3545,14 +3552,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     metrics <- append(metrics, list(
                         list(
                             key = "orr",
-                            value = if (!is.na(orr)) round(orr, 1) else NA_real_,
+                            value = orr,
                             ci = orr_ci,
                             unit = .("percent"),
                             interpretation = .("Proportion with complete or partial response")
                         ),
                         list(
                             key = "dcr",
-                            value = if (!is.na(dcr)) round(dcr, 1) else NA_real_,
+                            value = dcr,
                             ci = dcr_ci,
                             unit = .("percent"),
                             interpretation = .("Proportion with response or stable disease")
@@ -3980,7 +3987,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         ))
                         summary_export <- rbind(summary_export, data.frame(
                             metric = .rocLabel(paste0(response, "_percent"), note = FALSE),
-                            value = round(stats$response_percentages[[response]], 1),
+                            value = stats$response_percentages[[response]],
                             stringsAsFactors = FALSE
                         ))
                     }
@@ -3989,7 +3996,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         denom <- stats$response_denominator %||% stats$n_patients
                         summary_export <- rbind(summary_export, data.frame(
                             metric = c("no_recorded_response_count", "no_recorded_response_percent"),
-                            value = c(n_missing_resp, round(n_missing_resp / denom * 100, 1)),
+                            value = c(n_missing_resp, n_missing_resp / denom * 100),
                             stringsAsFactors = FALSE
                         ))
                     }

@@ -108,7 +108,7 @@ test_that("with two regions a compressing region is not confirmed, never materia
     it <- txt(res$interpretation$content)
     expect_match(it, "The difference between region 'b1' and the reference changes with the level", fixed = TRUE)
     expect_false(grepl("slope as well as an offset", it, fixed = TRUE))
-    expect_false(grepl("Material systematic difference", txt(res$notices$content), fixed = TRUE))
+    expect_false(grepl("Material systematic difference", txt(.native_notice_text(res)), fixed = TRUE))
 })
 
 test_that("a slope that unequal measurement error alone produces never makes a region material", {
@@ -139,7 +139,7 @@ test_that("regions sharing a site effect are never made material by the slope (A
     d$ref <- T + rnorm(n, 0, 0.5 * s)
     res <- ihc(d, wholesection = "ref", biopsy1 = "r1", biopsy2 = "r2")
     expect_false(verdict_of(res) == "Not adequate for substitution")
-    expect_false(grepl("Material systematic difference", txt(res$notices$content), fixed = TRUE))
+    expect_false(grepl("Material systematic difference", txt(.native_notice_text(res)), fixed = TRUE))
 })
 
 test_that("a sparse second region cannot make the level check weaker (A3-P6)", {
@@ -312,7 +312,7 @@ test_that("a single region with a plain offset against a noisy reference gets no
     claims <- c("slope as well as an offset", "compresses the scale", "stretches the scale",
                 "and its comparison changes with the level", "and the reference changes with the level", "by an amount that changes with the level",
                 "from the reference changes with the level")
-    for (panel in list(res$notices$content, res$interpretation$content, res$report_sentences$content))
+    for (panel in list(.native_notice_text(res), res$interpretation$content, res$report_sentences$content))
         for (claim in claims) expect_false(grepl(claim, txt(panel), fixed = TRUE), info = claim)
     expect_false(grepl("Changes with the level", res$samplingbiastable$asDF$clinical_impact[1], fixed = TRUE))
 })
@@ -324,7 +324,7 @@ test_that("an offset region is material and a level-dependent region is not desc
     res <- ihc(d, wholesection = "ws", biopsy1 = "a", biopsy2 = "b", biopsy3 = "c",
                showReportSentences = TRUE, generate_recommendations = TRUE)
     expect_equal(verdict_of(res), "Not adequate for substitution")
-    notes <- txt(res$notices$content)
+    notes <- txt(.native_notice_text(res))
     expect_match(notes, "Region(s) 'a' are offset from the reference", fixed = TRUE)
     expect_false(grepl("'b'", notes, fixed = TRUE))
     rs <- txt(res$report_sentences$content)

@@ -30,6 +30,21 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
     R6::R6Class(
         "pathagreementClass",
         inherit = pathagreementBase,
+        public = list(
+            # library-audit 2026-12-29 OncoPath [MEDIUM] DONE: readers are chosen by variable box, not typed.
+            #   Until 1.2.3 these five options were text boxes, so analyses saved before then hold ""
+            #   for "not chosen", which jamovi rejects as an unknown column. Read "" as empty.
+            initialize = function(options, ...) {
+                for (name in .paReaderNameOptions) {
+                    option <- options$option(name)
+                    if (identical(option$value, "")) {
+                        option$value <- NULL
+                        options$.addOption(option)
+                    }
+                }
+                super$initialize(options = options, ...)
+            }
+        ),
         private = list(
             # Private data storage
             .data_matrix = NULL,
@@ -46,10 +61,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .style_clustering_results = NULL,
             .rater_metadata = NULL,
             .retained_rows = NULL,
-            .restored_plot = FALSE,
-            .plot_reference = NULL,
             .plot_case_labels = NULL,
-            .plot_trend_order = NULL,
             .distance_metric = NULL,
 
             # Use literals for column names and user-entered strings, including
@@ -77,7 +89,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             .readerOptions = function() {
                 keys <- names(.paReaderDefaults())
-                stats::setNames(lapply(keys, function(key) self$options[[key]]), keys)
+                values <- stats::setNames(lapply(keys, function(key) self$options[[key]]), keys)
+                # An empty variable box is NULL; the reader files use "" for "not chosen".
+                for (key in .paReaderNameOptions) if (is.null(values[[key]])) values[[key]] <- ""
+                values
             },
 
             .readerInit = function() {
@@ -117,19 +132,19 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 for (name in c("categoryTable", "diagnosticAccuracyTable", "kappaBalancedTable")) {
                     table <- self$results[[name]]
                     table$getColumn("sensitivity")$setTitle(if (name == "diagnosticAccuracyTable") {
-                        if (mode$comparator) .("Macro PPA %") else .("Macro sensitivity %")
+                        if (mode$comparator) .("Macro PPA") else .("Macro sensitivity")
                     } else if (mode$comparator) .("PPA") else .("Sensitivity"))
                     table$getColumn("specificity")$setTitle(if (name == "diagnosticAccuracyTable") {
-                        if (mode$comparator) .("Macro NPA %") else .("Macro specificity %")
+                        if (mode$comparator) .("Macro NPA") else .("Macro specificity")
                     } else if (mode$comparator) .("NPA") else .("Specificity"))
                 }
                 table <- self$results$diagnosticAccuracyTable
-                table$getColumn("ppv")$setTitle(if (mode$comparator) .("Reference-positive among positive calls %") else .("Macro PPV %"))
-                table$getColumn("npv")$setTitle(if (mode$comparator) .("Reference-negative among negative calls %") else .("Macro NPV %"))
-                table$getColumn("accuracy")$setTitle(if (mode$comparator) .("Exact agreement %") else .("Accuracy %"))
-                table$getColumn("kappa_vs_gold")$setTitle(if (mode$comparator) .("Kappa vs Comparator") else .("Kappa vs Gold Standard"))
+                table$getColumn("ppv")$setTitle(if (mode$comparator) .("Reference-positive among positive calls") else .("Macro PPV"))
+                table$getColumn("npv")$setTitle(if (mode$comparator) .("Reference-negative among negative calls") else .("Macro NPV"))
+                table$getColumn("accuracy")$setTitle(if (mode$comparator) .("Exact agreement") else .("Accuracy"))
+                table$getColumn("kappa_vs_gold")$setTitle(if (mode$comparator) .("Kappa vs Comparator") else .("Kappa vs Reference"))
                 self$results$referenceComparison$getColumn("accuracy_level")$setTitle(if (mode$comparator) .("Concordance Level") else .("Accuracy Level"))
-                self$results$kappaBalancedTable$getColumn("ba")$setTitle(if (mode$comparator) .("Mean PPA and NPA") else .("Ba"))
+                self$results$kappaBalancedTable$getColumn("ba")$setTitle(if (mode$comparator) .("Mean PPA and NPA") else .("Balanced accuracy"))
             },
 
             .readerRun = function() {
@@ -142,7 +157,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
                 if (!isTRUE(prepared$ready)) {
                     private$.readerInitializeTables(o, prepared)
-                    self$results$readerRCode$setContent("")
                     self$results$readerSettings$setRow(rowKey = "1",
                         values = list(setting = .("Next step"), value = prepared$message))
                     return()
@@ -159,7 +173,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # The jamovi initialization pass can see only the column schema.
                 # Rebuild case-dependent rows once both prepare and report succeed.
                 private$.readerInitializeTables(o, prepared)
-                self$results$readerRCode$setContent("")
                 for (name in names(report)) {
                     rows <- report[[name]]
                     table <- self$results[[name]]
@@ -197,12 +210,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
                 self$results$kappaBalancedTable$setNote("experimental",
                     .("Exploratory module-specific definition: balanced accuracy of the named reader and unweighted Cohen's kappa of the selected pair, on the same reference-complete cases. This is not a reporting standard or a verified reproduction of the paper's reader aggregation rule. Negative or undefined kappa makes the composite unavailable. No clinical acceptance bands are defined."))
-                if (o$readerCode) {
-                    code <- c("# Replace your_data with the original input data frame.",
-                        "reader_options <-", utils::capture.output(dput(o)),
-                        "do.call(ClinicoPath::pathagreement, c(list(data = your_data), reader_options))")
-                    self$results$readerRCode$setContent(paste(code, collapse = "\n"))
-                }
             },
 
             # Initialization
@@ -310,6 +317,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }), use.names = FALSE)
                 add("frequencyTable", if (self$options$sft) freq_keys else character())
                 add("crosstabTable", if (self$options$sft && raters == 2) levels(dm[[1]]) else character())
+                # library-audit 2026-12-29 OncoPath [MEDIUM] DONE: one integer column per category of the
+                #   second rater. jamovi's first pass has levels but no rows, so with metadata rows it
+                #   cannot tell a category from a META_ value; those columns wait for the data.
+                if (self$options$sft && raters == 2 && (nrow(self$data) > 0 || !self$options$useMetadataRows)) {
+                    crosstab <- self$results$crosstabTable
+                    crosstab$getColumn("rater1_category")$setTitle(.rocLabel(vars[1], note = FALSE))
+                    for (lv in levels(dm[[2]])) crosstab$addColumn(name = paste0("n_", lv),
+                        title = .rocLabel(lv, note = FALSE), type = "integer",
+                        superTitle = .rocLabel(vars[2], note = FALSE))
+                }
             },
 
             .plotNames = function() {
@@ -319,45 +336,54 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                   "clusterDendrogram", "silhouettePlot")
             },
 
+            # library-audit 2026-12-29 OncoPath [LOW] DONE: each plot stores only what it draws. The
+            #   agreement plots keep the few summary rows behind their marks, the dendrograms and the
+            #   silhouette plot the fitted clustering; only the three plots that show individual
+            #   ratings keep ratings. No renderer reads the dataset (requiresData stays unset).
             .storePlotStates = function() {
-                enabled <- c(
-                    self$options$heatmap, self$options$pairwiseAnalysis,
-                    self$options$categoryAnalysis, self$options$pathologyContext,
-                    self$options$performClustering,
-                    self$options$performClustering && self$options$showClusteringHeatmap,
-                    self$options$performClustering, self$options$agreementTrendAnalysis,
-                    self$options$raterBiasAnalysis, self$options$caseDifficultyScoring,
-                    self$options$performClustering && self$options$showClusteringHeatmap,
-                    self$options$performClustering, self$options$performClustering
-                )
-                state <- list(
-                    data = private$.data_matrix, raters = private$.rater_names,
-                    available = private$.available_data_matrix,
-                    categories = private$.categories, rows = private$.retained_rows,
-                    reference = private$.referenceStandardValues(), case_labels = private$.caseLabels(),
-                    trend_order = private$.trendOrder(),
-                    clustering = private$.style_clustering_results
-                )
-                for (name in private$.plotNames()[enabled]) {
-                    self$results[[name]]$setState(state)
+                o <- self$options
+                # A summary that cannot be computed is drawn as "could not be calculated".
+                summarised <- function(compute) {
+                    list(result = tryCatch(compute(), error = function(e) NULL))
+                }
+                set <- function(name, state) self$results[[name]]$setState(state)
+
+                if (o$heatmap) set("heatmapPlot", summarised(private$.heatmapPlotData))
+                if (o$pairwiseAnalysis) set("pairwisePlot", c(
+                    summarised(private$.pairwiseKappaResults),
+                    list(weight = private$.appliedKappaWeight(private$.available_data_matrix))))
+                if (o$categoryAnalysis) set("categoryPlot", summarised(private$.categoryAgreementResults))
+                if (o$pathologyContext) set("confusionMatrixPlot", private$.confusionPlotData())
+                if (o$agreementTrendAnalysis) set("trendPlot", summarised(private$.trendPlotData))
+                if (o$raterBiasAnalysis) set("biasPlot", summarised(private$.biasPlotData))
+                if (o$caseDifficultyScoring) set("difficultyPlot", summarised(private$.difficultyPlotData))
+
+                if (!o$performClustering) return(invisible())
+                fit <- private$.style_clustering_results
+                tree <- list(clustering = fit[c("hclust_object", "cluster_assignments", "n_clusters")],
+                             raters = private$.rater_names)
+                set("diagnosticStyleDendrogram", tree)
+                set("clusterDendrogram", tree)
+                set("silhouettePlot", list(
+                    clustering = fit[c("cluster_assignments", "distance_matrix", "n_clusters")]))
+                ratings <- c(tree, list(data = private$.data_matrix, case_labels = private$.caseLabels()))
+                set("diagnosticStyleCombined", ratings)
+                if (o$showClusteringHeatmap) {
+                    set("diagnosticStyleHeatmap", ratings)
+                    set("clusteringHeatmap", ratings)
                 }
             },
 
+            # The clustering renderers read these fields; the other plots draw image$state directly.
             .restorePlotState = function(image) {
                 state <- image$state
                 if (is.null(state)) return(FALSE)
                 private$.data_matrix <- state$data
-                private$.available_data_matrix <- if (is.null(state$available)) state$data else state$available
                 private$.rater_names <- state$raters
-                private$.categories <- state$categories
-                private$.retained_rows <- state$rows
-                private$.n_cases <- nrow(state$data)
-                private$.n_raters <- ncol(state$data)
-                private$.style_clustering_results <- state$clustering
-                private$.plot_reference <- state$reference
+                private$.n_cases <- NROW(state$data)
+                private$.n_raters <- length(state$raters)
+                private$.style_clustering_results <- if (length(state$clustering)) state$clustering
                 private$.plot_case_labels <- state$case_labels
-                private$.plot_trend_order <- state$trend_order
-                private$.restored_plot <- TRUE
                 TRUE
             },
 
@@ -639,19 +665,17 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # added before one of the early return()/jmvcore::reject() paths used to be dropped,
             # leaving a blank panel instead of "reverted to unweighted kappa" or "high missing
             # data". .resetMessages() clears the list each run, so re-rendering is idempotent.
-            # Messages interpolate variable names (user data); notice_panel_html() escapes them.
-            # library-audit 2026-09-22 OncoPath [LOW] REJECTED: a jmvcore::Notice holds one plain-text
-            #   string; these panels list several messages by severity. Shared renderer: R/utils-notices.R
-            #   (2026-10-23 OncoPath [LOW]). Guide section 13.
+            # Messages interpolate variable names (user data); .noticeText() strips markup from them.
+            # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
+            #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
             .accumulateMessage = function(msg, severity = "warning") {
                 severity <- match.arg(severity, c("error", "strong_warning", "warning", "info"))
-                private$.noticeList <- notice_append(private$.noticeList, toupper(severity), "",
-                                                     as.character(msg))
+                private$.noticeList <- c(private$.noticeList,
+                    list(list(type = toupper(severity), title = "", content = as.character(msg))))
                 private$.renderNotices()
             },
             .renderNotices = function() {
-                self$results$warnings$setContent(notice_panel_html(self, private$.noticeList))
-                self$results$warnings$setVisible(length(private$.noticeList) > 0)
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # Clear derived data before validation, including data used by renderers.
@@ -663,10 +687,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                                    "referenceComparison")) {
                     .deleteTableRows(self$results[[tbl_name]])
                 }
-                private$.restored_plot <- FALSE
-                private$.plot_reference <- NULL
                 private$.plot_case_labels <- NULL
-                private$.plot_trend_order <- NULL
                 private$.distance_metric <- NULL
                 private$.noticeList <- NULL
                 private$.data_matrix <- NULL
@@ -873,7 +894,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     cases = private$.n_cases,
                     raters = private$.n_raters,
                     categories = length(private$.categories),
-                    overall_agreement = overall_agreement,
+                    # library-audit 2026-12-29 OncoPath [LOW] DONE: percentages are unrounded proportions in
+                    #   `format: pc` columns; the code keeps percent units and converts at the cell.
+                    overall_agreement = overall_agreement / 100,
                     primary_method = primary_method
                 ))
             },
@@ -1537,57 +1560,58 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 summary_table$setRow(rowKey = "total", values = list(
                     metric = .("Total Cases"),
                     value = total_cases,
-                    percentage = 100.0
+                    percentage = 1
                 ))
 
                 summary_table$setRow(rowKey = "consensus", values = list(
                     metric = .("Consensus Achieved"),
                     value = consensus_achieved,
-                    percentage = round((consensus_achieved / total_cases) * 100, 1)
+                    percentage = consensus_achieved / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "unanimous", values = list(
                     metric = .("Unanimous Agreement"),
                     value = unanimous_cases,
-                    percentage = round((unanimous_cases / total_cases) * 100, 1)
+                    percentage = unanimous_cases / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "super_majority", values = list(
                     metric = .("Super majority (>=2/3)"),
                     value = super_majority_cases,
-                    percentage = round((super_majority_cases / total_cases) * 100, 1)
+                    percentage = super_majority_cases / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "majority", values = list(
                     metric = .("Majority (more than half)"),
                     value = majority_cases,
-                    percentage = round((majority_cases / total_cases) * 100, 1)
+                    percentage = majority_cases / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "tied", values = list(
                     metric = if (tie_breaking == "arbitration") .("Ties needing arbitration") else .("Tied Cases"),
                     value = tied_cases,
-                    percentage = round((tied_cases / total_cases) * 100, 1)
+                    percentage = tied_cases / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "resolved_ties", values = list(
                     metric = .("Ties resolved by overall most common rating"),
                     value = resolved_ties,
-                    percentage = round((resolved_ties / total_cases) * 100, 1)
+                    percentage = resolved_ties / total_cases
                 ))
 
                 summary_table$setRow(rowKey = "no_consensus", values = list(
                     metric = .("No Consensus"),
                     value = no_consensus_cases,
-                    percentage = round((no_consensus_cases / total_cases) * 100, 1)
+                    percentage = no_consensus_cases / total_cases
                 ))
 
                 # Populate detailed consensus table if requested
                 if (show_consensus_table) {
                     consensus_table <- self$results$consensusTable
 
+                    case_labels <- private$.caseLabels()
                     for (i in 1:private$.n_cases) {
-                        case_id <- private$.caseLabels()[i]
+                        case_id <- case_labels[i]
                         consensus_score <- consensus_results$consensus_scores[i]
                         agreement_level <- consensus_results$agreement_levels[i]
                         n_agreeing <- consensus_results$n_agreeing[i]
@@ -1721,7 +1745,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             group = style_groups[i]
                         ),
                         # NA_real_ renders "NaN" in jamovi; "" is a blank cell
-                        within_group_agreement = if (is.na(within_group_agreement)) "" else within_group_agreement,
+                        within_group_agreement = if (is.na(within_group_agreement)) "" else within_group_agreement / 100,
                         experience = experience,
                         training = training,
                         institution = institution,
@@ -1881,7 +1905,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             style_group = .fmt(.("Style {group}"), group = group),
                             n_members = n_members,
                             members = member_names,
-                            avg_within_agreement = if (is.na(avg_agreement)) "" else avg_agreement,
+                            avg_within_agreement = if (is.na(avg_agreement)) "" else avg_agreement / 100,
                             predominant_experience = group_experience,
                             predominant_training = group_training,
                             predominant_institution = group_institution
@@ -1948,8 +1972,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 threshold <- quantile(case_discord_scores, 0.8) # Top 20%
                 discordant_indices <- which(case_discord_scores >= threshold & case_discord_scores > 0)
 
+                case_labels <- private$.caseLabels()
                 for (idx in discordant_indices) {
-                    case_id <- private$.caseLabels()[idx]
+                    case_id <- case_labels[idx]
 
                     case_diagnoses <- private$.rowLabels(data_matrix, idx)
 
@@ -2000,7 +2025,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     for (j in seq_along(freq_counts)) {
                         category <- names(freq_counts)[j]
                         frequency <- as.numeric(freq_counts[j])
-                        percentage <- if (denominator > 0) round(frequency / denominator * 100, 1) else ""
+                        percentage <- if (denominator > 0) frequency / denominator else ""
 
                         row_key <- paste(i, j, sep = "_")
                         freq_table$setRow(rowKey = row_key, values = list(
@@ -2035,15 +2060,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 crosstab_table <- self$results$crosstabTable
                 for (i in seq_len(nrow(cross_table))) {
-                    rater1_cat <- rownames(cross_table)[i]
-
-                    # Create a text representation of the row
-                    row_values <- paste(colnames(cross_table), cross_table[i, ], sep = ": ", collapse = ", ")
-
-                    crosstab_table$setRow(rowKey = rater1_cat, values = list(
-                        rater1_category = paste0(rater_names[1], ": ", rater1_cat),
-                        frequencies = row_values
-                    ))
+                    counts <- as.list(as.integer(cross_table[i, ]))
+                    names(counts) <- paste0("n_", colnames(cross_table))
+                    crosstab_table$setRow(rowKey = rownames(cross_table)[i], values = c(
+                        list(rater1_category = .rocLabel(rownames(cross_table)[i], note = FALSE)), counts))
                 }
             },
 
@@ -2378,7 +2398,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             .caseLabels = function() {
-                if (private$.restored_plot) return(private$.plot_case_labels)
                 rows <- private$.keptRows()
                 labels <- vapply(
                     rows,
@@ -2474,7 +2493,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     key <- paste(res$i[r], res$j[r], sep = "_")
                     tbl$setRow(rowKey = key, values = list(
                         rater_pair = res$pair[r],
-                        agreement_percent = if (is.finite(res$agreement_percent[r])) res$agreement_percent[r] else "",
+                        agreement_percent = if (is.finite(res$agreement_percent[r])) res$agreement_percent[r] / 100 else "",
                         kappa = if (is.finite(res$kappa[r])) res$kappa[r] else "",
                         ci_lower = if (is.finite(res$ci_lower[r])) res$ci_lower[r] else "",
                         ci_upper = if (is.finite(res$ci_upper[r])) res$ci_upper[r] else "",
@@ -2563,13 +2582,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     tbl$setRow(rowKey = res$category[r], values = list(
                         category = res$category[r],
                         frequency = res$frequency[r],
-                        agreement_percent = res$agreement_percent[r],
+                        agreement_percent = res$agreement_percent[r] / 100,
                         kappa = res$kappa[r],
                         sensitivity = res$sensitivity[r],
                         specificity = res$specificity[r]
                     ))
                 }
-                note <- .("Category kappa and Agreement % collapse ratings to \u201Cthis category vs. all others\u201D (one-vs-rest exact agreement is high for rare categories). Frequency counts cases in which at least one rater used the category. Sensitivity and specificity (or PPA/NPA) are shown as proportions (0 to 1).")
+                note <- .("Category kappa and Agreement collapse ratings to \u201Cthis category vs. all others\u201D (one-vs-rest exact agreement is high for rare categories). Frequency counts cases in which at least one rater used the category. Sensitivity and specificity (or PPA/NPA) are shown as proportions (0 to 1).")
                 if (all(is.na(res$sensitivity))) {
                     note <- paste0(note, "\n\n", .("Reference-conditioned rates require a reference/comparator variable."))
                 }
@@ -2578,7 +2597,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Reference standard aligned to the rows kept in .data_matrix.
             .referenceStandardValues = function() {
-                if (private$.restored_plot) return(private$.plot_reference)
                 var <- self$options$referenceStandard
                 if (is.null(var) || length(var) == 0 || !var %in% names(self$data)) {
                     return(NULL)
@@ -2763,10 +2781,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             # Visualization functions
-            .heatmapPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
+            # Pairwise kappas behind the heatmap, as a rater-by-rater matrix.
+            .heatmapPlotData = function() {
                 if (is.null(private$.n_raters) || length(private$.n_raters) == 0 || private$.n_raters < 2) {
-                    return()
+                    return(NULL)
                 }
 
                 # Create pairwise agreement matrix
@@ -2800,6 +2818,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         agreement_matrix[j, i] <- pair_kappa
                     }
                 }
+                list(kappa = agreement_matrix, weight = heatmap_weight)
+            },
+
+            .heatmapPlot = function(image, ggtheme, theme, ...) {
+                if (is.null(image$state)) return(FALSE)
+                res <- image$state$result
+                if (is.null(res)) return(FALSE)
+                agreement_matrix <- res$kappa
+                heatmap_weight <- res$weight
 
                 # Convert to long format for ggplot
                 melted_matrix <- reshape2::melt(agreement_matrix)
@@ -2905,14 +2932,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Forest plot of Cohen's kappa for every rater pair.
             .pairwisePlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$pairwiseAnalysis || is.null(private$.data_matrix)) {
+                if (!self$options$pairwiseAnalysis || is.null(image$state)) {
                     return(FALSE)
                 }
-                if (is.null(private$.n_raters) || private$.n_raters < 2) {
-                    return(private$.plotUnavailable(.("Select at least 2 raters.")))
-                }
-                res <- private$.pairwiseKappaResults()
+                res <- image$state$result
                 if (is.null(res)) {
                     return(private$.plotUnavailable(.("Pairwise kappa could not be calculated for these raters.")))
                 }
@@ -2936,7 +2959,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         drop = TRUE, name = .("Agreement")) +
                     ggplot2::scale_x_continuous(limits = c(min(-0.05, min(res$lo, na.rm = TRUE)), 1)) +
                     ggplot2::labs(
-                        title = switch(private$.appliedKappaWeight(private$.available_data_matrix),
+                        title = switch(image$state$weight,
                             equal = .("Linear-Weighted Kappa by Rater Pair"),
                             squared = .("Quadratic-Weighted Kappa by Rater Pair"),
                             .("Cohen's Kappa by Rater Pair")),
@@ -2954,11 +2977,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Category-specific agreement: one bar per rating category.
             .categoryPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$categoryAnalysis || is.null(private$.data_matrix)) {
+                if (!self$options$categoryAnalysis || is.null(image$state)) {
                     return(FALSE)
                 }
-                res <- private$.categoryAgreementResults()
+                res <- image$state$result
                 if (is.null(res) || all(is.na(res$kappa))) {
                     return(private$.plotUnavailable(.("Category-specific agreement could not be calculated for these data.")))
                 }
@@ -2994,38 +3016,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Confusion matrix against the reference/expert standard. With no
             # reference standard selected, the first two raters are cross-
             # tabulated instead and the title says so.
-            .confusionMatrixPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$pathologyContext || is.null(private$.data_matrix)) {
-                    return(FALSE)
-                }
-                if (is.null(private$.n_raters) || private$.n_raters < 2) {
-                    return(private$.plotUnavailable(.("Select at least 2 raters.")))
-                }
+            .confusionPlotData = function() {
                 dm <- private$.data_matrix
+                if (is.null(dm) || ncol(dm) < 2) return(list(pairs = 0L))
                 gold <- private$.referenceStandardValues()
-
-                if (!is.null(gold)) {
-                    is_comp <- .diagReferenceMode(self$options$referenceType)$comparator
-                    x_src <- gold
-                    y_src <- dm[[1]]
-                    x_lab <- if (is_comp) .("Comparator") else .("Reference standard")
-                    y_lab <- private$.rater_names[1]
-                    sub <- if (is_comp) .("First rater against the comparator") else .("First rater against the reference standard")
-                } else {
-                    x_src <- dm[[1]]
-                    y_src <- dm[[2]]
-                    x_lab <- private$.rater_names[1]
-                    y_lab <- private$.rater_names[2]
-                    sub <- .("No reference standard selected: first two raters")
-                }
+                x_src <- if (is.null(gold)) dm[[1]] else gold
+                y_src <- if (is.null(gold)) dm[[2]] else dm[[1]]
                 x_vals <- as.character(x_src)
                 y_vals <- as.character(y_src)
 
                 ok <- !is.na(x_vals) & !is.na(y_vals)
-                if (sum(ok) < 1) {
-                    return(private$.plotUnavailable(.("No complete pairs to cross-tabulate.")))
-                }
 
                 # Category order must come from the FACTOR LEVELS, never sort().
                 # On an ordinal grading scale sort() gives Atypical/Benign/Malignant
@@ -3033,9 +3033,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # makes the highlighted diagonal meaningless.
                 lv <- union(levels(as.factor(x_src)), levels(as.factor(y_src)))
                 lv <- lv[lv %in% c(x_vals[ok], y_vals[ok])]
-                if (length(lv) < 2) {
-                    return(private$.plotUnavailable(.("At least 2 rating categories are needed for a confusion matrix.")))
-                }
                 tab <- table(
                     factor(y_vals[ok], levels = rev(lv)),
                     factor(x_vals[ok], levels = lv)
@@ -3046,6 +3043,32 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 names(df) <- c("observed", "reference", "n")
                 df$observed <- factor(df$observed, levels = rev(lv))
                 df$reference <- factor(df$reference, levels = lv)
+                list(pairs = sum(ok), counts = df, raters = private$.rater_names[1:2], against_reference = !is.null(gold))
+            },
+
+            .confusionMatrixPlot = function(image, ggtheme, theme, ...) {
+                state <- image$state
+                if (!self$options$pathologyContext || is.null(state)) {
+                    return(FALSE)
+                }
+                if (state$pairs < 1) {
+                    return(private$.plotUnavailable(.("No complete pairs to cross-tabulate.")))
+                }
+                df <- state$counts
+                lv <- levels(df$reference)
+                if (length(lv) < 2) {
+                    return(private$.plotUnavailable(.("At least 2 rating categories are needed for a confusion matrix.")))
+                }
+                if (state$against_reference) {
+                    is_comp <- .diagReferenceMode(self$options$referenceType)$comparator
+                    x_lab <- if (is_comp) .("Comparator") else .("Reference standard")
+                    y_lab <- state$raters[1]
+                    sub <- if (is_comp) .("First rater against the comparator") else .("First rater against the reference standard")
+                } else {
+                    x_lab <- state$raters[1]
+                    y_lab <- state$raters[2]
+                    sub <- .("No reference standard selected: first two raters")
+                }
                 df$pct <- df$n / sum(df$n) * 100
                 df$label <- ifelse(df$n == 0, "", sprintf("%d\n(%.1f%%)", df$n, df$pct))
                 df$diagonal <- as.character(df$observed) == as.character(df$reference)
@@ -3328,7 +3351,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 # The y axis names each row's case (caseID, else "Case <data row>"),
                 # not its position after clustering: "Case 7" must be slide 7.
-                case_lab <- private$.caseLabels()
+                case_lab <- private$.plot_case_labels
                 case_lab <- if (length(case_lab) == n_cases) case_lab[case_order] else as.character(case_order)
                 # Order data by both dimensions
                 ordered_data <- as.matrix(data_matrix)[case_order, rater_order, drop = FALSE]
@@ -3590,7 +3613,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 # The y axis names each row's case (caseID, else "Case <data row>"),
                 # not its position after clustering: "Case 7" must be slide 7.
-                case_lab <- private$.caseLabels()
+                case_lab <- private$.plot_case_labels
                 case_lab <- if (length(case_lab) == n_cases) case_lab[case_order] else as.character(case_order)
                 # Order data matrix by both clustering results (cases and raters)
                 ordered_data <- data_matrix[case_order, rater_order]
@@ -3863,6 +3886,23 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
             },
 
+            # library-audit 2026-12-29 OncoPath [LOW] DONE: the META_ rows example is a table here; the panel
+            #   held it as one text label laid out with spaces and | characters.
+            .metadataExample = function() {
+                cell <- function(tag, x) paste0("<", tag, " style='border: 1px solid #ccc; padding: 4px 8px; text-align: left;'>", x, "</", tag, ">")
+                rows <- list(c("case_id", "Rater_A", "Rater_B", "Rater_C"), c("1", "EIN", "Benign", "EIN"),
+                             c("2", "Benign", "Benign", "Adenoca"), c("META_experience", "25", "13", "8"),
+                             c("META_specialty", "GYN", "GYN", "GEN"))
+                paste0(
+                    "<div style='border: 1px solid #ccc; padding: 15px; margin-bottom: 20px; font-size: 14px; color: inherit;'>",
+                    "<h4 style='margin: 0 0 10px 0; font-size: 15px; color: #2e7d32;'>", .("Optional: rater characteristics from META_ rows"), "</h4>",
+                    "<p style='margin: 0 0 10px 0;'>",
+                    .("Style clustering can compare the groups by experience, training, specialty, institution or volume. Add one row per characteristic below the cases, write META_ and its name in the case ID column, and put each rater's value in that rater's column. Then select the case ID variable and tick the META_ rows checkbox, so these rows are not counted as cases."),
+                    "</p><table style='border-collapse: collapse;'><tr>", paste(cell("th", rows[[1]]), collapse = ""), "</tr>",
+                    paste0("<tr>", vapply(rows[-1], function(x) paste(cell("td", x), collapse = ""), ""), "</tr>", collapse = ""),
+                    "</table></div>"
+                )
+            },
             .showWelcomeMessage = function() {
                 # Create clean, accessible welcome message similar to decisionpanel
                 welcome_html <- paste0(
@@ -3925,6 +3965,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     .("<li><strong>Agreement heatmap</strong> with customizable color themes</li>"),
                     .("<li><strong>Consensus analysis</strong> for determining agreed ratings</li>"),
                     "</ul></td></tr></table>",
+                    private$.metadataExample(),
                     "<div style='background-color: rgba(255, 169, 33, 0.14); border: 1px solid #f57c00; padding: 15px; color: inherit;'>",
                     .("<h4 style='margin: 0 0 10px 0; font-size: 15px; color: #f57c00;'>Important notes for clinical use</h4>"),
                     "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
@@ -4025,7 +4066,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             first_overview_key <- overview_table$rowKeys[[1]]
                             overall_agreement <- overview_table$getCell(rowKey = first_overview_key, "overall_agreement")$value
                             if (length(overall_agreement) > 1) overall_agreement <- overall_agreement[1]
-                            if (!is.finite(suppressWarnings(as.numeric(overall_agreement)))) overall_agreement <- NA
+                            overall_agreement <- suppressWarnings(as.numeric(overall_agreement)) * 100
+                            if (!is.finite(overall_agreement)) overall_agreement <- NA
                         }
                     },
                     error = function(e) {
@@ -5111,7 +5153,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                             trend_table$setRow(rowKey = group_name, values = list(
                                 sequence_group = group_name,
-                                agreement_percent = group_info$agreement_percent,
+                                agreement_percent = group_info$agreement_percent / 100,
                                 kappa = group_info$kappa,
                                 trend_direction = group_info$trend_direction,
                                 significance = group_info$significance
@@ -5204,10 +5246,6 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             .trendOrder = function() {
-                # A redraw or export runs without the dataset, so the order chosen at .run() time
-                # is taken from the plot state; reading sequenceVariable from a NULL dataset fell
-                # back to row order and grouped the cases differently from the trend table.
-                if (private$.restored_plot && !is.null(private$.plot_trend_order)) return(private$.plot_trend_order)
                 n <- nrow(private$.data_matrix)
                 sequence_var <- self$options$sequenceVariable
                 if (is.null(sequence_var) || !sequence_var %in% names(self$data)) {
@@ -5374,12 +5412,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 results <- list()
 
                 k_scale <- length(private$.categoryLabels())
+                case_labels <- private$.caseLabels()     # builds every label, so never inside a loop
                 for (case_idx in seq_len(n_cases)) {
                     case_ratings <- data_matrix[case_idx, ]
                     valid_ratings <- case_ratings[!is.na(case_ratings)]
 
                     if (length(valid_ratings) >= 2) {
-                        case_id <- private$.caseLabels()[case_idx]
+                        case_id <- case_labels[case_idx]
 
                         # Calculate difficulty metrics
                         difficulty_metrics <- private$.calculateCaseDifficultyMetrics(valid_ratings, k_scale)
@@ -5870,11 +5909,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Plot rendering functions for new visualizations
             .trendPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$agreementTrendAnalysis || is.null(private$.data_matrix)) {
+                if (!self$options$agreementTrendAnalysis || is.null(image$state)) {
                     return(FALSE)
                 }
-                p <- private$.createTrendVisualization(ggtheme)
+                p <- private$.createTrendVisualization(ggtheme, image$state$result)
                 if (is.null(p)) {
                     return(private$.plotUnavailable(.("Too few cases to split into more than one case group.")))
                 }
@@ -5882,11 +5920,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 TRUE
             },
             .biasPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$raterBiasAnalysis || is.null(private$.data_matrix)) {
+                if (!self$options$raterBiasAnalysis || is.null(image$state)) {
                     return(FALSE)
                 }
-                p <- private$.createBiasVisualization(ggtheme)
+                p <- private$.createBiasVisualization(ggtheme, image$state$result)
                 if (is.null(p)) {
                     return(private$.plotUnavailable(.("Rater bias could not be calculated for these data.")))
                 }
@@ -5894,11 +5931,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 TRUE
             },
             .difficultyPlot = function(image, ggtheme, theme, ...) {
-                if (!private$.restorePlotState(image)) return(FALSE)
-                if (!self$options$caseDifficultyScoring || is.null(private$.data_matrix)) {
+                if (!self$options$caseDifficultyScoring || is.null(image$state)) {
                     return(FALSE)
                 }
-                p <- private$.createDifficultyVisualization(ggtheme)
+                p <- private$.createDifficultyVisualization(ggtheme, image$state$result)
                 if (is.null(p)) {
                     return(private$.plotUnavailable(.("Case difficulty could not be calculated for these data.")))
                 }
@@ -5913,7 +5949,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # under authoritative titles, next to tables computed from the real
             # data. They now plot the producer each table uses. ggtheme goes before
             # the scales: it carries its own discrete fill scale.
-            .createTrendVisualization = function(ggtheme) {
+            .trendPlotData = function() {
                 res <- private$.analyzeAgreementTrends()
                 if (length(res) < 2) {
                     return(NULL)
@@ -5924,7 +5960,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     kappa = vapply(res, function(x) as.numeric(x$kappa), numeric(1))
                 )
                 df$label <- ifelse(is.na(df$kappa), "", sprintf("\u03BA = %.2f", df$kappa))
-                trend <- res[[1]]$trend_direction
+                df$trend <- res[[1]]$trend_direction
+                df
+            },
+
+            .createTrendVisualization = function(ggtheme, df) {
+                if (is.null(df)) return(NULL)
+                trend <- df$trend[1]
                 subtitle <- if (is.null(trend) || identical(trend, "Calculating...")) {
                     .("Pairwise agreement in consecutive case groups")
                 } else {
@@ -5948,7 +5990,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     )
             },
 
-            .createBiasVisualization = function(ggtheme) {
+            .biasPlotData = function() {
                 res <- private$.detectRaterBias()
                 if (length(res) == 0) {
                     return(NULL)
@@ -5966,6 +6008,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     bias = vapply(res, function(x) as.numeric(x$bias_score), numeric(1)),
                     severity = factor(short_names[match(full, severity_levels)], levels = short_names)
                 )
+                df
+            },
+
+            .createBiasVisualization = function(ggtheme, df) {
+                if (is.null(df)) return(NULL)
+                short_names <- levels(df$severity)
                 ggplot2::ggplot(df, ggplot2::aes(x = rater, y = bias, fill = severity)) +
                     ggplot2::geom_hline(yintercept = c(0.1, 0.2, 0.3), linetype = "dotted", colour = "grey60") +
                     ggplot2::geom_col(width = 0.7, colour = "grey20") +
@@ -5986,7 +6034,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     )
             },
 
-            .createDifficultyVisualization = function(ggtheme) {
+            .difficultyPlotData = function() {
                 res <- private$.analyzeCaseDifficulty()
                 if (length(res) == 0) {
                     return(NULL)
@@ -6003,6 +6051,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     score = vapply(res, function(x) as.numeric(x$difficulty_score), numeric(1)),
                     level = factor(short_names[match(full, level_names)], levels = short_names)
                 )
+                df
+            },
+
+            .createDifficultyVisualization = function(ggtheme, df) {
+                if (is.null(df)) return(NULL)
+                short_names <- levels(df$level)
                 ggplot2::ggplot(df, ggplot2::aes(x = score, fill = level)) +
                     ggplot2::geom_histogram(breaks = seq(0, 1, by = 0.05), colour = "grey20", linewidth = 0.2) +
                     ggtheme +
@@ -6296,8 +6350,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         style_group = .fmt(.("Group {group}"), group = k),
                         n_raters = n_raters,
                         rater_names = member_names,
-                        within_agreement = within_agreement,
-                        between_agreement = between_agreement,
+                        within_agreement = if (is.na(within_agreement)) "" else within_agreement / 100,
+                        between_agreement = if (is.na(between_agreement)) "" else between_agreement / 100,
                         silhouette_score = cluster_sil,
                         interpretation = interpretation
                     ))
@@ -6355,7 +6409,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             style_group = .fmt(.("Group {group}"), group = k),
                             category = category,
                             frequency = freq,
-                            percentage = pct,
+                            percentage = pct / 100,
                             relative_frequency = relative_freq
                         ))
                     }
@@ -6419,6 +6473,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 max_entropy <- log2(max(length(private$.categories), 2L))
 
                 # For each case, calculate disagreement between groups
+                case_labels <- private$.caseLabels()
                 for (i in 1:private$.n_cases) {
                     case_diagnoses <- private$.rowLabels(private$.data_matrix, i)
 
@@ -6486,7 +6541,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         table$addRow(rowKey = i, values = list(
-                            case_id = private$.caseLabels()[i],
+                            case_id = case_labels[i],
                             disagreement_score = max_disagreement,
                             entropy = entropy,
                             style_group_patterns = paste(group_patterns, collapse = "; "),
@@ -6725,7 +6780,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     table$addRow(rowKey = k, values = list(
                         style_group = .fmt(.("Group {group}"), group = k),
                         kappa_vs_reference = kappas[k],
-                        agreement_percent = agreement, ci_lower = intervals[1, k],
+                        agreement_percent = agreement / 100, ci_lower = intervals[1, k],
                         ci_upper = intervals[2, k], accuracy_level = private$.interpretKappa(kappas[k])
                     ))
                 }
@@ -6796,6 +6851,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # ====================================================================
             # Plot Render Functions for Clustering
             # ====================================================================
+            # library-audit 2026-12-29 OncoPath [LOW] PARTIAL: titles and labels now say how each plot and table
+            #   differs. All of them stay by maintainer decision (2026-12-30): dropping one would remove output that
+            #   saved analyses and scripts may use; revisit when a major version may drop results.
 
             # Render clustering heatmap with dual dendrograms
             .clusteringHeatmap = function(image, ggtheme, theme, ...) {
@@ -6814,7 +6872,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Preserve declared factor level ordering instead of alphabetical sorting
                 heatmap_numeric <- private$.numericRatingMatrix()
                 colnames(heatmap_numeric) <- private$.rater_names
-                rownames(heatmap_numeric) <- private$.caseLabels()
+                rownames(heatmap_numeric) <- private$.plot_case_labels
 
                 # Use pheatmap if available
                 if (requireNamespace("pheatmap", quietly = TRUE)) {

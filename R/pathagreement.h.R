@@ -75,16 +75,15 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             ordinalCutoff = "",
             nearCutoffLevels = "",
             readerPairs = "all",
-            readerPair1 = "",
-            readerPair2 = "",
+            readerPair1 = NULL,
+            readerPair2 = NULL,
             readerCaseLimit = 50,
             readerCluster = NULL,
             readerIntervals = TRUE,
             readerBootstrap = FALSE,
             readerConfidence = 0.95,
             showKappaBalanced = FALSE,
-            compositeReader = "",
-            readerCode = FALSE,
+            compositeReader = NULL,
             referenceType = "legacy",
             referenceDescription = "",
             targetDefinition = "",
@@ -100,8 +99,8 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             readerModalityComparison = FALSE,
             modalityPopulation = "determinate",
             readerTransitions = FALSE,
-            transitionBaseline = "",
-            transitionComparison = "", ...) {
+            transitionBaseline = NULL,
+            transitionComparison = NULL, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -479,14 +478,28 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=list(
                     "all",
                     "selected"))
-            private$..readerPair1 <- jmvcore::OptionString$new(
+            private$..readerPair1 <- jmvcore::OptionVariable$new(
                 "readerPair1",
                 readerPair1,
-                default="")
-            private$..readerPair2 <- jmvcore::OptionString$new(
+                suggested=list(
+                    "nominal",
+                    "ordinal",
+                    "continuous"),
+                permitted=list(
+                    "factor",
+                    "numeric"),
+                default=NULL)
+            private$..readerPair2 <- jmvcore::OptionVariable$new(
                 "readerPair2",
                 readerPair2,
-                default="")
+                suggested=list(
+                    "nominal",
+                    "ordinal",
+                    "continuous"),
+                permitted=list(
+                    "factor",
+                    "numeric"),
+                default=NULL)
             private$..readerCaseLimit <- jmvcore::OptionInteger$new(
                 "readerCaseLimit",
                 readerCaseLimit,
@@ -518,14 +531,17 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 "showKappaBalanced",
                 showKappaBalanced,
                 default=FALSE)
-            private$..compositeReader <- jmvcore::OptionString$new(
+            private$..compositeReader <- jmvcore::OptionVariable$new(
                 "compositeReader",
                 compositeReader,
-                default="")
-            private$..readerCode <- jmvcore::OptionBool$new(
-                "readerCode",
-                readerCode,
-                default=FALSE)
+                suggested=list(
+                    "nominal",
+                    "ordinal",
+                    "continuous"),
+                permitted=list(
+                    "factor",
+                    "numeric"),
+                default=NULL)
             private$..referenceType <- jmvcore::OptionList$new(
                 "referenceType",
                 referenceType,
@@ -607,14 +623,28 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 "readerTransitions",
                 readerTransitions,
                 default=FALSE)
-            private$..transitionBaseline <- jmvcore::OptionString$new(
+            private$..transitionBaseline <- jmvcore::OptionVariable$new(
                 "transitionBaseline",
                 transitionBaseline,
-                default="")
-            private$..transitionComparison <- jmvcore::OptionString$new(
+                suggested=list(
+                    "nominal",
+                    "ordinal",
+                    "continuous"),
+                permitted=list(
+                    "factor",
+                    "numeric"),
+                default=NULL)
+            private$..transitionComparison <- jmvcore::OptionVariable$new(
                 "transitionComparison",
                 transitionComparison,
-                default="")
+                suggested=list(
+                    "nominal",
+                    "ordinal",
+                    "continuous"),
+                permitted=list(
+                    "factor",
+                    "numeric"),
+                default=NULL)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..sft)
@@ -694,7 +724,6 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$.addOption(private$..readerConfidence)
             self$.addOption(private$..showKappaBalanced)
             self$.addOption(private$..compositeReader)
-            self$.addOption(private$..readerCode)
             self$.addOption(private$..referenceType)
             self$.addOption(private$..referenceDescription)
             self$.addOption(private$..targetDefinition)
@@ -792,7 +821,6 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         readerConfidence = function() private$..readerConfidence$value,
         showKappaBalanced = function() private$..showKappaBalanced$value,
         compositeReader = function() private$..compositeReader$value,
-        readerCode = function() private$..readerCode$value,
         referenceType = function() private$..referenceType$value,
         referenceDescription = function() private$..referenceDescription$value,
         targetDefinition = function() private$..targetDefinition$value,
@@ -889,7 +917,6 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         ..readerConfidence = NA,
         ..showKappaBalanced = NA,
         ..compositeReader = NA,
-        ..readerCode = NA,
         ..referenceType = NA,
         ..referenceDescription = NA,
         ..targetDefinition = NA,
@@ -914,7 +941,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        warnings = function() private$.items[["warnings"]],
         overviewTable = function() private$.items[["overviewTable"]],
         kappaTable = function() private$.items[["kappaTable"]],
         iccTable = function() private$.items[["iccTable"]],
@@ -970,7 +996,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         readerOriginalAgreement = function() private$.items[["readerOriginalAgreement"]],
         cutoffDisagreementCases = function() private$.items[["cutoffDisagreementCases"]],
         kappaBalancedTable = function() private$.items[["kappaBalancedTable"]],
-        readerRCode = function() private$.items[["readerRCode"]],
         readerAvailability = function() private$.items[["readerAvailability"]],
         readerMapping = function() private$.items[["readerMapping"]],
         readerObservedAgreement = function() private$.items[["readerObservedAgreement"]],
@@ -1016,44 +1041,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 title="Getting Started",
                 clearWith=list(
                     "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Analysis Messages",
-                visible="(readerWorkflow:off)",
-                clearWith=list(
-                    "vars",
-                    "caseID",
-                    "useMetadataRows",
-                    "multiraterMethod",
-                    "wght",
-                    "fleissCI",
-                    "exct",
-                    "kripp",
-                    "krippMethod",
-                    "icc",
-                    "consensus",
-                    "consensus_method",
-                    "tie_breaking",
-                    "pathologyContext",
-                    "outlierAnalysis",
-                    "gwetAC",
-                    "pabak",
-                    "performClustering",
-                    "clusteringMethod",
-                    "styleDistanceMetric",
-                    "nStyleGroups",
-                    "autoSelectGroups",
-                    "raterCharacteristics",
-                    "agreementTrendAnalysis",
-                    "sequenceVariable",
-                    "referenceStandard",
-                    "referenceType",
-                    "pairwiseAnalysis",
-                    "bootstrap",
-                    "bootstrapCIType",
-                    "bootstrapSamples",
-                    "seed")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="overviewTable",
@@ -1085,9 +1072,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="integer"),
                     list(
                         `name`="overall_agreement", 
-                        `title`="Complete Agreement %", 
+                        `title`="Complete Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="primary_method", 
                         `title`="Primary Method", 
@@ -1207,9 +1194,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="agreement_percent", 
-                        `title`="Agreement %", 
+                        `title`="Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="kappa", 
                         `title`="Kappa", 
@@ -1257,9 +1244,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="integer"),
                     list(
                         `name`="agreement_percent", 
-                        `title`="Agreement %", 
+                        `title`="Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="kappa", 
                         `title`="Category Kappa", 
@@ -1329,32 +1316,32 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="accuracy", 
-                        `title`="Accuracy %", 
+                        `title`="Accuracy", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="sensitivity", 
-                        `title`="Macro sensitivity %", 
+                        `title`="Macro sensitivity", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="specificity", 
-                        `title`="Macro specificity %", 
+                        `title`="Macro specificity", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="ppv", 
-                        `title`="Macro PPV %", 
+                        `title`="Macro PPV", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="npv", 
-                        `title`="Macro NPV %", 
+                        `title`="Macro NPV", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="kappa_vs_gold", 
-                        `title`="Kappa vs Gold Standard", 
+                        `title`="Kappa vs Reference", 
                         `type`="number", 
                         `format`="zto"))))
             self$add(jmvcore::Table$new(
@@ -1386,9 +1373,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="within_group_agreement", 
-                        `title`="Within-Group Agreement %", 
+                        `title`="Within-Group Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="experience", 
                         `title`="Experience", 
@@ -1412,7 +1399,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Table$new(
                 options=options,
                 name="styleSummaryTable",
-                title="Diagnostic Style Group Summary",
+                title="Style Groups: Members and Shared Characteristics",
                 visible="(readerWorkflow:off && (performClustering))",
                 clearWith=list(
                     "vars",
@@ -1442,9 +1429,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="avg_within_agreement", 
-                        `title`="Avg Within-Group Agreement %", 
+                        `title`="Average Within-Group Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="predominant_experience", 
                         `title`="Predominant Experience", 
@@ -1463,7 +1450,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Table$new(
                 options=options,
                 name="discordantCasesTable",
-                title="Cases Distinguishing Diagnostic Styles",
+                title="Cases Where Style Groups Differ in Their Most Common Diagnosis",
                 visible="(readerWorkflow:off && (performClustering && identifyDiscordantCases))",
                 clearWith=list(
                     "vars",
@@ -1593,7 +1580,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="percentage", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="zto"))))
+                        `format`="pc"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="heatmapPlot",
@@ -1656,7 +1643,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="diagnosticStyleDendrogram",
-                title="Diagnostic Style Dendrogram",
+                title="Rater Dendrogram, Colored by Style Group",
                 width=800,
                 height=600,
                 renderFun=".diagnosticStyleDendrogram",
@@ -1677,7 +1664,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="diagnosticStyleHeatmap",
-                title="Diagnostic Style Heatmap",
+                title="Clustered Heatmap, Cases in Rows",
                 width=800,
                 height=600,
                 renderFun=".diagnosticStyleHeatmap",
@@ -1762,7 +1749,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                                     `name`="percentage", 
                                     `title`="Percentage", 
                                     `type`="number", 
-                                    `format`="zto"))))}))$new(options=options))
+                                    `format`="pc"))))}))$new(options=options))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="crosstabTable",
@@ -1776,11 +1763,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 columns=list(
                     list(
                         `name`="rater1_category", 
-                        `title`="Category", 
-                        `type`="text"),
-                    list(
-                        `name`="frequencies", 
-                        `title`="Frequencies by Rater 2", 
+                        `title`="Rater 1", 
                         `type`="text"))))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -1992,9 +1975,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="agreement_percent", 
-                        `title`="Agreement %", 
+                        `title`="Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="kappa", 
                         `title`="Kappa", 
@@ -2147,7 +2130,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Table$new(
                 options=options,
                 name="styleGroupSummary",
-                title="Diagnostic Style Groups Summary",
+                title="Style Groups: Separation and Cluster Quality",
                 visible="(readerWorkflow:off && (performClustering))",
                 clearWith=list(
                     "vars",
@@ -2177,14 +2160,14 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="within_agreement", 
-                        `title`="Within-Group Agreement %", 
+                        `title`="Within-Group Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="between_agreement", 
-                        `title`="Between-Group Agreement %", 
+                        `title`="Between-Group Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="silhouette_score", 
                         `title`="Silhouette Score", 
@@ -2229,7 +2212,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="percentage", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="relative_frequency", 
                         `title`="Relative to Other Groups", 
@@ -2237,7 +2220,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Table$new(
                 options=options,
                 name="discordantCasesCluster",
-                title="High-Disagreement Cases Between Style Groups",
+                title="Cases Above the Cross-Group Disagreement Threshold",
                 visible="(readerWorkflow:off && (performClustering && identifyDiscordant))",
                 clearWith=list(
                     "vars",
@@ -2357,9 +2340,9 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `format`="zto"),
                     list(
                         `name`="agreement_percent", 
-                        `title`="Agreement %", 
+                        `title`="Agreement", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="ci_lower", 
                         `title`="Conditional CI Lower", 
@@ -2377,7 +2360,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="clusteringHeatmap",
-                title="Hierarchical Clustering Heatmap (Raters by Cases)",
+                title="Clustered Heatmap, Raters in Rows",
                 width=1000,
                 height=800,
                 renderFun=".clusteringHeatmap",
@@ -2400,7 +2383,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="clusterDendrogram",
-                title="Rater Clustering Dendrogram",
+                title="Rater Dendrogram, Style Groups Boxed",
                 width=800,
                 height=600,
                 renderFun=".clusterDendrogram",
@@ -2505,7 +2488,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -2569,7 +2551,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -2645,7 +2626,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -2788,7 +2768,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -2923,7 +2902,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -2996,7 +2974,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3019,23 +2996,23 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="text"),
                     list(
                         `name`="score1", 
-                        `title`="Score1", 
+                        `title`="Score (reader 1)", 
                         `type`="text"),
                     list(
                         `name`="score2", 
-                        `title`="Score2", 
+                        `title`="Score (reader 2)", 
                         `type`="text"),
                     list(
                         `name`="call1", 
-                        `title`="Call1", 
+                        `title`="Call (reader 1)", 
                         `type`="text"),
                     list(
                         `name`="call2", 
-                        `title`="Call2", 
+                        `title`="Call (reader 2)", 
                         `type`="text"),
                     list(
                         `name`="near", 
-                        `title`="Near", 
+                        `title`="Near cutoff", 
                         `type`="text"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -3084,7 +3061,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3117,7 +3093,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `format`="zto"),
                     list(
                         `name`="ba", 
-                        `title`="Ba", 
+                        `title`="Balanced accuracy", 
                         `type`="number", 
                         `format`="zto"),
                     list(
@@ -3164,60 +3140,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="status", 
                         `title`="Interval status", 
                         `type`="text"))))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="readerRCode",
-                title="Reproducible Reader R Code",
-                visible="(readerCode && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))",
-                clearWith=list(
-                    "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
-                    "readerNondiagnostic",
-                    "readerNondiagnosticLevel",
-                    "readerAllObservedAgreement",
-                    "readerFormat",
-                    "readerID",
-                    "modality",
-                    "rating",
-                    "baselineModality",
-                    "comparisonModality",
-                    "readerModalityComparison",
-                    "modalityPopulation",
-                    "readerTransitions",
-                    "transitionBaseline",
-                    "transitionComparison",
-                    "readerWorkflow",
-                    "readerScores",
-                    "readerPositive",
-                    "readerNegative",
-                    "referenceAccuracy",
-                    "referencePositive",
-                    "referenceNegative",
-                    "readerPopulation",
-                    "clinicalCutoff",
-                    "positiveRule",
-                    "nearCutoffWidth",
-                    "ordinalCutoff",
-                    "nearCutoffLevels",
-                    "readerPairs",
-                    "readerPair1",
-                    "readerPair2",
-                    "readerCaseLimit",
-                    "readerCluster",
-                    "readerIntervals",
-                    "readerBootstrap",
-                    "readerConfidence",
-                    "showKappaBalanced",
-                    "compositeReader",
-                    "readerCode",
-                    "vars",
-                    "referenceStandard",
-                    "caseID",
-                    "useMetadataRows",
-                    "bootstrapSamples",
-                    "seed",
-                    "wght")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="readerAvailability",
@@ -3265,7 +3187,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3337,7 +3258,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3413,7 +3333,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3451,12 +3370,12 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="lower", 
                         `title`="CI lower", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="upper", 
                         `title`="CI upper", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="status", 
                         `title`="Interval method/status", 
@@ -3516,7 +3435,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3570,12 +3488,12 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="lower", 
                         `title`="CI lower", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="upper", 
                         `title`="CI upper", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="status", 
                         `title`="Interval method/status", 
@@ -3635,7 +3553,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3684,17 +3601,17 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="difference", 
                         `title`="Difference", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="lower", 
                         `title`="CI lower", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="upper", 
                         `title`="CI upper", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="status", 
                         `title`="Interval method/status", 
@@ -3754,7 +3671,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3835,7 +3751,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -3938,7 +3853,6 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "readerConfidence",
                     "showKappaBalanced",
                     "compositeReader",
-                    "readerCode",
                     "vars",
                     "referenceStandard",
                     "caseID",
@@ -4194,8 +4108,10 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   subset.
 #' @param readerPairs Choose all pairs or one named pair. One pair is required
 #'   for the exploratory composite.
-#' @param readerPair1 Exact name of the first selected reader column.
-#' @param readerPair2 Exact name of the second selected reader column.
+#' @param readerPair1 First reader of the selected pair, one of the selected
+#'   reader columns.
+#' @param readerPair2 Second reader of the selected pair, one of the selected
+#'   reader columns.
 #' @param readerCaseLimit Limit the displayed list across pairs; all cases
 #'   still contribute to aggregate estimates.
 #' @param readerCluster Repeated specimens from a patient must share this ID.
@@ -4211,8 +4127,6 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   pair/reference common cases. No clinical acceptance thresholds.
 #' @param compositeReader Which member of the selected pair supplies balanced
 #'   accuracy for the exploratory score.
-#' @param readerCode Display the selected options as an R call using a data
-#'   frame named your_data.
 #' @param referenceType .
 #' @param referenceDescription .
 #' @param targetDefinition .
@@ -4233,12 +4147,13 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   p-values.
 #' @param modalityPopulation .
 #' @param readerTransitions .
-#' @param transitionBaseline .
-#' @param transitionComparison .
+#' @param transitionBaseline Reader column that supplies the first reading of
+#'   an ordered category transition.
+#' @param transitionComparison Reader column that supplies the second reading
+#'   of an ordered category transition.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$overviewTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$kappaTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$iccTable} \tab \tab \tab \tab \tab a table \cr
@@ -4294,7 +4209,6 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$readerOriginalAgreement} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$cutoffDisagreementCases} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$kappaBalancedTable} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$readerRCode} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$readerAvailability} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$readerMapping} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$readerObservedAgreement} \tab \tab \tab \tab \tab a table \cr
@@ -4384,16 +4298,15 @@ pathagreement <- function(
     ordinalCutoff = "",
     nearCutoffLevels = "",
     readerPairs = "all",
-    readerPair1 = "",
-    readerPair2 = "",
+    readerPair1 = NULL,
+    readerPair2 = NULL,
     readerCaseLimit = 50,
     readerCluster = NULL,
     readerIntervals = TRUE,
     readerBootstrap = FALSE,
     readerConfidence = 0.95,
     showKappaBalanced = FALSE,
-    compositeReader = "",
-    readerCode = FALSE,
+    compositeReader = NULL,
     referenceType = "legacy",
     referenceDescription = "",
     targetDefinition = "",
@@ -4409,8 +4322,8 @@ pathagreement <- function(
     readerModalityComparison = FALSE,
     modalityPopulation = "determinate",
     readerTransitions = FALSE,
-    transitionBaseline = "",
-    transitionComparison = "") {
+    transitionBaseline = NULL,
+    transitionComparison = NULL) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("pathagreement requires jmvcore to be installed (restart may be required)")
@@ -4420,10 +4333,15 @@ pathagreement <- function(
     if ( ! missing(sequenceVariable)) sequenceVariable <- jmvcore::resolveQuo(jmvcore::enquo(sequenceVariable))
     if ( ! missing(referenceStandard)) referenceStandard <- jmvcore::resolveQuo(jmvcore::enquo(referenceStandard))
     if ( ! missing(readerScores)) readerScores <- jmvcore::resolveQuo(jmvcore::enquo(readerScores))
+    if ( ! missing(readerPair1)) readerPair1 <- jmvcore::resolveQuo(jmvcore::enquo(readerPair1))
+    if ( ! missing(readerPair2)) readerPair2 <- jmvcore::resolveQuo(jmvcore::enquo(readerPair2))
     if ( ! missing(readerCluster)) readerCluster <- jmvcore::resolveQuo(jmvcore::enquo(readerCluster))
+    if ( ! missing(compositeReader)) compositeReader <- jmvcore::resolveQuo(jmvcore::enquo(compositeReader))
     if ( ! missing(readerID)) readerID <- jmvcore::resolveQuo(jmvcore::enquo(readerID))
     if ( ! missing(modality)) modality <- jmvcore::resolveQuo(jmvcore::enquo(modality))
     if ( ! missing(rating)) rating <- jmvcore::resolveQuo(jmvcore::enquo(rating))
+    if ( ! missing(transitionBaseline)) transitionBaseline <- jmvcore::resolveQuo(jmvcore::enquo(transitionBaseline))
+    if ( ! missing(transitionComparison)) transitionComparison <- jmvcore::resolveQuo(jmvcore::enquo(transitionComparison))
     if (missing(data))
         data <- jmvcore::marshalData(
             parent.frame(),
@@ -4432,10 +4350,15 @@ pathagreement <- function(
             `if`( ! missing(sequenceVariable), sequenceVariable, NULL),
             `if`( ! missing(referenceStandard), referenceStandard, NULL),
             `if`( ! missing(readerScores), readerScores, NULL),
+            `if`( ! missing(readerPair1), readerPair1, NULL),
+            `if`( ! missing(readerPair2), readerPair2, NULL),
             `if`( ! missing(readerCluster), readerCluster, NULL),
+            `if`( ! missing(compositeReader), compositeReader, NULL),
             `if`( ! missing(readerID), readerID, NULL),
             `if`( ! missing(modality), modality, NULL),
-            `if`( ! missing(rating), rating, NULL))
+            `if`( ! missing(rating), rating, NULL),
+            `if`( ! missing(transitionBaseline), transitionBaseline, NULL),
+            `if`( ! missing(transitionComparison), transitionComparison, NULL))
 
     for (v in vars) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
     for (v in referenceStandard) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
@@ -4519,7 +4442,6 @@ pathagreement <- function(
         readerConfidence = readerConfidence,
         showKappaBalanced = showKappaBalanced,
         compositeReader = compositeReader,
-        readerCode = readerCode,
         referenceType = referenceType,
         referenceDescription = referenceDescription,
         targetDefinition = targetDefinition,

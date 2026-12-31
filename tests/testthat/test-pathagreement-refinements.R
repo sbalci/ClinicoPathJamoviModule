@@ -40,8 +40,7 @@ test_that("Warnings panel is populated", {
     analysis$run()
     
     # Check if warnings result exists and is populated
-    expect_true(!is.null(analysis$results$warnings))
-    content <- analysis$results$warnings$content
+    content <- .native_notice_text(analysis)
     expect_true(grepl("Fleiss' kappa requires 3 or more raters", content))
 })
 
@@ -70,7 +69,7 @@ test_that("Weighted Kappa warns for nominal data", {
     analysis <- pathagreementClass$new(options = options, data = data)
     analysis$run()
     
-    content <- analysis$results$warnings$content
+    content <- .native_notice_text(analysis)
     expect_true(grepl("Analysis reverted to unweighted kappa", content) ||
                 grepl("Weighted kappa requested but variables are not ordinal", content))
 })
@@ -86,7 +85,7 @@ test_that("Missing data warning triggers", {
     analysis <- pathagreementClass$new(options = options, data = data)
     analysis$run()
     
-    content <- analysis$results$warnings$content
+    content <- .native_notice_text(analysis)
     expect_true(grepl("High missing data", content))
     expect_true(grepl("excluded from analyses that require jointly complete ratings", content))
 })
@@ -115,7 +114,7 @@ test_that("Clustering requirement warning", {
     analysis <- pathagreementClass$new(options = options, data = data)
     analysis$run()
     
-    content <- analysis$results$warnings$content
+    content <- .native_notice_text(analysis)
     expect_true(grepl("Rater clustering needs at least 5 cases", content))
     expect_true(grepl("it was skipped", content))
 })

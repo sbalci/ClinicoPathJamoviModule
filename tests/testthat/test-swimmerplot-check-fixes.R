@@ -24,8 +24,8 @@ test_that("a patient with no censoring value does not kill the analysis above 10
 
   # the analysis completed: a plot state exists and no error reached the notices
   expect_false(is.null(r$plot$state))
-  expect_false(grepl("Column 6 of result", sw_strip(r$notices$content), fixed = TRUE))
-  expect_false(grepl("Error:", sw_strip(r$notices$content), fixed = TRUE))
+  expect_false(grepl("Column 6 of result", sw_strip(.native_notice_text(r)), fixed = TRUE))
+  expect_false(grepl("Error:", sw_strip(.native_notice_text(r)), fixed = TRUE))
 
   # 999 rows takes the slow path and must keep working
   r2 <- suppressWarnings(ClinicoPath::swimmerplot(
@@ -81,20 +81,20 @@ test_that("the inferred censoring convention is disclosed, never assumed silentl
   ev01 <- c(0, 0, 0, 1, 0, 1, 1, 1, 1, 1)
 
   d$Censor <- ev01 + 1
-  n12 <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n12 <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "PatientID", startTime = "Start", endTime = "End",
-    censorVar = "Censor"))$notices$content)
+    censorVar = "Censor"))))
   expect_match(n12, "Choose the censoring coding", fixed = TRUE)
   expect_match(n12, "has the values '1', '2'", fixed = TRUE)
-  n12c <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n12c <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "PatientID", startTime = "Start", endTime = "End",
-    censorVar = "Censor", censorCoding = "two_event"))$notices$content)
+    censorVar = "Censor", censorCoding = "two_event"))))
   expect_match(n12c, "'2' as the event (follow-up completed); '1' as censored", fixed = TRUE)
 
   d$Censor <- ev01
-  n01 <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n01 <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "PatientID", startTime = "Start", endTime = "End",
-    censorVar = "Censor"))$notices$content)
+    censorVar = "Censor"))))
   expect_match(n01, "0 = censored", fixed = TRUE)
 })
 
@@ -121,8 +121,8 @@ test_that("ORR and DCR divide by all patients, as RECIST 1.1 4.9.1 requires", {
   orr <- a[a[[1]] == "Objective Response Rate (ORR)", ]
   dcr <- a[a[[1]] == "Disease Control Rate (DCR)", ]
 
-  expect_equal(as.numeric(orr[[2]]), round(4 / 12 * 100, 1))   # 33.3
-  expect_equal(as.numeric(dcr[[2]]), round(7 / 12 * 100, 1))   # 58.3
+  expect_equal(as.numeric(orr[[2]]), 4 / 12 * 100)
+  expect_equal(as.numeric(dcr[[2]]), 7 / 12 * 100)
 
   # the interval must use the SAME denominator as its own point estimate
   ci <- stats::binom.test(4, 12)$conf.int * 100
@@ -150,7 +150,7 @@ test_that("every response figure on the page shares one denominator", {
   cr_n <- as.integer(sub(".*\\((\\d+)/\\d+\\).*", "\\1", s$metric[grepl("^CR Rate", s$metric)]))
   pr_n <- as.integer(sub(".*\\((\\d+)/\\d+\\).*", "\\1", s$metric[grepl("^PR Rate", s$metric)]))
   expect_equal(cr_n + pr_n, 4)
-  expect_equal(round((cr_n + pr_n) / 12 * 100, 1),
+  expect_equal((cr_n + pr_n) / 12 * 100,
                as.numeric(a[a[[1]] == "Objective Response Rate (ORR)", 2][1]))
 
   # the copy-ready sentence quotes the same denominator
@@ -244,14 +244,14 @@ test_that("no test, no low-cell warning, and the empty table says why", {
   # Was (S34): the table was visible and empty with no explanation.
   r <- sw_groups(rep(c("CR", "PR"), 10))          # every patient responds
   expect_equal(nrow(r$groupComparisonTest$asDF), 0)
-  expect_false(grepl("counts below 5", sw_strip(r$notices$content), fixed = TRUE))
+  expect_false(grepl("counts below 5", sw_strip(.native_notice_text(r)), fixed = TRUE))
   n <- vapply(r$groupComparisonTest$notes, function(x) paste(x$note, collapse = " "), "")
   expect_true(any(grepl("nothing to compare", n, fixed = TRUE)))
 
   # and when a test IS run on small cells the warning still appears
   r2 <- sw_groups(sw_asym)
   expect_equal(nrow(r2$groupComparisonTest$asDF), 2)
-  expect_true(grepl("counts below 5", sw_strip(r2$notices$content), fixed = TRUE))
+  expect_true(grepl("counts below 5", sw_strip(.native_notice_text(r2)), fixed = TRUE))
 })
 
 
@@ -301,7 +301,7 @@ test_that("patients with no censoring value are excluded, not counted as events"
   r <- suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "PatientID", startTime = "Start", endTime = "End",
     censorVar = "Censor", personTimeAnalysis = TRUE))
-  nt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(r$notices$content, collapse = " ")))
+  nt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(r), collapse = " ")))
   expect_match(nt, "2 of 8 patients have no censoring/event value", fixed = TRUE)
   expect_match(nt, "uses only the patients whose status is known", fixed = TRUE)
 })
@@ -339,7 +339,7 @@ test_that("an unreadable custom reference date is reported, not silently dropped
     data = d, patientID = "PatientID", startTime = "Start", endTime = "End",
     timeType = "datetime", dateFormat = "ymd", timeDisplay = "absolute",
     referenceLines = "custom", customReferenceDate = "not a date at all"))
-  nt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(r$notices$content, collapse = " ")))
+  nt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(r), collapse = " ")))
   expect_match(nt, "could not be read using the selected Date Format", fixed = TRUE)
 })
 
@@ -413,7 +413,7 @@ test_that("duration reference lines are withheld on an absolute axis, with the r
       an$results$plot, ggtheme = ggplot2::theme_bw(), theme = NULL))
     p <- ggplot2::last_plot()
     list(vlines = sum(vapply(p$layers, function(l) inherits(l$geom, "GeomVline"), TRUE)),
-         note = sw_strip(an$results$notices$content))
+         note = sw_strip(.native_notice_text(an)))
   }
 
   for (ref in c("median", "protocol")) {
@@ -472,9 +472,9 @@ test_that("the validation panel counts patients, not rows", {
     end = rep(c(6, 12), 6),
     resp = as.vector(rbind(c("CR", "PR", "PR", "SD", "SD", "PD"), NA)),
     stringsAsFactors = FALSE)
-  panel <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  panel <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = r5, patientID = "id", startTime = "start", endTime = "end",
-    responseVar = "resp"))$notices$content)
+    responseVar = "resp"))))
   expect_match(panel, "Multiple episodes recorded for 6 of 6 patients")
   expect_false(grepl("No response recorded", panel))     # none is missing
   expect_false(grepl("duplicate patient IDs", panel))
@@ -485,17 +485,17 @@ test_that("the validation panel counts patients, not rows", {
     id = c("A", "A", "A", "B", "C"), start = c(0, 4, 8, 0, 0),
     end = c(4, 8, 12, 5, 7), resp = c("PR", NA, NA, "CR", "SD"),
     stringsAsFactors = FALSE)
-  panel <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  panel <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = t09, patientID = "id", startTime = "start", endTime = "end",
-    responseVar = "resp"))$notices$content)
+    responseVar = "resp"))))
   expect_match(panel, "Multiple episodes recorded for 1 of 3 patients")
   expect_false(grepl("No response recorded", panel))
 
   # a patient genuinely without any response IS still reported, per patient
   t09$resp[t09$id == "C"] <- NA
-  panel <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  panel <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = t09, patientID = "id", startTime = "start", endTime = "end",
-    responseVar = "resp"))$notices$content)
+    responseVar = "resp"))))
   expect_match(panel, "No response recorded for 1 of 3 patients")
 })
 
@@ -518,7 +518,7 @@ test_that("event markers dropped outside the timeline are reported", {
     startTime = "start", endTime = "end", showEventMarkers = TRUE,
     eventVar = "lab", eventTimeVar = "et"))
 
-  notes <- sw_strip(r$notices$content)
+  notes <- sw_strip(.native_notice_text(r))
   expect_match(notes, "4 of 10 event markers are not shown")
   expect_match(notes, "1 fall before the patient's first start.", fixed = TRUE)
   expect_match(notes, "3 fall after the patient's last end.", fixed = TRUE)
@@ -531,7 +531,7 @@ test_that("event markers dropped outside the timeline are reported", {
   r2 <- suppressWarnings(ClinicoPath::swimmerplot(
     data = inside, patientID = "id", startTime = "start", endTime = "end",
     showEventMarkers = TRUE, eventVar = "lab", eventTimeVar = "et"))
-  expect_false(grepl("event markers are not shown", sw_strip(r2$notices$content)))
+  expect_false(grepl("event markers are not shown", sw_strip(.native_notice_text(r2))))
 })
 
 
@@ -550,7 +550,7 @@ test_that("milestone slots that are ignored, unnamed or duplicated say so", {
            milestone2Name = "B", milestone2Date = "ms2",
            milestone3Name = "C", milestone3Date = "ms3")
   expect_equal(nrow(r$milestoneTable$asDF), 2)
-  expect_match(sw_strip(r$notices$content), "Milestone slot\\(s\\) 3")
+  expect_match(sw_strip(.native_notice_text(r)), "Milestone slot\\(s\\) 3")
 
   r <- run(milestone1Name = "", milestone1Date = "ms1")
   expect_equal(as.character(r$milestoneTable$asDF$milestone_name), "ms1")
@@ -562,13 +562,13 @@ test_that("milestone slots that are ignored, unnamed or duplicated say so", {
   expect_equal(as.character(r$milestoneTable$asDF$milestone_name),
                c("Surgery (ms1)", "Surgery (ms2)"))
   expect_equal(r$milestoneTable$asDF$n_events, c(10L, 10L))
-  expect_match(sw_strip(r$notices$content), "share a name")
+  expect_match(sw_strip(.native_notice_text(r)), "share a name")
 
   # Sort Variable silently won over Sort Order
-  expect_match(sw_strip(run(sortVariable = "key", sortOrder = "patient_id")$notices$content),
-               "Sort Order setting is not applied")
-  expect_false(grepl("Sort Order setting is not applied",
-                     sw_strip(run(sortVariable = "key")$notices$content)))
+  expect_match(sw_strip(.native_notice_text(run(sortVariable = "key", sortOrder = "patient_id"))),
+               "Sort order overridden")
+  expect_false(grepl("Sort order overridden",
+                     sw_strip(.native_notice_text(run(sortVariable = "key")))))
 })
 
 
@@ -705,13 +705,13 @@ test_that("High Contrast survives more categories than it has colours", {
   o <- sw_build(d, colorPalette = "contrast")
   expect_silent(invisible(ggplot2::ggplot_build(o$p)))
   expect_equal(length(unique(ggplot2::ggplot_build(o$p)$data[[1]]$colour)), 10)
-  expect_match(sw_strip(o$an$results$notices$content), "Palette changed")
+  expect_match(sw_strip(.native_notice_text(o$an)), "Palette changed")
 
   # at 8 or fewer it is still Okabe-Ito, and says nothing
   d8 <- d[1:8, ]
   o8 <- sw_build(d8, colorPalette = "contrast")
   expect_true("#E69F00" %in% ggplot2::ggplot_build(o8$p)$data[[1]]$colour)
-  expect_false(grepl("Palette changed", sw_strip(o8$an$results$notices$content)))
+  expect_false(grepl("Palette changed", sw_strip(.native_notice_text(o8$an))))
 })
 
 
@@ -767,7 +767,7 @@ test_that("a parsing failure names the cause, not a downstream symptom", {
     analysis <- ClinicoPath:::swimmerplotClass$new(options = o, data = d)
     suppressWarnings(analysis$run(noThrow = TRUE))
     expect_true(analysis$errored)
-    sw_strip(analysis$results$instructions$content)
+    analysis$results$.__enclos_env__$private$.error     # the text of jamovi's error banner
   }
   m <- raw_msg(sprintf("%d/5/2023", 1:4), sprintf("%d/9/2023", 1:4))
   expect_match(m, "None of the start/end values are numbers")
@@ -779,8 +779,8 @@ test_that("a parsing failure names the cause, not a downstream symptom", {
   # some rows numeric, some not: a warning and a reason, not "missing"
   d3 <- data.frame(id = paste0("P", 1:4), start = c("0", "0", "1/5/2023", "2/5/2023"),
                    end = c("5", "7", "1/9/2023", "2/9/2023"), stringsAsFactors = FALSE)
-  n3 <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
-    data = d3, patientID = "id", startTime = "start", endTime = "end"))$notices$content)
+  n3 <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
+    data = d3, patientID = "id", startTime = "start", endTime = "end"))))
   expect_match(n3, "are not numbers")
   expect_match(n3, "start or end that is not a number")
   expect_false(grepl("missing start or end time", n3, fixed = TRUE))
@@ -789,9 +789,9 @@ test_that("a parsing failure names the cause, not a downstream symptom", {
   d4 <- data.frame(id = paste0("P", 1:5),
                    start = c("2023-01-01", "2023-02-01", "2023-13-45", "", "2023-03-01"),
                    end = sprintf("2023-%02d-01", 6:10), stringsAsFactors = FALSE)
-  n4 <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n4 <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d4, patientID = "id", startTime = "start", endTime = "end",
-    timeType = "datetime", dateFormat = "ymd"))$notices$content)
+    timeType = "datetime", dateFormat = "ymd"))))
   expect_match(n4, "1 had no start or end time.", fixed = TRUE)
   expect_match(n4, "could not be read with the selected Date Format")
 
@@ -996,11 +996,11 @@ test_that("a STRONG_WARNING is not printed as a plain WARNING", {
   # nowhere in the output.
   d <- data.frame(id = paste0("P", 1:3), start = 0, end = c(5, 9, 14),
                   stringsAsFactors = FALSE)
-  n <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
-    data = d, patientID = "id", startTime = "start", endTime = "end"))$notices$content)
+  n <- sw_strip(.native_notice_prefixed(suppressWarnings(ClinicoPath::swimmerplot(
+    data = d, patientID = "id", startTime = "start", endTime = "end"))))
   expect_match(n, "Strong warning: Small sample size", fixed = TRUE)
   # ordinary notices keep their own prefixes
-  expect_match(n, "Note: Time units", fixed = TRUE)
+  expect_match(n, "Info: Time units", fixed = TRUE)
 })
 
 
@@ -1041,7 +1041,7 @@ test_that("severity messages all arrive in one panel", {
   # hidden: a run that can proceed hides `instructions` (2026-12-18), which carries
   # guidance and never a severity message.
   # the low-cell Fisher warning (was warningNotice) - sw_asym gives a 2-vs-8 split
-  expect_match(sw_strip(sw_groups(sw_asym)$notices$content), "counts below 5")
+  expect_match(sw_strip(.native_notice_text(sw_groups(sw_asym))), "counts below 5")
 
   # the data-quality messages (was the instructions panel)
   d <- data.frame(id = rep(paste0("P", 1:6), each = 2), start = rep(c(0, 6), 6),
@@ -1051,7 +1051,7 @@ test_that("severity messages all arrive in one panel", {
   r <- suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "id", startTime = "start", endTime = "end",
     responseVar = "resp"))
-  expect_match(sw_strip(r$notices$content), "Multiple episodes recorded")
+  expect_match(sw_strip(.native_notice_text(r)), "Multiple episodes recorded")
 
   # the reference-line note (was validationReport)
   d2 <- data.frame(id = paste0("P", 1:6), start = c(100, 130, 160, 190, 220, 250),
@@ -1059,7 +1059,7 @@ test_that("severity messages all arrive in one panel", {
   r2 <- suppressWarnings(ClinicoPath::swimmerplot(
     data = d2, patientID = "id", startTime = "start", endTime = "end",
     timeDisplay = "absolute", referenceLines = "median"))
-  expect_match(sw_strip(r2$notices$content), "absolute axis")
+  expect_match(sw_strip(.native_notice_text(r2)), "absolute axis")
 
   # the custom-reference note (was validationReport too), and its silence when a
   # valid date IS supplied
@@ -1073,8 +1073,8 @@ test_that("severity messages all arrive in one panel", {
                                     c(cond, list(customReferenceDate = ""))))
   dated <- suppressWarnings(do.call(ClinicoPath::swimmerplot,
                                     c(cond, list(customReferenceDate = "2021-02-20"))))
-  expect_match(sw_strip(blank$notices$content), "Custom reference in absolute mode")
-  expect_false(grepl("Custom reference in absolute mode", sw_strip(dated$notices$content)))
+  expect_match(sw_strip(.native_notice_text(blank)), "Custom reference in absolute mode")
+  expect_false(grepl("Custom reference in absolute mode", sw_strip(.native_notice_text(dated))))
 
   # nothing writes a severity message outside .addNotice() any more, and the two
   # Html side-channels are gone from the source. (They survive in the COMPILED
@@ -1231,7 +1231,7 @@ test_that("milestones outside the patient's window are disclosed", {
     data = swimmerplot_test, patientID = "PatientID", startTime = "StartTime",
     endTime = "EndTime", milestone1Date = "Progression", milestone1Name = "Progression",
     milestone2Date = "BestResponse", milestone2Name = "Best Response"))
-  n <- sw_strip(r$notices$content)
+  n <- sw_strip(.native_notice_text(r))
   expect_match(n, "Milestones outside the patient timeline")
   expect_match(n, "13 of 49 milestone values")
 
@@ -1241,7 +1241,7 @@ test_that("milestones outside the patient's window are disclosed", {
   r2 <- suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "id", startTime = "start", endTime = "end",
     milestone1Date = "ms", milestone1Name = "Surgery"))
-  expect_false(grepl("outside the patient timeline", sw_strip(r2$notices$content)))
+  expect_false(grepl("outside the patient timeline", sw_strip(.native_notice_text(r2))))
 })
 
 
@@ -1269,17 +1269,17 @@ test_that("a grouping variable with one patient per group is flagged", {
   d <- data.frame(id = paste0("P", 1:12), start = 0, end = 1:12,
                   resp = rep(c("CR", "PD"), 6),
                   cont = c(1:10, NA, NA), stringsAsFactors = FALSE)
-  n <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d, patientID = "id", startTime = "start", endTime = "end",
-    responseVar = "resp", groupVar = "cont"))$notices$content)
+    responseVar = "resp", groupVar = "cont"))))
   expect_match(n, "Grouping variable may not be categorical")
   expect_match(n, "2 of 12 patients have no value in the grouping variable")
 
   # a sensible two-group variable says neither thing
   d2 <- d; d2$grp <- rep(c("A", "B"), 6)
-  n2 <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+  n2 <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
     data = d2, patientID = "id", startTime = "start", endTime = "end",
-    responseVar = "resp", groupVar = "grp"))$notices$content)
+    responseVar = "resp", groupVar = "grp"))))
   expect_false(grepl("may not be categorical", n2))
 })
 
@@ -1314,9 +1314,9 @@ test_that("the implausible-duration guard covers every time unit", {
   for (u in names(over)) {
     d <- data.frame(id = paste0("P", 1:8), start = 0,
                     end = rep(over[[u]], 8), stringsAsFactors = FALSE)
-    n <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+    n <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
       data = d, patientID = "id", startTime = "start", endTime = "end",
-      timeUnit = u))$notices$content)
+      timeUnit = u))))
     expect_match(n, "exceeds 10 years", info = u)
   }
   # and a plausible duration in each unit stays quiet
@@ -1324,9 +1324,9 @@ test_that("the implausible-duration guard covers every time unit", {
   for (u in names(under)) {
     d <- data.frame(id = paste0("P", 1:8), start = 0,
                     end = rep(under[[u]], 8), stringsAsFactors = FALSE)
-    n <- sw_strip(suppressWarnings(ClinicoPath::swimmerplot(
+    n <- sw_strip(.native_notice_text(suppressWarnings(ClinicoPath::swimmerplot(
       data = d, patientID = "id", startTime = "start", endTime = "end",
-      timeUnit = u))$notices$content)
+      timeUnit = u))))
     expect_false(grepl("exceeds 10 years", n), info = u)
   }
 })
@@ -1512,7 +1512,7 @@ test_that("an untouched swimmerplot shows guidance, not an error", {
         an <- ClinicoPath:::swimmerplotClass$new(options = o, data = d); an$run(); an$results
     }
     err <- function(r) {
-        x <- r$notices$content
+        x <- .native_notice_text(r)
         if (is.null(x)) "" else x
     }
 
@@ -1544,11 +1544,11 @@ test_that("an untouched swimmerplot shows guidance, not an error", {
         r <- do.call(run, p$opts)
         txt <- err(r)
         expect_false(grepl("Error:", txt, fixed = TRUE))
-        expect_match(txt, "Note:", fixed = TRUE)
+        expect_identical(.native_notice_types(r), "INFO")
         # names exactly the boxes that are still empty, and no others
         for (s in p$empty)  expect_match(txt, s, fixed = TRUE)
         expect_false(grepl(p$filled, txt, fixed = TRUE))
-        expect_match(txt, "Fill them in under Core Data Variables", fixed = TRUE)
+        expect_match(txt, "Fill them in at the top of the panel", fixed = TRUE)
         expect_true(nzchar(r$instructions$content))
     }
 

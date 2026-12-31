@@ -62,17 +62,17 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         .ordinal = FALSE,
         .noticeList = list(),
 
-        # library-audit 2026-09-22 OncoPath [LOW] REJECTED: a jmvcore::Notice holds one plain-text string
-        #   with no title; these panels are a title plus a paragraph (agreed 2026-10-23). Guide section 13.
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
+        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
-            private$.noticeList <- notice_append(private$.noticeList, type, title, content)
+            private$.noticeList <- c(private$.noticeList,
+                                     list(list(type = type, title = title, content = content)))
             # Render immediately so a notice added before an early return survives.
             private$.renderNotices()
         },
 
         .renderNotices = function() {
-            self$results$notices$setVisible(length(private$.noticeList) > 0)
-            self$results$notices$setContent(notice_panel_html(self, private$.noticeList))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # One paired comparison: x minus y, as a percentage of the mean of z - the
@@ -817,7 +817,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # Until a regional measurement is selected only the welcome panel
             # shows (empty tables and plot frames used to sit beneath it).
             analysis_type <- self$options$analysis_type
-            self$results$notices$setVisible(FALSE)
             self$results$interpretation$setVisible(has_regional && self$options$showInterpretation)
             self$results$reproducibilitytable$setVisible(has_regional)
             self$results$samplingbiastable$setVisible(has_regional)
@@ -2009,14 +2008,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             variance_table$setRow(rowKey = 1L, values = private$.tableValues(list(
                 component = .("Between-Case Variance"),
                 variance = var_case,
-                percentage = case_pct,
+                percentage = case_pct / 100,  # proportions: the column is `format: pc`
                 contribution = ifelse(!is.na(case_pct) && case_pct >= 60, .("Major contributor"),
                                      ifelse(!is.na(case_pct) && case_pct >= 30, .("Moderate contributor"), .("Minor contributor")))
             )))
             variance_table$setRow(rowKey = 2L, values = private$.tableValues(list(
                 component = .("Within-Case Variance (Sampling)"),
                 variance = var_error,
-                percentage = error_pct,
+                percentage = error_pct / 100,
                 # A share, like the method row: it depends on the spread of the cohort
                 # ("Low sampling variability" sat beside a High within-case CV).
                 contribution = ifelse(!is.na(error_pct) && error_pct >= 30, .("Large share of total variance"),
@@ -2025,7 +2024,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             variance_table$setRow(rowKey = 3L, values = private$.tableValues(list(
                 component = if (has_reference) .("Method Variance") else .("Regional Method Variance"),
                 variance = var_method,
-                percentage = method_pct,
+                percentage = method_pct / 100,
                 # A share of the total variance, not a clinical size: with widely
                 # spread cases a 15% offset is a small share ("Negligible method
                 # differences" sat beside a NOT ADEQUATE verdict).
@@ -2035,7 +2034,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             variance_table$setRow(rowKey = 4L, values = private$.tableValues(list(
                 component = .("Total Variance"),
                 variance = total_variance,
-                percentage = 100,
+                percentage = 1,
                 contribution = .("Sum of all variance components")
             )))
         },
@@ -2198,7 +2197,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     n_cases = as.integer(sum(mask)),
                     n_cv = as.integer(sum(!is.na(case_cvs))),
                     mean_value = region_mean,
-                    cv_percent = region_cv,
+                    cv_percent = region_cv / 100,  # proportion: the column is `format: pc`
                     heterogeneity_level = heterogeneity_level
                 )))
             }

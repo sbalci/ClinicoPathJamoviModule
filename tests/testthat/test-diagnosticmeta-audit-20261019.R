@@ -20,7 +20,7 @@ au_class <- function(d, ...) {
 }
 au_notes <- function(tbl) vapply(tbl$notes, function(x) paste(x$note, collapse = " "), "")
 au_notice_text <- function(a) gsub("\\s+", " ", gsub("<[^>]+>", " ",
-                                                    paste(a$results$notices$content, collapse = " ")))
+                                                    paste(.native_notice_text(a), collapse = " ")))
 au_text <- function(html) gsub("\\s+", " ", gsub("<[^>]+>", " ", html))
 au_private <- function(a) a$.__enclos_env__$private
 

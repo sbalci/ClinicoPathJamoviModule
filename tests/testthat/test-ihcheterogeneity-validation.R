@@ -42,9 +42,9 @@ test_that("C16, C17, C18, C19: Closed-form two-way ANOVA variance components dec
   expect_equal(vt$variance[3], 2, tolerance = 1e-8)
   expect_equal(vt$variance[4], 252, tolerance = 1e-8)
 
-  expect_equal(vt$percentage[1], 250 / 252 * 100, tolerance = 1e-8)
-  expect_equal(vt$percentage[3], 2 / 252 * 100, tolerance = 1e-8)
-  expect_equal(sum(vt$percentage[1:3]), 100, tolerance = 1e-8)
+  expect_equal(vt$percentage[1], 250 / 252, tolerance = 1e-8)
+  expect_equal(vt$percentage[3], 2 / 252, tolerance = 1e-8)
+  expect_equal(sum(vt$percentage[1:3]), 1, tolerance = 1e-8)
 })
 
 test_that("C20: ICC planning refines the expected exact-interval width", {
@@ -197,7 +197,7 @@ test_that("Battery D: Boundary condition handling and explicit refusal", {
   d_const$wholesection <- 50
   r_const <- ihcheterogeneity(data = d_const, wholesection = "wholesection", biopsy1 = "biopsy1")
   expect_true(is.na(r_const$reproducibilitytable$asDF$value[1]))
-  expect_true(grepl("constant", tolower(r_const$notices$content)))
+  expect_true(grepl("constant", tolower(.native_notice_text(r_const))))
 })
 
 test_that("Battery E & G: Option semantics and cross-output mathematical consistency", {

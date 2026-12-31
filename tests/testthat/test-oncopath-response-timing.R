@@ -24,8 +24,8 @@ test_that("untimed supplied responses leave the cohort duration rate unavailable
   expect_true(all(is.na(fit$responseDurationTable$asDF$value)))
   expect_null(fit$responseDurationTable$notes[["none"]])
   expect_match(fit$responseDurationTable$notes[["override"]]$note, "3 responder")
-  expect_match(fit$notices$content, "3 responder")
-  expect_match(fit$notices$content, "Time in response per 100")
+  expect_match(.native_notice_text(fit), "3 responder")
+  expect_match(.native_notice_text(fit), "Time in response per 100")
   expect_false(grepl("reported here as response time", fit$clinicalSummary$content, fixed = TRUE))
 
   # Two responders now have observed times. Their medians remain identifiable,
@@ -34,7 +34,7 @@ test_that("untimed supplied responses leave the cohort duration rate unavailable
   for (show in c(TRUE, FALSE)) {
     mixed <- response_timing_fit(d, show)
     expect_equal(response_timing_metric(mixed, "Time in response"), "Not estimable")
-    expect_match(mixed$notices$content, "1 responder")
+    expect_match(.native_notice_text(mixed), "1 responder")
     expect_match(response_timing_metric(mixed, "Median Time to First Response"), "n=2")
     if (show) {
       expect_equal(mixed$responseDurationTable$asDF$value, rep(1, 3))
@@ -86,7 +86,7 @@ test_that("waterfall explains both all-patient rate denominators", {
     size = c(100, 60, 90, 100, 90, 92, 0, 20, 30), category = NA_character_
   )
   fit <- response_timing_fit(d)
-  expect_match(fit$notices$content, "all-patient ORR and DCR", fixed = TRUE)
+  expect_match(.native_notice_text(fit), "all-patient ORR and DCR", fixed = TRUE)
   expect_equal(sub("%.*", "", fit$clinicalMetrics$asDF$value[2:5]),
                c("50.0", "100.0", "33.3", "66.7"))
   d$size[7:9] <- c(100, NA, NA)
@@ -111,8 +111,8 @@ test_that("swimmer distinguishes the response-evaluable subset and translates bo
   a$init()
   a$run()
   expect_equal(a$results$advancedMetrics$asDF$metric_value[5:6], c(50, 75))
-  expect_match(a$results$notices$content, "response-evaluable subset", fixed = TRUE)
-  expect_false(grepl("per-protocol", a$results$notices$content, fixed = TRUE))
+  expect_match(.native_notice_text(a), "response-evaluable subset", fixed = TRUE)
+  expect_false(grepl("per-protocol", .native_notice_text(a), fixed = TRUE))
   expect_match(a$results$copyReadyReport$content, "%95 GA %6.8 - %93.2", fixed = TRUE)
   expect_match(a$results$copyReadyReport$content, "%95 GA %19.4 - %99.4", fixed = TRUE)
 })

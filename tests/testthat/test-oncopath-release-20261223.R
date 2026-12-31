@@ -21,7 +21,7 @@ local({
   test_that("swimmerplot: a patient with no usable row is named as excluded from every denominator", {
     res <- fn("swimmerplot")(data = swim_lost, patientID = "id", startTime = "s",
                              endTime = "e", responseVar = "resp", showCopyReady = TRUE)
-    notices <- res$notices$content
+    notices <- .native_notice_text(res)
     expect_match(notices, "1 patient has no usable row", fixed = TRUE)
     expect_match(notices, "P10", fixed = TRUE)
     copy <- res$copyReadyReport$content
@@ -44,7 +44,7 @@ local({
     d$s[3] <- 20  # P03: start 20, end 7
     res <- fn("swimmerplot")(data = d, patientID = "id", startTime = "s",
                              endTime = "e", responseVar = "resp", showCopyReady = TRUE)
-    expect_match(res$notices$content, "end time before the start time", fixed = TRUE)
+    expect_match(.native_notice_text(res), "end time before the start time", fixed = TRUE)
     copy <- res$copyReadyReport$content
     expect_match(copy, "A further patient whose start and end times were missing or invalid was excluded", fixed = TRUE)
     expect_false(grepl("no usable start and end times", copy, fixed = TRUE))
@@ -64,7 +64,7 @@ local({
     res <- fn("diagnosticmeta")(data = dm_swapped, study = "study",
                                 true_positives = "tp", false_positives = "fp",
                                 false_negatives = "fn", true_negatives = "tn")
-    expect_match(res$notices$content, "worse than chance", fixed = TRUE)
+    expect_match(.native_notice_text(res), "worse than chance", fixed = TRUE)
     expect_match(res$bivariateresults$notes$below_chance$note, "worse than chance", fixed = TRUE)
   })
 
@@ -74,7 +74,7 @@ local({
     res <- fn("diagnosticmeta")(data = d, study = "study",
                                 true_positives = "tp", false_positives = "fp",
                                 false_negatives = "fn", true_negatives = "tn")
-    expect_false(grepl("worse than chance", res$notices$content, fixed = TRUE))
+    expect_false(grepl("worse than chance", .native_notice_text(res), fixed = TRUE))
   })
 
   # DM-L2: a covariate level with one study is named in a meta-regression note.
@@ -98,7 +98,7 @@ local({
   test_that("waterfall: repeated visit times name per-lesion data as the likely cause", {
     res <- fn("waterfall")(data = wf_lesions, patientID = "id", responseVar = "y",
                            timeVar = "t", inputType = "percentage")
-    n <- res$notices$content
+    n <- .native_notice_prefixed(res)
     expect_match(n, "one row per lesion", fixed = TRUE)
     expect_match(n, "Strong warning: Repeated visit times", fixed = TRUE)
   })
@@ -106,7 +106,7 @@ local({
   test_that("waterfall: several rows without a time variable mention lesions", {
     res <- fn("waterfall")(data = wf_lesions, patientID = "id", responseVar = "y",
                            inputType = "percentage")
-    expect_match(res$notices$content, "If the rows are lesions", fixed = TRUE)
+    expect_match(.native_notice_text(res), "If the rows are lesions", fixed = TRUE)
   })
 
   # WF-R3: sort by ID draws the IDs in natural order.
@@ -133,7 +133,7 @@ local({
     dor <- res$bivariateresults$asDF
     dor <- dor[nrow(dor), ]
     skip_if_not(dor$estimate < 1 && dor$ci_upper > 1, "fixture no longer gives DOR < 1 with CI across 1")
-    expect_false(grepl("worse than chance", res$notices$content, fixed = TRUE))
+    expect_false(grepl("worse than chance", .native_notice_text(res), fixed = TRUE))
     expect_match(res$bivariateresults$notes$below_chance$note, "not shown to discriminate", fixed = TRUE)
   })
 

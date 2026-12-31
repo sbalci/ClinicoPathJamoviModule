@@ -85,7 +85,7 @@ test_that("clustering reference comparisons use retained cases", {
   for (group in sort(unique(groups))) {
     expected <- mean(vapply(which(groups == group), function(j) {
       mean(as.character(data[[j]][-c(2, 4)]) == as.character(data$reference[-c(2, 4)]))
-    }, numeric(1))) * 100
+    }, numeric(1)))
     expect_equal(result$agreement_percent[result$style_group == paste("Group", group)],
                  expected)
   }

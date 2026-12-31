@@ -153,24 +153,19 @@ diagnosticmetaClass <- R6::R6Class(
         # through .appendInstructionMessage(), which appended them below ~95
         # lines of onboarding HTML in the Getting Started panel and never reset
         # between runs, so the same banner accumulated once per run cycle.
-        # Notices now render into a dedicated always-visible `notices` Html
-        # item, rebuilt from scratch each run.
-        # library-audit 2026-09-22 OncoPath [LOW] REJECTED: a jmvcore::Notice holds one plain-text string
-        #   with no title; these panels are a title plus a paragraph (agreed 2026-10-23). Guide section 13.
+        # They are jamovi's own banners, rebuilt from scratch each run.
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
+        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
-            private$.noticeList <- notice_append(private$.noticeList, type, title, content)
+            private$.noticeList <- c(private$.noticeList,
+                                     list(list(type = type, title = title, content = content)))
             # Render immediately so a notice added just before an early return
             # is never lost.
             private$.renderNotices()
         },
 
         .renderNotices = function() {
-            # Content-driven, not a failure signal: with nothing to say, the
-            # panel would otherwise render as a titled empty box on every clean
-            # run. There is no declarative `visible:` that can express
-            # "the notice list is non-empty".
-            self$results$notices$setVisible(length(private$.noticeList) > 0)
-            self$results$notices$setContent(notice_panel_html(self, private$.noticeList))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .renderSymbols = function(text) {
@@ -377,108 +372,10 @@ diagnosticmetaClass <- R6::R6Class(
                 self$results[[name]]$setState(NULL)
         },
 
-        .run = function() {
-            # Data edits can bypass clearWith. Clear before validation and optional fits.
-            private$.clearComputedResults()
-
-            # Reset the notices accumulator and clear any banner content left
-            # from the previous run cycle; every .addNotice() below re-renders.
-            private$.noticeList <- list()
-            private$.renderNotices()
-
-            private$.continuity_correction <- FALSE
-            private$.pooled_sensitivity <- NULL
-            private$.pooled_specificity <- NULL
-            private$.biv_model <- NULL
-            # The CI/PI fields are written late in the bivariate fit (and the PI
-            # only inside a tryCatch that can fail), so without clearing them a
-            # failed re-run would reuse the previous dataset's intervals in the
-            # summary and heterogeneity text.
-            private$.pooled_sens_ci <- NULL
-            private$.pooled_spec_ci <- NULL
-            private$.pooled_sens_pi <- NULL
-            private$.pooled_spec_pi <- NULL
-            private$.heterogeneity_substantial <- FALSE
-            private$.biv_unconverged <- FALSE
-            private$.pooled_lr_ci <- NULL
-            private$.zero_margin <- list(fp = FALSE, fn = FALSE)
-            private$.repeated_ids <- FALSE
-
-            # Check if data is ready
-            if (is.null(self$data)) {
-                # Show instructions when no data
-                self$results$instructions$setVisible(TRUE)
-                return()
-            }
-            
-            # Get variables with safe escaping for special characters
-            # Use raw option values as column-name lookup keys. The previous
-            # .escapeVar() helper mangled names containing spaces/punctuation
-            # (e.g. "Study Name (2020)" became "Study_Name_2020_") and then
-            # used the mangled string as a self$data[[...]] key, which silently
-            # returned NULL and broke the analysis. The variable names never
-            # flow into a formula in this function, so no escaping is needed.
-            study_var <- self$options$study
-            tp_var <- self$options$true_positives
-            fp_var <- self$options$false_positives
-            fn_var <- self$options$false_negatives
-            tn_var <- self$options$true_negatives
-
-            # Check if all required variables are provided
-            all_provided <- !is.null(study_var) && !is.null(tp_var) &&
-                          !is.null(fp_var) && !is.null(fn_var) && !is.null(tn_var)
-
-            # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: setting up an analysis is not an error.
-            #   Nothing assigned emits no notice - the instructions panel already names every variable
-            #   and what it is for. A partial selection gets an INFO naming the boxes that are still
-            #   empty. The red ERROR that used to sit here greeted every user the moment they opened
-            #   the analysis, telling them they had done something wrong (guide section 25).
-            #   Each sentence is a whole translatable unit joined with paste(), not a spliced noun
-            #   phrase, so it can be inflected correctly in every language.
-            if (!all_provided) {
-                self$results$instructions$setVisible(TRUE)
-                n_set <- sum(!vapply(list(study_var, tp_var, fp_var, fn_var, tn_var),
-                                     is.null, logical(1)))
-                if (n_set > 0L) {
-                    still_empty <- c(
-                        if (is.null(study_var)) .("Study identifier is still empty."),
-                        if (is.null(tp_var)) .("True positives is still empty."),
-                        if (is.null(fp_var)) .("False positives is still empty."),
-                        if (is.null(fn_var)) .("False negatives is still empty."),
-                        if (is.null(tn_var)) .("True negatives is still empty.")
-                    )
-                    # With no rows, filling the remaining boxes cannot produce a
-                    # result, so do not promise one; say why instead.
-                    no_rows <- nrow(self$data) == 0
-                    private$.addNotice("INFO", .("Keep going - a few variables to add"),
-                        paste(c(still_empty,
-                                if (!no_rows) .("Fill them in and the meta-analysis will appear.")),
-                              collapse = " "))
-                    if (no_rows)
-                        private$.addNotice("WARNING", .("Data contains no rows"),
-                            .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
-                }
-                return()
-            }
-
-            # Variables assigned but no rows (an empty dataset, or a filter that
-            # excludes every row): stay idle, as for an incomplete selection, but
-            # say why nothing appears.
-            if (nrow(self$data) == 0) {
-                self$results$instructions$setVisible(TRUE)
-                private$.addNotice("WARNING", .("Data contains no rows"),
-                    .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
-                return()
-            }
-
-            # All variables provided - hide instructions and proceed with analysis
-            self$results$instructions$setVisible(FALSE)
-
-            if (anyDuplicated(c(tp_var, fp_var, fn_var, tn_var)))
-                jmvcore::reject(
-                    .("Choose a different column for each of TP, FP, FN and TN."),
-                    code = "duplicate_count_columns")
-            
+        # library-audit 2026-12-29 OncoPath [LOW] DONE: input cleaning moved out of .run().
+        #   Reads the counts, excludes unusable studies (and says so), labels the
+        #   identifiers and stops when fewer than three studies remain.
+        .cleanStudyCounts = function(study_var, tp_var, fp_var, fn_var, tn_var) {
             # Extract data
             data <- self$data
             
@@ -658,6 +555,113 @@ diagnosticmetaClass <- R6::R6Class(
 
             # Store number of studies for summary
             private$.n_studies <- nrow(meta_data)
+
+            meta_data
+        },
+
+        .run = function() {
+            # Data edits can bypass clearWith. Clear before validation and optional fits.
+            private$.clearComputedResults()
+
+            # Reset the notices accumulator and clear any banner content left
+            # from the previous run cycle; every .addNotice() below re-renders.
+            private$.noticeList <- list()
+            private$.renderNotices()
+
+            private$.continuity_correction <- FALSE
+            private$.pooled_sensitivity <- NULL
+            private$.pooled_specificity <- NULL
+            private$.biv_model <- NULL
+            # The CI/PI fields are written late in the bivariate fit (and the PI
+            # only inside a tryCatch that can fail), so without clearing them a
+            # failed re-run would reuse the previous dataset's intervals in the
+            # summary and heterogeneity text.
+            private$.pooled_sens_ci <- NULL
+            private$.pooled_spec_ci <- NULL
+            private$.pooled_sens_pi <- NULL
+            private$.pooled_spec_pi <- NULL
+            private$.heterogeneity_substantial <- FALSE
+            private$.biv_unconverged <- FALSE
+            private$.pooled_lr_ci <- NULL
+            private$.zero_margin <- list(fp = FALSE, fn = FALSE)
+            private$.repeated_ids <- FALSE
+
+            # Check if data is ready
+            if (is.null(self$data)) {
+                # Show instructions when no data
+                self$results$instructions$setVisible(TRUE)
+                return()
+            }
+            
+            # Get variables with safe escaping for special characters
+            # Use raw option values as column-name lookup keys. The previous
+            # .escapeVar() helper mangled names containing spaces/punctuation
+            # (e.g. "Study Name (2020)" became "Study_Name_2020_") and then
+            # used the mangled string as a self$data[[...]] key, which silently
+            # returned NULL and broke the analysis. The variable names never
+            # flow into a formula in this function, so no escaping is needed.
+            study_var <- self$options$study
+            tp_var <- self$options$true_positives
+            fp_var <- self$options$false_positives
+            fn_var <- self$options$false_negatives
+            tn_var <- self$options$true_negatives
+
+            # Check if all required variables are provided
+            all_provided <- !is.null(study_var) && !is.null(tp_var) &&
+                          !is.null(fp_var) && !is.null(fn_var) && !is.null(tn_var)
+
+            # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: setting up an analysis is not an error.
+            #   Nothing assigned emits no notice - the instructions panel already names every variable
+            #   and what it is for. A partial selection gets an INFO naming the boxes that are still
+            #   empty. The red ERROR that used to sit here greeted every user the moment they opened
+            #   the analysis, telling them they had done something wrong (guide section 25).
+            #   Each sentence is a whole translatable unit joined with paste(), not a spliced noun
+            #   phrase, so it can be inflected correctly in every language.
+            if (!all_provided) {
+                self$results$instructions$setVisible(TRUE)
+                n_set <- sum(!vapply(list(study_var, tp_var, fp_var, fn_var, tn_var),
+                                     is.null, logical(1)))
+                if (n_set > 0L) {
+                    still_empty <- c(
+                        if (is.null(study_var)) .("Study identifier is still empty."),
+                        if (is.null(tp_var)) .("True positives is still empty."),
+                        if (is.null(fp_var)) .("False positives is still empty."),
+                        if (is.null(fn_var)) .("False negatives is still empty."),
+                        if (is.null(tn_var)) .("True negatives is still empty.")
+                    )
+                    # With no rows, filling the remaining boxes cannot produce a
+                    # result, so do not promise one; say why instead.
+                    no_rows <- nrow(self$data) == 0
+                    private$.addNotice("INFO", .("Keep going - a few variables to add"),
+                        paste(c(still_empty,
+                                if (!no_rows) .("Fill them in and the meta-analysis will appear.")),
+                              collapse = " "))
+                    if (no_rows)
+                        private$.addNotice("WARNING", .("Data contains no rows"),
+                            .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
+                }
+                return()
+            }
+
+            # Variables assigned but no rows (an empty dataset, or a filter that
+            # excludes every row): stay idle, as for an incomplete selection, but
+            # say why nothing appears.
+            if (nrow(self$data) == 0) {
+                self$results$instructions$setVisible(TRUE)
+                private$.addNotice("WARNING", .("Data contains no rows"),
+                    .("The dataset contains no rows. Add data (or clear the active filter) and re-run."))
+                return()
+            }
+
+            # All variables provided - hide instructions and proceed with analysis
+            self$results$instructions$setVisible(FALSE)
+
+            if (anyDuplicated(c(tp_var, fp_var, fn_var, tn_var)))
+                jmvcore::reject(
+                    .("Choose a different column for each of TP, FP, FN and TN."),
+                    code = "duplicate_count_columns")
+            
+            meta_data <- private$.cleanStudyCounts(study_var, tp_var, fp_var, fn_var, tn_var)
 
 
             prepared_data <- private$.prepareAnalysisData(meta_data)
@@ -2093,7 +2097,7 @@ diagnosticmetaClass <- R6::R6Class(
                         q_statistic = model$QE,
                         df = model$k - 1,
                         p_value = model$QEp,
-                        i_squared = model$I2,
+                        i_squared = model$I2 / 100,  # proportion: the column is `format: pc`
                         tau_squared = model$tau2
                     )))
 
@@ -3576,15 +3580,14 @@ diagnosticmetaClass <- R6::R6Class(
                                              meta_data$tn[i] + meta_data$fp[i], z_crit)
                 table$addRow(rowKey = i, values = private$.tableValues(list(
                     study = .rocLabel(meta_data$study[i], note = FALSE),
-                    # Percent, matching the pooled table. These were proportions
-                    # (0.82) while the bivariate table held percentages (81.59),
-                    # so the same quantity appeared on two scales on one screen.
-                    sensitivity = meta_data$sens[i] * 100,
-                    sens_ci_lower = sens_ci[1] * 100,
-                    sens_ci_upper = sens_ci[2] * 100,
-                    specificity = meta_data$spec[i] * 100,
-                    spec_ci_lower = spec_ci[1] * 100,
-                    spec_ci_upper = spec_ci[2] * 100,
+                    # library-audit 2026-12-29 OncoPath [LOW] DONE: proportions in `format: pc` columns, which
+                    #   jamovi shows as percentages in the user's number format (guide section 21).
+                    sensitivity = meta_data$sens[i],
+                    sens_ci_lower = sens_ci[1],
+                    sens_ci_upper = sens_ci[2],
+                    specificity = meta_data$spec[i],
+                    spec_ci_lower = spec_ci[1],
+                    spec_ci_upper = spec_ci[2],
                     tp = as.integer(meta_data$tp[i]),
                     fp = as.integer(meta_data$fp[i]),
                     fn = as.integer(meta_data$fn[i]),

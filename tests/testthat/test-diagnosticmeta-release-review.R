@@ -138,7 +138,7 @@ test_that("excluded studies are disclosed rather than silently dropped", {
 
   res <- run_dm(d)
   # exclusion disclosures render in the dedicated notices channel
-  txt <- gsub("<[^>]+>", " ", res$notices$content)
+  txt <- gsub("<[^>]+>", " ", .native_notice_text(res))
 
   # a missing cell used to blank the entire analysis, and the explanation was
   # written into a panel that .run() had already hidden
@@ -182,16 +182,16 @@ test_that("the forest plot draws a visible interval for the pooled estimate", {
   expect_true(has_interval)
 })
 
-test_that("per-study and pooled accuracy are reported on the same scale", {
+test_that("per-study and pooled accuracy both read as percentages", {
   d <- studies()
   res <- run_dm(d, show_individual_studies = TRUE)
   ind <- res$individualstudies$asDF
   bt  <- res$bivariateresults$asDF
 
-  # individual studies were proportions (0.82) while pooled was a percentage
-  # (81.59) - the same quantity on two scales in one output
-  expect_true(all(ind$sensitivity > 1))
-  expect_true(all(ind$sensitivity <= 100))
+  # Study rows are proportions that `format: pc` shows as percentages; the pooled table mixes
+  # percentages with odds and likelihood ratios in one column, so it holds percent values.
+  expect_true(all(ind$sensitivity > 0 & ind$sensitivity <= 1))
+  expect_identical(res$individualstudies$getColumn("sensitivity")$format, "pc")
   pooled <- bt$estimate[bt$parameter == "Pooled Sensitivity"]
   expect_true(pooled > 1 && pooled <= 100)
 })
@@ -401,11 +401,11 @@ test_that("I-squared is the value metafor reports for the same REML fit", {
   fit <- metafor::rma(yi = yi, vi = vi, method = "REML")
   sens_row <- het[grepl("ensitivity", het$measure), ]
   expect_equal(nrow(sens_row), 1L)
-  expect_equal(sens_row$i_squared, fit$I2, tolerance = 1e-6)
+  expect_equal(sens_row$i_squared, fit$I2 / 100, tolerance = 1e-6)
 })
 
 test_that("zero cells are disclosed as a notice even under the default (no) correction", {
   d <- studies(); d$fp[1] <- 0
-  html <- run_dm(d)$notices$content
+  html <- .native_notice_text(run_dm(d))
   expect_match(html, "Zero cells present", fixed = TRUE)
 })

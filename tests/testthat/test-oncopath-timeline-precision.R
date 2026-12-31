@@ -49,8 +49,8 @@ test_that("invalid raw measurements cannot change other patients' override inter
     result <- run(d)
     expect_equal(result$summaryTable$asDF$n, c(base$summaryTable$asDF$n, 1))
     expect_match(result$clinicalMetrics$asDF$value[4], "^66.7%")
-    expect_match(result$notices$content, "Negative tumor measurements", fixed = TRUE)
-    expect_false(grepl("Several response categories per patient", result$notices$content))
+    expect_match(.native_notice_text(result), "Negative tumor measurements", fixed = TRUE)
+    expect_false(grepl("Several response categories per patient", .native_notice_text(result)))
   }
 
   # With fixed SD overrides, numeric progression at visit 1 still stops the bars.
@@ -69,9 +69,9 @@ test_that("waterfall reports the direction and limits of its burden rules", {
     generateCopyReadyReport = TRUE
   )
   expect_equal(result$summaryTable$asDF$n, c(1, 1, 1, 0))
-  expect_match(result$notices$content, "30% decrease", fixed = TRUE)
-  expect_match(result$notices$content, "positive nadir", fixed = TRUE)
-  expect_false(grepl("understates DoR", result$notices$content, fixed = TRUE))
+  expect_match(.native_notice_text(result), "30% decrease", fixed = TRUE)
+  expect_match(.native_notice_text(result), "positive nadir", fixed = TRUE)
+  expect_false(grepl("understates DoR", .native_notice_text(result), fixed = TRUE))
   note <- result$summaryTable$getCell(rowNo = 1, "category")$footnotes
   expect_match(paste(note, collapse = " "), "nonzero", fixed = TRUE)
   expect_false(grepl("at least -30%", result$copyReadyReport$content, fixed = TRUE))

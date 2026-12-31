@@ -67,7 +67,7 @@ test_that("partial IHC selection guides the user and clears a previous result", 
   changed <- o$option("biopsy2"); changed$value <- NULL
   expect_silent(a$run())
   expect_false(a$errored)
-  expect_match(a$results$notices$content, "second distinct regional measurement", fixed = TRUE)
+  expect_match(.native_notice_text(a), "second distinct regional measurement", fixed = TRUE)
   expect_equal(a$results$reproducibilitytable$rowCount, 0)
   expect_null(a$results$biopsyplot$state)
   expect_identical(a$results$interpretation$content, "")
@@ -112,7 +112,7 @@ test_that("sparse warning wording matches its zero-or-one predicate", {
                     fp = c(small, small, 10:13), tn = 40:45)
     r <- diagnosticmeta(d, study = "study", true_positives = "tp", false_negatives = "fn",
                         false_positives = "fp", true_negatives = "tn")
-    expect_identical(grepl("2 of 6 studies have a cell of 0 or 1", r$notices$content, fixed = TRUE), small == 1)
+    expect_identical(grepl("2 of 6 studies have a cell of 0 or 1", .native_notice_text(r), fixed = TRUE), small == 1)
   }
 })
 
@@ -127,8 +127,8 @@ test_that("real Fisher workspace failures are distinct from absent outcome contr
                     responseVar = "status", groupVar = "group")
   wf <- suppressWarnings(waterfall(d, patientID = "id", responseVar = "response", groupVar = "group"))
   for (r in list(sw, wf)) {
-    expect_match(r$notices$content, "for ORR could not be computed", fixed = TRUE)
-    expect_match(r$notices$content, "for DCR could not be computed", fixed = TRUE)
+    expect_match(.native_notice_text(r), "for ORR could not be computed", fixed = TRUE)
+    expect_match(.native_notice_text(r), "for DCR could not be computed", fixed = TRUE)
     expect_match(audit_notes(r$groupComparisonTest), "FEXACT", fixed = TRUE)
     expect_false(grepl("every patient", audit_notes(r$groupComparisonTest), fixed = TRUE))
     expect_equal(r$groupComparisonTest$rowCount, 0)

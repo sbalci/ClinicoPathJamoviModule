@@ -29,7 +29,7 @@ testthat::test_dir("tests/testthat", filter = "swimmerplot")
 | `test-swimmerplot-integration.R` | End-to-end clinical trial timeline workflows, export tables, and plot layer verification. |
 | `test-swimmerplot-fixes.R` | Early numerical and plotting regression fixes. |
 | `test-swimmerplot-correctness.R` | Statistical verification of duration summaries, person-time incidence rates, and response proportions. |
-| `test-swimmerplot-audit-20261019.R` | Audit regressions for theme-safe HTML notices and table structures. |
+| `test-swimmerplot-audit-20261019.R` | Audit regressions for notices and table structures. |
 | `test-swimmerplot-check-fixes.R` | Schema wiring and option validation checks. |
 | `test-swimmerplot-i18n-checks.R` | Internationalization catalog and `.()` wrapper checks. |
 | `test-swimmerplot-jamovify.R` | `jmvcore` helper migration and `toNumeric` safety checks. |

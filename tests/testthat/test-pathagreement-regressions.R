@@ -31,7 +31,7 @@ test_that("clustering runs at the default group count for 3 raters", {
 
 test_that("clustering with 2 raters is skipped with a message instead of crashing", {
     r <- pa_run(pa_ratings(raters = 2), vars = c("r1", "r2"), performClustering = TRUE)
-    expect_match(r$warnings$content, "at least 3 raters")
+    expect_match(.native_notice_text(r), "at least 3 raters")
 })
 
 test_that("a disagreement is not counted as agreement when level orders differ", {
@@ -52,8 +52,8 @@ test_that("ordinal methods are disabled when raters declare different level orde
     )
     result <- pa_run(d, vars = names(d), wght = "equal", icc = TRUE, gwetAC = TRUE)
 
-    expect_match(result$warnings$content, "different category order")
-    expect_match(result$warnings$content, "reverted to unweighted kappa")
+    expect_match(.native_notice_text(result), "different category order")
+    expect_match(.native_notice_text(result), "reverted to unweighted kappa")
     expect_equal(result$iccTable$rowCount, 0)
     gwet <- result$gwetACTable$asDF
     expect_equal(gwet$value[1], gwet$value[2])
@@ -233,7 +233,7 @@ test_that("Krippendorff remains available when no row is complete", {
 
     expect_true(is.finite(result$kappaTable$asDF$kappa))
     expect_true(is.finite(result$krippTable$asDF$alpha))
-    expect_match(result$warnings$content, "No case is complete")
+    expect_match(.native_notice_text(result), "No case is complete")
 })
 
 test_that("pairwise Cohen analyses use pair-specific available cases", {
@@ -252,7 +252,7 @@ test_that("pairwise Cohen analyses use pair-specific available cases", {
     expect_equal(nrow(observed), 3)
     expect_equal(result$kappaTable$rowCount, 3)
     expect_equal(result$kappaTable$asDF$kappa, observed$kappa)
-    expect_match(result$warnings$content, "support partially observed ratings used the available data")
+    expect_match(.native_notice_text(result), "support partially observed ratings used the available data")
     expect_match(result$kappaTable$notes$pairwise_n$note, "r1 vs r2: 4")
     expect_match(result$pairwiseTable$notes$pairwise_n$note, "r1 vs r2: 4")
     frequencies <- result$raterFrequencyTables$frequencyTable$asDF
@@ -315,19 +315,19 @@ test_that("trend, bias and difficulty plots show the analysed data", {
                     agreementTrendAnalysis = TRUE, caseDifficultyScoring = TRUE)
     th <- ggplot2::theme_grey()
 
-    bias <- p$private$.createBiasVisualization(th)$data
+    bias <- p$private$.createBiasVisualization(th, p$private$.biasPlotData())$data
     tbl <- p$analysis$results$raterBiasTable$asDF
     expect_equal(as.character(bias$rater), paste0("r", 1:7))
     expect_equal(unname(bias$bias), unname(tbl$bias_score), tolerance = 1e-8)
 
-    trend <- p$private$.createTrendVisualization(th)$data
-    expect_equal(unname(trend$agreement),
+    trend <- p$private$.createTrendVisualization(th, p$private$.trendPlotData())$data
+    expect_equal(unname(trend$agreement) / 100,
                  unname(as.numeric(p$analysis$results$agreementTrendTable$asDF$agreement_percent)),
                  tolerance = 1e-8)
 
     # runif() made this differ on every render
-    diff1 <- p$private$.createDifficultyVisualization(th)$data
-    diff2 <- p$private$.createDifficultyVisualization(th)$data
+    diff1 <- p$private$.createDifficultyVisualization(th, p$private$.difficultyPlotData())$data
+    diff2 <- p$private$.createDifficultyVisualization(th, p$private$.difficultyPlotData())$data
     expect_identical(diff1, diff2)
     expect_equal(nrow(diff1), 60)
 })

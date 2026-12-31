@@ -4,7 +4,7 @@
 
 notes_of <- function(tbl) vapply(tbl$notes, function(x) paste(x$note, collapse = " "), "")
 notice_text <- function(res) gsub("\\s+", " ", gsub("<[^>]+>", " ",
-                                                    paste(res$notices$content, collapse = " ")))
+                                                    paste(.native_notice_text(res), collapse = " ")))
 count_of <- function(txt, pattern) lengths(regmatches(txt, gregexpr(pattern, txt, fixed = TRUE)))
 
 dm_data <- function() data.frame(
@@ -196,7 +196,7 @@ test_that("one exclusion notice gives the final count, and no set-level power no
   few <- dm_data()[1:4, ]; few$tp[1] <- NA; few$tp[2] <- few$tp[2] + 0.5
   a <- dm_class(few)
   expect_true(a$errored)
-  ftxt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", a$results$notices$content))
+  ftxt <- gsub("\\s+", " ", gsub("<[^>]+>", " ", .native_notice_text(a)))
   expect_match(ftxt, "2 of 4 studies were excluded before analysis, leaving 2 - too few to pool. Missing counts: 1 study/studies. Fractional counts: 1 study/studies.",
                fixed = TRUE)
   expect_false(grepl("All results below", ftxt, fixed = TRUE))

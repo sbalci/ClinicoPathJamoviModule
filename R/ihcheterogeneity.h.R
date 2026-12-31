@@ -251,7 +251,6 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
     inherit = jmvcore::Group,
     active = list(
         welcome = function() private$.items[["welcome"]],
-        notices = function() private$.items[["notices"]],
         interpretation = function() private$.items[["interpretation"]],
         report_sentences = function() private$.items[["report_sentences"]],
         assumptions = function() private$.items[["assumptions"]],
@@ -290,27 +289,6 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 options=options,
                 name="welcome",
                 title=""))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notices",
-                clearWith=list(
-                    "wholesection",
-                    "biopsy1",
-                    "biopsy2",
-                    "biopsy3",
-                    "biopsy4",
-                    "biopsies",
-                    "spatial_id",
-                    "cv_threshold",
-                    "correlation_threshold",
-                    "bias_margin",
-                    "analysis_type",
-                    "sample_size_planning",
-                    "show_variability_plots",
-                    "generate_recommendations",
-                    "showInterpretation",
-                    "sampling_strategy")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
@@ -562,9 +540,9 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                         `format`="zto"),
                     list(
                         `name`="percentage", 
-                        `title`="Percentage (%)", 
+                        `title`="Percentage", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="contribution", 
                         `title`="Contribution to Total Variance", 
@@ -644,9 +622,9 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                         `format`="zto"),
                     list(
                         `name`="cv_percent", 
-                        `title`="CV (%)", 
+                        `title`="CV", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="heterogeneity_level", 
                         `title`="Heterogeneity Level", 
@@ -941,7 +919,6 @@ ihcheterogeneityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab Welcome screen shown when no variables selected \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$report_sentences} \tab \tab \tab \tab \tab Pre-formatted sentences ready for clinical reports and publications \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab Analysis assumptions, data requirements, and methodological considerations \cr

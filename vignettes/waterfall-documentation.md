@@ -71,8 +71,6 @@
 | :--- | :--- | :--- | :--- |
 | `guidedAnalysis` | `Html` | `Analysis Checklist` | Step-by-step analysis checklist when `enableGuidedMode` is active |
 | `todo` | `Html` | `Treatment Response Analysis Guide` | Onboarding guide shown before required variables are assigned |
-| `todo2` | `Html` | `Validation Messages` | Fatal validation messages when data checks fail |
-| `notices` | `Html` | `Important Information` | Structured warning, strong-warning, and info notices |
 | `clinicalSummary` | `Html` | `Clinical Summary` | Cohort response distribution and clinical summary |
 | `aboutAnalysis` | `Html` | `About This Analysis` | Methodology, RECIST v1.1 threshold adaptations, and limitations |
 | `summaryTable` | `Table` | `Response Categories (threshold-based, not full RECIST v1.1)` | Counts and percentages for CR, PR, SD, PD, and Unknown / not evaluable |
@@ -88,6 +86,8 @@
 | `spiderplot` | `Image` | `Spider Plot - Response Over Time` | Longitudinal spider plot (`renderFun: .spiderplot`) |
 | `responseDurationTable` | `Table` | `Time-to-Response & Duration of Response` | Median TTR, naive median DoR, and censoring-aware Kaplan-Meier median DoR |
 | `addResponseCategory` | `Output` | `Add Response Category to Data` | Writes each patient's final response category back to the dataset |
+
+Messages are not a result item: since OncoPath 1.2.3 every error, warning and note is a native jamovi notice at the top of the results, raised through `.renderNativeNotices()` (`R/utils-native-notices.R`). Percentages are stored as proportions in `format: pc` columns.
 
 ## 4. Architecture & Data Flow Diagram
 

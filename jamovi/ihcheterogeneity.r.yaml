@@ -9,27 +9,6 @@ items:
       type: Html
       description: Welcome screen shown when no variables selected
 
-    - name: notices
-      title: Notices
-      type: Html
-      clearWith:
-        - wholesection
-        - biopsy1
-        - biopsy2
-        - biopsy3
-        - biopsy4
-        - biopsies
-        - spatial_id
-        - cv_threshold
-        - correlation_threshold
-        - bias_margin
-        - analysis_type
-        - sample_size_planning
-        - show_variability_plots
-        - generate_recommendations
-        - showInterpretation
-        - sampling_strategy
-
     - name: interpretation
       title: Clinical Interpretation and Analysis Summary
       type: Html
@@ -263,9 +242,9 @@ items:
           type: number
           format: zto
         - name: percentage
-          title: 'Percentage (%)'
+          title: Percentage
           type: number
-          format: zto
+          format: pc
         - name: contribution
           title: 'Contribution to Total Variance'
           type: text
@@ -336,9 +315,9 @@ items:
           type: number
           format: zto
         - name: cv_percent
-          title: 'CV (%)'
+          title: CV
           type: number
-          format: zto
+          format: pc
         - name: heterogeneity_level
           title: 'Heterogeneity Level'
           type: text

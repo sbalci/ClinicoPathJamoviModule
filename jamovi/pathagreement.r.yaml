@@ -12,44 +12,6 @@ items:
 
       clearWith:
         - vars
-    - name: warnings
-      title: Analysis Messages
-      type: Html
-      visible: (readerWorkflow:off)
-
-      clearWith:
-        - vars
-        - caseID
-        - useMetadataRows
-        - multiraterMethod
-        - wght
-        - fleissCI
-        - exct
-        - kripp
-        - krippMethod
-        - icc
-        - consensus
-        - consensus_method
-        - tie_breaking
-        - pathologyContext
-        - outlierAnalysis
-        - gwetAC
-        - pabak
-        - performClustering
-        - clusteringMethod
-        - styleDistanceMetric
-        - nStyleGroups
-        - autoSelectGroups
-        - raterCharacteristics
-        - agreementTrendAnalysis
-        - sequenceVariable
-        - referenceStandard
-        - referenceType
-        - pairwiseAnalysis
-        - bootstrap
-        - bootstrapCIType
-        - bootstrapSamples
-        - seed
     - name: overviewTable
       visible: (readerWorkflow:off)
       title: Agreement Analysis Summary
@@ -76,9 +38,9 @@ items:
           title: 'Categories'
           type: integer
         - name: overall_agreement
-          title: 'Complete Agreement %'
+          title: 'Complete Agreement'
           type: number
-          format: zto
+          format: pc
         - name: primary_method
           title: 'Primary Method'
           type: text
@@ -180,9 +142,9 @@ items:
           title: 'Rater Pair'
           type: text
         - name: agreement_percent
-          title: 'Agreement %'
+          title: Agreement
           type: number
-          format: zto
+          format: pc
         - name: kappa
           title: 'Kappa'
           type: number
@@ -222,9 +184,9 @@ items:
           title: 'Frequency'
           type: integer
         - name: agreement_percent
-          title: 'Agreement %'
+          title: Agreement
           type: number
-          format: zto
+          format: pc
         - name: kappa
           title: 'Category Kappa'
           type: number
@@ -284,27 +246,27 @@ items:
           title: 'Rater'
           type: text
         - name: accuracy
-          title: 'Accuracy %'
+          title: Accuracy
           type: number
-          format: zto
+          format: pc
         - name: sensitivity
-          title: 'Macro sensitivity %'
+          title: Macro sensitivity
           type: number
-          format: zto
+          format: pc
         - name: specificity
-          title: 'Macro specificity %'
+          title: Macro specificity
           type: number
-          format: zto
+          format: pc
         - name: ppv
-          title: 'Macro PPV %'
+          title: Macro PPV
           type: number
-          format: zto
+          format: pc
         - name: npv
-          title: 'Macro NPV %'
+          title: Macro NPV
           type: number
-          format: zto
+          format: pc
         - name: kappa_vs_gold
-          title: 'Kappa vs Gold Standard'
+          title: 'Kappa vs Reference'
           type: number
           format: zto
 
@@ -333,9 +295,9 @@ items:
           title: 'Style Group'
           type: text
         - name: within_group_agreement
-          title: 'Within-Group Agreement %'
+          title: Within-Group Agreement
           type: number
-          format: zto
+          format: pc
         - name: experience
           title: 'Experience'
           type: text
@@ -354,7 +316,7 @@ items:
           visible: (raterCharacteristics)
 
     - name: styleSummaryTable
-      title: 'Diagnostic Style Group Summary'
+      title: 'Style Groups: Members and Shared Characteristics'
       type: Table
       visible: (readerWorkflow:off && (performClustering))
       clearWith:
@@ -381,9 +343,9 @@ items:
           title: 'Member Names'
           type: text
         - name: avg_within_agreement
-          title: 'Avg Within-Group Agreement %'
+          title: Average Within-Group Agreement
           type: number
-          format: zto
+          format: pc
         - name: predominant_experience
           title: 'Predominant Experience'
           type: text
@@ -398,7 +360,7 @@ items:
           visible: (raterCharacteristics)
 
     - name: discordantCasesTable
-      title: 'Cases Distinguishing Diagnostic Styles'
+      title: 'Cases Where Style Groups Differ in Their Most Common Diagnosis'
       type: Table
       visible: (readerWorkflow:off && (performClustering && identifyDiscordantCases))
       clearWith:
@@ -512,7 +474,7 @@ items:
         - name: percentage
           title: 'Percentage'
           type: number
-          format: zto
+          format: pc
 
     - name: heatmapPlot
       title: 'Agreement Heatmap'
@@ -574,7 +536,7 @@ items:
         - referenceStandard
         - referenceType
     - name: diagnosticStyleDendrogram
-      title: 'Diagnostic Style Dendrogram'
+      title: 'Rater Dendrogram, Colored by Style Group'
       type: Image
       width: 800
       height: 600
@@ -595,7 +557,7 @@ items:
         - discordantThreshold
         - raterCharacteristics
     - name: diagnosticStyleHeatmap
-      title: 'Diagnostic Style Heatmap'
+      title: 'Clustered Heatmap, Cases in Rows'
       type: Image
       width: 800
       height: 600
@@ -672,7 +634,7 @@ items:
             - name: percentage
               title: 'Percentage'
               type: number
-              format: zto
+              format: pc
 
     - name: crosstabTable
       title: 'Cross-tabulation Matrix'
@@ -685,10 +647,7 @@ items:
         - sft
       columns:
         - name: rater1_category
-          title: 'Category'
-          type: text
-        - name: frequencies
-          title: 'Frequencies by Rater 2'
+          title: 'Rater 1'
           type: text
 
 
@@ -892,9 +851,9 @@ items:
           title: 'Sequence Group'
           type: text
         - name: agreement_percent
-          title: 'Agreement %'
+          title: Agreement
           type: number
-          format: zto
+          format: pc
         - name: kappa
           title: 'Kappa'
           type: number
@@ -1036,7 +995,7 @@ items:
     # ========================================================================
 
     - name: styleGroupSummary
-      title: 'Diagnostic Style Groups Summary'
+      title: 'Style Groups: Separation and Cluster Quality'
       type: Table
       visible: (readerWorkflow:off && (performClustering))
       clearWith:
@@ -1063,13 +1022,13 @@ items:
           title: 'Raters'
           type: text
         - name: within_agreement
-          title: 'Within-Group Agreement %'
+          title: Within-Group Agreement
           type: number
-          format: zto
+          format: pc
         - name: between_agreement
-          title: 'Between-Group Agreement %'
+          title: Between-Group Agreement
           type: number
-          format: zto
+          format: pc
         - name: silhouette_score
           title: 'Silhouette Score'
           type: number
@@ -1108,13 +1067,13 @@ items:
         - name: percentage
           title: 'Percentage'
           type: number
-          format: zto
+          format: pc
         - name: relative_frequency
           title: 'Relative to Other Groups'
           type: text
 
     - name: discordantCasesCluster
-      title: 'High-Disagreement Cases Between Style Groups'
+      title: 'Cases Above the Cross-Group Disagreement Threshold'
       type: Table
       visible: (readerWorkflow:off && (performClustering && identifyDiscordant))
       clearWith:
@@ -1221,9 +1180,9 @@ items:
           type: number
           format: zto
         - name: agreement_percent
-          title: 'Agreement %'
+          title: Agreement
           type: number
-          format: zto
+          format: pc
         - name: ci_lower
           title: 'Conditional CI Lower'
           type: number
@@ -1237,7 +1196,7 @@ items:
           type: text
 
     - name: clusteringHeatmap
-      title: 'Hierarchical Clustering Heatmap (Raters by Cases)'
+      title: 'Clustered Heatmap, Raters in Rows'
       type: Image
       width: 1000
       height: 800
@@ -1261,7 +1220,7 @@ items:
         - showClusteringHeatmap
         - heatmapColorScheme
     - name: clusterDendrogram
-      title: 'Rater Clustering Dendrogram'
+      title: 'Rater Dendrogram, Style Groups Boxed'
       type: Image
       width: 800
       height: 600
@@ -1370,7 +1329,6 @@ items:
       - readerConfidence
       - showKappaBalanced
       - compositeReader
-      - readerCode
       - vars
       - referenceStandard
       - caseID
@@ -1572,19 +1530,19 @@ items:
         title: Pair
         type: text
       - name: score1
-        title: Score1
+        title: Score (reader 1)
         type: text
       - name: score2
-        title: Score2
+        title: Score (reader 2)
         type: text
       - name: call1
-        title: Call1
+        title: Call (reader 1)
         type: text
       - name: call2
-        title: Call2
+        title: Call (reader 2)
         type: text
       - name: near
-        title: Near
+        title: Near cutoff
         type: text
     - name: kappaBalancedTable
       title: Exploratory Kappa-Balanced Score
@@ -1611,7 +1569,7 @@ items:
         type: number
         format: zto
       - name: ba
-        title: Ba
+        title: Balanced accuracy
         type: number
         format: zto
       - name: kappa
@@ -1627,12 +1585,6 @@ items:
       - *id008
       - *id009
       - *id010
-    - name: readerRCode
-      title: Reproducible Reader R Code
-      type: Preformatted
-      visible: (readerCode && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
-      clearWith: *id001
-
     - name: readerAvailability
       title: Result Availability by Reference State
       type: Table
@@ -1703,11 +1655,11 @@ items:
       - name: lower
         title: CI lower
         type: number
-        format: dp:3
+        format: zto
       - name: upper
         title: CI upper
         type: number
-        format: dp:3
+        format: zto
       - name: status
         title: Interval method/status
         type: text
@@ -1758,11 +1710,11 @@ items:
       - name: lower
         title: CI lower
         type: number
-        format: dp:3
+        format: zto
       - name: upper
         title: CI upper
         type: number
-        format: dp:3
+        format: zto
       - name: status
         title: Interval method/status
         type: text
@@ -1809,15 +1761,15 @@ items:
       - name: difference
         title: Difference
         type: number
-        format: dp:3
+        format: zto
       - name: lower
         title: CI lower
         type: number
-        format: dp:3
+        format: zto
       - name: upper
         title: CI upper
         type: number
-        format: dp:3
+        format: zto
       - name: status
         title: Interval method/status
         type: text

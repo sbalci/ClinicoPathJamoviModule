@@ -67,7 +67,7 @@ test_that("reader diagnostic tables survive saving and restoring without recompu
     gold = factor(c("N", "P", "P", "N")), id = c("X1", "X2", "X3", "X4"))
   args <- list(readerWorkflow = "numeric_cutoff", readerScores = c("a", "b"),
     referenceStandard = "gold", referencePositive = "P", referenceNegative = "N",
-    clinicalCutoff = "50", nearCutoffWidth = "1", caseID = "id", readerCode = TRUE)
+    clinicalCutoff = "50", nearCutoffWidth = "1", caseID = "id")
   a <- do.call(pa_lifecycle_new, c(list(data = d), args))
   pa_lifecycle_options_pb(a$options)
   a$run()
@@ -84,7 +84,6 @@ test_that("reader diagnostic tables survive saving and restoring without recompu
                  "cutoffAgreementTable", "cutoffDisagreementCases")) {
     expect_equal(b$results[[name]]$asDF, a$results[[name]]$asDF, info = name)
   }
-  expect_equal(b$results$readerRCode$content, a$results$readerRCode$content)
 })
 
 test_that("option-determined rows exist before computation and are only filled", {
@@ -148,10 +147,12 @@ test_that("jamovi saved results restore every plot without source data or recomp
     expect_true(p[[paste0(".", name)]](
       image = restored$results[[name]], ggtheme = ggplot2::theme_grey(), theme = list()
     ), info = name)
-    expect_equal(p$.referenceStandardValues(), d$reference)
+    # Only the plots that show individual ratings store ratings.
+    has_ratings <- name %in% c("diagnosticStyleHeatmap", "diagnosticStyleCombined", "clusteringHeatmap")
+    expect_identical("data" %in% names(restored$results[[name]]$state), has_ratings, info = name)
+    if (has_ratings) expect_equal(p$.plot_case_labels, d$id, info = name)
   }
   expect_equal(restored$results$kappaTable$asDF, a$results$kappaTable$asDF)
-  expect_equal(p$.caseLabels(), d$id)
   for (name in p$.plotNames()) {
     expect_false(p[[paste0(".", name)]](
       image = list(state = NULL), ggtheme = ggplot2::theme_grey(), theme = list()
@@ -209,7 +210,7 @@ test_that("correlation clustering distinguishes reversed ordinal ratings", {
   nominal <- pa_lifecycle_new(d, vars = names(d), performClustering = TRUE,
                               styleDistanceMetric = "correlation")
   nominal$run()
-  expect_match(nominal$results$warnings$content, "require ordered factors")
+  expect_match(.native_notice_text(nominal), "require ordered factors")
   expect_equal(as.matrix(nominal$.__enclos_env__$private$.style_clustering_results$distance_matrix)[1, 2],
                mean(x != 4 - x))
 })
@@ -222,9 +223,8 @@ test_that("progress announcements are removed while explanatory warnings remain"
   d[1:20, 1] <- NA
   a <- pa_lifecycle_new(d, vars = names(d)[1:4])
   expect_message(a$run(), NA)
-  expect_match(a$results$warnings$content, "High missing data")
-  # Shared OncoPath renderer (R/utils-notices.R): the banner names the severity in words.
-  expect_match(a$results$warnings$content, "<strong style='color: inherit;'>Strong warning</strong>", fixed = TRUE)
+  expect_match(.native_notice_text(a), "High missing data")
+  expect_true(.native_notice_has(a, "STRONG_WARNING", "High missing data"))
 })
 
 test_that("long reader-study tables survive save/load with declared comparator and ND state", {

@@ -16,13 +16,12 @@ local({
     opts <- ns$pathagreementOptions$new(
       readerWorkflow = "numeric_cutoff", readerScores = c("a", "b"), clinicalCutoff = "50",
       referenceStandard = "gold", referencePositive = "Y", referenceNegative = "N",
-      useMetadataRows = TRUE, caseID = "id", readerCode = TRUE)
+      useMetadataRows = TRUE, caseID = "id")
     a <- ns$pathagreementClass$new(data = d, options = opts)
     a$run()
     previous <- a$results$cutoffAgreementTable$asDF
     expect_equal(previous$n, rep(4, 5))
     expect_equal(previous$estimate[c(1, 3)], c(1, 1))
-    expect_true(nzchar(a$results$readerRCode$content))
     rerun <- function(name) {
       id <- opts$option("caseID")
       id$value <- name
@@ -35,10 +34,8 @@ local({
                   "cutoffDisagreementCases")) {
       expect_equal(a$results[[key]]$rowCount, 0L, info = key)
     }
-    expect_equal(a$results$readerRCode$content, "")
     rerun("id")
     expect_equal(a$results$cutoffAgreementTable$asDF, previous)
-    expect_true(nzchar(a$results$readerRCode$content))
   })
 
   test_that("a peer comparison describes category use without diagnosing error", {
@@ -91,8 +88,8 @@ local({
     r <- pa(d, vars = names(d), multiraterMethod = "krippendorff", showClinicalSummary = TRUE)
     expect_match(r$clinicalSummary$content, "2 raters")
     expect_match(r$reportTemplate$content, "among 2 raters")
-    expect_match(r$warnings$content, "Rater c has no observed ratings")
-    expect_false(grepl("Rater c used only 1 category", r$warnings$content))
+    expect_match(.native_notice_text(r), "Rater c has no observed ratings")
+    expect_false(grepl("Rater c used only 1 category", .native_notice_text(r)))
   })
 
   test_that("an inactive reference is not counted as missing", {
@@ -120,7 +117,7 @@ local({
     r <- pa(d, readerWorkflow = "numeric_cutoff", readerFormat = "long", caseID = "id",
             readerID = "reader", modality = "arm", rating = "score", clinicalCutoff = "2",
             baselineModality = "Pre", comparisonModality = "Post", readerPairs = "selected",
-            readerPair1 = "old1", readerPair2 = "old2", referenceStandard = "ref",
+            readerPair1 = "reader", readerPair2 = "arm", referenceStandard = "ref",
             referenceAccuracy = FALSE)
     settings <- r$readerSettings$asDF
     expect_equal(settings$value[settings$setting == "Pair selection"], "Not applicable to long input")
@@ -135,10 +132,10 @@ local({
       r <- do.call(pa, list(data = d, vars = vars, multiraterMethod = "krippendorff",
                             krippMethod = "ratio"))
       expect_equal(r$overviewTable$asDF$primary_method, r$kappaTable$asDF$method)
-      expect_match(r$warnings$content, "Falling back")
+      expect_match(.native_notice_text(r), "Falling back")
     }
     r <- pa(d, vars = names(d), exct = TRUE, wght = "squared")
-    expect_match(r$warnings$content, "Conger")
-    expect_false(grepl("Fleiss' kappa has no weighted form", r$warnings$content))
+    expect_match(.native_notice_text(r), "Conger")
+    expect_false(grepl("Fleiss' kappa has no weighted form", .native_notice_text(r)))
   })
 })

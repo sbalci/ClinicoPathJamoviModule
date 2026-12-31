@@ -484,7 +484,7 @@ test_that("responseCategoryVar override on baseline-only patient reconciles with
     responseCategoryVar = "cat"
   )
 
-  notices_html <- res$notices$content
+  notices_html <- .native_notice_text(res)
   expect_false(grepl("Not response-evaluable", notices_html, fixed = TRUE))
   expect_match(notices_html, "Only n=3 evaluable patients", fixed = TRUE)
 })

@@ -255,7 +255,6 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
     inherit = jmvcore::Group,
     active = list(
         instructions = function() private$.items[["instructions"]],
-        notices = function() private$.items[["notices"]],
         summary = function() private$.items[["summary"]],
         about = function() private$.items[["about"]],
         bivariateresults = function() private$.items[["bivariateresults"]],
@@ -296,32 +295,6 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 name="instructions",
                 title="Getting Started",
                 visible=TRUE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notices",
-                clearWith=list(
-                    "study",
-                    "true_positives",
-                    "false_positives",
-                    "false_negatives",
-                    "true_negatives",
-                    "zero_cell_correction",
-                    "method",
-                    "confidence_level",
-                    "meta_regression",
-                    "covariate",
-                    "publication_bias",
-                    "bivariate_analysis",
-                    "hsroc_analysis",
-                    "heterogeneity_analysis",
-                    "show_individual_studies",
-                    "forest_plot",
-                    "sroc_plot",
-                    "funnel_plot",
-                    "show_analysis_summary",
-                    "show_interpretation",
-                    "show_methodology")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
@@ -463,9 +436,9 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `format`="zto,pvalue"),
                     list(
                         `name`="i_squared", 
-                        `title`="I\u00B2 (%)", 
+                        `title`="I\u00B2", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="pc"),
                     list(
                         `name`="tau_squared", 
                         `title`="\u03C4\u00B2", 
@@ -580,34 +553,34 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `type`="text"),
                     list(
                         `name`="sensitivity", 
-                        `title`="Sensitivity (%)", 
+                        `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="sens_ci_lower", 
                         `title`="CI Lower", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="sens_ci_upper", 
                         `title`="CI Upper", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="specificity", 
-                        `title`="Specificity (%)", 
+                        `title`="Specificity", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="spec_ci_lower", 
                         `title`="CI Lower", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="spec_ci_upper", 
                         `title`="CI Upper", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="tp", 
                         `title`="TP", 
@@ -865,7 +838,6 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$bivariateresults} \tab \tab \tab \tab \tab a table \cr

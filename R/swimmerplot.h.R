@@ -493,7 +493,6 @@ swimmerplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     "swimmerplotResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         instructions = function() private$.items[["instructions"]],
         plot = function() private$.items[["plot"]],
         summary = function() private$.items[["summary"]],
@@ -522,43 +521,6 @@ swimmerplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "recist",
                     "SchemperSmith1996",
                     "survival"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "patientID",
-                    "startTime",
-                    "endTime",
-                    "responseVar",
-                    "censorVar",
-                    "censorCoding",
-                    "timeUnit",
-                    "timeDisplay",
-                    "groupVar",
-                    "showEventMarkers",
-                    "eventVar",
-                    "eventTimeVar",
-                    "personTimeAnalysis",
-                    "responseAnalysis",
-                    "maxMilestones",
-                    "milestone1Date",
-                    "milestone1Name",
-                    "milestone2Date",
-                    "milestone2Name",
-                    "milestone3Date",
-                    "milestone3Name",
-                    "milestone4Date",
-                    "milestone4Name",
-                    "milestone5Date",
-                    "milestone5Name",
-                    "referenceLines",
-                    "customReferenceDate",
-                    "sortOrder",
-                    "sortVariable",
-                    "colorPalette",
-                    "timeType",
-                    "dateFormat")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="instructions",
@@ -1099,7 +1061,6 @@ swimmerplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   metrics.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr

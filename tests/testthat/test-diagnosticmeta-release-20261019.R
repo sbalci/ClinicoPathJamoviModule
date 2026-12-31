@@ -23,7 +23,7 @@ rr_run <- function(d = rr_data(), ...) {
 rr_notes <- function(a) vapply(a$results$bivariateresults$notes,
                                function(x) paste(x$note, collapse = " "), "")
 rr_text <- function(html) gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(html, collapse = " ")))
-rr_notices <- function(a) rr_text(a$results$notices$content)
+rr_notices <- function(a) rr_text(.native_notice_text(a))
 rr_summary <- function(a) rr_text(a$results$summary$content)
 
 

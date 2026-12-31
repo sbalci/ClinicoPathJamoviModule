@@ -405,7 +405,7 @@ test_that("the waterfall still renders when no annotation track is requested", {
 # ─────────────────────────────────────────────────────────────
 
 rr_txt <- function(res, item = "notices")
-  gsub("<[^>]+>", " ", paste(res[[item]]$content, collapse = ""))
+  if (identical(item, "notices")) .native_notice_text(res) else gsub("<[^>]+>", " ", paste(res[[item]]$content, collapse = ""))
 
 test_that("a cohort with zero evaluable patients stops and explains itself", {
   # Every patient baseline-only. This used to crash .run() with "missing value where

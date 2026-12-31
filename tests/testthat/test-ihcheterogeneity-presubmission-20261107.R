@@ -84,8 +84,8 @@ test_that("IHC-2: an Allred score is not graded by the CV of its codes", {
     a <- txt(r$interpretation$content)
     expect_match(a, "Not graded:")
     expect_false(grepl("Inadequate sampling", a))
-    expect_match(txt(r$notices$content), "Allred")
-    expect_match(txt(r$notices$content), "coarsely binned values")
+    expect_match(txt(.native_notice_text(r)), "Allred")
+    expect_match(txt(.native_notice_text(r)), "coarsely binned values")
 })
 
 test_that("IHC-2: continuous scales and wide integer scales are still graded", {
@@ -154,17 +154,17 @@ test_that("IHC-6: a margin finer than the recorded values is pointed out", {
     h <- function(x) pmax(0, round(2 * x) / 2)
     d <- data.frame(ws = h(t + rnorm(n, 0, .2)), b1 = h(t + rnorm(n, 0, .6)))
     r <- ihc(d, wholesection = "ws", biopsy1 = "b1")
-    expect_match(txt(r$notices$content), "Margin finer than the recorded values")
-    expect_match(txt(r$notices$content), "smallest non-zero difference recorded between paired measurements \\(0.5\\)")
+    expect_match(txt(.native_notice_text(r)), "Margin finer than the recorded values")
+    expect_match(txt(.native_notice_text(r)), "smallest non-zero difference recorded between paired measurements \\(0.5\\)")
     set.seed(9); t <- runif(n, 50, 280)
     d2 <- data.frame(ws = t + rnorm(n, 0, 3), b1 = t + rnorm(n, 0, 8))
     r2 <- ihc(d2, wholesection = "ws", biopsy1 = "b1")
-    expect_false(grepl("Margin finer", txt(r2$notices$content)))
+    expect_false(grepl("Margin finer", txt(.native_notice_text(r2))))
     # Material systematic bias on a coarse step must NOT be called "Margin finer than the recorded values"
     d_mat <- data.frame(ws = seq(10, 80, length.out = 20),
                         b1 = seq(10, 80, length.out = 20) + rep(c(10, 20), 10))
     r_mat <- ihc(d_mat, wholesection = "ws", biopsy1 = "b1", bias_margin = 5)
-    expect_false(grepl("Margin finer than the recorded values", txt(r_mat$notices$content)))
+    expect_false(grepl("Margin finer than the recorded values", txt(.native_notice_text(r_mat))))
 })
 
 test_that("IHC-2b: Allred scores leave proportional slopes blank and skip equivalence/CV grading across tables", {

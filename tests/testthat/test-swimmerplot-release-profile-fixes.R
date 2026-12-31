@@ -20,7 +20,7 @@ test_that("R46: a partly RECIST coding withholds ORR/DCR and names the labels", 
             responseVar = "resp", showCopyReady = TRUE)
     expect_true(is.na(sp_rate(r, "Objective Response Rate")))
     expect_true(is.na(sp_rate(r, "Disease Control Rate")))
-    nt <- sp_txt(r$notices$content)
+    nt <- sp_txt(.native_notice_text(r))
     expect_match(nt, "values other than CR, PR, SD, PD or NE: 'Response'", fixed = TRUE)
     cr <- sp_txt(r$copyReadyReport$content)
     expect_false(grepl("(ORR) of", cr, fixed = TRUE))
@@ -32,7 +32,7 @@ test_that("R46: a non-RECIST row hidden behind a recognised best response still 
                     resp = c("Response", "PR", "SD", "PD"))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end", responseVar = "resp")
     expect_true(is.na(sp_rate(r, "Objective Response Rate")))
-    expect_match(sp_txt(r$notices$content), "'Response'", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(r)), "'Response'", fixed = TRUE)
 })
 
 test_that("R46: complete/partial remission are CR/PR; NE and missing stay non-responders", {
@@ -40,7 +40,7 @@ test_that("R46: complete/partial remission are CR/PR; NE and missing stay non-re
                     resp = c("Complete remission", "Partial remission", "SD", "PD", "NE", NA))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end", responseVar = "resp")
     ci <- stats::binom.test(2, 6)$conf.int * 100
-    expect_equal(sp_rate(r, "Objective Response Rate"), round(2 / 6 * 100, 1))
+    expect_equal(sp_rate(r, "Objective Response Rate"), 2 / 6 * 100)
     m <- r$advancedMetrics$asDF
     expect_equal(m$confidence_interval[grepl("Objective", m$metric_name)],
                  sprintf("%.1f - %.1f", ci[1], ci[2]))
@@ -52,7 +52,7 @@ test_that("R51: group tests do not post a second ORR counting notice", {
                     grp = c(rep(c("A", "B"), 4), NA, NA))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
             responseVar = "resp", groupVar = "grp")
-    nt <- sp_txt(r$notices$content)
+    nt <- sp_txt(.native_notice_text(r))
     expect_equal(lengths(regmatches(nt, gregexpr("How ORR and DCR are counted", nt, fixed = TRUE))), 1)
     expect_match(nt, "computed over all 10 patients", fixed = TRUE)
 })
@@ -62,7 +62,7 @@ test_that("R44: a best response derived from several rows is disclosed as unconf
                     end = c(2, 6, 1, 8, 12, 10), resp = c("PR", "PD", "SD", "PD", "CR", "PD"))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
             responseVar = "resp", showCopyReady = TRUE)
-    nt <- sp_txt(r$notices$content)
+    nt <- sp_txt(.native_notice_text(r))
     expect_match(nt, "Unconfirmed best response", fixed = TRUE)
     expect_match(nt, "2 of 4 patients have more than one different response", fixed = TRUE)
     notes <- vapply(r$advancedMetrics$notes, function(n) n$note, "")
@@ -72,7 +72,7 @@ test_that("R44: a best response derived from several rows is disclosed as unconf
     # one row per patient: the category is the user's own, nothing derived
     r1 <- sp(data = d[c(1, 3, 5, 6), ], patientID = "id", startTime = "start",
              endTime = "end", responseVar = "resp")
-    expect_false(grepl("Unconfirmed best response", sp_txt(r1$notices$content), fixed = TRUE))
+    expect_false(grepl("Unconfirmed best response", sp_txt(.native_notice_text(r1)), fixed = TRUE))
 })
 
 test_that("R47/R50: tied start times give the same best response in any row order", {
@@ -101,7 +101,7 @@ cens8 <- data.frame(id = sprintf("P%02d", 1:8), start = 0,
 test_that("R45: a Yes/No censoring column is not read until its coding is chosen", {
     r <- sp(data = cens8, patientID = "id", startTime = "start", endTime = "end",
             censorVar = "Censored")
-    expect_match(sp_txt(r$notices$content), "Choose the censoring coding", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(r)), "Choose the censoring coding", fixed = TRUE)
     expect_equal(NROW(r$plot$state$arrow_data), 0)
     fu <- sp_fu(r)
     expect_match(fu$metric_name, "censoring coding not chosen", fixed = TRUE)
@@ -125,12 +125,12 @@ test_that("R45: either Yes/No polarity matches an independent reverse-KM oracle"
             expect_equal(sp_fu(r)$metric_value, round(med, 2))
         }
         expect_setequal(as.character(r$plot$state$arrow_data$patient_id), cens8$id[censored])
-        expect_match(sp_txt(r$notices$content), "chosen Censoring coding", fixed = TRUE)
+        expect_match(sp_txt(.native_notice_text(r)), "chosen Censoring coding", fixed = TRUE)
     }
     # a coding that does not fit the values is not forced onto them
     r <- sp(data = cens8, patientID = "id", startTime = "start", endTime = "end",
             censorVar = "Censored", censorCoding = "two_event")
-    expect_match(sp_txt(r$notices$content), "does not match the data", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(r)), "does not match the data", fixed = TRUE)
     expect_equal(NROW(r$plot$state$arrow_data), 0)
 })
 
@@ -170,7 +170,7 @@ test_that("R59: an all-missing censoring or group variable is explained", {
                     grp = NA_character_, resp = c("CR", "PR", "SD", "PD", "SD", "PR"))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
             censorVar = "cs", groupVar = "grp", responseVar = "resp")
-    expect_match(sp_txt(r$notices$content), "Censoring variable has no values", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(r)), "Censoring variable has no values", fixed = TRUE)
     notes <- vapply(r$groupComparisonTest$notes, function(n) n$note, "")
     expect_true(any(grepl("no patient has a value in the group variable", notes, fixed = TRUE)))
 })
@@ -180,7 +180,7 @@ test_that("R61: episode-varying groups do not fail an analysis that does not use
                     grp = rep(c("A", "B"), 4))
     expect_no_error(r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
                             groupVar = "grp"))
-    expect_match(sp_txt(r$notices$content), "Grouping variable not used", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(r)), "Grouping variable not used", fixed = TRUE)
 })
 
 test_that("R52: a milestone in a later episode is inside the patient's timeline", {
@@ -188,7 +188,7 @@ test_that("R52: a milestone in a later episode is inside the patient's timeline"
                     ms = c(NA, 15, 4))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
             milestone1Date = "ms")
-    expect_false(grepl("Milestones outside the patient timeline", sp_txt(r$notices$content), fixed = TRUE))
+    expect_false(grepl("Milestones outside the patient timeline", sp_txt(.native_notice_text(r)), fixed = TRUE))
 })
 
 test_that("R56/R63: unreadable milestone values are counted and named", {
@@ -197,7 +197,7 @@ test_that("R56/R63: unreadable milestone values are counted and named", {
                     ms = c("2023-02-01", "unknown", "2023-03-01", "2023-02-30", "2023-04-01", "2023-05-01"))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end", timeType = "datetime",
             dateFormat = "ymd", milestone1Name = "Surgery", milestone1Date = "ms")
-    expect_match(sp_txt(r$notices$content),
+    expect_match(sp_txt(.native_notice_text(r)),
                  "Milestone 'Surgery': 2 of 6 recorded values could not be read with the selected Date Format (YYYY-MM-DD)",
                  fixed = TRUE)
     expect_equal(r$milestoneTable$asDF$n_events, 4)
@@ -205,7 +205,7 @@ test_that("R56/R63: unreadable milestone values are counted and named", {
     dr <- data.frame(id = sprintf("P%d", 1:4), start = 0, end = 10, ms = c("2", "ND", "12,5", "4"))
     rr <- sp(data = dr, patientID = "id", startTime = "start", endTime = "end",
              milestone1Name = "Scan", milestone1Date = "ms")
-    expect_match(sp_txt(rr$notices$content), "Milestone 'Scan': 2 of 4 recorded values are not numbers", fixed = TRUE)
+    expect_match(sp_txt(.native_notice_text(rr)), "Milestone 'Scan': 2 of 4 recorded values are not numbers", fixed = TRUE)
 })
 
 test_that("R65: an unnamed milestone slot takes its variable's name by default", {
@@ -221,18 +221,18 @@ test_that("R58: a sparse event column does not report rows without events as hid
                     evt = c(3, NA, NA, 5, NA, NA, NA, NA, NA, NA))
     r <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
             showEventMarkers = TRUE, eventVar = "ev", eventTimeVar = "evt")
-    expect_false(grepl("event markers are not shown", sp_txt(r$notices$content), fixed = TRUE))
+    expect_false(grepl("event markers are not shown", sp_txt(.native_notice_text(r)), fixed = TRUE))
     d$evt[4] <- NA
     r2 <- sp(data = d, patientID = "id", startTime = "start", endTime = "end",
              showEventMarkers = TRUE, eventVar = "ev", eventTimeVar = "evt")
-    expect_match(sp_txt(r2$notices$content), "1 of 2 event markers are not shown. 1 have no event time.",
+    expect_match(sp_txt(.native_notice_text(r2)), "1 of 2 event markers are not shown. 1 have no event time.",
                  fixed = TRUE)
 })
 
 test_that("R62: implausible follow-up is a WARNING, not an information note", {
     d <- data.frame(id = sprintf("P%d", 1:4), start = 0, end = c(400, 500, 600, 700))
-    nt <- sp_txt(sp(data = d, patientID = "id", startTime = "start", endTime = "end")$notices$content)
-    expect_match(nt, "Warning: Implausible follow-up Total follow-up exceeds 10 years", fixed = TRUE)
+    nt <- sp_txt(.native_notice_prefixed(sp(data = d, patientID = "id", startTime = "start", endTime = "end")))
+    expect_match(nt, "Warning: Implausible follow-up: Total follow-up exceeds 10 years", fixed = TRUE)
 })
 
 test_that("R64: the export panel describes the tables it shows", {
@@ -290,7 +290,7 @@ test_that("review: a coding that does not fit, and values no coding reads, are l
     expect_match(sp_fu(r)$metric_name, "censoring variable not readable with this coding", fixed = TRUE)
     expect_false(grepl("not chosen", sp_txt(r$copyReadyReport$content), fixed = TRUE))
     d <- data.frame(id = sprintf("P%d", 1:6), start = 0, end = 3:8, cs = c(0, 1, 2, 0, 1, 2))
-    nt <- sp_txt(sp(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "cs")$notices$content)
+    nt <- sp_txt(.native_notice_text(sp(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "cs")))
     expect_match(nt, "Censoring variable not readable", fixed = TRUE)
     expect_false(grepl("Choose the censoring coding", nt, fixed = TRUE))
 })
@@ -303,7 +303,7 @@ test_that("review: withheld rates are not described as rates anywhere", {
             responseVar = "resp", groupVar = "grp")
     notes <- vapply(r$summary$notes, function(n) n$note, "")
     expect_false(any(grepl("same denominator as the Objective", notes, fixed = TRUE)))
-    expect_false(grepl("response rates reported above", sp_txt(r$notices$content), fixed = TRUE))
+    expect_false(grepl("response rates reported above", sp_txt(.native_notice_text(r)), fixed = TRUE))
 
     ne <- data.frame(id = sprintf("P%d", 1:4), start = 0, end = 3:6, resp = "NE")
     cr <- sp_txt(sp(data = ne, patientID = "id", startTime = "start", endTime = "end",

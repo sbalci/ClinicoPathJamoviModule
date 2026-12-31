@@ -25,7 +25,7 @@ test_that("SW-3: a 0/1 column whose 1 means censored can be read that way, and i
     d <- data.frame(id = paste0("P", 1:8), start = 0, end = c(3, 5, 8, 10, 12, 15, 18, 24),
                     Censored = c(0, 0, 0, 1, 0, 1, 1, 1))
     auto <- sr2(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "Censored")
-    expect_match(sr2_txt(auto$notices$content), "Check the censoring coding", fixed = TRUE)
+    expect_match(sr2_txt(.native_notice_text(auto)), "Check the censoring coding", fixed = TRUE)
     skip_if_not_installed("survival")
     r <- sr2(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "Censored",
              censorCoding = "one_censored", personTimeAnalysis = TRUE)
@@ -44,22 +44,22 @@ test_that("SW-4: response sorting ranks a patient by best response, not by a pos
 
 test_that("SW-5: duplicated episodes do not raise a false long-follow-up warning", {
     d <- data.frame(id = c("A", "A", "A", "B"), start = 0, end = c(50, 50, 50, 20))
-    nt <- sr2_txt(sr2(data = d, patientID = "id", startTime = "start", endTime = "end")$notices$content)
+    nt <- sr2_txt(.native_notice_text(sr2(data = d, patientID = "id", startTime = "start", endTime = "end")))
     expect_false(grepl("exceeds 10 years", nt, fixed = TRUE))
 })
 
 test_that("SW-7: a single-valued status column waits for a coding", {
     d <- data.frame(id = paste0("P", 1:4), start = 0, end = 3:6, st = 1)
     r <- sr2(data = d, patientID = "id", startTime = "start", endTime = "end", censorVar = "st")
-    expect_match(sr2_txt(r$notices$content), "Choose the censoring coding", fixed = TRUE)
+    expect_match(sr2_txt(.native_notice_text(r)), "Choose the censoring coding", fixed = TRUE)
     # an explicit 0/1 = event choice resolves it, so an all-censored column can be read too
     r0 <- sr2(data = transform(d, st = 0), patientID = "id", startTime = "start", endTime = "end",
               censorVar = "st", censorCoding = "one_event_01")
     expect_equal(NROW(r0$plot$state$arrow_data), 4)
     # 0/1/2 fits no single coding: recode, not choose
     d3 <- data.frame(id = paste0("P", 1:6), start = 0, end = 3:8, st = c(0, 1, 2, 0, 1, 2))
-    nt3 <- sr2_txt(sr2(data = d3, patientID = "id", startTime = "start", endTime = "end",
-                       censorVar = "st")$notices$content)
+    nt3 <- sr2_txt(.native_notice_text(sr2(data = d3, patientID = "id", startTime = "start", endTime = "end",
+                       censorVar = "st")))
     expect_match(nt3, "Censoring variable not readable", fixed = TRUE)
 })
 

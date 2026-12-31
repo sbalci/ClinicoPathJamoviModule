@@ -5,7 +5,7 @@
 
 af_notes  <- function(t) vapply(t$notes, function(x) paste(x$note, collapse = " "), "")
 af_notice <- function(r) gsub("\\s+", " ", gsub("<[^>]+>", " ",
-                                                paste(r$notices$content, collapse = " ")))
+                                                paste(.native_notice_text(r), collapse = " ")))
 
 af_data <- function() data.frame(
   study = paste0("S", 1:12),
@@ -41,13 +41,10 @@ test_that("the Notices panel is hidden when there is nothing to say", {
   # run lifts those cells to 5.
   d <- af_data(); d$fn[c(4, 6, 10)] <- 5; d$fp[6] <- 5
   clean <- af_run(d)
-  # "<div></div>", not "": the jamovi client skips an empty Html update and keeps the old notices
-  # (library-audit 2026-10-23 OncoPath [LOW]: shared renderer, R/utils-notices.R)
-  expect_identical(clean$notices$content, "<div></div>")
-  expect_false(isTRUE(clean$notices$visible))
+  expect_length(.native_notices(clean), 0)
 
   noisy <- af_run(bivariate_analysis = FALSE)
-  expect_true(isTRUE(noisy$notices$visible))
+  expect_gt(length(.native_notices(noisy)), 0)
 })
 
 

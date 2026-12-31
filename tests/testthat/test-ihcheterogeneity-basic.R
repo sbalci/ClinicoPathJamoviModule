@@ -18,7 +18,7 @@ test_that("ihcheterogeneity function exists and is accessible", {
 
 test_that("minimal configurations: 1 region guides, reference + 1 region runs", {
   partial <- ihcheterogeneity(data = ihcheterogeneity_test, biopsy1 = "biopsy1")
-  expect_match(partial$notices$content, "second distinct regional measurement", fixed = TRUE)
+  expect_match(.native_notice_text(partial), "second distinct regional measurement", fixed = TRUE)
   expect_equal(partial$reproducibilitytable$rowCount, 0)
 
   # Reference + one region is the classic agreement design and must run

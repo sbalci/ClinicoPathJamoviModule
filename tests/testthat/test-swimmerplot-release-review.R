@@ -301,7 +301,7 @@ test_that("excluded rows are disclosed, with counts and reasons", {
         startTime = "start", endTime = "end",
         timeType = "raw", timeDisplay = "absolute")
 
-    txt <- res$notices$content
+    txt <- .native_notice_text(res)
     expect_match(txt, "Rows excluded from analysis")
     expect_match(txt, "3 of 5 rows were excluded")
     expect_match(txt, "had no patient ID")
@@ -477,12 +477,12 @@ test_that("no ongoing-treatment arrow is invented without a censoring variable",
     # (Title reworded to "Status arrows" - the arrow marks censored / still at
     # risk, which is not the same as still on treatment, and the glossary and
     # plot caption already said so.)
-    expect_match(no_cens$notices$content, "Status arrows not drawn")
+    expect_match(.native_notice_text(no_cens), "Status arrows not drawn")
 
     with_cens <- ClinicoPath::swimmerplot(data = df, patientID = "id",
         startTime = "st", endTime = "en", censorVar = "cs",
         timeType = "raw", timeDisplay = "absolute")
-    expect_false(grepl("Status arrows not drawn", with_cens$notices$content))
+    expect_false(grepl("Status arrows not drawn", .native_notice_text(with_cens)))
 })
 
 test_that("datetime multi-episode data is invariant to timeDisplay", {
@@ -605,7 +605,7 @@ test_that("calendar-dated milestones on a numeric timeline are refused, not epoc
                                   endTime = "e", milestone1Name = "M",
                                   milestone1Date = "m")
     expect_equal(nrow(r$milestoneTable$asDF), 0)
-    expect_match(paste(r$notices$content, collapse = ""),
+    expect_match(paste(.native_notice_text(r), collapse = ""),
                  "calendar dates on a numeric timeline")
 })
 
@@ -657,7 +657,7 @@ test_that("ORR/DCR use the RECIST-evaluable denominator with matching CIs and di
     ci <- stats::binom.test(4, 10)$conf.int * 100
     expect_equal(orr$metric_value, 40)
     expect_equal(orr$confidence_interval, sprintf("%.1f - %.1f", ci[1], ci[2]))
-    nt <- paste(r$notices$content, collapse = "")
+    nt <- paste(.native_notice_text(r), collapse = "")
     expect_match(nt, "computed over all 10 patients")
     # copy-ready text agrees and contains no literal placeholders
     cr <- gsub("<[^>]+>", " ", paste(r$copyReadyReport$content, collapse = ""))

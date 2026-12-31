@@ -14,7 +14,7 @@ test_that("SW-H1: a patient-level response repeated on every row is not called d
                     BOR = rep(c("CR", "PR", "PR", "SD", "SD", "SD", "PD", "PD", "NE", "PR"), each = 2))
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e", responseVar = "BOR",
              showCopyReady = TRUE)
-    expect_false(grepl("Unconfirmed best response", sp7_txt(r$notices$content), fixed = TRUE))
+    expect_false(grepl("Unconfirmed best response", sp7_txt(.native_notice_text(r)), fixed = TRUE))
     cr <- sp7_txt(r$copyReadyReport$content)
     expect_true(nzchar(cr))
     expect_false(grepl("not confirmed", cr, fixed = TRUE))
@@ -30,7 +30,7 @@ test_that("SW-H1: different responses across rows are still disclosed", {
                     r = c("SD", "PR", "PR", "PR", "PD"))
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e", responseVar = "r",
              showCopyReady = TRUE)
-    expect_match(sp7_txt(r$notices$content), "1 of 3 patients have more than one different response",
+    expect_match(sp7_txt(.native_notice_text(r)), "1 of 3 patients have more than one different response",
                  fixed = TRUE)
     expect_match(sp7_txt(r$copyReadyReport$content), "were not confirmed", fixed = TRUE)
     expect_match(sp7_note(r$personTimeTable, "guarantee_time"), "unconfirmed", fixed = TRUE)
@@ -43,7 +43,7 @@ test_that("SW-M1: responses and censoring values on excluded rows are named in t
                     status = c(0, 0, 0, 0, 0, 0, 1, 1, 1))
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e", responseVar = "resp",
              censorVar = "status")
-    txt <- sp7_txt(r$notices$content)
+    txt <- sp7_txt(.native_notice_text(r))
     expect_match(txt, "3 excluded rows had a recorded response that is not used: P01 (PR), P02 (PR), P03 (CR)",
                  fixed = TRUE)
     expect_match(txt, "3 excluded rows had a censoring/event value that is not used", fixed = TRUE)
@@ -57,7 +57,7 @@ test_that("SW-L10: a group that varies within a patient skips only the compariso
     expect_equal(r$summary$asDF$value[1], 3)
     expect_equal(r$groupComparisonTest$rowCount, 0)
     expect_match(sp7_note(r$groupComparisonTest, "not_run"), "different group values", fixed = TRUE)
-    expect_match(sp7_txt(r$notices$content), "Group comparison skipped", fixed = TRUE)
+    expect_match(sp7_txt(.native_notice_text(r)), "Group comparison skipped", fixed = TRUE)
 })
 
 test_that("SW-L2/L4: text 'NA' is a missing response and the response rows follow clinical order", {
@@ -72,7 +72,7 @@ test_that("SW-L2/L4: text 'NA' is a missing response and the response rows follo
 test_that("SW-L3: Non-CR/Non-PD is not called a non-RECIST category", {
     d <- data.frame(id = sprintf("P%d", 1:4), s = 0, e = 5:8, r = c("CR", "PR", "Non-CR/Non-PD", "PD"))
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e", responseVar = "r")
-    txt <- sp7_txt(r$notices$content)
+    txt <- sp7_txt(.native_notice_text(r))
     expect_false(grepl("not RECIST categories", txt, fixed = TRUE))
     expect_match(txt, "Non-CR/Non-PD is the RECIST 1.1 response", fixed = TRUE)
 })
@@ -99,7 +99,7 @@ test_that("SW-R1: relative mode classifies end < start on a later row when first
         e  = c(5,   4, 8, 12)
     )
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e", timeDisplay = "relative")
-    txt <- sp7_txt(r$notices$content)
+    txt <- sp7_txt(.native_notice_text(r))
     expect_match(txt, "1 had an end time before the start time", fixed = TRUE)
     expect_false(grepl("not a number", txt, fixed = TRUE))
 })
@@ -114,7 +114,7 @@ test_that("SW-R2: an all-missing responseVar with groupVar does not claim group 
     )
     r <- sp7(data = d, patientID = "id", startTime = "s", endTime = "e",
              responseVar = "rsp", groupVar = "grp")
-    txt <- sp7_txt(r$notices$content)
+    txt <- sp7_txt(.native_notice_text(r))
     expect_false(grepl("Group response rates in the Group Comparison table", txt, fixed = TRUE))
     expect_equal(sp7_note(r$groupComparisonTest, "response_comparison"), "")
 })

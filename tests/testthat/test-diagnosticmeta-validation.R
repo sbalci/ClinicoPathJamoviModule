@@ -102,7 +102,7 @@ testthat::test_that("C27-C36: Heterogeneity statistics match metafor univariate 
   testthat::expect_equal(het_df$q_statistic[het_df$measure == "Sensitivity"], fit_sens$QE, tolerance = 1e-6)
   testthat::expect_equal(het_df$df[het_df$measure == "Sensitivity"], fit_sens$k - 1)
   testthat::expect_equal(het_df$p_value[het_df$measure == "Sensitivity"], fit_sens$QEp, tolerance = 1e-6)
-  testthat::expect_equal(het_df$i_squared[het_df$measure == "Sensitivity"], fit_sens$I2, tolerance = 1e-6)
+  testthat::expect_equal(het_df$i_squared[het_df$measure == "Sensitivity"], fit_sens$I2 / 100, tolerance = 1e-6)
   testthat::expect_equal(het_df$tau_squared[het_df$measure == "Sensitivity"], fit_sens$tau2, tolerance = 1e-6)
 })
 
@@ -162,8 +162,8 @@ testthat::test_that("C44-C45: Individual study sensitivities, specificities, and
   ind_df <- res$individualstudies$asDF
   
   for (i in 1:nrow(d)) {
-    sens_exp <- d$true_positives[i] / (d$true_positives[i] + d$false_negatives[i]) * 100
-    spec_exp <- d$true_negatives[i] / (d$true_negatives[i] + d$false_positives[i]) * 100
+    sens_exp <- d$true_positives[i] / (d$true_positives[i] + d$false_negatives[i])
+    spec_exp <- d$true_negatives[i] / (d$true_negatives[i] + d$false_positives[i])
     testthat::expect_equal(ind_df$sensitivity[i], sens_exp, tolerance = 1e-6)
     testthat::expect_equal(ind_df$specificity[i], spec_exp, tolerance = 1e-6)
   }

@@ -53,7 +53,6 @@
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
 | `welcome` | `Html` | `` | Welcome screen shown when no variables selected |
-| `notices` | `Html` | `` | All warnings in one panel, ordered by severity: strong warnings (small sample, material systematic difference), warnings (data-quality checks, duplicate variables, ICC not estimable, constant reference), information (rows left out, variability plot not drawn). Fatal problems stop the analysis with `jmvcore::reject()`. |
 | `interpretation` | `Html` | `Clinical Interpretation and Analysis Summary` |  |
 | `report_sentences` | `Html` | `Copy-Ready Report Sentences` | Pre-formatted sentences ready for clinical reports and publications |
 | `assumptions` | `Html` | `Methodology & Assumptions` | Analysis assumptions, data requirements, and methodological considerations |
@@ -69,6 +68,8 @@
 | `biopsyplot` | `Image` | `Regional Measurements Comparison` | Distribution comparison across regional measurements and reference (if provided) |
 | `variabilityplot` | `Image` | `Sampling Variability Analysis` | Coefficient of variation by case |
 | `spatialplot` | `Image` | `Spatial Heterogeneity Visualization` | Spatial distribution of biomarker values |
+
+Messages are not a result item: since OncoPath 1.2.3 every error, warning and note is a native jamovi notice at the top of the results, raised through `.renderNativeNotices()` (`R/utils-native-notices.R`). Percentages are stored as proportions in `format: pc` columns.
 
 ## 4. Architecture & Data Flow Diagram
 

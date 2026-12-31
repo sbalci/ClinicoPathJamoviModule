@@ -77,7 +77,7 @@ local({
                     group = rep(c("X", "Y"), each = 15))
     r <- ClinicoPath::ihcheterogeneity(d, wholesection = "ref", biopsy1 = "a",
       spatial_id = "group", compareCompartments = TRUE, compartmentTests = TRUE)
-    expect_match(r$notices$content, "Ordinal score")
+    expect_match(.native_notice_text(r), "Ordinal score")
     expect_equal(r$compartmentTests$rowCount, 0)
     expect_match(r$compartmentTests$notes$ordinal_cv$note, "ordinal")
     expect_false("cv_bands" %in% names(r$compartmentComparison$notes))

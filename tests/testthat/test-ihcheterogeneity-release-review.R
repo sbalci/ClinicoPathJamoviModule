@@ -96,8 +96,8 @@ test_that("variance components sum to the total variance", {
     # divided by a pooled total: a component read 102.3% of total and the
     # percentages summed to 107.5%, under a row labelled "Sum of all components".
     expect_equal(sum(vt$variance[1:3]), vt$variance[4], tolerance = 1e-8)
-    expect_equal(sum(vt$percentage[1:3]), 100, tolerance = 1e-6)
-    expect_true(all(vt$percentage[1:3] <= 100 + 1e-8))
+    expect_equal(sum(vt$percentage[1:3]), 1, tolerance = 1e-6)
+    expect_true(all(vt$percentage[1:3] <= 1 + 1e-8))
 
     # and they match an independent two-way random-effects decomposition
     long <- data.frame(case = factor(rep(seq_len(n), 4)),
@@ -361,7 +361,7 @@ test_that("a constant non-zero offset yields no p-value rather than p = 0", {
 
 test_that("a small cohort raises a banner notice, not only a note below the tables", {
     d <- clean_data()[1:7, ]
-    html <- run_ihc(d)$notices$content
+    html <- .native_notice_text(run_ihc(d))
     expect_match(html, "Small sample", fixed = TRUE)
     expect_match(html, "7 cases", fixed = TRUE)
 })

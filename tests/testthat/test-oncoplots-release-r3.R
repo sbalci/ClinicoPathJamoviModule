@@ -38,7 +38,7 @@ test_that("per-visit labels outside post-baseline follow-up cannot change respon
     x$category[row] <- "PR"
     if (row == 1L) x <- x[rev(seq_len(nrow(x))), ]
     result <- plot_r3_waterfall(x)
-    expect_match(result$notices$content, "Assessments without a time", fixed = TRUE)
+    expect_match(.native_notice_text(result), "Assessments without a time", fixed = TRUE)
     expect_equal(result$summaryTable$asDF$n, c(0, 1, 2, 0))
     expect_equal(result$clinicalMetrics$asDF, ref$clinicalMetrics$asDF)
     expect_equal(result$copyReadyReport$content, ref$copyReadyReport$content)
@@ -76,7 +76,7 @@ test_that("an explicit missing ID level is excluded while an ID named NA is reta
   result <- plot_r3_waterfall(d)
   expect_equal(result$summaryTable$asDF, ref$summaryTable$asDF)
   expect_equal(result$summaryTable$asDF$n, rep(1, 4))
-  expect_match(result$notices$content, "3 row(s) with no patient ID", fixed = TRUE)
+  expect_match(.native_notice_text(result), "3 row(s) with no patient ID", fixed = TRUE)
   saved <- result$addResponseCategory$.__enclos_env__$private$.values[[1]]
   expect_equal(as.character(saved), rep(c(NA, "PR", "SD", "PD", "CR"), each = 3))
 
@@ -85,7 +85,7 @@ test_that("an explicit missing ID level is excluded while an ID named NA is reta
     data.frame(id = d$id[c(1, 4, 7, 10)], pct = c(-101, -55, 2, 35)),
     patientID = "id", responseVar = "pct"
   )
-  expect_false(grepl("Impossible shrinkage capped", pct$notices$content, fixed = TRUE))
+  expect_false(grepl("Impossible shrinkage capped", .native_notice_text(pct), fixed = TRUE))
   expect_equal(pct$summaryTable$asDF$n, c(0, 1, 1, 1))
 })
 
@@ -103,11 +103,11 @@ test_that("a missing response level follows the ordinary missing-response policy
   result <- run(d)
   expect_equal(result$summary$asDF, ref$summary$asDF)
   expect_equal(result$copyReadyReport$content, ref$copyReadyReport$content)
-  expect_equal(result$notices$content, ref$notices$content)
-  expect_equal(tail(result$advancedMetrics$asDF$metric_value, 2), c(33.3, 50))
+  expect_equal(.native_notice_text(result), .native_notice_text(ref))
+  expect_equal(tail(result$advancedMetrics$asDF$metric_value, 2), c(100 / 3, 50))
   d$response <- addNA(factor(c("CR", "PR", NA, "SD", "NA", "Other")))
   other <- run(d)
-  expect_match(other$notices$content, "Other", fixed = TRUE)
+  expect_match(.native_notice_text(other), "Other", fixed = TRUE)
   expect_true("No recorded response (2/6)" %in% other$summary$asDF$metric)
 })
 
@@ -134,7 +134,7 @@ test_that("stored raw times govern durations, milestones and events before filte
   x$start <- 0
   fit <- run(x)
   expect_equal(fit$summary$asDF$value[c(3, 5)], c(3.5, 21))
-  expect_match(fit$notices$content, "stored numeric values", fixed = TRUE)
+  expect_match(.native_notice_text(fit), "stored numeric values", fixed = TRUE)
   check_times <- function(frame, expected) {
     expect_equal(frame$time[match(as.character(d$id), frame$patient_id)], expected)
   }
@@ -152,7 +152,7 @@ test_that("ordinary numeric labels and calendar labels retain their meaning", {
   d <- data.frame(id = 1:6, start = 0, end = factor(11:16))
   raw <- swimmerplot(d, patientID = "id", startTime = "start", endTime = "end")
   expect_equal(raw$summary$asDF$value[c(3, 5)], c(13.5, 81))
-  expect_false(grepl("stored numeric values", raw$notices$content, fixed = TRUE))
+  expect_false(grepl("stored numeric values", .native_notice_text(raw), fixed = TRUE))
   d$start <- plot_r3_coded(rep(0, 6), "2026-01-01")
   d$end <- plot_r3_coded(11:16, sprintf("2026-01-%02d", 2:7))
   dates <- swimmerplot(d, patientID = "id", startTime = "start", endTime = "end",

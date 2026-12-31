@@ -410,8 +410,6 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         guidedAnalysis = function() private$.items[["guidedAnalysis"]],
         todo = function() private$.items[["todo"]],
-        todo2 = function() private$.items[["todo2"]],
-        notices = function() private$.items[["notices"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
         aboutAnalysis = function() private$.items[["aboutAnalysis"]],
         summaryTable = function() private$.items[["summaryTable"]],
@@ -467,38 +465,6 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "responseCategoryVar",
                     "enableGuidedMode"),
                 visible="(enableGuidedMode:FALSE)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="todo2",
-                title="Validation Messages",
-                clearWith=list(
-                    "patientID",
-                    "responseVar",
-                    "timeVar",
-                    "inputType",
-                    "measurementUnit",
-                    "responseCategoryVar",
-                    "enableGuidedMode"),
-                visible="(enableGuidedMode:FALSE)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "patientID",
-                    "responseVar",
-                    "timeVar",
-                    "inputType",
-                    "measurementUnit",
-                    "groupVar",
-                    "responseCategoryVar",
-                    "confirmationVar",
-                    "annotationVars",
-                    "showWaterfallPlot",
-                    "showSpiderPlot",
-                    "showConfidenceIntervals",
-                    "showResponseDuration",
-                    "showCI")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="clinicalSummary",
@@ -573,16 +539,18 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="integer"),
                     list(
                         `name`="patient_pct", 
-                        `title`="% Patients", 
-                        `type`="text"),
+                        `title`="Share of patients", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="person_time", 
                         `title`="Person-Time", 
                         `type`="text"),
                     list(
                         `name`="time_pct", 
-                        `title`="% Time", 
-                        `type`="text"),
+                        `title`="Share of time", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="median_time", 
                         `title`="Median time to best response", 
@@ -706,15 +674,18 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="text"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Interpretation", 
@@ -744,20 +715,38 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="integer"),
                     list(
                         `name`="orr", 
-                        `title`="ORR (%)", 
-                        `type`="number"),
+                        `title`="ORR", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
-                        `name`="orr_ci", 
-                        `title`="95% CI", 
-                        `type`="text"),
+                        `name`="orr_ci_lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% CI", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="orr_ci_upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% CI", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="dcr", 
-                        `title`="DCR (%)", 
-                        `type`="number"),
+                        `title`="DCR", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
-                        `name`="dcr_ci", 
-                        `title`="95% CI", 
-                        `type`="text")),
+                        `name`="dcr_ci_lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% CI", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="dcr_ci_upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% CI", 
+                        `type`="number", 
+                        `format`="pc")),
                 visible="(groupVar)",
                 clearWith=list(
                     "patientID",
@@ -1040,8 +1029,6 @@ waterfallBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$guidedAnalysis} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr

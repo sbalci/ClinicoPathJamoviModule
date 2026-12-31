@@ -76,7 +76,7 @@ local({
     d <- ratings(c("A", "B", "C"))
     d$z <- d$y <- d$x
     res <- pa(d, vars = names(d), pabak = TRUE)
-    expect_equal(res$overviewTable$asDF$overall_agreement / 100, res$pabakTable$asDF$value)
+    expect_equal(res$overviewTable$asDF$overall_agreement, res$pabakTable$asDF$value)
     expect_false(grepl("is higher whenever", res$overviewTable$notes$complete$note))
   })
 

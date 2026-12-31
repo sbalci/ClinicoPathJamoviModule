@@ -5,6 +5,9 @@ new_swimmerplot_lifecycle <- function(data, ...) {
   ClinicoPath:::swimmerplotClass$new(options = options, data = data)
 }
 
+# The text jamovi shows in its error banner; the instructions panel lists what to check.
+banner <- function(analysis) analysis$results$.__enclos_env__$private$.error
+
 test_that("fatal timeline validation enters jamovi's error state", {
   analysis <- new_swimmerplot_lifecycle(
     data.frame(id = c("A", "B"), start = c(5, 5), end = c(1, 2))
@@ -15,7 +18,7 @@ test_that("fatal timeline validation enters jamovi's error state", {
   expect_true(analysis$errored)
   expect_false(analysis$complete)
   expect_null(analysis$results$plot$state)
-  expect_match(analysis$results$instructions$content, "No valid data rows after validation")
+  expect_match(banner(analysis), "No valid data rows after validation")
 })
 
 test_that("both fatal time-type mismatches enter jamovi's error state", {
@@ -91,7 +94,8 @@ test_that("a downstream exception is propagated after result cleanup", {
   expect_null(analysis$results$plot$state)
   expect_equal(analysis$results$timelineData$rowCount, 0)
   expect_true(all(is.na(analysis$results$summary$asDF$value)))
-  expect_match(analysis$results$instructions$content, "Copy-ready (report) failed", fixed = TRUE)
+  expect_match(banner(analysis), "Copy-ready {report} failed", fixed = TRUE)
+  expect_match(analysis$results$instructions$content, "Suggestions:", fixed = TRUE)
 })
 
 test_that("setup guidance and nonfatal exclusions still complete", {

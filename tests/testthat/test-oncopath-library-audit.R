@@ -161,10 +161,10 @@ test_that("umbrella updater keeps the production OncoPath helper boundary minima
   expect_equal(helpers$errors, character(0))
   # swimmerplot needs only the follow-up estimator; the RECIST and IHC engines,
   # the survival formula and event-coding helpers must not leak into OncoPath.
-  # utils-notices.R: the notice renderer all four analyses share (library-audit 2026-10-23 OncoPath [LOW])
+  # utils-native-notices.R: the notice renderer all five analyses share (library-audit 2026-12-29 OncoPath [LOW])
   # utils-eventindicator.R: .callerTranslator(), which the follow-up estimator (utils-followup.R) calls.
   # pathagreement-*.R, utils-reader-resampling.R, utils-diagnostic-comparator.R: pathagreement's own engine.
-  allowed <- c("utils.R", "utils-followup.R", "utils-patient-ids.R", "swimmerplot-html.R", "utils-notices.R",
+  allowed <- c("utils.R", "utils-followup.R", "utils-patient-ids.R", "swimmerplot-html.R", "utils-native-notices.R",
                "utils-eventindicator.R", "utils-reader-resampling.R", "utils-diagnostic-comparator.R",
                sprintf("pathagreement-%s.R", c("bootstrap", "reader-data", "reader-long", "reader-metrics",
                                                "reader-report", "reader-status", "reader-transitions")))
@@ -201,11 +201,8 @@ test_that("swimmer controls and errors follow jamovi UI and i18n conventions", {
   expect_match(schema, 'title: "Response analysis"', fixed = TRUE)
   expect_false(grepl('title: "Include ', schema, fixed = TRUE))
   expect_false(grepl('.("Error:")', source, fixed = TRUE))
-  expect_match(
-    source,
-    '.("<p><strong>Error:</strong> {message}</p>")',
-    fixed = TRUE
-  )
+  # jamovi's error banner shows the message; the panel does not repeat it in a red box.
+  expect_false(grepl("<strong>Error:</strong>", source, fixed = TRUE))
 })
 
 test_that("diagnostic SROC labels match the implemented mada model", {
@@ -889,8 +886,8 @@ test_that("stale notice serialization and native notice claims are retracted acr
                  info = paste(f, "still claims 'serialization error'"))
     expect_false(grepl("accumulates across runs", src, fixed = TRUE),
                  info = paste(f, "still claims run-time notices accumulate across runs"))
-    expect_true(grepl("library-audit 2026-09-22 OncoPath \\[LOW\\] REJECTED:", src),
-                info = paste(f, "missing updated 2026-09-22 REJECTED breadcrumb"))
+    expect_true(grepl(".renderNativeNotices(self, private$.noticeList)", src, fixed = TRUE),
+                info = paste(f, "does not raise its messages through the native notice renderer"))
   }
   audit_skip_absent(absent, oncopath_root)
 })
@@ -1119,27 +1116,32 @@ test_that("OncoPath labels: sentence case, American spelling, one palette name",
   audit_skip_absent(absent, oncopath_root)
 })
 
-# library-audit 2026-10-23 OncoPath [LOW] DONE: the analyses share one notice renderer
-#   (R/utils-notices.R): one banner style, most severe first, severity named in words, never ""
-test_that("OncoPath notices share one renderer: one look, most severe first, never blank", {
+# library-audit 2026-12-29 OncoPath [LOW] DONE: every message is a native jamovi Notice, raised through one
+#   renderer (R/utils-native-notices.R); no Html panel stands in for notices. Supersedes the shared Html
+#   renderer of 2026-10-23.
+test_that("OncoPath messages are native notices, most severe first, and leave nothing behind", {
   skip_if_no_oncopath_source()
   absent <- audit_absent(oncopath_root, audit_analyses)
   for (a in setdiff(audit_analyses, absent)) {
     src <- read_oncopath("R", paste0(a, ".b.R"))
     body <- regmatches(src, regexpr("(?s)\\.renderNotices = function\\(\\) \\{.*?\\n {8,12}\\},", src, perl = TRUE))
     expect_length(body, 1)
-    expect_match(body, "notice_panel_html(self, ", fixed = TRUE, info = a)
-    expect_false(grepl("rgba\\(|white-space|setContent\\(\"\"\\)", body), info = a)
+    expect_match(body, ".renderNativeNotices(self, private$.noticeList)", fixed = TRUE, info = a)
+    items <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".r.yaml")))$items
+    expect_length(intersect(vapply(items, `[[`, "", "name"), c("notices", "warnings", "messages")), 0)
   }
   if (length(audit_loaded("waterfall")) == 1) {
     an <- waterfallClass$new(options = waterfallOptions$new(), data = data.frame())
-    expect_identical(notice_panel_html(an, list()), "<div></div>")
-    ns <- notice_append(list(), "INFO", "Later", "x")
-    ns <- notice_append(ns, "ERROR", "First <b>", "line one\nline two")
-    expect_length(notice_append(ns, "ERROR", "First <b>", "line one\nline two"), 2)
-    html <- notice_panel_html(an, ns)
-    expect_lt(regexpr("Error: First &lt;b&gt;", html, fixed = TRUE), regexpr("Note: Later", html, fixed = TRUE))
-    expect_match(html, "white-space: pre-line", fixed = TRUE)
+    p <- an$.__enclos_env__$private
+    p$.addNotice("INFO", "Later", "x")
+    p$.addNotice("ERROR", "First <b>", "line one\nline two")
+    p$.addNotice("ERROR", "First <b>", "line one\nline two")
+    p$.renderNotices()
+    expect_identical(.native_notice_types(an), c("ERROR", "INFO"))
+    expect_identical(.native_notice_text(an), "First: line one line two\n\nLater: x")
+    p$.noticeList <- list()
+    p$.renderNotices()
+    expect_length(.native_notices(an), 0)
   }
   audit_skip_absent(absent, oncopath_root)
   audit_skip_unloaded("waterfall")
@@ -1183,10 +1185,9 @@ test_that("OncoPath text does not point to analyses that have not shipped", {
   audit_skip_absent(absent, oncopath_root)
 })
 
-# The four pathagreement plots draw from image$state alone (requiresData stays unset): every helper
-# that would read self$data returns the value stored at .run() time once .restorePlotState() ran.
-# .trendOrder() lacked that guard, so a redraw or export without the dataset fell back to row order
-# and grouped cases differently from the agreement-trend table whenever a sequence variable was set.
+# The pathagreement plots draw from image$state alone (requiresData stays unset). .trendOrder() used
+# to run again at draw time, so a redraw or export without the dataset fell back to row order and
+# grouped cases differently from the agreement-trend table whenever a sequence variable was set.
 test_that("pathagreement plots redraw without data, and the trend plot keeps the sequence order", {
   skip_if_not(exists("pathagreementClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
@@ -1203,6 +1204,7 @@ test_that("pathagreement plots redraw without data, and the trend plot keeps the
   a <- pathagreementClass$new(options = do.call(pathagreementOptions$new, args), data = d)
   quiet({ a$init(); a$run() })
   run_order <- a$.__enclos_env__$private$.trendOrder()
+  trend_table <- a$results$agreementTrendTable$asDF
   expect_false(identical(run_order, seq_len(n)))
 
   b <- pathagreementClass$new(options = do.call(pathagreementOptions$new, args), data = d)
@@ -1218,7 +1220,10 @@ test_that("pathagreement plots redraw without data, and the trend plot keeps the
   }
   grDevices::dev.off()
   unlink(f)
-  expect_identical(pb$.trendOrder(), run_order)
+  # The redraw shows the table's case groups, which follow the sequence variable.
+  drawn <- a$results$trendPlot$state$result
+  expect_identical(as.character(drawn$group), as.character(trend_table$sequence_group))
+  expect_equal(drawn$agreement / 100, trend_table$agreement_percent)
 })
 
 # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): every variable role sits in one
@@ -1264,19 +1269,18 @@ test_that("pathagreement .readerRun leaves prior results intact on reject()", {
     readerPositive = "Pos",
     readerNegative = "Neg",
     referencePositive = "Pos",
-    referenceNegative = "Neg",
-    readerCode = TRUE
+    referenceNegative = "Neg"
   )
   a <- pathagreementClass$new(options = opts, data = d)
   suppressWarnings(suppressMessages({ a$init(); a$run() }))
-  prior_code <- as.character(a$results$readerRCode$content)
-  expect_true(nzchar(prior_code))
+  prior <- a$results$cutoffAgreementTable$asDF
+  expect_gt(nrow(prior), 0)
 
   # Trigger a reject() error in .paReaderPrepare (duplicate positive/negative labels)
   neg_opt <- opts$option("readerNegative")
   neg_opt$value <- "Pos"
   expect_error(suppressWarnings(suppressMessages(a$.__enclos_env__$private$.readerRun())))
-  expect_identical(as.character(a$results$readerRCode$content), prior_code)
+  expect_identical(a$results$cutoffAgreementTable$asDF, prior)
 })
 
 # release gate 2026-12-18 (sentences that never reach the catalogue; String options that name a
@@ -1388,5 +1392,146 @@ test_that("swimmerplot shows its instruction panel only when it has something to
   failed <- build(data.frame(id = c("A", "B"), start = c(5, 5), end = c(1, 2)),
                   patientID = "id", startTime = "start", endTime = "end")
   expect_true(failed$visible)
-  expect_match(failed$content, "No valid data rows after validation")
+  # jamovi's error banner carries the message (2026-12-29 audit); the panel lists what to check.
+  expect_match(failed$content, "End times are greater than or equal to start times")
+})
+
+oncopath_ratings <- function(n = 60, raters = 4, seed = 11) {
+  withr::local_seed(seed)
+  lv <- c("Benign", "Atypical", "Malignant")
+  truth <- sample(lv, n, TRUE)
+  d <- as.data.frame(lapply(seq_len(raters), function(i)
+    factor(ifelse(stats::runif(n) < 0.05 * i + 0.1, sample(lv, n, TRUE), truth), levels = lv)))
+  stats::setNames(d, paste("Reader", LETTERS[seq_len(raters)]))
+}
+oncopath_run <- function(analysis, data, ...) {
+  cls <- get(paste0(analysis, "Class")); opt <- get(paste0(analysis, "Options"))
+  a <- cls$new(options = opt$new(...), data = data)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  a
+}
+
+# library-audit 2026-12-29 OncoPath [MEDIUM] DONE: a cross-tabulation is a grid of integers, one column
+#   per category of the second rater, never a sentence of counts in one cell.
+test_that("the two-rater cross-tabulation is an integer grid with both readers named", {
+  audit_skip_unloaded("pathagreement")
+  d <- oncopath_ratings(raters = 2)
+  tab <- oncopath_run("pathagreement", d, vars = names(d), sft = TRUE)$results$crosstabTable
+  cols <- tab$columns
+  counts <- Filter(function(x) startsWith(x$name, "n_"), cols)
+  expect_identical(unname(vapply(counts, function(x) x$title, "")), levels(d[[2]]))
+  expect_true(all(vapply(counts, function(x) x$type == "integer" && x$superTitle == "Reader B", TRUE)))
+  expect_identical(cols[[1]]$title, "Reader A")
+  got <- as.matrix(tab$asDF[vapply(counts, function(x) x$name, "")])
+  expect_equal(unname(got), unname(unclass(table(d[[1]], d[[2]]))), ignore_attr = TRUE)
+})
+
+# library-audit 2026-12-29 OncoPath [MEDIUM] DONE: a column of the dataset is picked in a variable box; no
+#   String option asks for its name. The five boxes of pathagreement were text boxes until 1.2.3, so
+#   an analysis saved before then sends "" for "not chosen" and must still run.
+test_that("readers are chosen from the variable list, and analyses saved with empty text boxes still run", {
+  skip_if_no_oncopath_source()
+  absent <- audit_absent(oncopath_root, audit_analyses, "jamovi/%s.a.yaml")
+  for (a in setdiff(audit_analyses, absent)) {
+    opts <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".a.yaml")))$options
+    typed <- Filter(function(o) identical(o$type, "String") &&
+                      grepl("column name|variable name|name of (the|a) (column|variable)",
+                            paste(o$title, unlist(o$description)[1]), ignore.case = TRUE), opts)
+    expect_identical(vapply(typed, `[[`, "", "name"), character(0), info = a)
+  }
+  audit_skip_unloaded("pathagreement")
+  readers <- c("readerPair1", "readerPair2", "compositeReader", "transitionBaseline", "transitionComparison")
+  d <- oncopath_ratings()
+  saved <- stats::setNames(rep(list(""), length(readers)), readers)
+  run <- function(...) do.call(oncopath_run, c(list("pathagreement", d, vars = names(d)), list(...)))
+  old <- do.call(run, saved)
+  new <- run()
+  expect_equal(old$results$overviewTable$asDF, new$results$overviewTable$asDF)
+  expect_gt(nrow(new$results$overviewTable$asDF), 0)
+  expect_true(all(vapply(readers, function(r) is.null(old$options[[r]]), TRUE)))
+  audit_skip_absent(absent, oncopath_root)
+})
+
+# library-audit 2026-12-29 OncoPath [LOW] DONE: jamovi's column formats are zto, pvalue, pc and log10; dp:N and
+#   sf:N do nothing in the client. A percentage is an unrounded proportion in a `format: pc` column,
+#   so it follows the user's number format; the title carries no "%" sign.
+test_that("percentages are numbers in jamovi's percent format, with no dead format tokens", {
+  skip_if_no_oncopath_source()
+  absent <- audit_absent(oncopath_root, audit_analyses, "jamovi/%s.r.yaml")
+  columns <- function(node) {
+    if (!is.list(node)) return(list())
+    here <- if (is.list(node$columns)) node$columns else list()
+    c(here, unlist(lapply(unname(node), columns), recursive = FALSE))
+  }
+  for (a in setdiff(audit_analyses, absent)) {
+    cols <- columns(yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".r.yaml"))))
+    expect_gt(length(cols), 0)
+    bad <- Filter(function(x) grepl("(^|,)(dp|sf):", x$format %||% "") ||
+                    (grepl("%", x$title %||% "", fixed = TRUE) && !grepl("[0-9]+(\\.[0-9]+)?% ?(CI|PI|LoA|limits|confidence|prediction)",
+                                                                      x$title, ignore.case = TRUE)), cols)
+    expect_identical(vapply(bad, function(x) paste(x$name, x$title), ""), character(0), info = a)
+  }
+  audit_skip_unloaded("pathagreement")
+  d <- oncopath_ratings(raters = 2)
+  overview <- oncopath_run("pathagreement", d, vars = names(d))$results$overviewTable$asDF
+  expect_equal(overview$overall_agreement[1], mean(d[[1]] == d[[2]]))
+  audit_skip_absent(absent, oncopath_root)
+})
+
+# library-audit 2026-12-29 OncoPath [LOW] DONE: a plot stores what it draws. State is saved in the .omv once
+#   per plot, so ratings belong only to the plots that show individual ratings.
+test_that("pathagreement plots do not each save a copy of the ratings", {
+  audit_skip_unloaded("pathagreement")
+  size <- function(n) {
+    d <- oncopath_ratings(n)
+    a <- oncopath_run("pathagreement", d, vars = names(d), performClustering = TRUE, heatmap = TRUE,
+                      pairwiseAnalysis = TRUE, categoryAnalysis = TRUE, pathologyContext = TRUE,
+                      agreementTrendAnalysis = TRUE, raterBiasAnalysis = TRUE, caseDifficultyScoring = TRUE)
+    images <- Filter(function(x) inherits(x, "Image") && !is.null(x$state), a$results$items)
+    states <- stats::setNames(lapply(images, function(x) x$state), vapply(images, function(x) x$name, ""))
+    expect_gte(length(states), 12)
+    has_ratings <- names(states)[vapply(states, function(s) !is.null(s$data) || !is.null(s$available), TRUE)]
+    expect_setequal(has_ratings, c("clusteringHeatmap", "diagnosticStyleCombined", "diagnosticStyleHeatmap"))
+    vapply(states[setdiff(names(states), has_ratings)], function(s) length(serialize(s, NULL)), 1)
+  }
+  small <- size(60)
+  large <- size(240)
+  per_case <- setdiff(names(small), "difficultyPlot")     # that plot draws one mark per case
+  expect_true(all(large[per_case] < 1.3 * small[per_case]),
+              info = paste(per_case, small[per_case], large[per_case], collapse = "; "))
+})
+
+# library-audit 2026-12-29 OncoPath [LOW] DONE: panels and tables read as finished text: no internal column
+#   names, one word for the reference, no "Step N:" prefixes, no table drawn in a Label, and no two
+#   results whose titles differ only by an "s". jamovi's syntax mode is the R code, so no option prints it.
+test_that("OncoPath titles and labels are finished and tell results apart", {
+  skip_if_no_oncopath_source()
+  absent <- audit_absent(oncopath_root, audit_analyses, "jamovi/%s.r.yaml")
+  field <- function(node, key) {
+    if (!is.list(node)) return(character(0))
+    c(if (is.character(node[[key]])) node[[key]], unlist(lapply(unname(node), field, key)))
+  }
+  for (a in setdiff(audit_analyses, absent)) {
+    r <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".r.yaml")))
+    u <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".u.yaml")))
+    o <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".a.yaml")))
+    titles <- field(r, "title"); labels <- field(u, "label")
+    expect_identical(grep("^(Ba|Near|(Score|Call) ?[0-9])$|gold standard", titles, value = TRUE, ignore.case = TRUE),
+                     character(0), info = a)
+    expect_identical(grep("^(Step [0-9]+|Advanced|Planning|Technical) ?:", labels, value = TRUE), character(0), info = a)
+    expect_identical(grep("|", labels, value = TRUE, fixed = TRUE), character(0), info = a)
+    # A table and the plot drawn from it may share a title; two tables or two plots may not.
+    item <- vapply(r$items, function(x) if (is.null(x$title)) "" else paste0(x$type, ": ", x$title), "")
+    item <- item[nzchar(item)]
+    expect_identical(item[duplicated(gsub("s\\b", "", tolower(item)))], character(0), info = a)
+    code <- c(vapply(o$options, `[[`, "", "name"), vapply(r$items, `[[`, "", "name"))
+    expect_identical(grep("^(show)?(reader)?r?code$", code, value = TRUE, ignore.case = TRUE), character(0), info = a)
+  }
+  if ("pathagreement" %in% absent) audit_skip_absent(absent, oncopath_root)
+  boxes <- vapply(yaml::read_yaml(oncopath_file("jamovi", "pathagreement.u.yaml"))$children,
+                  function(x) x$label %||% "", "")
+  reader <- grep("Reader", boxes, fixed = TRUE)
+  expect_gt(length(reader), 0)
+  expect_gt(min(reader), match("Core Agreement Analysis", boxes))
+  audit_skip_absent(absent, oncopath_root)
 })

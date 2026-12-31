@@ -79,7 +79,7 @@ local({
       r <- run(d, method = "fixed", show_analysis_summary = TRUE)
       expect_equal(r$bivariateresults$asDF$estimate[3:5], rep(1, 3), tolerance = 1e-12)
       expect_false(grepl("below chance|1.00x more likely", r$summary$content))
-      expect_false(grepl("diagnostic odds ratio is below 1", r$notices$content))
+      expect_false(grepl("diagnostic odds ratio is below 1", .native_notice_text(r)))
       expect_match(r$summary$content, "unchanged", fixed = TRUE)
     }
   })
@@ -107,10 +107,10 @@ local({
     table <- r$individualstudies$asDF
     expect_equal(table$tp[1], 36)
     expect_equal(table$sample_size[1], 101)
-    expect_equal(table$sensitivity[1], 100 * 36 / 51, tolerance = 1e-13)
+    expect_equal(table$sensitivity[1], 36 / 51, tolerance = 1e-13)
     expect_equal(r$funnelplot$state$tp[1], 36, tolerance = 0)
     expect_false("S2" %in% table$study)
-    expect_match(r$notices$content, "No diseased or no non-diseased participants", fixed = TRUE)
+    expect_match(.native_notice_text(r), "No diseased or no non-diseased participants", fixed = TRUE)
   })
 
   test_that("D5: both cell and study total must fit integer table columns", {
@@ -132,8 +132,8 @@ local({
     d$z[1] <- NA
     r <- run(d, bivariate_analysis = FALSE, method = "fixed",
              meta_regression = TRUE, covariate = "z")
-    expect_false(grepl("each model uses every study", r$notices$content, fixed = TRUE))
-    expect_match(r$notices$content, "available covariate", fixed = TRUE)
+    expect_false(grepl("each model uses every study", .native_notice_text(r), fixed = TRUE))
+    expect_match(.native_notice_text(r), "available covariate", fixed = TRUE)
     notes <- r$metaregression$notes
     expect_match(notes$covariate_missing$note, "1 of 10 studies were excluded", fixed = TRUE)
     expect_false(grepl("pooled estimates above", notes$covariate_missing$note, fixed = TRUE))

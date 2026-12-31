@@ -112,7 +112,7 @@ local({
     expect_true(all(is.na(f$percentage[f$rater == "c"])))
     expect_false(any(is.nan(f$percentage)))
     r <- pa(d, vars = c("a", "b"), referenceStandard = "g", pathologyContext = TRUE)
-    expect_match(r$warnings$content, "at least two retained cases")
+    expect_match(.native_notice_text(r), "at least two retained cases")
   })
 
   test_that("incomplete transitions provide a next step while other estimates remain", {

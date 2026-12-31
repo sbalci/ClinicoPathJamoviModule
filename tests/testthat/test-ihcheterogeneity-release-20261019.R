@@ -137,8 +137,8 @@ test_that("an ordinal HER2 score is not graded by its CV (IH-3)", {
     d <- data.frame(ws = true, c1 = jit(), c2 = jit(), c3 = jit())
     res <- ihc(d, wholesection = "ws", biopsy1 = "c1", biopsy2 = "c2", biopsy3 = "c3",
                showInterpretation = TRUE, showReportSentences = TRUE, showSummary = TRUE)
-    expect_match(txt(res$notices$content), "Ordinal score", fixed = TRUE)
-    expect_false(grepl("Very high variability (CV > 50%)", txt(res$notices$content), fixed = TRUE))
+    expect_match(txt(.native_notice_text(res)), "Ordinal score", fixed = TRUE)
+    expect_false(grepl("Very high variability (CV > 50%)", txt(.native_notice_text(res)), fixed = TRUE))
     a <- txt(res$interpretation$content)
     expect_match(a, "Not graded:", fixed = TRUE)
     expect_false(grepl("Inadequate sampling", a, fixed = TRUE))
@@ -154,19 +154,19 @@ test_that("an ordinal HER2 score is not graded by its CV (IH-3)", {
 
 test_that("a continuous marker is not taken for an ordinal score (IH-3)", {
     res <- ihc(gen(4, 60, 1, 5), wholesection = "ref", biopsy1 = "b1")
-    expect_false(grepl("Ordinal score", txt(res$notices$content), fixed = TRUE))
+    expect_false(grepl("Ordinal score", txt(.native_notice_text(res)), fixed = TRUE))
     # whole-number percentages with many values are not ordinal either
     d <- round(gen(4, 60, 1, 5))
-    expect_false(grepl("Ordinal score", txt(ihc(d, wholesection = "ref", biopsy1 = "b1")$notices$content), fixed = TRUE))
+    expect_false(grepl("Ordinal score", txt(.native_notice_text(ihc(d, wholesection = "ref", biopsy1 = "b1"))), fixed = TRUE))
 })
 
 test_that("near-zero levels that dominate the CV are disclosed (IH-4)", {
     set.seed(6); t <- runif(40, 0, 6); d <- data.frame(ws = t, b1 = pmax(0, t + rnorm(40, 0, .8)))
     res <- ihc(d, wholesection = "ws", biopsy1 = "b1")
-    expect_match(txt(res$notices$content), "Near-zero levels inflate the CV", fixed = TRUE)
+    expect_match(txt(.native_notice_text(res)), "Near-zero levels inflate the CV", fixed = TRUE)
     # not on an ordinary Ki67 range
     res2 <- ihc(gen(4, 100, 1, 5), wholesection = "ref", biopsy1 = "b1")
-    expect_false(grepl("Near-zero levels", txt(res2$notices$content), fixed = TRUE))
+    expect_false(grepl("Near-zero levels", txt(.native_notice_text(res2)), fixed = TRUE))
 })
 
 compartments <- function(seed, levels, sds) {

@@ -38,11 +38,11 @@ test_that("VAL-waterfall: Hand-calculated known answers on percentage data (Clai
 
   # Claims C04-C07: ORR and DCR point estimates and exact Clopper-Pearson CIs
   ecm <- res$enhancedClinicalMetrics$asDF
-  expect_equal(ecm$value[1], "50.0%")
-  expect_equal(ecm$value[2], "66.7%")
+  expect_equal(ecm$value[1], 3/6)
+  expect_equal(ecm$value[2], 4/6)
 
-  ci_orr_oracle <- round(stats::binom.test(3, 6)$conf.int * 100, 1)
-  ci_dcr_oracle <- round(stats::binom.test(4, 6)$conf.int * 100, 1)
+  ci_orr_oracle <- stats::binom.test(3, 6)$conf.int
+  ci_dcr_oracle <- stats::binom.test(4, 6)$conf.int
   expect_equal(ecm$ci_lower[1], ci_orr_oracle[1])
   expect_equal(ecm$ci_upper[1], ci_orr_oracle[2])
   expect_equal(ecm$ci_lower[2], ci_dcr_oracle[1])
@@ -51,8 +51,8 @@ test_that("VAL-waterfall: Hand-calculated known answers on percentage data (Clai
   # Claims C14-C19: Group comparisons
   gct <- res$groupComparisonTable$asDF
   expect_equal(gct$n_patients, c(3L, 3L))
-  expect_equal(gct$orr, c(100, 0))
-  expect_equal(gct$dcr, c(100.0, 33.3))
+  expect_equal(gct$orr, c(1, 0))
+  expect_equal(gct$dcr, c(1, 1/3))
 
   gctest <- res$groupComparisonTest$asDF
   expect_equal(gctest$p_value[1], 0.1)
@@ -117,8 +117,8 @@ test_that("VAL-waterfall: Reference parity on bundled datasets (Claims C01-C07, 
   expect_equal(st_p[st_p_keys == "recist_PR", "n"], 6L)
   expect_equal(st_p[st_p_keys == "recist_SD", "n"], 9L)
   expect_equal(st_p[st_p_keys == "recist_PD", "n"], 4L)
-  expect_equal(res_p$enhancedClinicalMetrics$asDF$value[1], "35.0%")
-  expect_equal(res_p$enhancedClinicalMetrics$asDF$value[2], "80.0%")
+  expect_equal(res_p$enhancedClinicalMetrics$asDF$value[1], 0.35)
+  expect_equal(res_p$enhancedClinicalMetrics$asDF$value[2], 0.8)
   expect_equal(round(res_p$groupComparisonTest$asDF$p_value[1], 6), 0.003096)
 
   # waterfall_raw_longitudinal
@@ -181,12 +181,12 @@ test_that("VAL-waterfall: Boundary conditions and degenerate inputs (Claims C01-
 
   # All CR
   res_cr <- ClinicoPath::waterfall(data = data.frame(id = paste0("PT", 1:3), resp = rep(-100, 3)), patientID = "id", responseVar = "resp", showConfidenceIntervals = TRUE)
-  expect_equal(res_cr$enhancedClinicalMetrics$asDF$value[1], "100.0%")
-  expect_equal(res_cr$enhancedClinicalMetrics$asDF$ci_upper[1], 100.0)
+  expect_equal(res_cr$enhancedClinicalMetrics$asDF$value[1], 1)
+  expect_equal(res_cr$enhancedClinicalMetrics$asDF$ci_upper[1], 1)
 
   # All PD
   res_pd <- ClinicoPath::waterfall(data = data.frame(id = paste0("PT", 1:3), resp = rep(40, 3)), patientID = "id", responseVar = "resp", showConfidenceIntervals = TRUE)
-  expect_equal(res_pd$enhancedClinicalMetrics$asDF$value[1], "0.0%")
+  expect_equal(res_pd$enhancedClinicalMetrics$asDF$value[1], 0)
   expect_equal(res_pd$enhancedClinicalMetrics$asDF$ci_lower[1], 0.0)
 
   # Impossible shrinkage capped (< -100%)
@@ -214,7 +214,7 @@ test_that("VAL-waterfall: Category override updates clinical metrics (Claim C04)
   )
   expect_equal(res_ovr$summaryTable$asDF[2, "n"], 1L) # PR dropped from 2 to 1
   expect_equal(res_ovr$summaryTable$asDF[4, "n"], 3L) # PD increased from 2 to 3
-  expect_equal(res_ovr$enhancedClinicalMetrics$asDF$value[1], "33.3%")
+  expect_equal(res_ovr$enhancedClinicalMetrics$asDF$value[1], 1/3)
 })
 
 test_that("VAL-waterfall: Plot rendering and R syntax export (Claims C29, C30, C32)", {

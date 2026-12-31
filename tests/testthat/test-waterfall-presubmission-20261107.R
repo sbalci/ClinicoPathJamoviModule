@@ -6,7 +6,7 @@ wp_metric <- function(res, pattern) {
     m <- res$clinicalMetrics$asDF
     m$value[grepl(pattern, m$metric, fixed = TRUE)][1]
 }
-wp_notices <- function(res) paste(res$notices$content, collapse = " ")
+wp_notices <- function(res) paste(.native_notice_text(res), collapse = " ")
 wp_cats <- function(res, pid) {
     wf <- res$waterfallplot$state$data$waterfall
     stats::setNames(as.character(wf$recist_category), as.character(wf[[pid]]))
@@ -26,7 +26,7 @@ test_that("W1: values on a percent-of-baseline scale are flagged, also with a ti
     # one row per patient, no time variable: the same notice, now a strong warning
     r3 <- wp(data.frame(id = paste0("F", 1:4), rel = c(0, 40, 90, 125)),
              patientID = "id", responseVar = "rel")
-    expect_match(wp_notices(r3), "Strong warning: No value below zero", fixed = TRUE)
+    expect_match(.native_notice_prefixed(r3), "Strong warning: No value below zero", fixed = TRUE)
 })
 
 test_that("W1: genuine growth with explicit 0% baselines is not flagged", {

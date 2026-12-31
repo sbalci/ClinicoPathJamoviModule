@@ -495,3 +495,22 @@ testthat::test_that("a sibling patch release survives distribution without versi
   testthat::expect_setequal(basename(plan_env$analysis_version_groups(newer)[["9.10.0"]]),
                             c("first.a.yaml", "second.a.yaml"))
 })
+
+# library-audit 2026-12-29 OncoPath [LOW]: OncoPath 1.2.2 was stamped, tagged and released with no
+# NEWS.md heading. The bump is now a plan error, so --dry-run shows it and nothing is written.
+testthat::test_that("a published version needs its NEWS.md heading before the version is stamped", {
+  skip_if_plan_missing()
+  u <- base_umbrella(analysis_files("aa", "One"))
+  dir <- module_dir("one")
+  reg <- fixture_registry(u, list(one = list(directory = dir, menu_groups = "One")))
+  errors <- function() plan_env$compute_distribution_plan(reg)$errors
+  news <- function(...) writeLines(c(...), file.path(dir, "NEWS.md"))
+  # Another version's digits, and the version in the text only, are not a heading for it.
+  news("# one 9.9.90 (2026-01-01)", "# one 9.9.9.1", "", "* 9.9.9 fixes a label")
+  testthat::expect_match(errors(), "one: NEWS.md has no heading for 9.9.9", fixed = TRUE)
+  news("# one 9.9.9 (2026-01-01)", "", "* fixes a label")
+  testthat::expect_length(errors(), 0)
+  # A four-part development version is never published.
+  reg$config$new_version <- "9.9.10.01"
+  testthat::expect_length(errors(), 0)
+})

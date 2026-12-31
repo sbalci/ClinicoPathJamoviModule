@@ -31,13 +31,13 @@ test_that("backend counts and rates use the inclusive PD boundary", {
   result <- wf_boundary_run(c(-100, -60, -30, -10, 0, 10, 20, 21, 50, 100))
   expect_equal(unname(wf_boundary_counts(result)), c(1, 2, 3, 4))
   rates <- result$enhancedClinicalMetrics$asDF
-  expect_identical(rates$value[1:2], c("30.0%", "60.0%"))
+  expect_equal(rates$value[1:2], c(0.3, 0.6))
 })
 
 test_that("out-of-range shrinkage is capped and disclosed by the analysis", {
   result <- wf_boundary_run(c(-150, -120, -100, -105, -110))
   expect_equal(unname(wf_boundary_counts(result)), c(5, 0, 0, 0))
-  expect_match(result$notices$content, "Impossible shrinkage capped", fixed = TRUE)
+  expect_match(.native_notice_text(result), "Impossible shrinkage capped", fixed = TRUE)
   result <- wf_boundary_run(c(20, 30, 50, 100, 200))
   expect_equal(unname(wf_boundary_counts(result)), c(0, 0, 0, 5))
   expect_identical(as.character(wf_boundary_categories(c(-100, -30, 20))),
@@ -48,7 +48,7 @@ test_that("displayed exact binomial intervals agree with binom.test", {
   for (responders in c(0, 12, 40)) {
     result <- wf_boundary_run(c(rep(-50, responders), rep(40, 40 - responders)))
     rates <- result$enhancedClinicalMetrics$asDF
-    expected <- round(stats::binom.test(responders, 40)$conf.int * 100, 1)
+    expected <- stats::binom.test(responders, 40)$conf.int
     expect_equal(as.numeric(c(rates$ci_lower[1], rates$ci_upper[1])), as.numeric(expected))
   }
 })
@@ -63,6 +63,5 @@ test_that("the complete reference workflow reports the corrected counts and rate
                 -29, -20, -10, 0, 5, 10, 15, 20, 21, 30, 50, 80, 120)
   result <- wf_boundary_run(response)
   expect_equal(unname(wf_boundary_counts(result)), c(2, 5, 7, 6))
-  expect_identical(result$enhancedClinicalMetrics$asDF$value[1:2],
-                   c("35.0%", "70.0%"))
+  expect_equal(result$enhancedClinicalMetrics$asDF$value[1:2], c(0.35, 0.7))
 })

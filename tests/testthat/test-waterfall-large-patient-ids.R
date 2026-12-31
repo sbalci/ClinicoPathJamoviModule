@@ -10,8 +10,7 @@ test_that("one numeric patient's progression does not truncate another patient's
   result <- waterfall(d, patientID = "id", responseVar = "response",
                       timeVar = "time", inputType = "raw")
   expect_identical(result$clinicalMetrics$asDF$value[1], "2")
-  expect_identical(result$enhancedClinicalMetrics$asDF$value[1:2],
-                   c("50.0%", "50.0%"))
+  expect_equal(result$enhancedClinicalMetrics$asDF$value[1:2], c(0.5, 0.5))
   patients <- result$waterfallplot$state$data$waterfall
   expect_setequal(patients$id, unique(d$id))
   expect_identical(as.character(patients$recist_category[match(unique(d$id), patients$id)]),
@@ -75,9 +74,9 @@ test_that("an invalid raw measurement affects only its own numeric patient", {
 test_that("capped-patient notices count distinct numeric IDs", {
   result <- waterfall(data.frame(id = 1e15 + 0:1, response = c(-150, -120)),
                       patientID = "id", responseVar = "response")
-  expect_match(result$notices$content, "2 patient(s) had a change below -100%", fixed = TRUE)
-  expect_match(result$notices$content, "1000000000000000", fixed = TRUE)
-  expect_match(result$notices$content, "1000000000000001", fixed = TRUE)
+  expect_match(.native_notice_text(result), "2 patient(s) had a change below -100%", fixed = TRUE)
+  expect_match(.native_notice_text(result), "1000000000000000", fixed = TRUE)
+  expect_match(.native_notice_text(result), "1000000000000001", fixed = TRUE)
 })
 
 test_that("spider trajectories and endpoint labels distinguish numeric patients", {

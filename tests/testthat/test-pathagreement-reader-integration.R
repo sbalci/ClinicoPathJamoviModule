@@ -12,9 +12,9 @@ reader_run <- function(data, ...) {
   do.call(pathagreement, c(list(data = data), utils::modifyList(defaults, list(...))))
 }
 
-test_that("the exported wrapper reports explicit disease-positive accuracy and code", {
+test_that("the exported wrapper reports explicit disease-positive accuracy, and its syntax reproduces them", {
   d <- reader_fixture()
-  r <- reader_run(d, readerCode = TRUE, readerConfidence = .9)
+  r <- reader_run(d, readerConfidence = .9)
   x <- r$readerAccuracyTable$asDF
   a <- x[x$reader == "a", ]
   expect_equal(a$estimate, c(.9, .6, .75))
@@ -25,9 +25,14 @@ test_that("the exported wrapper reports explicit disease-positive accuracy and c
   expect_equal(c(a$lower[1], a$upper[1]), as.numeric(binom.test(9, 10, conf.level = .9)$conf.int))
   expect_equal(a$status, c("Exact binomial", "Exact binomial", "Bootstrap not requested"))
   expect_equal(r$kappaTable$rowCount, 0)
-  expect_match(r$readerRCode$content, "readerConfidence = 0.9", fixed = TRUE)
-  your_data <- d
-  rerun <- eval(parse(text = r$readerRCode$content))
+  # jamovi's syntax mode is the one route to the R call (the separate code box was removed in 1.2.3)
+  data <- d
+  opts <- do.call(pathagreementOptions$new, list(readerWorkflow = "binary", vars = c("a", "b"),
+    readerPositive = "Yes", readerNegative = "No", referenceStandard = "gold",
+    referencePositive = "Yes", referenceNegative = "No", readerConfidence = .9))
+  code <- pathagreementClass$new(options = opts, data = d)$asSource()
+  expect_match(code, "readerConfidence = 0.9", fixed = TRUE)
+  rerun <- eval(parse(text = sub("[A-Za-z]+::", "", code)))
   expect_equal(rerun$readerAccuracyTable$asDF, x)
 })
 

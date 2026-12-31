@@ -1,3 +1,7 @@
+# Options that name one of the selected readers. Empty is NULL in jamovi and "" in these files.
+.paReaderNameOptions <- c("readerPair1", "readerPair2", "compositeReader",
+                          "transitionBaseline", "transitionComparison")
+
 # Input preparation for the opt-in reader diagnostic workflow. No row is dropped
 # for another reader's missing value; estimators choose their own populations.
 .paReaderDefaults <- function() {
@@ -10,7 +14,7 @@
        readerPairs = "all", readerPair1 = "", readerPair2 = "", readerCaseLimit = 50L,
        readerIntervals = TRUE, readerBootstrap = FALSE, readerConfidence = 0.95,
        bootstrapSamples = 1000L, seed = 42L, wght = "unweighted",
-       showKappaBalanced = FALSE, compositeReader = "", readerCode = FALSE,
+       showKappaBalanced = FALSE, compositeReader = "",
        referenceType = "legacy", referenceDescription = "", targetDefinition = "",
        readerNondiagnostic = FALSE, readerNondiagnosticLevel = "",
        readerAllObservedAgreement = FALSE, readerFormat = "wide",
@@ -286,7 +290,7 @@
   }
   pairs <- utils::combn(seq_along(vars), 2, simplify = FALSE)
   if (o$readerPairs == "selected") {
-    if (!nzchar(o$readerPair1) || !nzchar(o$readerPair2)) return(pending(.("Enter both selected reader column names.")))
+    if (!nzchar(o$readerPair1) || !nzchar(o$readerPair2)) return(pending(.("Choose both readers of the selected pair.")))
     idx <- match(c(o$readerPair1, o$readerPair2), vars)
     if (anyNA(idx) || idx[1] == idx[2]) stop(.("The selected pair must name two distinct selected reader columns."))
     pairs <- list(idx)
