@@ -2362,7 +2362,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 response_rows <- function(r) {
                     tot <- nrow(r)
                     ev <- sum(!is.na(r$responder))
-                    pct <- function(count, den) if (den > 0) round(100 * count / den, 1) else NA_real_
+                    pct <- function(count, den) if (den > 0) count / den else NA_real_
                     cnt <- c(sum(r$responder, na.rm = TRUE), sum(r$increased), sum(r$decreased), sum(r$stable))
                     list(
                         responders = list(category = paste0(.('Responders'), " (", threshold_label, "% change)"),
@@ -2680,7 +2680,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 for (var in unique(c(required_vars, table_vars))) {
                     if (var %in% names(original_data)) {
                         n_missing <- sum(is.na(original_data[[var]]))
-                        pct_missing <- round((n_missing / n_original) * 100, 1)
+                        pct_missing <- n_missing / n_original
                         missing_info[[var]] <- list(n_missing = n_missing, pct_missing = pct_missing)
                     }
                 }

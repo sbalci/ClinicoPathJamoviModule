@@ -1169,6 +1169,7 @@ options:
       - {name: agree, title: Agreement %, type: number}
       - {name: kappa, title: Kappa, type: number, format: 'dp:3'}
       - {name: pct, title: Share, type: text}
+      - {name: share, title: Missing Percentage, type: number}
   - name: styleTable2
     title: Style Groups Summary
     type: Table
@@ -1232,6 +1233,7 @@ options:
     for check, said, where in (
             (rg.check_inert_formats, 'which jamovi ignores', 'dp:3'),
             (rg.check_percent_titles, 'store the proportion', 'bad::styleTable.agree'),
+            (rg.check_percent_titles, 'store the proportion', 'bad::styleTable.share'),
             (rg.check_text_percentages, 'percentage as text', 'bad::.fill (pct)'),
             (rg.check_joined_counts, 'join a row of counts', 'bad::.fill'),
             (rg.check_shared_plot_state, 'saved once per plot', 'bad::.states (state)'),

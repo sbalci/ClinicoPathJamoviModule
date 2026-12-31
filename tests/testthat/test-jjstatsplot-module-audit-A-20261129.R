@@ -331,7 +331,7 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   testthat::expect_equal(change_table$mean, mean(c(2, 2, -2)))
   testthat::expect_equal(response$n, c(1, 2, 1, 0))
   testthat::expect_equal(response$denominator, c(2, 3, 3, 3))
-  testthat::expect_equal(response$percent, c(50, 66.7, 33.3, 0))
+  testthat::expect_equal(response$percent, c(1 / 2, 2 / 3, 1 / 3, 0))
   # audit 2026-12-21 LOW: the condition is a notice only; no duplicate console message().
   testthat::expect_no_message(
     invalid <- env$private$.generate_change_analysis(paired, "y", "g", "id", "absent", 10))

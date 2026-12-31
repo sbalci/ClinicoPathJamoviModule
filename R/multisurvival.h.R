@@ -1204,7 +1204,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
-                title="Hazards Regression Plot",
+                title="Classic Hazard Ratio Plot",
                 width=600,
                 height=450,
                 renderFun=".plot",
@@ -1238,7 +1238,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot3",
-                title="Hazards Regression Plot",
+                title="Detailed Forest Plot",
                 width=800,
                 height=600,
                 renderFun=".plot3",
@@ -1470,7 +1470,8 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="percent", 
                         `title`="Percent", 
-                        `type`="number"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="median_score", 
                         `title`="Median Score", 
@@ -1616,7 +1617,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="value", 
                         `title`="C-index", 
                         `type`="number", 
-                        `format`="zto,dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="detail", 
                         `title`="", 

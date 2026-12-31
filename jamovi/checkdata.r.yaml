@@ -147,8 +147,9 @@ items:
           title: "Count"
           type: integer
         - name: percentage
-          title: "% of Complete"
+          title: "Percent of complete"
           type: number
+          format: pc
 
     - name: patterns
       title: Data Patterns

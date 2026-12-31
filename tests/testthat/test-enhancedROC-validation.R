@@ -679,7 +679,7 @@ test_that("every Detailed Model Comparison row is value 1 - value 2, relative to
     dc <- erv_run(pROC::aSAH, "outcome", c("s100b", "ndka"), "Poor", analysisType = "comparative", showMetricsDiff = TRUE)$results$detailedComparison$asDF
     expect_equal(nrow(dc), 4)
     expect_equal(dc$difference, dc$model1_value - dc$model2_value, tolerance = 1e-12)
-    expect_equal(dc$percent_change, 100 * (dc$model1_value - dc$model2_value) / dc$model2_value, tolerance = 1e-10)
+    expect_equal(dc$percent_change, (dc$model1_value - dc$model2_value) / dc$model2_value, tolerance = 1e-10)
 })
 
 test_that("McNemar is computed when one marker calls every case positive (the 2 x 2 keeps its empty cells)", {

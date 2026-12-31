@@ -2308,7 +2308,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         outcome = value,
                         label = label,
                         count = count,
-                        percentage = round(count / sum(outcome_counts) * 100, 1)
+                        percentage = as.numeric(count) / sum(outcome_counts)
                     ))
                 }
             }

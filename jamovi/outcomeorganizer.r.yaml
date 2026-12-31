@@ -151,6 +151,7 @@ items:
         - name: percentage
           title: "Percentage"
           type: number
+          format: pc
       clearWith:
           - outcome
           - outcomeLevel

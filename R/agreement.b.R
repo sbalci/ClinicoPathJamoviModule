@@ -14218,8 +14218,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # captions ("Cohen's Kappa", "ICC(2,1), ...") nor the
                         # translation catalog, so a warning could not be matched to the
                         # row it was about.
-                        # The value is a proportion (0.64), not a percentage; the headline
-                        # "Agreement %" column shows the same quantity as 64.
+                        # The same quantity as the headline "Agreement %" column, shown as 0.64
+                        # instead of 64%.
                         lbl_pct <- .("Proportion of exact agreement")
                         lbl_kappa <- private$.kappaLabel(n_raters, boot_irr_weight, boot_exact)
                         lbl_kripp <- private$.krippMethodLabel()
@@ -16400,7 +16400,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     method = result2[["method"]],
                     subjects = result1[["subjects"]],
                     raters = result1[["raters"]],
-                    peragree = result1[["value"]],
+                    peragree = result1[["value"]] / 100,
                     kappa = kappa_out,
                     ci_lower = ci_lo,
                     ci_upper = ci_hi,

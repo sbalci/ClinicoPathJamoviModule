@@ -89,7 +89,7 @@ test_that("M3 a filled bootstrap summary is reused with its notes and recomputed
 
 test_that("L7/L8 the comparison columns name what they hold", {
   res <- fx_pannen(scoringSystem = TRUE, scoringMethod = "compare", showModelComparison = TRUE)
-  expect_equal(res$methodComparison$getColumn("info_loss")$title, "Relative AUC Loss vs Full Model (%)")
+  expect_equal(res$methodComparison$getColumn("info_loss")$title, "Relative AUC Loss vs Full Model")
   expect_equal(res$modelComparison$getColumn("n_variables")$title, "N Terms")
 })
 

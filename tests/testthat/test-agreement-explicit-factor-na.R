@@ -16,7 +16,7 @@ test_that("explicit missing factor levels do not become observed ratings", {
     expected <- agreement_run(ratings, vars = c("A", "B"), sft = TRUE)$results
     main <- result$irrtable$asDF
     expect_equal(main$subjects, 7)
-    expect_equal(main$peragree, 100 * 5 / 7)
+    expect_equal(main$peragree, 5 / 7)
     expect_equal(main$kappa, 8 / 15)
     expect_match(unname(agreement_notes(result$irrtable)["missing"]), "1 of 8 cases excluded", fixed = TRUE)
     expect_false("peragree_empty" %in% names(result$irrtable$notes))

@@ -438,7 +438,8 @@ outcomeorganizerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="percentage", 
                         `title`="Percentage", 
-                        `type`="number")),
+                        `type`="number", 
+                        `format`="pc")),
                 clearWith=list(
                     "outcome",
                     "outcomeLevel",

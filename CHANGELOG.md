@@ -5,6 +5,14 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — a percentage check that read the sign and not the word
+
+- **Failure mode.** `check_percent_titles` counted five published columns holding 82.5 instead of 0.825. There were nine:
+  four were titled "Percent", "Percentage" or "Missing Percentage", without a "%".
+- **Detection signal.** Listing every numeric column whose name or title mentions a percentage, before fixing the five.
+- **Prevention rule.** Before fixing a list a check gives, search for the same thing under another spelling. The check now
+  reads the word too. It, `check_inert_formats` and `check_twin_titles` read 0 in all five modules and are now FAIL.
+
 ## 2026-12-31 — a version bump undid a fix that only the module had
 
 - **Failure mode.** ggstatsplot 1.1.4 support was committed in jjstatsplot alone (`db09c40`). The 1.2.3 bump, 78 minutes

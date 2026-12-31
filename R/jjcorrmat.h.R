@@ -325,7 +325,7 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
-                title="Chart",
+                title="`Correlation Matrix by {grvar}`",
                 width=600,
                 height=450,
                 renderFun=".plot2",
@@ -334,7 +334,7 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
-                title="Chart",
+                title="Correlation Matrix",
                 width=600,
                 height=450,
                 renderFun=".plot",

@@ -585,18 +585,15 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="method", 
                         `title`="CI method", 

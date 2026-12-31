@@ -3192,7 +3192,7 @@ enhancedROCClass <- R6::R6Class(
                     k = length(predictors), m = n_tests
                 ))
             }
-            detailTable$setNote("sign", .("Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; Relative difference (%) = 100 \u00d7 (value 1 - value 2) / value 2. Value 1 belongs to the first predictor named in Metric."))
+            detailTable$setNote("sign", .("Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; Relative difference = (value 1 - value 2) / value 2. Value 1 belongs to the first predictor named in Metric."))
             # method-choice concern 2: both cut-points were chosen on these same patients
             detailTable$setNote("cutpoints", .("Sensitivity, specificity and accuracy compare each marker at its own cutoff, chosen on these same patients. McNemar's test (asymptotic, no continuity correction) treats both cutoffs as fixed in advance, so its p-values ignore that selection. Rows with fewer than 10 discordant patients are not tested."))
             venkatraman <- identical(self$options$comparisonMethod, "venkatraman")
@@ -3231,7 +3231,7 @@ enhancedROCClass <- R6::R6Class(
                                 if (!is.na(val1) && !is.na(val2)) {
                                     # value 1 - value 2, the sign ROC Curve Comparisons uses (VAL-18)
                                     diff <- val1 - val2
-                                    percent_change <- if (abs(val2) < 1e-10) NA_real_ else 100 * diff / val2
+                                    percent_change <- if (abs(val2) < 1e-10) NA_real_ else diff / val2
 
                                     # Calculate p-value using appropriate statistical test
                                     p_value <- private$.calculateMetricPValue(metric, result1, result2, pred1, pred2)

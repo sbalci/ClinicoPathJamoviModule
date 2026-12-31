@@ -2781,7 +2781,7 @@ def check_inert_formats():
             if m and re.search(r'(?:^|,)\s*(?:dp|sf|pc):\d', m.group(1)):
                 hits.append((_shipped(name), '%s:%d %s' % (name, i, m.group(1).strip())))
     _report('inert_formats', 'column formats jamovi ignores (dp:N, sf:N)', hits,
-            'columns ask for decimals with dp:/sf:, which jamovi ignores; remove the token (section 21)')
+            'columns ask for decimals with dp:/sf:, which jamovi ignores; remove the token (section 21)', fail=True)
 
 
 # "95% CI", "Lower 95% limit" name a confidence level, not the unit of the column.
@@ -2790,7 +2790,8 @@ _PCT_LEVEL = re.compile(r'(?:\d|\{\w+\}|%s|%d)\s*%+\s*(?:\w+\s+)?(?:CI|CrI|HDI|P
 
 def check_percent_titles():
     """A percentage column holds the unrounded proportion with `format: pc`; 82.5 under "Agreement %"
-    ignores the user's number format ([LOW], pathagreement, diagnosticmeta, ihcheterogeneity)."""
+    ignores the user's number format ([LOW], pathagreement, diagnosticmeta, ihcheterogeneity). "Percent" and
+    "Percentage" titles count too: four of the nine columns converted on 2026-12-31 had no % sign."""
     hits = []
     for p in sorted(glob.glob('jamovi/*.r.yaml')):
         name = os.path.basename(p)[:-7]
@@ -2799,11 +2800,11 @@ def check_percent_titles():
         for t in tl:
             for c in t.get('columns') or []:
                 title = str((c or {}).get('title') or '')
-                if str(c.get('type', '')).lower() in ('number', 'integer') and '%' in title \
+                if str(c.get('type', '')).lower() in ('number', 'integer') and re.search(r'%|\bpercent', title, re.I) \
                         and not _PCT_LEVEL.search(title) and 'pc' not in str(c.get('format') or '').split(','):
                     hits.append((_shipped(name), '%s::%s.%s' % (name, t['name'], c.get('name'))))
-    _report('percent_titles', 'percentages stored as 82.5 under a "%" title', hits,
-            'number columns carry "%" in the title; store the proportion with format: pc (section 21)')
+    _report('percent_titles', 'percentages stored as 82.5 under a "%" or "Percent" title', hits,
+            'number columns are titled as percentages; store the proportion with format: pc (section 21)', fail=True)
 
 
 # The whole cell is one rounded percentage. check_text_number_cells skips every format with a % sign,
@@ -2916,7 +2917,7 @@ def check_twin_titles():
                         hits.append((_shipped(name), '%s (%s, %s)' % (name, seen[key], it['name'])))
                     seen.setdefault(key, it['name'])
     _report('twin_titles', 'tables or plots with the same title', hits,
-            'pairs of results have the same title apart from a plural; say how they differ')
+            'pairs of results have the same title apart from a plural; say how they differ', fail=True)
 
 
 def check_panel_text():

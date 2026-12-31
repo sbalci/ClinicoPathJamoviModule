@@ -31,12 +31,12 @@ test_that("IR-01: Agreement % is disclosed as unanimity and the false relation i
   r6 <- q(agreement(data = d6, vars = names(d6)))
 
   # irr::agree's default tolerance = 0 counts only cases where EVERY rater matched.
-  expect_equal(as.numeric(r6$irrtable$asDF$peragree[1]), irr::agree(d6)$value, tolerance = 1e-9)
+  expect_equal(as.numeric(r6$irrtable$asDF$peragree[1]), irr::agree(d6)$value / 100, tolerance = 1e-9)
 
-  # On Fleiss' own data unanimity (16.67%) is BELOW 100 * kappa (43.02%), so the
+  # On Fleiss' own data unanimity (16.67%) is BELOW kappa (0.4302), so the
   # generated panel must not claim Agreement % is always the higher of the two.
   expect_true(as.numeric(r6$irrtable$asDF$peragree[1]) <
-                100 * as.numeric(r6$irrtable$asDF$kappa[1]))
+                as.numeric(r6$irrtable$asDF$kappa[1]))
   expect_false(grepl("always the higher of the two",
                      paste(as.character(r6$summary$content), collapse = " "), fixed = TRUE))
 

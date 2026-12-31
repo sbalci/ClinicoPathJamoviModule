@@ -128,31 +128,31 @@ items:
         - name: mean
           title: Mean
           type: number
-          format: zto,dp:2
+          format: zto
         - name: sd
           title: SD
           type: number
-          format: zto,dp:2
+          format: zto
         - name: median
           title: Median
           type: number
-          format: zto,dp:2
+          format: zto
         - name: q1
           title: Q1
           type: number
-          format: zto,dp:2
+          format: zto
         - name: q3
           title: Q3
           type: number
-          format: zto,dp:2
+          format: zto
         - name: min
           title: Min
           type: number
-          format: zto,dp:2
+          format: zto
         - name: max
           title: Max
           type: number
-          format: zto,dp:2
+          format: zto
       clearWith:
         - x_var
         - y_var
@@ -175,27 +175,27 @@ items:
         - name: statistic
           title: Statistic
           type: number
-          format: zto,dp:3
+          format: zto
         - name: p_value
           title: P-value
           type: number
-          format: zto,dp:4,pvalue
+          format: zto,pvalue
         - name: p_adjusted
           title: P-adj
           type: number
-          format: zto,dp:4,pvalue
+          format: zto,pvalue
         - name: effect_size
           title: Effect Size
           type: number
-          format: zto,dp:3
+          format: zto
         - name: ci_lower
           title: Effect CI Lower
           type: number
-          format: zto,dp:3
+          format: zto
         - name: ci_upper
           title: Effect CI Upper
           type: number
-          format: zto,dp:3
+          format: zto
       clearWith:
         - x_var
         - y_var

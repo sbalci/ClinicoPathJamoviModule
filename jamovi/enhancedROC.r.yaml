@@ -312,12 +312,10 @@ items:
                   type: number
                   format: zto
                 - name: percent_change
-                  title: 'Relative difference (%)'
+                  title: 'Relative difference'
                   type: number
-                  # .b.R computes 100 * (value1 - value2) / value2 - the value is ALREADY a
-                  # percentage, so `format: pc` (which multiplies by 100 again) would print
-                  # 12.5 as '1250%'. dp:1 keeps the number as computed.
-                  format: dp:1
+                  # a proportion of the Model 2 value (0.125); `pc` shows it as a percentage
+                  format: pc
                 - name: p_value
                   title: 'p-value'
                   type: number
@@ -1011,7 +1009,6 @@ items:
                 - name: eo_ratio
                   title: 'E/O Ratio'
                   type: number
-                  format: dp:3
                   visible: (eoRatio && !validationPanel)
                 - name: interpretation
                   title: 'Interpretation'
@@ -1361,59 +1358,45 @@ items:
             - name: cutoff
               title: Score cutoff
               type: number
-              format: dp:6
             - name: prevalence
               title: Prevalence
               type: number
-              format: dp:6
             - name: population
               title: Population size
               type: number
-              format: dp:6
             - name: tp
               title: True positives
               type: number
-              format: dp:6
             - name: fp
               title: False positives
               type: number
-              format: dp:6
             - name: fn
               title: False negatives
               type: number
-              format: dp:6
             - name: tn
               title: True negatives
               type: number
-              format: dp:6
             - name: flags
               title: Flags
               type: number
-              format: dp:6
             - name: ppv
               title: PPV
               type: number
-              format: dp:6
             - name: npv
               title: NPV
               type: number
-              format: dp:6
             - name: flags_per_1000
               title: Flags per 1000
               type: number
-              format: dp:6
             - name: flags_per_detected
               title: Flags per detected positive
               type: number
-              format: dp:6
             - name: tests_per_detected
               title: Tests per detected positive
               type: number
-              format: dp:6
             - name: net_benefit
               title: Net benefit
               type: number
-              format: dp:6
           - name: validationContext
             title: Validation Context
             type: Table
@@ -1465,22 +1448,18 @@ items:
             - name: cutoff
               title: Fixed cutoff
               type: number
-              format: dp:6
             - name: metric
               title: Metric
               type: text
             - name: estimate
               title: Estimate
               type: number
-              format: dp:6
             - name: lower
               title: CI lower
               type: number
-              format: dp:6
             - name: upper
               title: CI upper
               type: number
-              format: dp:6
             - name: valid
               title: Valid draws
               type: number

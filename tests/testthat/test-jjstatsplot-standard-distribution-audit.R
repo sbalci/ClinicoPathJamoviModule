@@ -32,7 +32,7 @@ test_that("advancedraincloud excludes explicit missing codes and keeps the liter
   expect_equal(sum(summary$n), sum(complete))
   expect_identical(as.character(summary$group), c("A", "B", "NA"))
   expect_equal(missing$n[missing$variable == "g"], 2)
-  expect_equal(missing$percent[missing$variable == "g"], 20)
+  expect_equal(missing$percent[missing$variable == "g"], 0.2)
   expect_equal(comparison$statistic, unname(reference$statistic))
   expect_equal(comparison$p_value, reference$p.value)
   expect_identical(data, original)

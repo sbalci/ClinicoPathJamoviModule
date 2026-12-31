@@ -39,7 +39,7 @@ test_that("S1-1: mixed factor and numeric ratings are not space-padded in agreem
         pairedAgreementTest = TRUE, conditionBVars = c("B1", "B2"), pairedBootN = 500
     )$results
 
-    expect_equal(a2$irrtable$asDF$peragree[1], 100, tolerance = 1e-10)
+    expect_equal(a2$irrtable$asDF$peragree[1], 1, tolerance = 1e-10)
     expect_equal(a2$irrtable$asDF$kappa[1], 1, tolerance = 1e-10)
 
     bt <- a2$advancedGroup$bootstrapCITable$asDF

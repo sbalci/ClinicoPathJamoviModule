@@ -8352,7 +8352,7 @@ msgid "% non-response"
 msgstr ""
 
 #: checkdata/results/duplicates.columns.title
-msgid "% of Complete"
+msgid "Percent of complete"
 msgstr ""
 
 #: winratio/results/componentsTable.columns.title
@@ -46486,8 +46486,7 @@ msgid "Characteristics by Cluster"
 msgstr ""
 
 #: jjcorrmat/results/plot2.title
-#: jjcorrmat/results/plot.title
-msgid "Chart"
+msgid "`Correlation Matrix by {grvar}`"
 msgstr ""
 
 #: advancedbarplot/ui[1].label
@@ -61861,6 +61860,7 @@ msgstr ""
 #: jjcorrmat/options.title
 #: jjcorrmat/ui.title
 #: jjcorrmat/results.title
+#: jjcorrmat/results/plot.title
 #: jsjplot/options/analysis_type/correlation_matrix.title
 #: robustcorrelation/results/correlation_table.title
 msgid "Correlation Matrix"
@@ -72597,10 +72597,7 @@ msgid "Difference (1 - 2)"
 msgstr ""
 
 #: R/enhancedROC.b.R
-msgid ""
-"Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; "
-"Relative difference (%) = 100 × (value 1 - value 2) / value 2. Value 1 "
-"belongs to the first predictor named in Metric."
+msgid "Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; Relative difference = (value 1 - value 2) / value 2. Value 1 belongs to the first predictor named in Metric."
 msgstr ""
 
 #: agreement/results/pairedAgreementGroup/pairedAgreementTable.columns.title
@@ -83903,7 +83900,7 @@ msgid "Exact Agreement Statistics"
 msgstr ""
 
 #: agreement/results/gradingGroup/pathologistTable.columns.title
-msgid "Exact agreement with colleagues %"
+msgid "Exact agreement with colleagues"
 msgstr ""
 
 #: likelihoodratio/options/ciMethod/exact.title
@@ -97239,8 +97236,11 @@ msgid "Hazards Assumption"
 msgstr ""
 
 #: multisurvival/results/plot.title
+msgid "Classic Hazard Ratio Plot"
+msgstr ""
+
 #: multisurvival/results/plot3.title
-msgid "Hazards Regression Plot"
+msgid "Detailed Forest Plot"
 msgstr ""
 
 #: multisurvival/options/hr.title
@@ -166005,7 +166005,7 @@ msgid "Relative %"
 msgstr ""
 
 #: lassologistic/results/methodComparison.columns.title
-msgid "Relative AUC Loss vs Full Model (%)"
+msgid "Relative AUC Loss vs Full Model"
 msgstr ""
 
 #: bayesianclinical/results/sensitivity_to_priors.columns.title
@@ -166029,7 +166029,7 @@ msgid "Relative Difference (%)"
 msgstr ""
 
 #: enhancedROC/results/results/detailedComparison.columns.title
-msgid "Relative difference (%)"
+msgid "Relative difference"
 msgstr ""
 
 #: robustaft/results/scaleEstimates.columns.title

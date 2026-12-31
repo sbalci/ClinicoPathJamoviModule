@@ -222,7 +222,7 @@ The complete valid set:
 
 **`dp:N` and `sf:N` do nothing.** The compiler accepts them and this guide used to list them, but the client never
 reads them: decimals come only from the user's Number format setting (read in the 28.3, 28.13 and 29.0.1 clients;
-2026-12-29 OncoPath [LOW], 13 columns). Write neither. `check_inert_formats` lists the ones that are left.
+2026-12-29 OncoPath [LOW], 13 columns). Write neither. `check_inert_formats` fails on a shipped one.
 
 Anything else is **dropped in silence**. There is no error, no warning, and no visible
 difference in the `.r.yaml` — the column simply renders unformatted, and it will look
@@ -269,7 +269,7 @@ and leave "%" out of the title. An estimate with its interval is three columns, 
 `"82.5% (70.1, 91.3)"`. A table whose single value column mixes percentages with counts can
 have only one format, so there the value stays 82.5 and the row label carries the "%".
 Changing a published column from 82.5 to 0.825 changes what scripts read: say so in
-`NEWS.md`. Gates: `check_percent_titles`, `check_text_percentages` (**FAIL**).
+`NEWS.md`. Gates: `check_percent_titles`, `check_text_percentages` (both **FAIL**).
 
 #### Number Format Patterns
 

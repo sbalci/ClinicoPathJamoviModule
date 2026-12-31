@@ -109,8 +109,8 @@
 | `personTimeSummaryHeading` | `Preformatted` | `Person-Time Natural Language Summary` |  |
 | `personTimeSummary` | `Html` | `` |  |
 | `survivalPlotsHeading` | `Preformatted` | `Survival Plots` |  |
-| `plot` | `Image` | `Hazards Regression Plot` |  |
-| `plot3` | `Image` | `Hazards Regression Plot` |  |
+| `plot` | `Image` | `Classic Hazard Ratio Plot` |  |
+| `plot3` | `Image` | `Detailed Forest Plot` |  |
 | `cox_phTable` | `Table` | `Proportional Hazards Assumption` |  |
 | `cox_ph` | `Preformatted` | `Proportional Hazards Diagnostics` |  |
 | `plot8` | `Image` | `Proportional Hazards: Schoenfeld Residual Plots` |  |

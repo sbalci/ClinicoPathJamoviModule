@@ -292,7 +292,7 @@ test_that("pathologist_classical matches a hand computation", {
     expect_identical(pc$rater, c("A", "B", "C"))
     expect_equal(pc$cases_read, c(3, 4, 3))
     # A-B 1/3 agree, A-C 0/2, B-C 1/3
-    expect_equal(pc$pct_exact, 100 * c(1 / 5, 2 / 6, 1 / 5))
+    expect_equal(pc$pct_exact, c(1 / 5, 2 / 6, 1 / 5))
     # kappa A-B 0, A-C -1/3, B-C 0
     expect_equal(pc$mean_kappa, c(-1 / 6, 0, -1 / 6))
     expect_equal(pc$n_pairs_used, c(2, 2, 2))

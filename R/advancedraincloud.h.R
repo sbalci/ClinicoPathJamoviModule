@@ -594,28 +594,23 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="min", 
                         `title`="Minimum", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="max", 
                         `title`="Maximum", 
-                        `type`="number", 
-                        `format`="dp:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="comparisonTable",
@@ -641,13 +636,11 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="statistic", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
-                        `type`="number", 
-                        `format`="dp:0"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p", 
@@ -685,18 +678,15 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="effect_size", 
                         `title`="Effect Size", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Magnitude", 
@@ -727,18 +717,15 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="mean", 
                         `title`="Mean Change", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Median Change", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD of Change", 
-                        `type`="number", 
-                        `format`="dp:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="responseTable",
@@ -774,7 +761,7 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="percent", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="dp:1"))))
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="missingDataTable",
@@ -803,7 +790,7 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="percent", 
                         `title`="Missing Percentage", 
                         `type`="number", 
-                        `format`="dp:1"))))
+                        `format`="pc"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="statistics",

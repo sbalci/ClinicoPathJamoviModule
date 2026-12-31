@@ -140,15 +140,12 @@ items:
         - name: estimate
           title: Estimate
           type: number
-          format: sf:4
         - name: lower
           title: Lower CI
           type: number
-          format: sf:4
         - name: upper
           title: Upper CI
           type: number
-          format: sf:4
         - name: method
           title: CI method
           type: text

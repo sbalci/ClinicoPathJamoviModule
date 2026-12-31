@@ -34,7 +34,7 @@ test_that("advanced raincloud excludes exact zero from response percentages", {
             cases <- result$responseTable$asDF
             expect_equal(cases$n, c(1L, 3L, 0L, 1L))
             expect_equal(cases$denominator, c(3L, 4L, 4L, 4L))
-            expect_equal(cases$percent[1], 33.3)
+            expect_equal(cases$percent[1], 1 / 3)
             changes <- c(1, 0.2, 1, 0) * unit_scale
             summary <- result$changeSummaryTable$asDF
             expect_equal(unname(as.numeric(summary[c("mean", "median", "sd")])) / unit_scale,

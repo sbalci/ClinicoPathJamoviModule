@@ -86,7 +86,7 @@ test_that("C01/C03/C05/C06/C14/C15/C16 known-answer numeric fixture A1 matches i
   dup <- r$duplicates$asDF
   expect_identical(dup$value, "12")
   expect_identical(dup$count, 2L)
-  expect_equal(dup$percentage, 20.0, tolerance = 1e-8)
+  expect_equal(dup$percentage, 0.2, tolerance = 1e-8)
 })
 
 test_that("C07/C08/C09/C10/C11/C12 outlier methods, consensus, severity and transforms match oracle on A1", {

@@ -328,8 +328,9 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="integer"),
                     list(
                         `name`="percentage", 
-                        `title`="% of Complete", 
-                        `type`="number"))))
+                        `title`="Percent of complete", 
+                        `type`="number", 
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="patterns",

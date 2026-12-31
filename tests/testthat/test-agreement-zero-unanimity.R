@@ -16,7 +16,7 @@ test_that("categorical unanimity counts cases rather than simplified table eleme
                   b = c("N", "N", "P", "P"),
                   c = c("N", "P", "P", "P"))
   r <- suppressWarnings(agreement(data = d, vars = names(d)))$irrtable
-  expect_equal(r$asDF$peragree[1], 200 / 3)
+  expect_equal(r$asDF$peragree[1], 2 / 3)
   d <- data.frame(a = c("N", "P", NA), b = c(NA, "N", "P"),
                   c = c("N", NA, "P"))
   r <- suppressWarnings(agreement(data = d, vars = names(d)))$irrtable

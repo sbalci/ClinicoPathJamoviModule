@@ -489,7 +489,7 @@ test_that("bootstrap kappa for 3+ raters is the headline statistic (every rating
         # Percent agreement: complete cases, as the headline (irr::agree). A case with one
         # rating used to count as agreement.
         pct <- bt$estimate[bt$metric == "Proportion of exact agreement"]
-        expect_equal(100 * pct, r$irrtable$asDF$peragree[1], tolerance = 1e-10)
+        expect_equal(pct, r$irrtable$asDF$peragree[1], tolerance = 1e-10)
     }
 })
 

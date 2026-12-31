@@ -63,7 +63,7 @@ items:
           - showexplanations
 
     - name: plot2
-      title: Chart
+      title: '`Correlation Matrix by {grvar}`'
       type: Image
       width:  600
       height: 450
@@ -72,7 +72,7 @@ items:
       visible: (grvar)
 
     - name: plot
-      title: Chart
+      title: Correlation Matrix
       type: Image
       width:  600
       height: 450

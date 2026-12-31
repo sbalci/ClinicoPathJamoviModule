@@ -570,7 +570,7 @@ agreement_boundary_table <- function(long, ordinal = TRUE, conf = 0.95) {
 
 #' Classical per-rater agreement: exact agreement and mean pairwise Cohen kappa
 #'
-#' pct_exact pools every paired reading of rater j (every other rater, every shared case).
+#' pct_exact pools every paired reading of rater j (every other rater, every shared case), as a proportion.
 #' mean_kappa averages unweighted irr::kappa2 over other raters with >= 2 shared cases and
 #' a finite kappa; n_pairs_used counts those raters.
 #' @return data.frame(rater, cases_read, pct_exact, mean_kappa, n_pairs_used).
@@ -597,7 +597,7 @@ agreement_pathologist_classical <- function(long) {
     data.frame(
         rater = colnames(Y),
         cases_read = colSums(!is.na(Y)),
-        pct_exact = ifelse(tot > 0, 100 * rowSums(agree) / tot, NA_real_),
+        pct_exact = ifelse(tot > 0, rowSums(agree) / tot, NA_real_),
         mean_kappa = apply(kap, 1, function(x) if (all(is.na(x))) NA_real_ else mean(x, na.rm = TRUE)),
         n_pairs_used = rowSums(!is.na(kap)),
         row.names = NULL, stringsAsFactors = FALSE

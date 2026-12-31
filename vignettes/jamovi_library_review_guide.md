@@ -335,10 +335,10 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 46 | A note or refusal drawn as a coloured box beside native notices | MD 4 methods (round 11) → 0; OP 2, CPD 2, JJ 2, JS 1; `check_boxed_status` WARN | LOW |
 | 47 | A row of counts pasted into one text cell | OP 1 (round 12) → 0 everywhere; `check_joined_counts` **FAIL** | MEDIUM |
 | 48 | A column of the dataset named in a text box | OP 5 options (round 12) → 0 shipped, 5 unshipped; `check_typed_columns` **FAIL** | MEDIUM |
-| 49 | `dp:N` / `sf:N` in a column format, which jamovi ignores | OP 13 → 0 (round 12); JJ 31, MD 20, JS 1, CPD 0, 295 unshipped; our own guides taught it; `check_inert_formats` WARN | LOW |
-| 50 | A percentage stored as 82.5 under a "%" title, or written as text | OP 21 columns and 1 method → 0 (round 12); MD 4, CPD 1; `check_percent_titles` WARN, `check_text_percentages` **FAIL** | LOW |
+| 49 | `dp:N` / `sf:N` in a column format, which jamovi ignores | OP 13 → 0 (round 12); JJ 31, MD 20, JS 1 → 0 (2026-12-31), 295 unshipped; our own guides taught it; `check_inert_formats` **FAIL** | LOW |
+| 50 | A percentage stored as 82.5 under a "%" or "Percent" title, or written as text | OP 21 columns and 1 method → 0 (round 12); MD 4, CPD 1, JJ 2, JS 2 → 0 (2026-12-31); `check_percent_titles` **FAIL**, `check_text_percentages` **FAIL** | LOW |
 | 51 | One state handed to several plots | OP 1 (12 plots, round 12) → 0 shipped, 4 unshipped; `check_shared_plot_state` **FAIL** | LOW |
-| 52 | Two tables or plots with the same title apart from a plural | OP 1 (round 12) → 0; JS 1, JJ 1; `check_twin_titles` WARN | LOW |
+| 52 | Two tables or plots with the same title apart from a plural | OP 1 (round 12), JS 1, JJ 1 → 0 (2026-12-31); `check_twin_titles` **FAIL** | LOW |
 | 53 | Numbered sections or a table drawn in a panel label | OP 4 (round 12) → 0 shipped, 3 unshipped; `check_panel_text` **FAIL** | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
@@ -3320,12 +3320,15 @@ goes into `NEWS.md` and needs the author's consent on a published analysis.
 ### Enforce it
 
 ```bash
-python3 tools/release_gate.py     # check_column_formats, check_text_percentages (FAIL)
-                                  # check_inert_formats, check_percent_titles (WARN)
+python3 tools/release_gate.py     # check_column_formats, check_text_percentages,
+                                  # check_inert_formats, check_percent_titles (all FAIL)
 ```
 
 `check_text_number_cells` had skipped every `sprintf()` with a "%" in its format, because "12 (34%)" is a fair text
 cell. A cell that is nothing but a percentage is not, and `check_text_percentages` now asks for exactly that.
+
+`check_percent_titles` first looked only for a "%" sign, so it missed four published columns titled "Percent",
+"Percentage" and "Missing Percentage" (2026-12-31). It now reads the word as well.
 
 ---
 

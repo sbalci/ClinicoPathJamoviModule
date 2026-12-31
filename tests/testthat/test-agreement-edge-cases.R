@@ -30,7 +30,7 @@ test_that("agreement handles perfect agreement (kappa = 1.0)", {
   # and raw agreement is 100 percent. This block used to assert only the class.
   tb <- result$irrtable$asDF
   expect_equal(tb$kappa[1], 1)
-  expect_equal(tb$peragree[1], 100)
+  expect_equal(tb$peragree[1], 1)
 })
 
 test_that("agreement handles perfect continuous agreement (ICC = 1.0)", {

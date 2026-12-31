@@ -139,7 +139,7 @@ test_that("A-5 zero kappa can coincide with 82 percent raw agreement", {
     a <- .r118agreement_run(d, vars = c("A", "B"), showSummary = TRUE)
     tab <- .r118agreement_item(a, "irrtable")$asDF
     txt <- .r118agreement_item(a, "summary")$content
-    expect_equal(tab$peragree, 82)
+    expect_equal(tab$peragree, 0.82)
     expect_equal(tab$kappa, 0, tolerance = 1e-10)
     expect_equal(tab$p, 1, tolerance = 1e-10)
     expect_match(txt, "two-sided test", fixed = TRUE)

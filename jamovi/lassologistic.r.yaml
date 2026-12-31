@@ -220,14 +220,12 @@ items:
           title: "Accuracy"
           type: number
           format: zto
-        # A percentage (0-100), not a [0,1] proportion: zto forced it to three
-        # fixed decimals ("3.200") and disabled scientific notation.
-        # NOT `format: pc` either - the value is already multiplied by 100.
-        # (1 - score AUC / full-model AUC) x 100, both apparent. Not an information
-        # measure, hence not "Info Loss".
+        # The proportion 1 - score AUC / full-model AUC, both apparent; `pc` shows it as a
+        # percentage. Not an information measure, hence not "Info Loss".
         - name: info_loss
-          title: "Relative AUC Loss vs Full Model (%)"
+          title: "Relative AUC Loss vs Full Model"
           type: number
+          format: pc
         - name: reference
           title: "Reference"
           type: text

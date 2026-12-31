@@ -9122,8 +9122,8 @@ msgid "% non-response"
 msgstr ""
 
 #: checkdata/results/duplicates.columns.title
-msgid "% of Complete"
-msgstr "Tam Olgulara Göre %"
+msgid "Percent of complete"
+msgstr "Tam olgular içindeki yüzde"
 
 #: winratio/results/componentsTable.columns.title
 msgid "% of Decided"
@@ -51321,9 +51321,8 @@ msgid "Characteristics by Cluster"
 msgstr ""
 
 #: jjcorrmat/results/plot2.title
-#: jjcorrmat/results/plot.title
-msgid "Chart"
-msgstr ""
+msgid "`Correlation Matrix by {grvar}`"
+msgstr "`{grvar} Değişkenine Göre Korelasyon Matrisi`"
 
 #: advancedbarplot/ui[1].label
 msgid "Chart Approach & Style"
@@ -67465,6 +67464,7 @@ msgstr ""
 #: jjcorrmat/options.title
 #: jjcorrmat/ui.title
 #: jjcorrmat/results.title
+#: jjcorrmat/results/plot.title
 #: jsjplot/options/analysis_type/correlation_matrix.title
 #: robustcorrelation/results/correlation_table.title
 msgid "Correlation Matrix"
@@ -78684,14 +78684,8 @@ msgid "Difference (1 - 2)"
 msgstr "Fark (1 - 2)"
 
 #: R/enhancedROC.b.R
-msgid ""
-"Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; "
-"Relative difference (%) = 100 × (value 1 - value 2) / value 2. Value 1 "
-"belongs to the first predictor named in Metric."
-msgstr ""
-"Fark (1 - 2) = değer 1 - değer 2, ROC Eğrisi Karşılaştırmaları'ndaki gibi; "
-"Göreli fark (%) = 100 × (değer 1 - değer 2) / değer 2. Değer 1, Ölçüt "
-"sütununda adı geçen ilk öngörücüye aittir."
+msgid "Difference (1 - 2) = value 1 - value 2, as in ROC Curve Comparisons; Relative difference = (value 1 - value 2) / value 2. Value 1 belongs to the first predictor named in Metric."
+msgstr "Fark (1 - 2) = değer 1 - değer 2, ROC Eğrisi Karşılaştırmaları'ndaki gibi; Göreli fark = (değer 1 - değer 2) / değer 2. Değer 1, Ölçüt sütununda adı geçen ilk öngörücüye aittir."
 
 #: agreement/results/pairedAgreementGroup/pairedAgreementTable.columns.title
 msgid "Difference (B - A)"
@@ -90830,8 +90824,8 @@ msgid "Exact Agreement Statistics"
 msgstr ""
 
 #: agreement/results/gradingGroup/pathologistTable.columns.title
-msgid "Exact agreement with colleagues %"
-msgstr "Meslektaşlarla birebir uyum %"
+msgid "Exact agreement with colleagues"
+msgstr "Meslektaşlarla birebir uyum"
 
 #: likelihoodratio/options/ciMethod/exact.title
 msgid "Exact binomial"
@@ -104937,9 +104931,12 @@ msgid "Hazards Assumption"
 msgstr ""
 
 #: multisurvival/results/plot.title
+msgid "Classic Hazard Ratio Plot"
+msgstr "Klasik Tehlike Oranı Grafiği"
+
 #: multisurvival/results/plot3.title
-msgid "Hazards Regression Plot"
-msgstr "Tehlike Regresyon Grafiği"
+msgid "Detailed Forest Plot"
+msgstr "Ayrıntılı Orman Grafiği (Forest Plot)"
 
 #: multisurvival/options/hr.title
 msgid "Hazards regression plot"
@@ -178322,8 +178319,8 @@ msgid "Relative %"
 msgstr ""
 
 #: lassologistic/results/methodComparison.columns.title
-msgid "Relative AUC Loss vs Full Model (%)"
-msgstr "Tam Modele Göre Göreli AUC Kaybı (%)"
+msgid "Relative AUC Loss vs Full Model"
+msgstr "Tam Modele Göre Göreli AUC Kaybı"
 
 #: bayesianclinical/results/sensitivity_to_priors.columns.title
 msgid "Relative Change (%)"
@@ -178346,8 +178343,8 @@ msgid "Relative Difference (%)"
 msgstr ""
 
 #: enhancedROC/results/results/detailedComparison.columns.title
-msgid "Relative difference (%)"
-msgstr "Göreli fark (%)"
+msgid "Relative difference"
+msgstr "Göreli fark"
 
 #: robustaft/results/scaleEstimates.columns.title
 msgid "Relative Efficiency"

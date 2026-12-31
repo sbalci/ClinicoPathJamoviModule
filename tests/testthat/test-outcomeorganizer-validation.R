@@ -178,7 +178,7 @@ for (.rda in list.files(file.path(.val_root, "data"), pattern = "^outcomeorganiz
   non_na <- status[!is.na(status)]
   codes  <- sort(unique(non_na))
   counts <- as.integer(vapply(codes, function(k) sum(non_na == k), integer(1)))
-  pcts   <- round(counts / length(non_na) * 100, 1)
+  pcts   <- counts / length(non_na)
 
   list(
     status     = as.integer(status),
@@ -203,7 +203,7 @@ test_that("A1: Binary factor OS recoding with missing values matches hand-calcul
   expect_identical(res$myoutcome, c(1L, 0L, 1L, NA_integer_, 0L, 1L, 1L, 0L, NA_integer_, 1L))
   expect_identical(res$out_df$outcome, c("0", "1"))
   expect_identical(res$out_df$count, c(3L, 5L))
-  expect_equal(res$out_df$percentage, c(37.5, 62.5), tolerance = 0)
+  expect_equal(res$out_df$percentage, c(3, 5) / 8, tolerance = 0)
 })
 
 test_that("A2: Numeric 0/1 and logical TRUE/FALSE recoding match hand-calculated truth tables", {
@@ -324,7 +324,7 @@ test_that("B1: Canonical survival::lung 1/2 coding matches survival::Surv(time, 
   ora <- as.integer(lung_df$status == 2)
   expect_identical(res$myoutcome, ora)
   expect_identical(res$out_df$count, c(63L, 165L))
-  expect_equal(res$out_df$percentage, c(27.6, 72.4), tolerance = 0)
+  expect_equal(res$out_df$percentage, c(63, 165) / 228, tolerance = 0)
 
   km_oo  <- survival::survfit(survival::Surv(lung_df$time, res$myoutcome) ~ 1)
   km_ref <- survival::survfit(survival::Surv(lung_df$time, lung_df$status == 2) ~ 1)
@@ -875,7 +875,7 @@ test_that("G1: Cross-output conservation holds across outputTable, outcomeViz, n
   expect_identical(as.character(tbl$outcome), names(state))
   expect_identical(tbl$count, as.integer(state))
   expect_identical(sum(tbl$count), sum(!is.na(res$myoutcome)))
-  expect_lte(abs(sum(tbl$percentage) - 100), 0.2)
+  expect_equal(sum(tbl$percentage), 1)
   expect_match(nat, sprintf("out of %d coded records", sum(tbl$count)), fixed = TRUE)
   # library-audit 2026-11-20 jsurvival [HIGH] DONE: the recode counts are rows of eventRecodeTable
   expect_equal(rec$n[rec$category == "Event level"], tbl$count[tbl$outcome == "1"])

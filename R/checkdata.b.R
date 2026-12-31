@@ -2171,7 +2171,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     })
                     
                     for (i in seq_len(max_display)) {
-                        dup_pct <- round(100 * freq_table_sorted[i] / n_complete, 1)
+                        dup_pct <- as.numeric(freq_table_sorted[i]) / n_complete
                         self$results$duplicates$addRow(rowKey=i, values=list(
                             value=.descriptivesCellText(names(freq_table_sorted)[i]),
                             count=as.integer(freq_table_sorted[i]),
@@ -2199,7 +2199,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         max_display <- min(15L, length(dup_counts))  # Limit display
 
                         for (i in seq_len(max_display)) {
-                            dup_pct <- round(100 * dup_counts[i] / n_complete, 1)
+                            dup_pct <- dup_counts[i] / n_complete
                             val_label <- if (is.numeric(dup_vals)) base::format(dup_vals[i], digits = 12, trim = TRUE, scientific = FALSE) else as.character(dup_vals[i])
                             self$results$duplicates$addRow(rowKey=i, values=list(
                                 value=.descriptivesCellText(val_label),

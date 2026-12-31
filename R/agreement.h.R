@@ -1560,7 +1560,8 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="peragree", 
                         `title`="Agreement %", 
-                        `type`="number"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="kappa", 
                         `title`="Kappa", 
@@ -1706,8 +1707,9 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                                     `visible`="(perPathologist)"),
                                 list(
                                     `name`="pct_exact", 
-                                    `title`="Exact agreement with colleagues %", 
+                                    `title`="Exact agreement with colleagues", 
                                     `type`="number", 
+                                    `format`="pc", 
                                     `visible`="(perPathologist)"),
                                 list(
                                     `name`="mean_kappa", 

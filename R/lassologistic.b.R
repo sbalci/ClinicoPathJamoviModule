@@ -2393,7 +2393,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         perf_j <- private$.evaluateScore(data$y, scores_j)
 
                         info_loss <- if (!is.na(full_auc) && !is.na(perf_j$auc) && full_auc > 0) {
-                            (1 - perf_j$auc / full_auc) * 100
+                            1 - perf_j$auc / full_auc
                         } else {
                             NA
                         }

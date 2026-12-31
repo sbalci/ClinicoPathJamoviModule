@@ -67,7 +67,7 @@ test_that("change response excludes undefined percentages and preserves threshol
     expect_equal(z$summary$n_responders, 1L)
     expect_match(z$html, "<=-20", fixed = TRUE)
     r <- a$results$responseTable$asDF   # native table since 2026-11-29; first row = responders
-    expect_equal(c(r$n[1], r$denominator[1], r$percent[1]), c(1, 2, 50))
+    expect_equal(c(r$n[1], r$denominator[1], r$percent[1]), c(1, 2, 0.5))
     expect_null(p$.generate_change_analysis(rbind(d, d[1, ]), "y", "g", "id", "Pre", -20)$summary)
     expect_null(p$.generate_comparisons(d, "y", "g", NULL)$stats)
     expect_match(p$.generate_effect_sizes(d, "y", "g", "cohens_d"), "paired effect-size")

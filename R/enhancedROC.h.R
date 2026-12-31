@@ -1251,9 +1251,9 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                     `format`="zto"),
                                 list(
                                     `name`="percent_change", 
-                                    `title`="Relative difference (%)", 
+                                    `title`="Relative difference", 
                                     `type`="number", 
-                                    `format`="dp:1"),
+                                    `format`="pc"),
                                 list(
                                     `name`="p_value", 
                                     `title`="p-value", 
@@ -1976,7 +1976,6 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                     `name`="eo_ratio", 
                                     `title`="E/O Ratio", 
                                     `type`="number", 
-                                    `format`="dp:3", 
                                     `visible`="(eoRatio && !validationPanel)"),
                                 list(
                                     `name`="interpretation", 
@@ -2351,73 +2350,59 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 list(
                                     `name`="cutoff", 
                                     `title`="Score cutoff", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="prevalence", 
                                     `title`="Prevalence", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="population", 
                                     `title`="Population size", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="tp", 
                                     `title`="True positives", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="fp", 
                                     `title`="False positives", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="fn", 
                                     `title`="False negatives", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="tn", 
                                     `title`="True negatives", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="flags", 
                                     `title`="Flags", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="ppv", 
                                     `title`="PPV", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="npv", 
                                     `title`="NPV", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="flags_per_1000", 
                                     `title`="Flags per 1000", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="flags_per_detected", 
                                     `title`="Flags per detected positive", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="tests_per_detected", 
                                     `title`="Tests per detected positive", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="net_benefit", 
                                     `title`="Net benefit", 
-                                    `type`="number", 
-                                    `format`="dp:6"))))
+                                    `type`="number"))))
                         self$add(jmvcore::Table$new(
                             options=options,
                             name="validationContext",
@@ -2566,8 +2551,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 list(
                                     `name`="cutoff", 
                                     `title`="Fixed cutoff", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="metric", 
                                     `title`="Metric", 
@@ -2575,18 +2559,15 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 list(
                                     `name`="estimate", 
                                     `title`="Estimate", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="lower", 
                                     `title`="CI lower", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="upper", 
                                     `title`="CI upper", 
-                                    `type`="number", 
-                                    `format`="dp:6"),
+                                    `type`="number"),
                                 list(
                                     `name`="valid", 
                                     `title`="Valid draws", 

@@ -585,7 +585,7 @@ items:
 
     # Survival Plots Section
     - name: plot
-      title: Hazards Regression Plot
+      title: Classic Hazard Ratio Plot
       type: Image
       width:  600
       height: 450
@@ -639,7 +639,7 @@ items:
 
 
     - name: plot3
-      title: Hazards Regression Plot
+      title: Detailed Forest Plot
       type: Image
       width:  800
       height: 600
@@ -928,6 +928,7 @@ items:
         - name: percent
           title: Percent
           type: number
+          format: pc
         - name: median_score
           title: Median Score
           type: number
@@ -1072,7 +1073,7 @@ items:
         - name: value
           title: C-index
           type: number
-          format: zto,dp:3
+          format: zto
         - name: detail
           title: ''
           type: text

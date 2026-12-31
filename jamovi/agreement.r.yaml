@@ -76,6 +76,7 @@ items:
         - name: peragree
           title: 'Agreement %'
           type: number
+          format: pc
         - name: kappa
           title: 'Kappa'
           type: number
@@ -190,8 +191,9 @@ items:
               type: integer
               visible: (perPathologist)
             - name: pct_exact
-              title: 'Exact agreement with colleagues %'
+              title: 'Exact agreement with colleagues'
               type: number
+              format: pc
               visible: (perPathologist)
             - name: mean_kappa
               title: 'Mean pairwise kappa'

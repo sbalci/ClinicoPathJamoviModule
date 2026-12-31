@@ -684,7 +684,7 @@ varDescription: '`Risk prediction using ${predictors}`'
 Two tables, or two plots, that sit side by side need titles that say how they differ. "Diagnostic Style Group
 Summary" and "Diagnostic Style Groups Summary" were two results of one analysis, and a reader had to compare the
 contents to find out that both listed the same groups (2026-12-29 OncoPath [LOW]). A table and the plot drawn from
-it may share a title. `check_twin_titles` lists pairs that match apart from a plural.
+it may share a title. `check_twin_titles` fails on pairs that match apart from a plural.
 
 First ask whether both are needed. If they are, name what is different: "Rater Dendrogram, Colored by Style Group"
 and "Rater Dendrogram, Style Groups Boxed". Column titles are finished text as well: "Balanced accuracy", not "Ba".

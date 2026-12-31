@@ -5024,7 +5024,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           median_score = tapply(mydata$risk_score, mydata$risk_group, median, na.rm = TRUE)
         )
 
-        risk_summary$percent <- (risk_summary$n_patients / sum(risk_summary$n_patients)) * 100
+        risk_summary$percent <- risk_summary$n_patients / sum(risk_summary$n_patients)
 
         ### Fill risk score table ----
         riskScoreTable <- self$results$riskScoreTable
@@ -5036,8 +5036,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             values = list(
               group = risk_summary$group[i],
               n_patients = risk_summary$n_patients[i],
-              # percent = risk_summary$percent[i],
-              percent = round(risk_summary$percent[i], 1),  # Round to 1 decimal
+              percent = risk_summary$percent[i],
               # median_score = risk_summary$median_score[i],
               median_score = round(risk_summary$median_score[i], 3),  # Round to 3 decimals
               events = risk_summary$events[i]

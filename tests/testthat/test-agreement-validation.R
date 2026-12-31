@@ -20,7 +20,7 @@ test_that("VAL-agreement-C01 Cohen's kappa matches a hand calculation and vcd::K
     R2 = factor(rep(c("pos","pos","neg","neg"), c(9,1,2,8)), levels = c("pos","neg")))
   r <- suppressWarnings(suppressMessages(agreement(data = d, vars = c("R1","R2"))))
   tb <- r$irrtable$asDF
-  expect_equal(as.numeric(tb$peragree[1]) / 100, 0.85, tolerance = 1e-10)
+  expect_equal(as.numeric(tb$peragree[1]), 0.85, tolerance = 1e-10)
   expect_equal(as.numeric(tb$kappa[1]), 0.70, tolerance = 1e-10)
   expect_equal(as.numeric(tb$kappa[1]),
                unname(vcd::Kappa(table(d$R1, d$R2))$Unweighted["value"]), tolerance = 1e-10)
@@ -236,7 +236,7 @@ test_that("VAL-agreement-C11 Agreement % with 3+ raters is the ALL-rater unanimi
   # 2026-09-21 run missed it; this one has three raters.
   d <- .val_F3
   expect_equal(as.numeric(.val_q(agreement(data = d, vars = names(d)))$irrtable$asDF$peragree[1]),
-               100 * mean(apply(d, 1, function(r) length(unique(r)) == 1L)), tolerance = 1e-12)
+               mean(apply(d, 1, function(r) length(unique(r)) == 1L)), tolerance = 1e-12)
 })
 
 test_that("VAL-agreement-C12 Gwet's AC1/AC2 match the hand formula on the declared scale", {

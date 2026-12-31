@@ -574,8 +574,9 @@ lassologisticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `format`="zto"),
                     list(
                         `name`="info_loss", 
-                        `title`="Relative AUC Loss vs Full Model (%)", 
-                        `type`="number"),
+                        `title`="Relative AUC Loss vs Full Model", 
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="reference", 
                         `title`="Reference", 
