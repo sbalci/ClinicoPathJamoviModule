@@ -235,6 +235,7 @@ NULL
 #' @return `table`, invisibly.
 #' @noRd
 .deleteTableRows <- function(table) {
+    if (is.null(table) || !is.function(table$deleteRows)) return(invisible(table))
     table$deleteRows()
     if (length(table$names) > 0)
         table$.__enclos_env__$private$.rowNames <- character()

@@ -516,7 +516,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             # Same for a ggbarstats plot: the subtitle (from subtitle_df) and the per-bar
             # proportion-test labels (layers carrying `.p.label`).
             .nearCutoffPlot = function(plot, digits) {
-                sub_df <- plot$plot_env$subtitle_df
+                sub_df <- .jjGetPlotStat(plot, "subtitle_df")
                 if (is.data.frame(sub_df) && nrow(sub_df) == 1L && "p.value" %in% names(sub_df) &&
                     !is.null(plot$labels$subtitle)) {
                     patched <- private$.nearCutoffExpr(plot$labels$subtitle, sub_df$p.value, digits)
@@ -1550,9 +1550,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         plot <- plot + ggplot2::labs(subtitle = omnibus$labels$subtitle,
                                                     caption = omnibus$labels$caption)
                         for (field in c("subtitle_df", "caption_df", "mpc_df")) {
-                            if (exists(field, envir = omnibus$plot_env, inherits = FALSE))
-                                assign(field, get(field, envir = omnibus$plot_env, inherits = FALSE),
-                                       envir = plot$plot_env)
+                            val <- .jjGetPlotStat(omnibus, field)
+                            if (!is.null(val)) .jjSetPlotStat(plot, field, val)
                         }
                     }
                     with_exact(plot)

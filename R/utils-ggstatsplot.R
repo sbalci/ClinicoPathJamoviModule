@@ -169,8 +169,37 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
 #' @return `plot`, patched when the pooled value could be computed, otherwise unchanged.
 #' @noRd
 #' @keywords internal
+# ggstatsplot >= 1.1.4 keeps statistical data frames in plot$plot_env$stats_output
+# rather than directly in plot$plot_env; extract_stats() checks plot_env[[field]]
+# first and falls back to plot_env$stats_output[[field]]. Read and write both.
+.jjGetPlotStat <- function(plot, field) {
+    env <- tryCatch(plot$plot_env, error = function(e) NULL)
+    if (!is.environment(env)) return(NULL)
+    if (exists(field, envir = env, inherits = FALSE))
+        return(get(field, envir = env, inherits = FALSE))
+    if (exists("stats_output", envir = env, inherits = FALSE)) {
+        so <- get("stats_output", envir = env, inherits = FALSE)
+        if (is.list(so) && field %in% names(so)) return(so[[field]])
+    }
+    NULL
+}
+
+.jjSetPlotStat <- function(plot, field, value) {
+    env <- tryCatch(plot$plot_env, error = function(e) NULL)
+    if (!is.environment(env)) return(invisible(NULL))
+    assign(field, value, envir = env)
+    if (exists("stats_output", envir = env, inherits = FALSE)) {
+        so <- get("stats_output", envir = env, inherits = FALSE)
+        if (is.list(so)) {
+            so[field] <- list(value)
+            assign("stats_output", so, envir = env)
+        }
+    }
+    invisible(value)
+}
+
 .jjPooledAKPPlot <- function(plot, x, y, seed = 42L, digits = 2L) {
-    sub_df <- tryCatch(plot$plot_env$subtitle_df, error = function(e) NULL)
+    sub_df <- .jjGetPlotStat(plot, "subtitle_df")
     if (is.null(sub_df) || nrow(sub_df) != 1L || !"estimate" %in% names(sub_df)) return(plot)
     d <- plot$data
     if (is.null(d) || !all(c(x, y) %in% names(d))) return(plot)
@@ -196,7 +225,7 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
                                              digits = digits, digits.df = digits),
         error = function(e) NULL)
     if (is.null(res)) return(plot)
-    assign("subtitle_df", res, envir = plot$plot_env)
+    .jjSetPlotStat(plot, "subtitle_df", res)
     plot + ggplot2::labs(subtitle = res$expression[[1]])
 }
 

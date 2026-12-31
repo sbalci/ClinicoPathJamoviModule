@@ -2332,7 +2332,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     row$correlation.report <- paste0(row$correlation.report, ". ",
                         .("The bootstrap interval and the test disagree at the 5% threshold"))
                 }
-                assign("subtitle_df", row, envir = plot$plot_env)
+                .jjSetPlotStat(plot, "subtitle_df", row)
                 plot + ggplot2::labs(subtitle = subtitle)
             },
 
@@ -2356,8 +2356,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 )
                 if (boundary)
                     return(plot + ggplot2::labs(subtitle = .("Perfect linear alignment. No correlation test is shown.")))
-                if (!custom && !is.null(panel_label) && !is.null(plot$plot_env$subtitle_df))
-                    plot$plot_env$subtitle_df$panel.level <- panel_label
+                if (!custom && !is.null(panel_label)) {
+                    sub_df <- .jjGetPlotStat(plot, "subtitle_df")
+                    if (!is.null(sub_df)) {
+                        sub_df$panel.level <- panel_label
+                        .jjSetPlotStat(plot, "subtitle_df", sub_df)
+                    }
+                }
                 if (custom) private$.scatterInference(plot, prepared_data, panel_label) else plot
             },
 
@@ -2394,7 +2399,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 droplevels(as.factor(d[[prepared_data$group]])))
                     fx <- tryCatch(fisherExactSubtitle(tb), error = function(e) NULL)
                     if (!is.null(fx)) {
-                        assign("subtitle_df", fx$data, envir = plot$plot_env)
+                        .jjSetPlotStat(plot, "subtitle_df", fx$data)
                         plot <- plot + ggplot2::labs(subtitle = fx$expression)
                     }
                 }
@@ -2464,13 +2469,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Robust, 3+ conditions: statsExpressions 2.1.1 computes the AKP average on one
                 # value per condition (see fixRobustPairedAKP). Correct the table that
                 # extract_stats() and the result sentence read, then the subtitle drawn from it.
-                sub_df <- plot$plot_env$subtitle_df
+                sub_df <- .jjGetPlotStat(plot, "subtitle_df")
                 if (identical(prepared_data$distribution, "r") && !is.null(sub_df) &&
                     nrow(sub_df) == 1L && "estimate" %in% names(sub_df)) {
                     fixed <- fixRobustPairedAKP(sub_df, plot_data, x_col, prepared_data$dep,
                                                 prepared_data$subject_id)
                     if (!identical(fixed$estimate, sub_df$estimate)) {
-                        assign("subtitle_df", fixed, envir = plot$plot_env)
+                        .jjSetPlotStat(plot, "subtitle_df", fixed)
                         plot <- plot + ggplot2::labs(subtitle = fixed$expression[[1]])
                     }
                 }

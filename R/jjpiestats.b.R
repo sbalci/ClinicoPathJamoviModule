@@ -1125,7 +1125,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Same for a ggpiestats plot: the subtitle (from subtitle_df) and the per-bar
         # proportion-test labels (layers carrying `.p.label`).
         .nearCutoffPlot = function(plot, digits) {
-            sub_df <- plot$plot_env$subtitle_df
+            sub_df <- .jjGetPlotStat(plot, "subtitle_df")
             if (is.data.frame(sub_df) && nrow(sub_df) == 1L && "p.value" %in% names(sub_df) &&
                 !is.null(plot$labels$subtitle)) {
                 patched <- private$.nearCutoffExpr(plot$labels$subtitle, sub_df$p.value, digits)
@@ -2391,15 +2391,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                                           caption = omnibus$labels$caption)
                             # Keep extract_stats() in agreement with the displayed subtitle.
                             for (field in c("subtitle_df", "caption_df", "mpc_df")) {
-                                if (exists(field, envir = omnibus$plot_env, inherits = FALSE))
-                                    assign(field, get(field, envir = omnibus$plot_env, inherits = FALSE),
-                                           envir = p_tmp$plot_env)
+                                val <- .jjGetPlotStat(omnibus, field)
+                                if (!is.null(val)) .jjSetPlotStat(p_tmp, field, val)
                             }
                         }
                         if (!is.null(full_ratio) && is.null(ratio_sub)) {
                             # ggpiestats computes a hidden equal-null test even when
                             # disabled. Do not export it as a test of the custom null.
-                            assign("onesample_df", NULL, envir = p_tmp$plot_env)
+                            .jjSetPlotStat(p_tmp, "onesample_df", NULL)
                         }
                         p_tmp <- private$.nearCutoffPlot(p_tmp, options_data$digits)
                         if (!is.null(exact_sub)) p_tmp <- p_tmp + ggplot2::labs(subtitle = exact_sub)

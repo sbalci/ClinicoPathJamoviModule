@@ -1421,7 +1421,7 @@ test_that("robust repeated-measures plots with 3+ conditions show the AKP effect
   p2 <- built(sp)
   expect_match(shown(p2), sprintf('"%.2f"', oracle[["Effect.Size"]]), fixed = TRUE)
   # the copy-ready sentence reads this table through extract_stats()
-  expect_equal(p2$plot_env$subtitle_df$estimate[1], oracle[["Effect.Size"]], tolerance = 1e-8)
+  expect_equal(ggstatsplot::extract_stats(p2)$subtitle_data$estimate[1], oracle[["Effect.Size"]], tolerance = 1e-8)
 })
 
 # Release review 2026-12-06 [MEDIUM]: the change-score and response tables of advancedraincloud pooled
@@ -1509,7 +1509,7 @@ test_that("statsplot2 reports Fisher's exact test for a sparse factor-by-factor 
   sub <- paste(deparse(p$labels$subtitle), collapse = " ")
   expect_match(sub, "Fisher", fixed = TRUE)
   expect_match(sub, formatC(fisher_p, format = "f", digits = 3), fixed = TRUE)
-  expect_equal(p$plot_env$subtitle_df$p.value, fisher_p)
+  expect_equal(ggstatsplot::extract_stats(p)$subtitle_data$p.value, fisher_p)
   sentence <- sp$results$summary$content
   expect_match(sentence, "Fisher&#39;s exact test", fixed = TRUE)
   expect_match(sentence, sprintf("p = %s", formatC(fisher_p, format = "f", digits = 3)), fixed = TRUE)
@@ -2281,4 +2281,19 @@ test_that("the plot theme lists offer jamovi's theme without losing the plot's c
   }
   for (x in list(ridge(), rain(), lolli(theme = "minimal")))
     expect_false(identical(x$panel, "#123456"))
+})
+
+# ggstatsplot 1.1.4 moved its statistics tables from plot_env into plot_env$stats_output. The 1.2.3 bump
+# dropped the module's support for that (jjstatsplot db09c40) because it was never in the umbrella.
+test_that("plot statistics are read and corrected in both ggstatsplot layouts", {
+  old <- list(plot_env = list2env(list(subtitle_df = data.frame(p.value = 0.5)), parent = emptyenv()))
+  new <- list(plot_env = list2env(list(stats_output = list(subtitle_df = data.frame(p.value = 0.5))), parent = emptyenv()))
+  for (p in list(old, new)) {
+    expect_identical(.jjGetPlotStat(p, "subtitle_df")$p.value, 0.5)
+    .jjSetPlotStat(p, "subtitle_df", data.frame(p.value = 0.1))
+    expect_identical(.jjGetPlotStat(p, "subtitle_df")$p.value, 0.1)
+    expect_null(.jjGetPlotStat(p, "caption_df"))
+  }
+  expect_identical(new$plot_env$stats_output$subtitle_df$p.value, 0.1)
+  expect_null(.deleteTableRows(NULL))
 })
