@@ -401,6 +401,29 @@ Short text input field.
 - `default: ""` - Usually empty string
 - Best for short labels, titles, custom text
 - Not for a file the analysis reads: use [`File`](#file-jamovi-283)
+- Not for the name of a column: see below
+
+**A column is a `Variable`, never a typed name.** "First reader column name" as a `String` fails on a typo or a
+different capital letter (2026-12-29 OncoPath [MEDIUM], five options). Use `type: Variable` with `default: null`, in a
+`TargetLayoutBox` whose list has `maxItemCount: 1`. A column that already sits in another box can be chosen again
+when the `VariableSupplier` has `persistentItems: true`. Keep the backend check that the column is one of the
+selected readers.
+
+**Changing a published `String` to `Variable` breaks saved files unless you map the old value.** An analysis saved
+earlier holds `""` for a box that was never filled, and jmvcore rejects `""` as an unknown column. Turn it into `NULL`
+before the options are checked:
+
+```r
+public = list(initialize = function(options, ...) {
+    for (name in c("readerPair1", "readerPair2")) {
+        option <- options$option(name)
+        if (identical(option$value, "")) { option$value <- NULL; options$.addOption(option) }
+    }
+    super$initialize(options = options, ...)
+})
+```
+
+Test it with the old value (`readerPair1 = ""`), and open a file saved by the released version in jamovi.
 
 ### Boolean Types
 

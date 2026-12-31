@@ -21,6 +21,7 @@ reviewer against this project's submodules, with external learning sources ident
 | `jamovi-library-audit/2026-11-20 jsurvival.md` | jsurvival 1.1.5 (round 9; "on its way" email, six findings, one HIGH on a build whose gate read 0 for that class) | 2026-11-20 |
 | `jamovi-library-audit/2026-12-05 jjstatsplot.md` | jjstatsplot 1.1.9 (round 10; "on its way" email on `cfe895f`, eight findings: 1 HIGH, 1 MEDIUM, 6 LOW; report dated 2026-12-03) | 2026-12-03 / 2026-12-05 |
 | `jamovi-library-audit/2026-12-29 meddecide.md` | meddecide 1.2.2 (round 11; "on its way" email on `c7e89a6`, fifteen findings: 1 HIGH, 3 MEDIUM, 10 LOW, 1 INFO, on a build the gate read as 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
+| `jamovi-library-audit/2026-12-29 OncoPath.md` | OncoPath 1.2.2 (round 12; "on its way" email on `16aa9b7`, twelve findings: 2 MEDIUM, 10 LOW, most of them about the new `pathagreement`; the gate read 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
 | User-supplied `2026-10-03 jYS.md` and `MODIFICATIONS_REPORT_EN.md` | external jYS 1.1.5; audit plus remediation account, not our closure evidence | 2026-10-03 / 2026-10-10 |
 
 Every rule below is something the reviewer *actually raised*, on real files, with
@@ -118,6 +119,10 @@ Rscript --vanilla tools/submodule_smoke.R ../<Module>   # installed namespace of
 #    heavy setState payloads (key or value side, section 17),
 #    text-number cells (FAIL), minApp 3-part semver & dep floors (FAIL),
 #    notice channels, menuIcons, i18n splices, control sentence case,
+#    notice channels, menuIcons, i18n splices, control sentence case,
+#    counts joined into one cell, percentages as text, column names typed
+#    into a String, one state for several plots, "Step N:" labels (FAIL),
+#    dp:/sf: tokens, "%" titles, twin titles, reviews tracked in docs/,
 #    and label notation / package names / eponyms                     [CRITICAL..LOW]
 # In the umbrella omit --root so the gate distinguishes parked analyses from shipped ones.
 python3 tools/release_gate.py      # FAIL lines block; read every WARN for shipped analyses
@@ -198,7 +203,9 @@ Plus the cheap metadata gates the reviewer checks first:
   (2026-10-23): `check_news` warned, the tag went out anyway, and three of the five October
   releases (OncoPath 1.1.2, meddecide 1.1.2, jsurvival 1.1.1) were published as *Latest* with the
   placeholder. The release workflow runs on push and does not read the gate, so run
-  `release_gate.py --root <sibling>` and write the heading **before** the version bump. The **newest** heading must also be three-component (`check_news` WARNs on a
+  `release_gate.py --root <sibling>` and write the heading **before** the version bump. Since
+  2026-12-30 the updater refuses to plan a three-component version whose heading is missing
+  (`_updateModules_plan.R`), because a warning did not stop OncoPath 1.2.1 and 1.2.2 either. The **newest** heading must also be three-component (`check_news` WARNs on a
   four-component one; older four-component headings are history and are not judged).
 - The module's own test suite is green at the commit you tag, and nothing under
   `tests/testthat/_problems/` or `testthat-problems.rds` is tracked. testthat writes both only
@@ -207,6 +214,9 @@ Plus the cheap metadata gates the reviewer checks first:
   a local absolute path, and it was tracked in all five siblings. A `.gitignore` entry does not
   untrack a file; `git rm --cached` does. `check_artifacts` FAILs on all three (since 2026-10-24,
   when all six repositories were cleaned).
+  when all six repositories were cleaned). The same goes for internal reviews under `docs/audit/`:
+  `docs/` is the published website, and one old review with a local path was still tracked
+  in OncoPath after the folder had been ignored (2026-12-29 [LOW]; `check_artifacts` WARN).
 - User-visible text: notice titles in sentence case, one spelling convention, one name per
   concept, and no pointer to an analysis that has not shipped
   ([section 12](#12-rule-ui-label-conventions), [section 27](#27-rule-the-modules-own-prose-must-agree-with-itself)).
@@ -323,6 +333,13 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 44 | `title: ''` on a Table | MD 7 tables (round 11) → 0 everywhere; `check_untitled_tables` **FAIL** | LOW |
 | 45 | One concept in several spellings (cutoff, cutpoint, cut-off, cut-point; Youden index) | MD 132 and 35 strings (round 11) → 0; JS 170, CPD 31, OP 10, JJ 3; `check_term_variants` WARN | LOW |
 | 46 | A note or refusal drawn as a coloured box beside native notices | MD 4 methods (round 11) → 0; OP 2, CPD 2, JJ 2, JS 1; `check_boxed_status` WARN | LOW |
+| 47 | A row of counts pasted into one text cell | OP 1 (round 12) → 0 everywhere; `check_joined_counts` **FAIL** | MEDIUM |
+| 48 | A column of the dataset named in a text box | OP 5 options (round 12) → 0 shipped, 5 unshipped; `check_typed_columns` **FAIL** | MEDIUM |
+| 49 | `dp:N` / `sf:N` in a column format, which jamovi ignores | OP 13 → 0 (round 12); JJ 31, MD 20, JS 1, CPD 0, 295 unshipped; our own guides taught it; `check_inert_formats` WARN | LOW |
+| 50 | A percentage stored as 82.5 under a "%" title, or written as text | OP 21 columns and 1 method → 0 (round 12); MD 4, CPD 1; `check_percent_titles` WARN, `check_text_percentages` **FAIL** | LOW |
+| 51 | One state handed to several plots | OP 1 (12 plots, round 12) → 0 shipped, 4 unshipped; `check_shared_plot_state` **FAIL** | LOW |
+| 52 | Two tables or plots with the same title apart from a plural | OP 1 (round 12) → 0; JS 1, JJ 1; `check_twin_titles` WARN | LOW |
+| 53 | Numbered sections or a table drawn in a panel label | OP 4 (round 12) → 0 shipped, 3 unshipped; `check_panel_text` **FAIL** | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -1478,6 +1495,7 @@ shape cannot express what you need, open a feature request at
 | Value | Native shape | What the reviewer found |
 |---|---|---|
 | Every variable role | one top-level `VariableSupplier`; optional roles greyed with `enable:` (jmv `linreg.u.yaml`) | `agreement`: six suppliers inside collapsed boxes, each with its own variable list; `decisioncurve`: one; `decision`/`decisioncompare`: a CollapseBox above the variables |
+| A column of the dataset | `type: Variable`, `default: null`, in a box with `maxItemCount: 1`; `persistentItems: true` on the supplier when the column is already in another box | `pathagreement` (round 12): five options asked for "First reader column name" as text. Files saved with the text box hold `""`: map it to `NULL` before the options are checked ([options guide](jamovi_a_yaml_guide.md#text-input-types)) |
 | A factor level | `type: Level` + `LevelSelector` (`allowNone: true`) | `enhancedROC validationNegative` typed as `String`; `agreement specificPositiveCategory` draws on several variables — a LevelSelector for a multi-variable box is a feature request, not a workaround |
 | A fixed number of numbers | one `Number` option each (`partialAUCfrom`/`partialAUCto` already did) | `partialRange "0.8,1.0"` → `partialAucFrom`/`partialAucTo`, `treatmentThreshold "0.05,0.5,0.05"` → `treatmentThresholdMin/Max/Step` (done 2026-10-24). The `kappaSize` `props` stay one string by decision: one proportion per outcome category, 2–5 set by another option, so five greyed `p1..p5` boxes would show unused fields and break saved values |
 | An open-ended list | a `String` is fine — jamovi has no number-list control | `customCutoffs`, `prevalenceScenarios`, `nriThresholds` |
@@ -1505,6 +1523,12 @@ comment is a promise about the backend: a typed label that matches no level stop
 the available levels listed, never a silent "no cases". `pathagreement` kept that promise for the
 reader and reference labels and broke it for `readerNondiagnosticLevel`, where a typo left the real
 nondiagnostic level in the ordinal scale; the marker was added together with the missing check.
+
+**Round 12 (2026-12-29 OncoPath).** The reviewer accepted that reasoning for the labels and asked for a feature
+request instead: a `Level` that can be optional in R. A draft is ready. The same report raised what a panel should not
+contain: "Step N:" prefixes, a table laid out in a `Label`, and an option that prints the analysis's own R code, which
+jamovi's syntax mode already does. When two study designs share one panel, the common one comes first. `check_panel_text`
+(**FAIL**) covers the first two; the others need a reader.
 
 ---
 
@@ -1651,17 +1675,21 @@ suggestions are both cheap:
    is the one renderer. It draws the banner, puts the severity in words in the title (so it does not
    rest on colour alone), sorts most severe first, keeps newlines, and returns `"<div></div>"` for an
    empty panel. That last point fixed a real bug: `waterfall` cleared with `""`, which the client
-   skips, so the previous run's notices stayed on screen. A new module with notice panels should
-   call these helpers, not copy a renderer.
+   skips, so the previous run's notices stayed on screen.
+
+**Superseded in round 12 (2026-12-30).** The reviewer answered that messages without a title need no HTML at all, and
+the maintainer chose native notices for all five analyses. `R/utils-notices.R` is deleted. A titled message is one
+string, "title: content", raised through `.renderNativeNotices()` in `R/utils-native-notices.R`. A new analysis
+calls that helper. Reading every message once for the conversion also found two duplicates that no check had seen:
+`swimmerplot` drew its fatal error again in two red boxes, and `waterfall` in a "Validation Messages" panel.
 
 ### Where this leaves you
 
 | Need | Use |
 |---|---|
 | Fatal validation error | `jmvcore::reject(.("..."), code = "...")` — see [section 25](#25-rule-an-unconfigured-analysis-is-not-an-error) |
-| Non-fatal warning shown inline | `type: Html` element + theme-safe styling ([section 4](#4-rule-html-output-must-be-theme-safe)) |
+| Warning, note or error the user should see | `.renderNativeNotices(self, entries)` (`R/utils-native-notices.R`): native in meddecide, OncoPath, jjstatsplot and ClinicoPathDescriptives. `jsurvival` still draws HTML panels; do not mix the two in one module |
 | Narrative / explanatory text, no severity | `type: Text` (jamovi 28.11+, module-wide `minApp: 28.11.0`) |
-| A native severity banner | `jmvcore::Notice` + `$setContent()` + `$add()`/`insert(1, …)` — works, but plain text and single-line |
 | Tabular reference data | a `Table` result, never HTML ([section 26](#26-rule-tabular-data-belongs-in-a-table-result)) |
 
 ### Enforce it
@@ -1815,6 +1843,22 @@ Every audit finding becomes a test **before** you fix it, at the level of the
 
 A test written at the class level is what turns "we fixed the four `venn`
 renderers" into "this can't come back anywhere in the module."
+
+### Checking a build in jamovi without installing it
+
+The server and the R engine find modules in different ways. The server follows `HOME`; the engine reads the real
+home folder. Give both a folder of modules explicitly, and leave the installed module alone:
+
+```sh
+sys=<scratch>/sys; mkdir -p "$sys"
+for d in /Applications/jamovi.app/Contents/Resources/modules/*; do ln -sfn "$d" "$sys/$(basename "$d")"; done
+ln -sfn <scratch>/<unpacked .jmo>/OncoPath "$sys/OncoPath"
+# in the server's environment, together with a throwaway HOME:
+JAMOVI_MODULES_PATH="$sys" JAMOVI_SUPPRESS_USER_MODULES=1
+```
+
+Then prove which code ran. Look for something only the new build prints, or list the libraries the engine has open:
+`lsof -p <pid of jamovi-engine> | grep <Module>` (jamovi 29.0.1, 2026-12-31).
 
 ### What a finding test must not assert
 
@@ -2199,6 +2243,18 @@ sites. ClinicoPathDescriptives then read 2 and 5 (`venn`, `categorize`); by 2026
 `check_state_payload` (direct and indirect, both **FAIL**) and `check_render_state_and_data` (WARN)
 read **0 shipped across all five siblings** (`categorize::.plot` carries `# render-route: data`
 since `6fc77a2`).
+
+### Round 12: twelve plots, one state (2026-12-29 OncoPath [LOW])
+
+`pathagreement` built one list (two copies of the rating matrix, the reference, the labels, the whole clustering) and
+gave it to every enabled plot in a loop. `check_state_payload` read 0: it looks at what a payload is called, and
+`state` is a neutral name. Each plot now gets its own small list, and the total went from 114.6 KB to 23.4 KB at 480
+cases. `check_shared_plot_state` (**FAIL**) looks for the loop, and for three or more images given the same variable,
+when the list holds the analysis's own data. The class test compares the size of each state at 60 and 240 cases,
+which no name can hide from.
+
+The test also paid for itself by being slow: it took 81 s, and the profile showed the case labels being rebuilt inside
+four loops, a cost that grows with the square of the number of cases and that no reviewer had seen.
 
 ---
 
@@ -2971,6 +3027,39 @@ Three lessons:
 3. **A decision nobody can see will be questioned again.** Findings 7 and 11 are the author's choices. The reviewer
    reads the code, so the reason has to be there.
 
+### Round 12 (2026-12-29 OncoPath, release 1.2.2)
+
+Twelve findings, none above MEDIUM, on a build the gate read as 0 blocking. Eight are about `pathagreement`, an
+analysis that was new in this release.
+
+| Finding | Class | Why it was there |
+|---|---|---|
+| 1. Counts joined in one cell [MEDIUM] | NEW / NO-CHECK | It was a native Table, and the checks look for tables drawn as text. |
+| 2. Typed column names [MEDIUM] | NEW / NO-CHECK | Section 12 covered levels and lists of numbers, not columns. |
+| 3. No `NEWS.md` heading [LOW] | RECURRED / WARN-SKIMMED | Raised in rounds 4, 5, 7 and 11. The gate warned each time. The updater now refuses. |
+| 4. Overlapping clustering output [LOW] | NEW, PARTIAL | The maintainer keeps every plot and table. Titles now say how they differ. |
+| 5. Two analyses in one panel [LOW] | NEW / NO-RULE | Reordered, kept as one analysis (maintainer's decision). |
+| 6. Titles "Ba", "Call1" [LOW] | RECURRED / NO-CHECK | Internal names shown to users. Needs a reader. |
+| 7. `dp:N`, hand-made percentages [LOW] | NEW / TAUGHT | Our guides listed `dp:N` as valid. |
+| 8. One state for every plot [LOW] | RECURRED / INSTANCE | The state check reads names, and this payload was called `state`. |
+| 9. R code checkbox [LOW] | NEW / NO-RULE | jamovi's syntax mode already shows the code. |
+| 10. Old review in `docs/`, one branch only [LOW] | INSTANCE / NO-CHANNEL | Ignoring a folder does not untrack a file. In October we answered that the default branch is `master`, where the reviewer could not see it. |
+| 11. HTML notices [LOW] | Standing, now DONE | Kept for the title, which most messages did not need. |
+| 12. Long functions [LOW] | Standing, partly DONE | The two splits the reviewer described are made. |
+
+Four lessons:
+
+1. **A new analysis is where the findings are.** Eight of the twelve are about the one analysis no reviewer had seen
+   before. Read a new panel and its results by hand, as a user, before the first release that contains it.
+2. **Our own guide can be the source.** Before teaching a jamovi feature, check the client, not only that it compiles.
+   A measured fact that contradicts a guide belongs in the guide the same day.
+3. **A check on names is passed by a neutral name.** `state`, `values` and `tab` say nothing. Look at the shape (a
+   loop, a joined row) or measure (the size at two sample sizes).
+4. **Look at the running code before writing that something works in jamovi.** For this round a build of the changed
+   module was loaded through a separate `HOME`. The options panel came from it, but the R engine kept using the
+   installed module, and the first in-app check passed on the old code. Require a result that only the new code can
+   produce. The setup is in section 14.
+
 ---
 
 ## 19. Rule: a bare symbol must be importable from the submodule's own namespace
@@ -3205,12 +3294,16 @@ tables guide documented the tokens and never named the separator.
 
 ### The rule
 
-Valid tokens, comma-separated, nothing else: `zto`, `pvalue`, `pc`, `log10`,
-`dp:N`, `sf:N`.
+Valid tokens, comma-separated, nothing else: `zto`, `pvalue`, `pc`, `log10`.
+
+`dp:N` and `sf:N` compile and do nothing. The client reads the four tokens above, and takes the decimals from the
+user's Number format setting. This section listed them as valid until 2026-12-31, and so did the tables guide, the
+commands and `CLAUDE.md`, although a memory note from September had already measured that they are ignored. The
+reviewer found them in 13 OncoPath columns (2026-12-29 [LOW]).
 
 ```yaml
 format: zto,pvalue      # correct
-format: zto,dp:4        # correct
+format: dp:3            # ignored - remove it
 format: zto:4           # WRONG - one unknown token, zto is lost
 format: zto;pvalue      # WRONG - one unknown token, both are lost
 format: zto,p:.3        # WRONG - zto survives, the p-value format does not
@@ -3219,15 +3312,20 @@ format: zto,p:.3        # WRONG - zto survives, the p-value format does not
 The full grammar, the runnable proof and the table of wrong-to-right rewrites are
 in `vignettes/jamovi_tables_guide.md` → *The token grammar*.
 
-Prefer no `dp:` at all where you can. Decimals come from the number-format
-preference the user sets once in jamovi and expects every module to honour; `dp:N`
-takes that column out of their control.
+**A percentage is an unrounded proportion with `format: pc`.** Not 82.5 under a title with "%", not `"82.5%"`, and
+not "82.5% (70.1, 91.3)" in one cell: the estimate and its limits are three columns. A single value column that mixes
+percentages with counts can have one format only, so it keeps 82.5. This changes the number that scripts read, so it
+goes into `NEWS.md` and needs the author's consent on a published analysis.
 
 ### Enforce it
 
 ```bash
-python3 tools/release_gate.py     # check_column_formats
+python3 tools/release_gate.py     # check_column_formats, check_text_percentages (FAIL)
+                                  # check_inert_formats, check_percent_titles (WARN)
 ```
+
+`check_text_number_cells` had skipped every `sprintf()` with a "%" in its format, because "12 (34%)" is a fair text
+cell. A cell that is nothing but a percentage is not, and `check_text_percentages` now asks for exactly that.
 
 ---
 
@@ -3615,6 +3713,15 @@ call, and here the captured text went through a variable or a helper first. Any 
 
 **Enforce it:** `check_html_tables`, and `check_answer_without_table` (**FAIL**): an analysis that declares
 text results and neither a Table nor an Image.
+
+### Round 12: a Table can still hide a grid (2026-12-29 OncoPath [MEDIUM])
+
+The two-rater cross-tabulation was a native `Table`, so no check complained. Its second column held a sentence per
+row: "Benign: 38, EIN: 6, Adenocarcinoma: 0". Add one integer column per level in `.init()`, with the second
+variable's name as `superTitle`. The recipe is in the
+[tables guide](jamovi_tables_guide.md#counts-by-two-factors-one-integer-column-per-level).
+
+**Enforce it:** `check_joined_counts` (**FAIL**).
 
 ### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits
 

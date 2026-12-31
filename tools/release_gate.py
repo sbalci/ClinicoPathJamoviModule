@@ -282,7 +282,14 @@ def check_artifacts():
     if scratch:
         FAIL.append('%d tracked local scratch file(s) - failing-test output or personal config; '
                     'git rm --cached and .gitignore them: %s' % (len(scratch), ', '.join(cap(scratch, 6))))
-    print('  build artifacts committed: %d; tracked scratch: %d' % (len(set(arts)), len(scratch)))
+    # docs/ is the built website, so an internal review in it can end up public, with local paths and
+    # security notes about old code. A .gitignore entry does not untrack it (2026-12-29 OncoPath [LOW]).
+    reviews = [f for f in sorted(tracked) if f.startswith('docs/audit/')]
+    if reviews:
+        WARN.append('%d internal review file(s) tracked under docs/, which is published - git rm --cached them: %s'
+                    % (len(reviews), ', '.join(cap(reviews, 3)[:6])))
+    print('  build artifacts committed: %d; tracked scratch: %d; tracked reviews in docs/: %d'
+          % (len(set(arts)), len(scratch), len(reviews)))
 
 
 def check_tame():
@@ -1011,7 +1018,8 @@ def check_column_formats():
     """A `format:` token jamovi does not recognise is dropped in silence - no error, no warning, the
     column just renders unformatted. `format: zto:4` splits to the single token "zto:4", so `zto` is
     never seen and the leading-zero/no-scientific-notation behaviour is lost. Valid tokens are
-    zto, pvalue, pc, log10, dp:N, sf:N, separated by commas and nothing else. Verify with:
+    zto, pvalue, pc and log10, separated by commas and nothing else (dp:N and sf:N parse but do
+    nothing: check_inert_formats). Verify with:
       strsplit("zto:4", ",", fixed = TRUE)[[1]]        # "zto:4"  -> "zto" %in% . is FALSE"""
     hits = []
     for p in sorted(glob.glob('jamovi/*.r.yaml')):
@@ -1026,7 +1034,7 @@ def check_column_formats():
     ship = sorted(x for n, x in hits if _shipped(n))
     if ship:
         FAIL.append('%d shipped column(s) declare a format: jamovi cannot parse, so the formatting is '
-                    'silently dropped (tokens are comma-separated; zto|pvalue|pc|log10|dp:N|sf:N): %s'
+                    'silently dropped (tokens are comma-separated; zto|pvalue|pc|log10): %s'
                     % (len(ship), ', '.join(cap(ship))))
     UNSHIPPED['column_formats'] = len(hits) - len(ship)
     print('  column format tokens: %d malformed (%d shipped)' % (len(hits), len(ship)))
@@ -2748,6 +2756,182 @@ def check_run_length():
     _report('run_length', '.run() over 1,000 lines', hits, 'analyses have a .run() of over 1,000 lines; split validate / compute / populate')
 
 
+# FAIL for the classes that read 0 shipped in all five modules on 2026-12-31, WARN for the rest.
+# --- 2026-12-29 OncoPath: what a results table and a panel look like to the person reading them ---
+
+def _calls(body, names):
+    """(position, text) of every balanced `<name>(...)` call in a method body."""
+    for m in re.finditer(r'(?:%s)\s*\(' % names, body):
+        depth, j = 1, m.end()
+        while j < len(body) and depth:
+            depth += (body[j] == '(') - (body[j] == ')')
+            j += 1
+        yield m.start(), body[m.start(): j]
+
+
+def check_inert_formats():
+    """dp:N and sf:N are accepted by the compiler and read by nobody: the client's column formatter tests
+    for zto, pvalue, pc and log10, and decimals come from the user's Number format setting (read in the
+    28.3, 28.13 and 29.0.1 clients). [LOW], 13 columns; our own tables guide taught them."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        for i, line in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
+            m = _FMT_LINE.match(line)
+            if m and re.search(r'(?:^|,)\s*(?:dp|sf|pc):\d', m.group(1)):
+                hits.append((_shipped(name), '%s:%d %s' % (name, i, m.group(1).strip())))
+    _report('inert_formats', 'column formats jamovi ignores (dp:N, sf:N)', hits,
+            'columns ask for decimals with dp:/sf:, which jamovi ignores; remove the token (section 21)')
+
+
+# "95% CI", "Lower 95% limit" name a confidence level, not the unit of the column.
+_PCT_LEVEL = re.compile(r'(?:\d|\{\w+\}|%s|%d)\s*%+\s*(?:\w+\s+)?(?:CI|CrI|HDI|PI|LoA|limits?|confidence|credible|prediction|interval|UI)\b', re.I)
+
+
+def check_percent_titles():
+    """A percentage column holds the unrounded proportion with `format: pc`; 82.5 under "Agreement %"
+    ignores the user's number format ([LOW], pathagreement, diagnosticmeta, ihcheterogeneity)."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        tl = []
+        _tables(_safe_yaml(p) or {}, tl)
+        for t in tl:
+            for c in t.get('columns') or []:
+                title = str((c or {}).get('title') or '')
+                if str(c.get('type', '')).lower() in ('number', 'integer') and '%' in title \
+                        and not _PCT_LEVEL.search(title) and 'pc' not in str(c.get('format') or '').split(','):
+                    hits.append((_shipped(name), '%s::%s.%s' % (name, t['name'], c.get('name'))))
+    _report('percent_titles', 'percentages stored as 82.5 under a "%" title', hits,
+            'number columns carry "%" in the title; store the proportion with format: pc (section 21)')
+
+
+# The whole cell is one rounded percentage. check_text_number_cells skips every format with a % sign,
+# because "12 (34%)" is a legitimate text cell; this shape is not.
+_PCT_CELL = re.compile(r'(\w+)\s*=\s*(?:if\s*\([^\n]*?\)\s*)?(?:sprintf\(\s*["\']%\.?\d*f\s?%%["\']|paste0\(\s*(?:round|sprintf|format)\([^()]*(?:\([^()]*\)[^()]*)*\)\s*,\s*["\']\s?%["\']\s*\))')
+
+
+def check_text_percentages():
+    """A cell that is nothing but a percentage, written as text ([LOW], waterfall person-time table)."""
+    hits = []
+    for p, name, src in _b_sources():
+        text = {c for t in _table_col_types('jamovi/%s.r.yaml' % name).values() for c, kind in t.items() if kind == 'text'}
+        for meth, body, _ in _bodies(src):
+            cols = sorted(text & {m.group(1) for _, call in _calls(body, 'setRow|addRow|setCell')
+                           for m in _PCT_CELL.finditer(call)})
+            if cols:
+                hits.append((_shipped(name), '%s::%s (%s)' % (name, meth, ', '.join(cols))))
+    _report('text_percentages', 'percentages written as text cells', hits,
+            'methods write a percentage as text; use a number column with format: pc (section 21)', fail=True)
+
+
+_JOINED = re.compile(r'(?:colnames|names)\(\s*([\w.$]+)\s*\)\s*,\s*\1\s*\[\s*\w+\s*,\s*\]')
+
+
+def check_joined_counts():
+    """`paste(colnames(tab), tab[i, ], sep = ": ", collapse = ", ")` puts a row of a cross-tabulation into
+    one text cell ([MEDIUM], pathagreement): no diagonal to read, and text when pasted into Excel."""
+    hits = []
+    for p, name, src in _b_sources():
+        for meth, body, _ in _bodies(src):
+            if any('collapse' in c and _JOINED.search(c) for _, c in _calls(body, r'(?<![\w.])paste0?')):
+                hits.append((_shipped(name), '%s::%s' % (name, meth)))
+    _report('joined_counts', 'cross-tabulation rows joined into one cell', hits,
+            'methods join a row of counts into one text cell; add one integer column per level (section 26)', fail=True)
+
+
+# the analysis's own copy of the rows; a local frame is judged by check_state_payload
+_DATA_VALUE = re.compile(r'=\s*(?:self\$data\b|private\$\.\w*(?:data|matrix|cases)\w*\b(?!\s*\())')
+
+
+def check_shared_plot_state():
+    """The same state handed to many plots is saved in the .omv once per plot ([LOW], pathagreement: two
+    copies of the ratings in each of 13 plots). Two shapes: setState(x) in a loop over image names, and
+    three or more setState(x) of one variable in a method. `# state-payload: <why>` waives a site."""
+    hits = []
+    for p in sorted(glob.glob('R/*.b.R')):
+        name = os.path.basename(p)[:-4]
+        src = open(p, encoding='utf-8', errors='replace').read()
+        for meth, raw, _ in _bodies(src):
+            if 'state-payload:' in raw:
+                continue
+            body = re.sub(r'(?m)^[ \t]*#.*$', '', raw)
+            loop = [m.group(2) for m in re.finditer(
+                r'for\s*\(\s*(\w+)\s+in\b[^\n]*\)\s*\{?\s*(?:if\s*\([^\n]*\)\s*\{?\s*)?'
+                r'self\$results(?:\$\w+)*\[\[\s*\1\s*\]\]\$setState\(\s*([A-Za-z_][\w.]*)\s*\)', body)
+                if m.group(2) != 'NULL']
+            args = re.findall(r'\$setState\(\s*([A-Za-z_][\w.]*)\s*\)', body)
+            many = {a for a in args if a not in ('NULL', 'FALSE', 'TRUE') and args.count(a) >= 3}
+            # A few numbers or names shared by several plots cost nothing; rows of the dataset do.
+            heavy = [v for v in sorted(set(loop) | many)
+                     for m in [re.search(r'(?<![\w.$])%s\s*(?:<-|=)\s*list(?=\()' % re.escape(v), body)] if m
+                     and _DATA_VALUE.search(next(_calls(body[m.end() - 4:], 'list'))[1])]
+            if heavy:
+                hits.append((_shipped(name), '%s::%s (%s)' % (name, meth, ', '.join(heavy))))
+    _report('shared_plot_state', 'one state given to several plots', hits,
+            'methods give several plots the same state, saved once per plot; store what each one draws (section 17)', fail=True)
+
+
+def check_typed_columns():
+    """A String option that asks for the name of a column: `type: Variable` in a one-item box cannot be
+    mistyped ([MEDIUM], five options of pathagreement). A reader that is already in another box needs
+    `persistentItems: true` on the supplier."""
+    asks = re.compile(r'\b(?:column|variable) name\b', re.I)
+    creates = re.compile(r'\bnew\b|comput|separat|added to the data', re.I)      # names a column to create, or how to split names
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        for o in _options(name):
+            d, title = o.get('description'), str(o.get('title') or '')
+            d = ' '.join(map(str, d.values())) if isinstance(d, dict) else str(d or '')
+            if o.get('type') == 'String' and (asks.search(title) or re.search(r'\bexact (?:column |variable )?name\b', d, re.I)) \
+                    and not creates.search(title + ' ' + d):
+                hits.append((_shipped(name), '%s::%s' % (name, o['name'])))
+    _report('typed_columns', 'columns named in a text box', hits,
+            'String options ask for a column name; use type: Variable (section 12)', fail=True)
+
+
+def check_twin_titles():
+    """Two tables, or two plots, side by side whose titles match apart from a plural: "Diagnostic Style Group
+    Summary" and "Diagnostic Style Groups Summary" ([LOW]). A table and its plot may share a title."""
+    def lists(node):
+        if isinstance(node, dict):
+            if isinstance(node.get('items'), list):
+                yield node['items']
+            for v in node.values():
+                yield from lists(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from lists(v)
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        for items in lists(_safe_yaml(p) or {}):
+            seen = {}
+            for it in items:
+                title = str(it.get('title') or '') if isinstance(it, dict) else ''
+                if it and title.strip() and it.get('type') in ('Table', 'Image'):
+                    key = (it['type'], re.sub(r's\b', '', re.sub(r'\W+', ' ', title.lower())).strip())
+                    if key in seen:
+                        hits.append((_shipped(name), '%s (%s, %s)' % (name, seen[key], it['name'])))
+                    seen.setdefault(key, it['name'])
+    _report('twin_titles', 'tables or plots with the same title', hits,
+            'pairs of results have the same title apart from a plural; say how they differ')
+
+
+def check_panel_text():
+    """Panel labels are one line of text: no "Step 1:" numbering (sections are optional and move) and no
+    table laid out with | and spaces ([LOW], pathagreement)."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.u.yaml')):
+        name = os.path.basename(p)[:-7]
+        for d, _ in _u_walk((_safe_yaml(p) or {}).get('children') or []):
+            label = str(d.get('label') or '')
+            if re.match(r'\s*(?:Step|Phase|Part)\s+\d+\b', label) or ('|' in label and '\n' in label.strip()):
+                hits.append((_shipped(name), '%s "%s"' % (name, re.sub(r'\s+', ' ', label)[:40])))
+    _report('panel_text', 'numbered sections or tables in panel labels', hits,
+            'panel labels number a step or hold a table', fail=True)
+
 
 if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
@@ -2767,7 +2951,9 @@ if __name__ == '__main__':
                check_untranslated_prose, check_reject_positional, check_reject_swallowed,
                check_render_state_and_data, check_option_rows_in_run, check_cleared_before_validation,
                check_generic_error_text, check_untitled_tables, check_answer_without_table, check_term_variants,
-               check_boxed_status, check_run_length):
+               check_boxed_status, check_run_length,
+               check_inert_formats, check_percent_titles, check_text_percentages, check_joined_counts,
+               check_shared_plot_state, check_typed_columns, check_twin_titles, check_panel_text):
         try:
             fn()
         except Exception as e:

@@ -3236,3 +3236,14 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
 - **"These results are from the previous run" is a WARNING**, not a line in a settings summary.
 - **Warnings raised while checking settings** must not survive a rejection. Validate first, then clear, then warn
   (review guide section 5).
+
+### Round 12 additions (2026-12-29 OncoPath [LOW])
+
+- **A missing title is no reason for HTML.** The banners stayed HTML because a `Notice` takes one string and has no
+  title. "title: content" on one line says the same, so all five OncoPath analyses now use
+  `.renderNativeNotices()` (`R/utils-native-notices.R`) and `R/utils-notices.R` is deleted.
+- **Look for the second copy of the error.** Converting the banners showed that `swimmerplot` repeated its fatal error
+  in two red boxes and `waterfall` in a "Validation Messages" panel. jamovi prints the `reject()` text once; keep
+  only the suggestions that the error does not contain.
+- **Before removing the `notices` item**, search the backend and the tests for `$notices` and `"notices"`, and tell
+  script authors in `NEWS.md`: the element they read is gone.

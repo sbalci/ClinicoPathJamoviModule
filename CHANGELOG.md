@@ -5,6 +5,41 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — library audit round 12 (OncoPath): the first review of a new analysis
+
+### A new analysis passed every check and drew eight findings
+
+- **Failure mode.** `pathagreement` pasted a cross-tabulation row into one cell, asked users to type column names, gave
+  twelve plots the same state and titled a column "Ba". The gate read 0 blocking.
+- **Detection signal.** The library reviewer (`2026-12-29 OncoPath`, 2 MEDIUM, 10 LOW). Our checks looked for tables drawn
+  as HTML and for payloads with telling names; this was a native Table and a list called `state`.
+- **Prevention rule.** Check the shape, not the name. Enforced by `check_joined_counts`, `check_typed_columns`,
+  `check_shared_plot_state`, `check_text_percentages`, `check_panel_text` (FAIL) and `check_inert_formats`,
+  `check_percent_titles`, `check_twin_titles`, tracked `docs/audit/` (WARN). The audited build now fails on five of them.
+  Guide sections 12, 13, 14, 17, 18, 21, 26.
+
+### Our own guide taught a format jamovi ignores
+
+- **Failure mode.** `dp:3` in a column's `format:` compiles and does nothing. The tables guide, the review guide, three
+  commands and `CLAUDE.md` listed it as valid, and the results guide still showed `zto3` and `currency`.
+- **Detection signal.** The reviewer. We had measured it ourselves in September and written it only in a memory note.
+- **Prevention rule.** When a measurement contradicts a guide, correct the guide the same day.
+
+### The in-app check ran the installed module, not the new one
+
+- **Failure mode.** A build was served through a throwaway `HOME`. The panel came from it, but jamovi's R engine
+  reads the real home folder and ran the old R code. The first check was recorded as passed.
+- **Detection signal.** The next check looked for something only the new code prints, and got the old text.
+- **Prevention rule.** Set `JAMOVI_MODULES_PATH` and `JAMOVI_SUPPRESS_USER_MODULES=1`, and accept only a result the old
+  code cannot produce. Guide section 14.
+
+### The release heading was forgotten again
+
+- **Failure mode.** OncoPath 1.2.1 and 1.2.2 were stamped with no `NEWS.md` heading, as in rounds 4, 5, 7 and 11.
+- **Prevention rule.** `_updateModules_plan.R` refuses to plan a three-part version whose heading is missing.
+
+---
+
 ## 2026-12-30 — library audit round 11 (meddecide): the unnamed siblings of a fixed list
 
 ### A class fixed at the named sites came back at the others

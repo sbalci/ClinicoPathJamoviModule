@@ -219,8 +219,10 @@ The complete valid set:
 | `pvalue` | render as a p-value (`< .001` below the displayed precision) |
 | `pc` | render as a percentage |
 | `log10` | the stored value is a log10; exponentiate before display |
-| `dp:N` | N decimal places |
-| `sf:N` | N significant figures |
+
+**`dp:N` and `sf:N` do nothing.** The compiler accepts them and this guide used to list them, but the client never
+reads them: decimals come only from the user's Number format setting (read in the 28.3, 28.13 and 29.0.1 clients;
+2026-12-29 OncoPath [LOW], 13 columns). Write neither. `check_inert_formats` lists the ones that are left.
 
 Anything else is **dropped in silence**. There is no error, no warning, and no visible
 difference in the `.r.yaml` — the column simply renders unformatted, and it will look
@@ -230,14 +232,13 @@ plausible enough that nobody notices.
 decimal places". It is one token, spelled `zto:4`, and `"zto" %in% "zto:4"` is `FALSE`:
 
 ```r
-for (f in c("zto", "zto,pvalue", "zto,dp:4", "zto:4", "zto3", "zto;pvalue", "zto,p:.3")) {
+for (f in c("zto", "zto,pvalue", "zto:4", "zto3", "zto;pvalue", "zto,p:.3")) {
   toks <- strsplit(f, ",", fixed = TRUE)[[1]]
   cat(sprintf("%-12s -> [%s]  zto=%s pvalue=%s\n", f, paste(toks, collapse = "|"),
       "zto" %in% toks, "pvalue" %in% toks))
 }
 # zto          -> [zto]           zto=TRUE  pvalue=FALSE
 # zto,pvalue   -> [zto|pvalue]    zto=TRUE  pvalue=TRUE     <- correct
-# zto,dp:4     -> [zto|dp:4]      zto=TRUE  pvalue=FALSE    <- correct
 # zto:4        -> [zto:4]         zto=FALSE pvalue=FALSE    <- zto lost
 # zto3         -> [zto3]          zto=FALSE pvalue=FALSE    <- zto lost
 # zto;pvalue   -> [zto;pvalue]    zto=FALSE pvalue=FALSE    <- BOTH lost
@@ -246,12 +247,12 @@ for (f in c("zto", "zto,pvalue", "zto,dp:4", "zto:4", "zto3", "zto;pvalue", "zto
 
 | written | what jamovi sees | meant |
 |---|---|---|
-| `zto:4` | one unknown token | `zto,dp:4` |
-| `zto3` | one unknown token | `zto,dp:3` |
-| `zto(3)` | one unknown token | `zto,dp:3` |
+| `zto:4` | one unknown token | `zto` |
+| `zto3` | one unknown token | `zto` |
+| `zto(3)` | one unknown token | `zto` |
 | `zto;pvalue` | one unknown token | `zto,pvalue` |
 | `zto:pvalue` | one unknown token | `zto,pvalue` |
-| `zto,p:.3` | `zto` kept, `p:.3` unknown | `zto,pvalue,dp:3` |
+| `zto,p:.3` | `zto` kept, `p:.3` unknown | `zto,pvalue` |
 | `currency` / `proportion` / `percent` | unknown | `pc` (there is no currency token) |
 
 This cost this module 519 columns before anyone noticed, because the rest of this
@@ -259,10 +260,16 @@ section documented the tokens without ever naming the separator. `python3
 tools/release_gate.py` now runs `check_column_formats` over every `.r.yaml` and fails
 on a shipped analysis.
 
-**Prefer letting the user's setting win.** Decimals come from the number-format
-preference the user sets once in jamovi and expects everywhere; `dp:N` overrides it for
-that column. Use it where the precision is intrinsic to the quantity (a count of
-digits in a lab value), not to make a table look tidy.
+**The user's setting always wins.** Decimals come from the number format the user sets once
+in jamovi. A column cannot override it, and a number formatted in R to get around it
+disagrees with every other table in the document.
+
+**A percentage is a proportion with `format: pc`.** Store 0.825, not 82.5 and not `"82.5%"`,
+and leave "%" out of the title. An estimate with its interval is three columns, not
+`"82.5% (70.1, 91.3)"`. A table whose single value column mixes percentages with counts can
+have only one format, so there the value stays 82.5 and the row label carries the "%".
+Changing a published column from 82.5 to 0.825 changes what scripts read: say so in
+`NEWS.md`. Gates: `check_percent_titles`, `check_text_percentages` (**FAIL**).
 
 #### Number Format Patterns
 
@@ -282,12 +289,6 @@ format: pc         # 0.0567 → 5.7%
 ```yaml
 format: zto,pvalue # 0.0001 → < 0.001
 format: zto,pvalue # 0.045 → 0.045
-```
-
-##### Custom Decimal Places
-```yaml
-format: dp:2       # 1.23456 → 1.23
-format: dp:4       # 1.23456 → 1.2346
 ```
 
 #### Advanced Formatting Examples
@@ -870,7 +871,6 @@ coxTable$addRow(
 - name: mean_value
   title: "Mean"
   type: number
-  format: dp:2
 
 - name: standard_error
   title: "SE"
@@ -913,18 +913,16 @@ Results in display:
 - `0.12` → `12.0%`
 - `1.0` → `100.0%`
 
-#### Custom Precision
+#### Unbounded Numbers
 ```yaml
-# Fixed decimal places
+# No format: decimals follow the user's Number format setting
 - name: coefficient
   title: "β"
   type: number
-  format: dp:4    # 4 decimal places
 
 - name: odds_ratio
   title: "OR"
   type: number
-  format: dp:2    # 2 decimal places
 ```
 
 ### Complex Column Patterns
@@ -1066,6 +1064,32 @@ self$results$summary$setContent("\\* p < .05; \\*\\* p < .01")  # Text: escaped
 ```
 
 ### Dynamic Column Addition
+
+#### Counts by two factors: one integer column per level
+
+A cross-tabulation is a grid. Add a column for each level of the second factor in `.init()`, where the levels are
+already known, and put the variable's name over them. Fill the counts in `.run()`:
+
+```r
+.init = function() {
+    tbl <- self$results$crosstab
+    tbl$getColumn("row")$setTitle(rows)                      # first variable over the row labels
+    for (lv in levels(self$data[[cols]]))
+        tbl$addColumn(name = paste0("n_", lv), title = lv, type = "integer", superTitle = cols)
+    for (lv in levels(self$data[[rows]]))
+        tbl$addRow(rowKey = lv, values = list(row = lv))
+},
+.run = function() {
+    tbl <- self$results$crosstab
+    counts <- table(self$data[[rows]], self$data[[cols]])
+    for (lv in rownames(counts))
+        tbl$setRow(rowKey = lv, values = stats::setNames(as.list(counts[lv, ]), paste0("n_", colnames(counts))))
+}
+```
+
+Never `paste(colnames(counts), counts[i, ], sep = ": ", collapse = ", ")`. That puts "Benign: 38, EIN: 6" into one
+text cell: the diagonal cannot be seen, and Excel receives text (2026-12-29 OncoPath [MEDIUM]).
+`check_joined_counts` (**FAIL**).
 
 #### Adding Columns Programmatically
 ```r

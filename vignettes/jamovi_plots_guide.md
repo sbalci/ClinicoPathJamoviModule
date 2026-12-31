@@ -473,6 +473,24 @@ for (name in names(shown)) {
   carries `# render-route: data - <what the state holds>` in its body.
 - A state saved by an older version lacks any key added later: fall back, do not error.
 
+**What belongs in a state: what that plot draws.** One list built from everything the analysis has and handed to every
+image in a loop is saved once per image. `pathagreement` gave twelve plots the same two rating matrices and the whole
+clustering: 114.6 KB of state at 480 cases and 12 readers. Building each plot's own small list took it to 23.4 KB, and
+only the plots that show individual cases still grow with the data (2026-12-29 OncoPath [LOW]).
+
+```r
+# WRONG - every plot saves the ratings
+for (name in enabled) self$results[[name]]$setState(state)
+
+# RIGHT - a dendrogram stores its tree, a bar chart its table
+states <- list(dendrogram = private$.treeState(), pairwise = private$.pairwiseState())
+for (name in intersect(enabled, names(states))) self$results[[name]]$setState(states[[name]])
+```
+
+`check_shared_plot_state` (**FAIL**) sees the loop. The test that proves it compares the serialized size of each state
+at two case counts: a plot that shows no cases must not grow. Build the pieces once, outside the loop; a label helper
+called inside four loops made the same analysis quadratic in the number of cases.
+
 ### Dynamic arrays, restoration and export
 
 Populate titles and drawing data before rendering. No renderer should initialise a sibling

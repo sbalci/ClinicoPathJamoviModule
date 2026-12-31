@@ -437,6 +437,17 @@ an action on the dataset. `Add test pattern to data` is accurate and should stay
   `ComboBox` / `RadioButton`, `Variables` → `VariablesListBox`, `File` →
   `FileSelector`, and so on.
 
+### Sections: no step numbers, no tables in a Label
+
+- A section title names its content. "Step 1: Core Agreement Analysis" is wrong as soon as a section is optional or moves.
+- A `Label` is one line of text. A table laid out with `|` and spaces does not line up in a panel; put it in the
+  Getting Started output as a real table and leave a one-line label.
+- When one option switches an analysis between two sets of controls, put the common set first. A user who wants the
+  plain statistic should not pass two sections for another study design. If the two sets hardly overlap, consider two
+  analyses (2026-12-29 OncoPath [LOW], `pathagreement`; reordered, kept as one).
+
+`check_panel_text` (**FAIL**).
+
 ### Two schema traps
 
 - **`Label` may not carry `visible:`** — the compiler rejects the extra property.
@@ -993,6 +1004,8 @@ children:
   `Variables` list has no selector to bind to and stays a `String`: mark it `# level-as-string: <why>`
   above its `- name:` in the `.a.yaml`, and have the backend reject a label that matches no level and
   list the levels.
+- **A column of the dataset is `type: Variable`**, never a `String` that asks for its name. If the column is already in
+  another box, set `persistentItems: true` on the `VariableSupplier`. `check_typed_columns` (**FAIL**).
 - **A fixed number of numbers is `Number` options** (`partialAUCfrom`/`partialAUCto`), not a
   comma-separated `String`; an open-ended list may stay a `String` - mark it
   `# number-list: open-ended` above its `- name:` in the `.a.yaml`. `check_number_list_strings`.

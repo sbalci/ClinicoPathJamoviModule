@@ -389,11 +389,10 @@ The most complex and powerful result type for tabular data.
       - name: estimate
         title: Estimate
         type: number
-        format: zto3
       - name: pvalue
         title: p
         type: number
-        format: pvalue
+        format: zto,pvalue
 ```
 
 **Key Properties**:
@@ -480,7 +479,6 @@ columns:
     - name: variableName        # Required: Column identifier
       title: Display Name       # Required: Header text
       type: text                # Required: Data type
-      format: none              # Optional: Formatting
       superTitle: Group Header  # Optional: Spanning header
       visible: true            # Optional: Visibility condition
 ```
@@ -499,7 +497,6 @@ columns:
 - name: estimate
   title: Estimate
   type: number
-  format: zto3          # 3 decimal places
 ```
 
 **`integer`** - Whole numbers
@@ -513,15 +510,19 @@ columns:
 
 #### Numeric Formats
 
+jamovi reads four tokens in a column's `format:`, separated by commas. Anything else is ignored without a
+message, and that includes `dp:2`, `sf:3`, `zto3` and `currency`:
+
 ```yaml
-# Common numeric formats
-format: zto3        # 0.000 (3 decimal places)
-format: zto2        # 0.00 (2 decimal places)  
-format: sf3         # Scientific notation with 3 significant figures
-format: pc          # Percentage (e.g., 45.2%)
-format: pvalue      # P-value formatting (< 0.001, etc.)
-format: currency    # Currency formatting ($1,234.56)
+format: zto          # a value between 0 and 1, such as a kappa or an AUC
+format: zto,pvalue   # a p-value: "< .001" when it is that small
+format: pc           # a proportion shown as a percentage: 0.452 becomes 45.2 %
+format: log10        # the cell holds a log10; jamovi shows the original value
 ```
+
+A column of other numbers (means, months, odds ratios) needs no `format:` at all. The number of decimals is the
+user's own setting. For a percentage, store the unrounded proportion and leave "%" out of the title. The full
+grammar is in the [tables guide](jamovi_tables_guide.md#the-token-grammar--read-this-before-writing-any-format).
 
 #### Advanced Formatting Examples
 
@@ -531,24 +532,21 @@ format: currency    # Currency formatting ($1,234.56)
   title: Lower
   superTitle: 95% Confidence Interval
   type: number
-  format: zto3
 
 - name: ci_upper
   title: Upper  
   superTitle: 95% Confidence Interval
   type: number
-  format: zto3
 
 # Statistical results
 - name: statistic
   title: χ²
   type: number
-  format: sf2
 
 - name: pvalue
   title: p
   type: number
-  format: pvalue
+  format: zto,pvalue
 ```
 
 ### Complex Table Examples
@@ -576,17 +574,14 @@ format: currency    # Currency formatting ($1,234.56)
       - name: median
         title: Median Survival
         type: number
-        format: zto1
       - name: lcl
         title: Lower
         superTitle: 95% CI
         type: number
-        format: zto1
       - name: ucl
         title: Upper
         superTitle: 95% CI
         type: number
-        format: zto1
 ```
 
 #### Regression Results Table
@@ -605,29 +600,24 @@ format: currency    # Currency formatting ($1,234.56)
       - name: estimate
         title: Estimate
         type: number
-        format: zto3
       - name: se
         title: SE
         type: number
-        format: zto3
       - name: statistic
         title: z
         type: number
-        format: zto2
       - name: pvalue
         title: p
         type: number
-        format: pvalue
+        format: zto,pvalue
       - name: ci_lower
         title: Lower
         superTitle: 95% CI
         type: number
-        format: zto3
       - name: ci_upper
         title: Upper
         superTitle: 95% CI
         type: number
-        format: zto3
 ```
 
 ---
@@ -688,6 +678,16 @@ title: '`Median Survival Table: Levels for ${explanatory}`'
 varTitle: '`Predicted Risk - ${model} Model`'
 varDescription: '`Risk prediction using ${predictors}`'
 ```
+
+### Titles that tell results apart
+
+Two tables, or two plots, that sit side by side need titles that say how they differ. "Diagnostic Style Group
+Summary" and "Diagnostic Style Groups Summary" were two results of one analysis, and a reader had to compare the
+contents to find out that both listed the same groups (2026-12-29 OncoPath [LOW]). A table and the plot drawn from
+it may share a title. `check_twin_titles` lists pairs that match apart from a plural.
+
+First ask whether both are needed. If they are, name what is different: "Rater Dendrogram, Colored by Style Group"
+and "Rater Dendrogram, Style Groups Boxed". Column titles are finished text as well: "Balanced accuracy", not "Ba".
 
 ### Result Organization Patterns
 
@@ -802,17 +802,14 @@ items:
           - name: median
             title: Median
             type: number
-            format: zto1
           - name: ci_lower
             title: Lower
             superTitle: 95% CI
             type: number
-            format: zto1
           - name: ci_upper
             title: Upper
             superTitle: 95% CI
             type: number
-            format: zto1
             
     # Kaplan-Meier Plot
     - name: survivalPlot
@@ -841,14 +838,13 @@ items:
           - name: statistic
             title: χ²
             type: number
-            format: zto2
           - name: df
             title: df
             type: integer
           - name: pvalue
             title: p
             type: number
-            format: pvalue
+            format: zto,pvalue
 ```
 
 ### Diagnostic Test Analysis
@@ -897,17 +893,14 @@ items:
           - name: estimate
             title: Estimate
             type: number
-            format: zto3
           - name: ci_lower
             title: Lower
             superTitle: 95% CI
             type: number
-            format: zto3
           - name: ci_upper
             title: Upper
             superTitle: 95% CI
             type: number
-            format: zto3
             
     # ROC Curve
     - name: rocCurve
@@ -947,15 +940,12 @@ items:
           - name: concordance
             title: Concordance
             type: number
-            format: zto3
           - name: logLikelihood
             title: Log Likelihood
             type: number
-            format: sf3
           - name: aic
             title: AIC
             type: number
-            format: zto1
             
     # Coefficients Table
     - name: coefficientsTable
@@ -972,19 +962,16 @@ items:
           - name: coef
             title: Coefficient
             type: number
-            format: zto3
           - name: se
             title: SE
             type: number
-            format: zto3
           - name: z
             title: z
             type: number
-            format: zto2
           - name: pvalue
             title: p
             type: number
-            format: pvalue
+            format: zto,pvalue
             
     # Hazard Ratios Table  
     - name: hazardRatios
@@ -1002,17 +989,14 @@ items:
           - name: hr
             title: Hazard Ratio
             type: number
-            format: zto3
           - name: hr_lower
             title: Lower
             superTitle: 95% CI
             type: number
-            format: zto3
           - name: hr_upper
             title: Upper
             superTitle: 95% CI
             type: number
-            format: zto3
 ```
 
 ---
@@ -1136,13 +1120,12 @@ Choose formatting that matches clinical/scientific context:
 - name: pvalue
   title: p
   type: number
-  format: pvalue         # Handles < 0.001 automatically
+  format: zto,pvalue
 
 # Proportions - use appropriate decimals
 - name: sensitivity
   title: Sensitivity
   type: number
-  format: zto3          # 0.000 for precision
 
 # Counts - use integers
 - name: sample_size
@@ -1153,7 +1136,6 @@ Choose formatting that matches clinical/scientific context:
 - name: survival_time
   title: Median Survival
   type: number
-  format: zto1          # 0.0 months/years
 ```
 
 ### Technical Best Practices
@@ -1307,29 +1289,24 @@ items:
           - name: statistic
             title: t
             type: number
-            format: zto3
           - name: df
             title: df
             type: number
-            format: zto1
           - name: pvalue
             title: p
             type: number
-            format: pvalue
+            format: zto,pvalue
           - name: mean_diff
             title: Mean Difference
             type: number
-            format: zto3
           - name: ci_lower
             title: Lower
             superTitle: 95% CI
             type: number
-            format: zto3
           - name: ci_upper
             title: Upper
             superTitle: 95% CI
             type: number
-            format: zto3
             
     # Descriptive Statistics
     - name: descriptives
@@ -1350,15 +1327,12 @@ items:
           - name: mean
             title: Mean
             type: number
-            format: zto2
           - name: sd
             title: SD
             type: number
-            format: zto2
           - name: se
             title: SE
             type: number
-            format: zto2
 
 refs:
     - ClinicoPathJamoviModule
@@ -1407,11 +1381,9 @@ items:
           - name: median_followup
             title: Median Follow-up
             type: number
-            format: zto1
           - name: max_followup
             title: Max Follow-up
             type: number
-            format: zto1
             
     # Kaplan-Meier Results
     - name: kmResults
@@ -1442,21 +1414,17 @@ items:
                 - name: median
                   title: Median
                   type: number
-                  format: zto1
                 - name: ci_lower
                   title: Lower
                   superTitle: 95% CI
                   type: number
-                  format: zto1
                 - name: ci_upper
                   title: Upper
                   superTitle: 95% CI
                   type: number
-                  format: zto1
                 - name: rmst
                   title: RMST
                   type: number
-                  format: zto1
                   
           # Log-rank Test
           - name: logRankTest
@@ -1471,14 +1439,13 @@ items:
                 - name: statistic
                   title: χ²
                   type: number
-                  format: zto2
                 - name: df
                   title: df
                   type: integer
                 - name: pvalue
                   title: p
                   type: number
-                  format: pvalue
+                  format: zto,pvalue
                   
           # Survival Plot
           - name: kmPlot
@@ -1519,15 +1486,12 @@ items:
                 - name: concordance
                   title: Concordance
                   type: number
-                  format: zto3
                 - name: rsquared
                   title: R²
                   type: number
-                  format: zto3
                 - name: aic
                   title: AIC
                   type: number
-                  format: zto1
                   
           # Coefficients
           - name: coxCoefficients
@@ -1544,19 +1508,16 @@ items:
                 - name: coef
                   title: β
                   type: number
-                  format: zto3
                 - name: se
                   title: SE(β)
                   type: number
-                  format: zto3
                 - name: z
                   title: z
                   type: number
-                  format: zto2
                 - name: pvalue
                   title: p
                   type: number
-                  format: pvalue
+                  format: zto,pvalue
                   
           # Hazard Ratios
           - name: hazardRatios
@@ -1574,17 +1535,14 @@ items:
                 - name: hr
                   title: Hazard Ratio
                   type: number
-                  format: zto3
                 - name: hr_lower
                   title: Lower
                   superTitle: '`${confidenceLevel*100}% CI`'
                   type: number
-                  format: zto3
                 - name: hr_upper
                   title: Upper
                   superTitle: '`${confidenceLevel*100}% CI`'
                   type: number
-                  format: zto3
                   
     # Model Diagnostics
     - name: diagnostics
@@ -1607,15 +1565,13 @@ items:
                 - name: rho
                   title: ρ
                   type: number
-                  format: zto3
                 - name: chisq
                   title: χ²
                   type: number
-                  format: zto2
                 - name: pvalue
                   title: p
                   type: number
-                  format: pvalue
+                  format: zto,pvalue
                   
           # Diagnostic Plots
           - name: diagnosticPlots
@@ -1674,15 +1630,12 @@ items:
           - name: expected_cost
             title: Expected Cost
             type: number
-            format: currency
           - name: expected_utility
             title: Expected Utility
             type: number
-            format: zto3
           - name: net_benefit
             title: Net Benefit
             type: number
-            format: currency
           - name: rank
             title: Rank
             type: integer
@@ -1705,15 +1658,12 @@ items:
           - name: incremental_cost
             title: Incremental Cost
             type: number
-            format: currency
           - name: incremental_utility
             title: Incremental Utility
             type: number
-            format: zto3
           - name: icer
             title: ICER
             type: number
-            format: currency
           - name: dominated
             title: Dominated
             type: text
@@ -1742,19 +1692,15 @@ items:
                 - name: base_value
                   title: Base Value
                   type: number
-                  format: zto3
                 - name: low_value
                   title: Low Value
                   type: number
-                  format: zto3
                 - name: high_value
                   title: High Value
                   type: number
-                  format: zto3
                 - name: range
                   title: NMB Range
                   type: number
-                  format: currency
 
 refs:
     - DecisionAnalysis

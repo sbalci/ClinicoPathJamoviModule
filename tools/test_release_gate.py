@@ -1133,3 +1133,114 @@ with tempfile.TemporaryDirectory() as m:
     rg.check_term_variants()
     assert len(rg.WARN) == 2 and '1 strings spell "cutoff"' in rg.WARN[0], rg.WARN
 print('round-11 meddecide checks: ok')
+
+# library-audit 2026-12-29 OncoPath: the same, for the classes of that round.
+with tempfile.TemporaryDirectory() as m:
+    subprocess.run(['git', 'init', '-q', m], check=True)
+    write(m, 'jamovi/0000.yaml', 'name: fake\n')
+    write(m, 'docs/audit/REVIEW.md', 'x')
+    subprocess.run(['git', '-C', m, 'add', 'docs/audit/REVIEW.md'], check=True)
+    write(m, 'jamovi/bad.a.yaml', """name: bad
+menuGroup: Fake
+options:
+  - name: pair1
+    title: First reader column name
+    type: String
+""")
+    write(m, 'jamovi/good.a.yaml', """name: good
+menuGroup: Fake
+options:
+  - name: pair1
+    title: First reader
+    type: Variable
+  - name: newvar
+    title: New variable name
+    type: String
+  - name: xlab
+    title: X-axis label
+    type: String
+    description: If empty, uses variable name.
+""")
+    write(m, 'jamovi/bad.r.yaml', """items:
+  - name: styleTable
+    title: Style Group Summary
+    type: Table
+    columns:
+      - {name: agree, title: Agreement %, type: number}
+      - {name: kappa, title: Kappa, type: number, format: 'dp:3'}
+      - {name: pct, title: Share, type: text}
+  - name: styleTable2
+    title: Style Groups Summary
+    type: Table
+    columns: []
+""".replace("{name: kappa, title: Kappa, type: number, format: 'dp:3'}", "name: kappa\n        type: number\n        format: dp:3"))
+    write(m, 'jamovi/good.r.yaml', """items:
+  - name: tab
+    title: Agreement
+    type: Table
+    columns:
+      - name: agree
+        title: Agreement %
+        type: number
+        format: pc
+      - name: low
+        title: 95% CI lower
+        type: number
+        format: zto,pvalue
+      - name: n
+        title: n (%)
+        type: text
+  - name: plot
+    title: Agreement
+    type: Image
+""")
+    write(m, 'jamovi/bad.u.yaml', "children:\n  - type: CollapseBox\n    label: 'Step 1: Readers'\n")
+    write(m, 'jamovi/good.u.yaml', "children:\n  - type: CollapseBox\n    label: Readers | cases\n")
+    write(m, 'R/bad.b.R', '''badClass <- R6::R6Class("badClass", private = list(
+    .fill = function() {
+        tab$setRow(rowKey = 1, values = list(pct = sprintf("%.1f%%", 100 * x)))
+        cell <- paste(colnames(cross), cross[i, ], sep = ": ", collapse = ", ")
+    },
+    .states = function() {
+        state <- list(data = private$.data_matrix, raters = private$.names)
+        for (name in private$.plots()) {
+            self$results[[name]]$setState(state)
+        }
+    }
+))
+''')
+    write(m, 'R/good.b.R', '''goodClass <- R6::R6Class("goodClass", private = list(
+    .fill = function() {
+        tab$setRow(rowKey = 1, values = list(n = sprintf("%d (%.1f%%)", k, 100 * x), agree = x))
+        text <- paste(names(cross), collapse = ", ")
+    },
+    .states = function() {
+        state <- list(prevalence = 0.1, raters = private$.names)
+        self$results$a$setState(state)
+        self$results$b$setState(state)
+        self$results$c$setState(state)
+        for (name in private$.plots()) {
+            self$results[[name]]$setState(states[[name]])
+        }
+    }
+))
+''')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    for check, said, where in (
+            (rg.check_inert_formats, 'which jamovi ignores', 'dp:3'),
+            (rg.check_percent_titles, 'store the proportion', 'bad::styleTable.agree'),
+            (rg.check_text_percentages, 'percentage as text', 'bad::.fill (pct)'),
+            (rg.check_joined_counts, 'join a row of counts', 'bad::.fill'),
+            (rg.check_shared_plot_state, 'saved once per plot', 'bad::.states (state)'),
+            (rg.check_typed_columns, 'ask for a column name', 'bad::pair1'),
+            (rg.check_twin_titles, 'apart from a plural', 'bad (styleTable, styleTable2)'),
+            (rg.check_panel_text, 'number a step', 'Step 1'),
+            (rg.check_artifacts, 'tracked under docs/', 'docs/audit/REVIEW.md')):
+        rg.WARN.clear(); rg.FAIL.clear()
+        check()
+        text = '\n'.join(rg.FAIL + rg.WARN)
+        assert said in text and where in text and 'good' not in text, (check.__name__, text)
+print('round-12 OncoPath checks: ok')
