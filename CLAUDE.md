@@ -363,6 +363,11 @@ When updating documentation links in README.Rmd, ensure they point to these subm
   remove the import tag or the call to satisfy it. It cannot see a bare symbol with no tag anywhere
   (the `magrittr` shape names no package); `verify_module()`'s bare-symbol check owns that class, but it
   runs after apply/prepare/document and is skipped entirely under `modes$extended: false`.
+- **A fix made only in a module stops the run.** `module_edits()` (`_updateModules_plan.R`) compares each file the
+  run would replace or delete with every version committed here and with what the updater last wrote
+  (`_updateModules_written.tsv`, git-ignored). An edit found in neither is a plan error, so `--dry-run` shows it and
+  nothing is written. Copy the edit into the umbrella; use `--overwrite=<module>/<path>` only to drop it. Files kept by
+  the module (`NEWS.md`, `DESCRIPTION`, `R/zzz_imports.R`, vignettes, its own audit test) are not compared.
 - **menuGroup categories** (suffix on the production group): `Survival` production -> jsurvival;
   `SurvivalT` tests -> JamoviTest; `SurvivalP` pending (written, not release-ready) -> umbrella only;
   `SurvivalD` drafts -> umbrella only. Any other group is a plan error.

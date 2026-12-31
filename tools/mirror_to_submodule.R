@@ -11,6 +11,7 @@
 #   SKIP     not shipped to this module (umbrella-only, or not used by its analyses)
 #   MANUAL   needs a full _updateModules.R run (analysis new to the module)
 #   REFUSED  generated file, or the analysis ships to a different module
+#   EDITED   printed before COPIED when the sibling's file held an edit the umbrella never had
 # then REVERT-RISK lines (a later regeneration would undo sibling edits) and REGEN advice.
 # --regen runs prepare() + document() in the sibling (child Rscript --vanilla each).
 # Never commits and never runs _updateModules.R. Used by the library-audit skill.
@@ -66,7 +67,10 @@ local({
     target <- file.path(S, row$dest)
     lines <- render_entry(row, mp, reg)
     dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
+    lost <- module_edits(mp, reg, data.frame(action = "update", path = row$dest))
+    if (length(lost)) say("EDITED", row$dest, paste0("the sibling's own edit is replaced (", lost, "); it is in SNAPSHOT"))
     if (is.null(lines)) file.copy(row$src, target, overwrite = TRUE) else writeLines(lines, target)
+    record_written(U, S, row$dest)                     # the next updater run must not read this copy as a sibling edit
   }
   for (p in paths) {
     base <- basename(p)
@@ -125,6 +129,7 @@ local({
       cat(utils::tail(out, 6), sep = "\n")
     }
     postprocess_module_examples(S, mp$pkg)
+    record_written(U, S, intersect(grep("\\.u\\.yaml$", mp$files$dest, value = TRUE), paths))
     # prepare() deletes the compiled inst/i18n/*.json catalogs (seen on jsurvival); this flow never
     # rebuilds them, so put back whatever the snapshot had rather than ship a module without them.
     gone <- git("diff", "--name-only", "--diff-filter=D", snap, "--", "inst/i18n")

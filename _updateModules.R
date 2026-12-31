@@ -5,10 +5,12 @@
 #   Rscript _updateModules.R --dry-run             # print the plan and the diff; write nothing
 #   Rscript _updateModules.R OncoPath jsurvival    # only these modules (ignores the toggles)
 #   Rscript _updateModules.R --no-install          # apply + build + verify, skip jmvtools::install()
+#   Rscript _updateModules.R --overwrite=jjstatsplot/R/utils.R   # drop the module's own edit of this file (repeatable)
 #   Rscript _updateModules.R --config=path.yaml    # another registry (e.g. pointing at sandbox copies)
 #
 # Pipeline (see _updateModules_plan.R and the "Pipeline" section of _updateModules_utils.R):
-#   1. plan every enabled module; any plan error -> nothing is written, exit 1
+#   1. plan every enabled module; any plan error -> nothing is written, exit 1. A module file
+#      with an edit this repository never had is a plan error (module_edits()): copy it here first.
 #   2. per module: apply (write/prune files, DESCRIPTION) -> build (prepare, document,
 #      Imports sync) -> verify (Collate, pkg:: declarations, prune_imports, bare symbols)
 #      -> install. A failing module stops at that step; the others continue.
@@ -24,6 +26,7 @@ local({
   if (!length(config_path)) config_path <- file.path(script_dir, "_updateModules_config.yaml")
   dry_run <- "--dry-run" %in% argv
   no_install <- "--no-install" %in% argv
+  overwrite <- sub("^--overwrite=", "", grep("^--overwrite=", argv, value = TRUE))
   only <- argv[!startsWith(argv, "--")]
   finish <- function(status) {
     if (!interactive()) quit(status = status, save = "no")
@@ -49,6 +52,15 @@ local({
   plan <- compute_distribution_plan(reg)
   diffs <- lapply(plan$modules, function(mp) if (is.null(mp$files)) NULL else diff_module(mp, reg))
   print_plan(plan, reg, diffs)
+
+  for (mp in plan$modules) if (!is.null(mp$files)) {
+    edits <- module_edits(mp, reg, diffs[[mp$name]])
+    ids <- paste0(mp$name, "/", names(edits), recycle0 = TRUE)
+    if (length(kept <- ids[ids %in% overwrite])) cat("OVERWRITE (module edit dropped):", kept, sep = "\n  ")
+    plan$errors <- c(plan$errors, sprintf(
+      "%s was edited in the module (%s) -- copy the edit into this repository, or drop it with --overwrite=%s",
+      ids, edits, ids)[!ids %in% overwrite])
+  }
 
   if (length(plan$errors)) {
     cat("\nPLAN ERRORS -- nothing was written:\n", paste0("  ", plan$errors, collapse = "\n"), "\n", sep = "")

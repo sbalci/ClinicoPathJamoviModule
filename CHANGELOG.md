@@ -5,6 +5,15 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — a version bump undid a fix that only the module had
+
+- **Failure mode.** ggstatsplot 1.1.4 support was committed in jjstatsplot alone (`db09c40`). The 1.2.3 bump, 78 minutes
+  later, copied the older umbrella files over it. Bar and pie charts would again have shown p = 0.046 as "0.05".
+- **Detection signal.** Reading the module's git history while writing its `NEWS.md` entry. The updater and the
+  release gate said nothing.
+- **Prevention rule.** Fix the umbrella first. `module_edits()` now stops the updater when a module file holds something
+  this repository never had, and `tools/mirror_to_submodule.R` prints `EDITED` for it.
+
 ## 2026-12-31 — library audit round 12 (OncoPath): the first review of a new analysis
 
 ### A new analysis passed every check and drew eight findings

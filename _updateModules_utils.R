@@ -826,6 +826,7 @@ apply_distribution_plan <- function(mp, reg, other_module_dirs = character()) {
       if (!file.copy(row$src, target, overwrite = TRUE)) stop("could not copy ", row$src, " to ", target)
     }
   }
+  record_written(reg$umbrella_root, dir, mp$files$dest)   # so the next run can tell a module edit from this copy
   set_module_version(dir, mp$description$version, mp$description$date)
   # roxygen re-creates Collate (complete) only while an @include ships, and never
   # removes a stale one: OncoPath once listed 12 deleted stagemigration files.
@@ -974,7 +975,10 @@ run_module <- function(mp, reg, opts) {
       res$status <- "EMPTY"
       cat("  EMPTY: no analyses routed here; files pruned, build and install skipped\n")
     } else if (isTRUE(opts$build)) {
-      step <- "build";   build_module(mp)
+      step <- "build"
+      # prepare() and i18nUpdate() rewrite these copies; that is not a module edit either
+      tryCatch(build_module(mp), finally = record_written(reg$umbrella_root, mp$dir,
+        grep("\\.u\\.yaml$|^jamovi/i18n/", mp$files$dest, value = TRUE)))
       step <- "verify";  problems <- verify_module(mp, opts$guard_template)
       if (length(problems)) stop(paste(problems, collapse = "\n"), call. = FALSE)
       if (isTRUE(opts$install)) { step <- "install"; install_module_verified(mp$dir, mp$pkg) }

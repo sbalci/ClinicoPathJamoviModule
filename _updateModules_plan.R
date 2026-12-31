@@ -564,6 +564,156 @@ diff_module <- function(mp, reg) {
                    stringsAsFactors = FALSE))
 }
 
+# Edits a run would lose -----------------------------------------------------------
+
+# A module file is a copy of an umbrella file, so an update may replace it only when the umbrella
+# already has what it holds. On 2026-12-27 a fix committed in jjstatsplot alone was replaced by the
+# older umbrella files at the next version bump, and nothing said so.
+#
+# A module file is unedited when it is what the updater last left there (.WRITTEN), or a version
+# the umbrella committed. Otherwise its edit is the difference from the closest committed version,
+# and the part of it that the new file lacks would be lost.
+# ponytail: a copy of umbrella changes that were never committed, made by hand or on another
+# computer, also reads as an edit. Replaying the 99 module commits of 2026-11-20..12-27 flagged
+# code in 6 besides the real loss; --overwrite answers them.
+
+.WRITTEN <- "_updateModules_written.tsv"   # this computer's record, git-ignored: file <tab> md5
+
+.read_written <- function(umbrella_root) {
+  f <- file.path(umbrella_root, .WRITTEN)
+  if (!file.exists(f)) return(character())
+  x <- strsplit(readLines(f, warn = FALSE), "\t", fixed = TRUE)
+  x <- x[lengths(x) == 2L]
+  setNames(vapply(x, `[`, "", 2L), vapply(x, `[`, "", 1L))
+}
+
+# Remember what the updater left in the module (called after every write).
+record_written <- function(umbrella_root, module_dir, dest) {
+  f <- file.path(normalizePath(module_dir), dest)
+  md5 <- tools::md5sum(f[file.exists(f)])
+  if (!length(md5)) return(invisible())
+  known <- .read_written(umbrella_root)
+  known[names(md5)] <- md5
+  writeLines(paste(names(known), known, sep = "\t"), file.path(umbrella_root, .WRITTEN))
+}
+
+# Output lines of a git command, NULL when it fails. Through a file: system2(stdout = TRUE) splits long lines.
+.git_lines <- function(root, args, input = NULL) {
+  out <- tempfile()
+  on.exit(unlink(out))
+  status <- suppressWarnings(system2("git", c("-C", shQuote(root), args), stdout = out, stderr = FALSE, input = input))
+  if (status == 0L) readLines(out, warn = FALSE)
+}
+
+# Blob ids of every committed version of an umbrella file, newest first.
+.committed_versions <- function(root, path) {
+  raw <- .git_lines(root, c("log", "--format=", "--raw", "--no-abbrev", "--no-renames", "HEAD", "--", shQuote(path)))
+  sha <- unique(vapply(strsplit(raw, "[ \t]"), `[`, "", 4L))
+  sha[!grepl("^0+$", sha)]
+}
+
+.blob_lines <- function(root, sha) {
+  if (!length(sha)) return(list())
+  l <- .git_lines(root, c("cat-file", shQuote("--batch=@@blob %(objectname)")), input = sha)
+  start <- grepl("^@@blob [0-9a-f]+$", l)
+  lapply(unname(split(l, cumsum(start))), function(x) {
+    x <- x[-1L]                                       # header; git also ends each blob with a newline
+    if (length(x) && !nzchar(x[length(x)])) x[-length(x)] else x
+  })
+}
+
+# Translated entries of a .po file as "msgctxt \r msgid \r msgstr", independent of line wrapping.
+.po_entries <- function(l) {
+  l <- l[grepl('^(msgctxt |msgid |msgstr |")', l, useBytes = TRUE)]
+  cont <- startsWith(l, '"')
+  key <- sub(" .*", "", l[!cont], useBytes = TRUE)
+  body <- sub('"\\s*$', "", sub('^[a-z]* *"', "", l, useBytes = TRUE), useBytes = TRUE)
+  text <- vapply(split(body, cumsum(!cont)), paste, "", collapse = "", USE.NAMES = FALSE)
+  i <- which(key == "msgstr")
+  i <- i[i > 1L & nzchar(text[i]) & nzchar(text[pmax(i - 1L, 1L)])]   # translated, and not the header
+  ctx <- ifelse(i > 2L & key[pmax(i - 2L, 1L)] == "msgctxt", text[pmax(i - 2L, 1L)], "")
+  paste(ctx, text[i - 1L], text[i], sep = "\r")
+}
+
+# Number repeated lines, so that adding a second identical line is a difference.
+.count_lines <- function(l) {
+  o <- order(l)
+  n <- integer(length(l))
+  n[o] <- sequence(rle(l[o])$lengths)
+  paste(l, n, sep = "\r")
+}
+
+# Named character: module file -> what this run would lose there. `df` is a diff_module() table.
+module_edits <- function(mp, reg, df) {
+  U <- reg$umbrella_root
+  if (is.null(.git_lines(U, c("rev-parse", "--verify", "HEAD")))) {
+    cat("WARNING: ", U, " has no git history, so edits made in ", mp$name, " cannot be detected\n", sep = "")
+    return(character())
+  }
+  written <- .read_written(U)
+  lost <- character()
+  for (dest in df$path[df$action %in% c("update", "delete")]) {
+    target <- file.path(mp$dir, dest)
+    if (grepl("\\.(h\\.R|pot)$", dest) || !file.exists(target) ||
+        unname(tools::md5sum(target)) %in% written[file.path(normalizePath(mp$dir), dest)]) next
+    row <- mp$files[mp$files$dest == dest, ]
+    if (!nrow(row)) row <- data.frame(dest = dest, src = file.path(U, dest), kind = "text", why = "")
+    sha <- if (row$kind == "datadoc") character() else
+      .committed_versions(U, substring(row$src, nchar(U) + 2L))
+    if (grepl("\\.(rda|RData)$", dest)) {
+      if (!.git_lines(U, c("hash-object", shQuote(normalizePath(target)))) %in% sha)
+        lost[dest] <- "a data file this repository never had"
+      next
+    }
+    old <- readLines(target, warn = FALSE)
+    if (length(old) && startsWith(old[1L], "# GENERATED by _updateModules.R")) next
+    new <- if (row$kind == "datadoc" || file.exists(row$src)) render_entry(row, mp, reg) %||% readLines(row$src, warn = FALSE)
+
+    if (grepl("\\.po$", dest)) {
+      own <- setdiff(.po_entries(old), .po_entries(new))
+      for (s in sha) {
+        if (!length(own)) break
+        own <- setdiff(own, .po_entries(.blob_lines(U, s)[[1L]]))
+      }
+      if (length(own))
+        lost[dest] <- sprintf("%d translation%s, e.g. \"%s\"", length(own), if (length(own) > 1L) "s" else "",
+                              substr(strsplit(own[1L], "\r", fixed = TRUE)[[1L]][2L], 1L, 90L))
+      next
+    }
+    same_form <- function(l) {                       # what the updater itself changes is not an edit
+      if (row$kind == "text") l <- rename_namespace(l, mp$pkg)
+      if (grepl("\\.a\\.yaml$", dest)) l <- sub("^version:.*$", "version:", l)
+      trimws(l, "right")
+    }
+    old <- same_form(old)
+    new <- same_form(new %||% character())
+    if (identical(old, new)) next
+    past <- lapply(.blob_lines(U, sha), same_form)
+    if (any(vapply(past, identical, NA, old))) next
+    if (row$kind == "refs") {                        # a trimmed copy: only what it adds can be an edit
+      added <- setdiff(old, c(new, unlist(past)))
+      if (!length(added)) next
+      removed <- character()
+    } else {
+      old <- .count_lines(old)
+      new <- .count_lines(new)
+      gap <- lapply(lapply(past, .count_lines), function(v) list(added = setdiff(old, v), removed = setdiff(v, old)))
+      if (!length(gap)) gap <- list(list(added = old, removed = character()))
+      own <- gap[[which.min(vapply(gap, function(g) sum(lengths(g)), 1L))]]
+      added <- setdiff(own$added, new)
+      removed <- intersect(own$removed, new)
+      if (!length(added) && !length(removed)) {
+        if (!sum(lengths(own))) lost[dest] <- "lines reordered in the module"
+        next
+      }
+    }
+    shown <- trimws(sub("\r.*$", "", c(added, removed)))
+    lost[dest] <- sprintf("%d line%s added, %d removed, e.g. \"%s\"", length(added), if (length(added) == 1L) "" else "s",
+                          length(removed), substr(c(shown[nzchar(shown)], "")[1L], 1L, 90L))
+  }
+  lost
+}
+
 # `diffs`: named list of diff_module() tables (NULL prints no file lists).
 print_plan <- function(plan, reg, diffs = NULL) {
   r <- plan$routes

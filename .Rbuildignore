@@ -170,6 +170,7 @@
 # Non-standard config/data files
 # =============================================================================
 ^_updateModules_config\.yaml$
+^_updateModules_written\.tsv$
 ^_updateModules_utils\.R$
 ^groomecompare_test_data\.omv$
 ^generate_function_list\.py$

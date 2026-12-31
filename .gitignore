@@ -58,6 +58,7 @@ backups/
 /test_backups
 # /.claude_prompts
 _updateModules_config.yaml
+_updateModules_written.tsv
 jamovi_modules
 ^.*\.Rd2pdf.*$
 README.html
