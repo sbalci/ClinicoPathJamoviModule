@@ -5,6 +5,14 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-31 — two crashes on ordinary input (Cross Tables, Outlier Detection)
+
+- **Failure mode.** Cross Tables renamed a fixed list of variable names that break finalfit. `n`, `value`, `prop` and `col_total`
+  were not on it. Outlier Detection ran all methods in one call, so one method below its minimum number of cases stopped the rest.
+- **Detection signal.** Trying 23 likely names in each role, and every sample size from 3 to 9. The reported case was one of many.
+- **Prevention rule.** Pass neutral names to a third-party function for every column, not only for known clashes. Check each
+  method's limits before the call, leave out what cannot run and name it.
+
 ## 2026-12-31 — the ten jjstatsplot fault classes in the other four modules
 
 ### A check that reads 0 does not mean the class is gone

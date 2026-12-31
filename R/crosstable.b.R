@@ -1550,7 +1550,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             },
 
             .tableFinalfit = function(mydata, myvars, mygroup, name_mapping, blocked = character()) {
-                myvars_term <- myvars
                 private$.checkpoint()
                 # Asking the engine for p-values aborts the entire grid on
                 # one FEXACT error. Isolate each test in .pvaluesFromFinalfit().
@@ -1562,12 +1561,18 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # whole-number codes, so that a measurement such as a dose of
                 # 0.25 / 0.5 / 0.75 / 1.25 stays continuous as in every other style.
                 ff_data <- masked$data
-                # A variable named like a column of finalfit's own output ("label")
-                # stops summary_factorlist(); it gets a neutral name for the call,
-                # and its label attribute keeps the user's name for the table.
-                clash <- myvars %in% c("label", "levels", "p", "Total", "fit_id", "index")
-                myvars_term[clash] <- sprintf("crosstablevar%dx", which(clash))
-                names(ff_data)[match(myvars[clash], names(ff_data))] <- myvars_term[clash]
+                # finalfit builds its table with columns of its own (label, n, value, prop,
+                # col_total ...), and a user's variable with such a name stops it. Every
+                # variable and the group get a neutral name for the call; the label
+                # attribute keeps the user's name for the table.
+                myvars_term <- sprintf("crosstablevar%04dx", seq_along(myvars))
+                group_term <- "crosstablegroupx"
+                ff_data <- ff_data[c(mygroup, myvars)]
+                for (v in names(ff_data)) {
+                    if (is.null(attr(ff_data[[v]], "label", exact = TRUE)))
+                        attr(ff_data[[v]], "label") <- v
+                }
+                names(ff_data) <- c(group_term, myvars_term)
                 for (v in myvars_term) {
                     if (is.numeric(ff_data[[v]]) && .crosstableUsesCatTest(ff_data[[v]], "finalfit")) {
                         lbl <- attr(ff_data[[v]], "label", exact = TRUE)
@@ -1578,7 +1583,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 tablefinalfit <- tryCatch(ff_data %>%
                     finalfit::summary_factorlist(
                         .data = .,
-                        dependent = mygroup,
+                        dependent = group_term,
                         explanatory = myvars_term,
                         total_col = TRUE,
                         p = FALSE,

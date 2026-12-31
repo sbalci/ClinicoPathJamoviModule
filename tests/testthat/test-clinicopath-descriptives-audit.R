@@ -3353,3 +3353,51 @@ test_that("chisqposttest: the multiple testing panel is hidden while it has noth
   shown <- run(big, showEducational = TRUE)
   expect_true(shown$visible); expect_gt(nchar(shown$content), 100)
 })
+
+test_that("crosstable finalfit: a variable or group may have the name of a finalfit column", {
+  # finalfit adds columns called n, value, prop, col_total ... to its working data.
+  # The oracle is the same table for a variable with an ordinary name.
+  skip_if_not_installed("finalfit")
+  g <- factor(rep(c("a", "b"), 30))
+  v <- factor(rep(c("x", "y", "z"), 20))
+  tab <- function(var, group) {
+    d <- stats::setNames(data.frame(v, g), c(var, group))
+    out <- do.call(audit_get("crosstable"), list(data = d, vars = var, group = group, sty = "finalfit"))$finalfitTable$asDF
+    rownames(out) <- NULL
+    out
+  }
+  same <- setdiff(names(tab("Stage", "Arm")), "label")
+  for (nm in c("n", "N", "value", "prop", "col_total", "row_total", "label", "levels", "Total")) {
+    expect_equal(tab(nm, "Arm")[same], tab("Stage", "Arm")[same], info = nm)
+    expect_equal(tab("Stage", nm)[same], tab("Stage", "Arm")[same], info = paste("group", nm))
+    expect_true(nm %in% tab(nm, "Arm")$label, info = nm)
+  }
+})
+
+test_that("outlierdetection: a method that cannot run does not stop the others", {
+  skip_if_not_installed("performance")
+  run <- function(d, ...) audit_get("outlierdetection")(data = d, vars = names(d), show_method_comparison = TRUE, ...)
+  notices <- function(res) paste(unlist(lapply(grep("^[.]notice", names(res), value = TRUE),
+                                               function(i) res[[i]]$content)), collapse = "\n")
+  set.seed(1)
+  d <- as.data.frame(matrix(stats::rnorm(60), 20))
+  # ICS needs 8 cases and MCD 6 for three variables
+  for (n in 4:9) {
+    txt <- notices(run(d[seq_len(n), ], method_category = "all"))
+    expect_identical(grepl("ICS at least 8", txt, fixed = TRUE), n < 8, info = n)
+    expect_identical(grepl("MCD at least 6", txt, fixed = TRUE), n < 6, info = n)
+  }
+  # the limit for MCD is the one MASS applies to 75 percent of the rows
+  for (n in 4:9)
+    expect_identical(inherits(try(suppressWarnings(MASS::cov.mcd(d[seq_len(n), ], quantile.used = 0.75 * n)),
+                                  silent = TRUE), "try-error"), n < 6, info = n)
+  # the default choice, with no more cases than variables
+  expect_match(notices(run(d[1:3, ], method_category = "composite")), "Mahalanobis distance at least 4", fixed = TRUE)
+  # one chosen method: refused in plain words
+  expect_error(run(d[1:5, ], method_category = "multivariate", multivariate_methods = "mcd"),
+               "5 complete cases and 3 variables", fixed = TRUE)
+  # quartiles that coincide stop MCD only
+  d$V1 <- c(rep(0, 19), 1)
+  expect_match(notices(run(d, method_category = "all")), "quartiles coincide in: V1. MCD was omitted", fixed = TRUE)
+  expect_error(run(d, method_category = "multivariate", multivariate_methods = "mcd"), "quartiles coincide", fixed = TRUE)
+})

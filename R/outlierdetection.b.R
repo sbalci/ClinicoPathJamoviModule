@@ -1292,6 +1292,35 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }, logical(1))]
             dropped_methods <- character(0)
 
+            # One method that cannot run must not stop the others.
+            too_small <- private$.outsideCaseLimits(method, nrow(data), ncol(data))
+            if (length(too_small) > 0L) {
+                if (method_category == "multivariate")
+                    jmvcore::reject(
+                        .fmt(
+                            .("The selected method cannot be computed with {n} complete cases and {p} variables. Number of complete cases needed: {needs}. Select fewer variables, provide more observations, or choose a univariate method."),
+                            n = nrow(data), p = ncol(data), needs = paste(too_small, collapse = "; ")),
+                        code = "case_limits")
+                method <- setdiff(method, names(too_small))
+                dropped_methods <- c(dropped_methods, names(too_small))
+                private$.accumulateMessage(.fmt(
+                    .("<strong>Methods omitted (number of cases):</strong> some methods cannot be computed with {n} complete cases and {p} variables and were omitted from this run. Number of complete cases they need: {needs}."),
+                    n = nrow(data), p = ncol(data), needs = paste(too_small, collapse = "; ")))
+            }
+            # MASS::cov.mcd() refuses a column whose quartiles coincide.
+            if ("mcd" %in% method && length(iqr_zero_vars) > 0L) {
+                zero_text <- .fmt(
+                    .("Minimum covariance determinant (MCD) cannot be computed because the first and third quartiles coincide in: {vars}."),
+                    vars = paste(iqr_zero_vars, collapse = ", "))
+                if (method_category == "multivariate")
+                    jmvcore::reject(
+                        paste(chartr("{}", "()", zero_text), .("Remove these variables or choose Mahalanobis distance.")),
+                        code = "zero_iqr_scale")
+                method <- setdiff(method, "mcd")
+                dropped_methods <- c(dropped_methods, "mcd")
+                private$.accumulateMessage(paste(htmltools::htmlEscape(zero_text), .("MCD was omitted from this run.")))
+            }
+
             if ("optics" %in% method && nrow(data) <= 2L * ncol(data)) {
                 method <- setdiff(method, "optics")
                 dropped_methods <- c(dropped_methods, "optics")
@@ -1376,6 +1405,25 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     vars = htmltools::htmlEscape(paste(half_tied_vars, collapse = ", "))))
             }
             list(method = method, dropped = dropped_methods)
+        },
+
+        # The multivariate methods that cannot run on n cases and p variables, named by method,
+        # each with the number of cases it needs. MASS::cov.mcd() is called with 75 percent of the
+        # rows and needs p + 1 of them. ICS tests normality with moments::agostino.test(), which
+        # accepts 8 to 46340 values. OPTICS has its own message in .dropDegenerateMethods().
+        .outsideCaseLimits = function(method, n, p) {
+            lowest <- c(mahalanobis = p + 1, mahalanobis_robust = p + 1,
+                        mcd = ceiling((p + 1) / 0.75), lof = p, ics = max(8, p + 1))
+            highest <- c(ics = 46340)
+            labels <- private$.methodLabels()
+            out <- character(0)
+            for (m in intersect(method, names(lowest))) {
+                if (n < lowest[[m]])
+                    out[[m]] <- .fmt(.("{method} at least {min}"), method = labels[[m]], min = lowest[[m]])
+                else if (m %in% names(highest) && n > highest[[m]])
+                    out[[m]] <- .fmt(.("{method} at most {max}"), method = labels[[m]], max = highest[[m]])
+            }
+            out
         },
 
         # Sample-size and rank limits of the methods that use a covariance matrix.

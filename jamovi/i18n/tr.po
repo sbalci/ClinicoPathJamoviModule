@@ -257007,3 +257007,24 @@ msgstr "Her kategoride beklenen oran (virgülle ayrılmış, toplamı 1)"
 
 msgid "Missing values always excluded"
 msgstr "Eksik değerler her zaman dışlanır"
+
+msgid "The selected method cannot be computed with {n} complete cases and {p} variables. Number of complete cases needed: {needs}. Select fewer variables, provide more observations, or choose a univariate method."
+msgstr "Seçilen yöntem {n} eksiksiz vaka ve {p} değişkenle hesaplanamaz. Gereken eksiksiz vaka sayısı: {needs}. Daha az değişken seçin, daha fazla gözlem sağlayın veya tek değişkenli bir yöntem seçin."
+
+msgid "<strong>Methods omitted (number of cases):</strong> some methods cannot be computed with {n} complete cases and {p} variables and were omitted from this run. Number of complete cases they need: {needs}."
+msgstr "<strong>Atlanan yöntemler (vaka sayısı):</strong> bazı yöntemler {n} eksiksiz vaka ve {p} değişkenle hesaplanamadığından bu çalıştırmada atlandı. Gereken eksiksiz vaka sayısı: {needs}."
+
+msgid "Minimum covariance determinant (MCD) cannot be computed because the first and third quartiles coincide in: {vars}."
+msgstr "Minimum kovaryans determinantı (MCD) hesaplanamıyor, çünkü şu değişkenlerde birinci ve üçüncü çeyreklikler çakışıyor: {vars}."
+
+msgid "Remove these variables or choose Mahalanobis distance."
+msgstr "Bu değişkenleri çıkarın veya Mahalanobis uzaklığını seçin."
+
+msgid "MCD was omitted from this run."
+msgstr "MCD bu çalıştırmada atlandı."
+
+msgid "{method} at least {min}"
+msgstr "{method} en az {min}"
+
+msgid "{method} at most {max}"
+msgstr "{method} en fazla {max}"
