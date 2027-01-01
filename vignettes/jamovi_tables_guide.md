@@ -844,24 +844,39 @@ tryCatch({
   type: text
 ```
 
-#### Formatted Text Content
-Text columns can contain formatted statistical results:
+#### Estimates with an Interval: Number Columns, Not One Text Cell
+
+A cell such as `"1.45 (1.10-1.92, p=0.009)"` cannot be sorted, ignores the user's number format and is hard to
+export. Give the ratio, each limit and the p-value a column of its own (review guide, section 32):
+
+```yaml
+- name: hr
+  title: "HR"
+  type: number
+- name: lower
+  title: "Lower"
+  superTitle: "95% Confidence Interval"
+  type: number
+- name: upper
+  title: "Upper"
+  superTitle: "95% Confidence Interval"
+  type: number
+- name: p
+  title: "p"
+  type: number
+  format: zto,pvalue
+- name: HR_text               # optional: the publication style, for copying
+  title: "HR (95% CI, p)"
+  type: text
+  visible: (combinedText)     # a checkbox, off by default
+```
 
 ```r
-# Example: Formatted hazard ratios
-hr_text <- sprintf("%.2f (%.2f-%.2f)", 
-                   hazard_ratio, 
-                   ci_lower, 
-                   ci_upper)
-
-coxTable$addRow(
-    rowKey = i,
-    values = list(
-        variable = variable_name,
-        hazard_ratio_formatted = hr_text,
-        p_value = p_val
-    )
-)
+coxTable$addRow(rowKey = i, values = list(
+    hr = fit$hr[i], lower = fit$lower[i], upper = fit$upper[i], p = fit$p[i],   # unrounded
+    HR_text = text[i]))
+coxTable$setRow(rowKey = reference, values = list(hr = "", lower = "", upper = "", p = ""))  # "" is blank, NA prints NaN
+coxTable$addFootnote(rowKey = reference, col = "hr", note = .("Reference level"))
 ```
 
 ### Numeric Columns
@@ -2209,33 +2224,9 @@ validate_analysis_data <- function(data, options) {
 ### Clinical Research Standards
 
 #### 7. Statistical Reporting Standards
-```r
-# Follow clinical research reporting standards
-format_clinical_results <- function(estimate, ci_lower, ci_upper, p_value) {
-    
-    # Format estimate with confidence interval
-    if (!is.na(estimate) && !is.na(ci_lower) && !is.na(ci_upper)) {
-        estimate_text <- sprintf("%.2f (%.2f to %.2f)", estimate, ci_lower, ci_upper)
-    } else {
-        estimate_text <- ifelse(is.na(estimate), "NR", sprintf("%.2f", estimate))
-    }
-    
-    # Format p-value according to statistical guidelines
-    if (!is.na(p_value)) {
-        if (p_value < 0.001) {
-            p_text <- "< 0.001"
-        } else if (p_value >= 0.001 && p_value < 0.01) {
-            p_text <- sprintf("%.3f", p_value)
-        } else {
-            p_text <- sprintf("%.2f", p_value)
-        }
-    } else {
-        p_text <- "NR"
-    }
-    
-    return(list(estimate = estimate_text, p_value = p_text))
-}
-```
+
+Do not format estimates or p-values in R for a table. Pass unrounded numbers to `number` columns and let jamovi apply
+the user's settings (`format: zto,pvalue` for p). A sentence may quote a rounded figure; a cell may not.
 
 #### 8. Comprehensive Documentation
 ```r

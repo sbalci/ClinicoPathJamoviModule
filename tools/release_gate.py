@@ -2806,6 +2806,13 @@ def check_inert_formats():
             m = _FMT_LINE.match(line)
             if m and re.search(r'(?:^|,)\s*(?:dp|sf|pc):\d', m.group(1)):
                 hits.append((_shipped(name), '%s:%d %s' % (name, i, m.group(1).strip())))
+    for p in sorted(glob.glob('R/*.R')):   # a format handed to addColumn() from R never met the yaml scan (2027-01-01)
+        base = os.path.basename(p)
+        if base.endswith('.h.R'):
+            continue
+        for i, line in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
+            if re.search(r'["\'](?:[\w:]+,)*(?:dp|sf):\d+["\']', line.split('#')[0]):
+                hits.append((_file_shipped(base), '%s:%d' % (base, i)))
     _report('inert_formats', 'column formats jamovi ignores (dp:N, sf:N)', hits,
             'columns ask for decimals with dp:/sf:, which jamovi ignores; remove the token (section 21)', fail=True)
 
@@ -3212,6 +3219,70 @@ def _html_items(node, out):
     return out
 
 
+def check_undeclared_columns():
+    """`columns: []` filled by addColumn() in .run() gives the table no columns until the run ends, and R users get
+    column1, column2 ([MEDIUM], nine tables in six jsurvival analyses, 2027-01-01). Declare the columns in the
+    .r.yaml; when the options decide them, add them in .init()."""
+    hits = []
+    for p, name, src in _b_sources():
+        tl = []
+        _tables((_safe_yaml('jamovi/%s.r.yaml' % name) or {}), tl)
+        empty = [t['name'] for t in tl if not t.get('columns')]
+        if not empty:
+            continue
+        body = {m: b for m, b, _ in _bodies(src)}
+        init = '\n'.join(body[m] for m in (_reach(body, '.init') if '.init' in body else ()) if m in body)
+        bad = [t for t in empty if not ('$addColumn(' in init and re.search(r'\b%s\b' % re.escape(t), init))]
+        if bad:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(bad))))
+    _report('undeclared_columns', 'tables that get their columns in .run()', hits,
+            'tables have no columns in the .r.yaml and none added in .init() (section 32)')
+
+
+_RATIO = r'(?:HR|OR|RR|IRR|AUC|SHR|RMST|hazard ratio|odds ratio|risk ratio)'
+_RATIO_TITLE = re.compile(r'\b%s\b.*(?:CI\b|variable|adjusted|stratified)|\(?95%% ?CI\)?$|^%s$' % (_RATIO, _RATIO), re.I)
+_RATIO_CELL = re.compile(r'sprintf\(\s*(?:\.\()?["\']%\.\d[fg]\s?[(\[]%\.\d[fg]\s?(?:-|,|to|\\u2013)\s?%\.\d[fg]')
+
+
+def check_combined_cells():
+    """"1.45 (1.10-1.92, p=0.009)" in one text cell cannot be sorted, rounded by the user's setting or exported
+    ([MEDIUM], the HR and OR tables of four jsurvival analyses). Estimate, limits and p are number columns; the
+    combined text may stay behind a checkbox (`visible: (option)` on the column)."""
+    hits = []
+    for p, name, src in _b_sources():
+        tl = []
+        _tables((_safe_yaml('jamovi/%s.r.yaml' % name) or {}), tl)
+        bad = ['%s.%s' % (t['name'], c.get('name')) for t in tl for c in t.get('columns') or []
+               if str((c or {}).get('type', '')).lower() == 'text' and not c.get('visible')
+               and (_RATIO_TITLE.search(str(c.get('title') or ''))
+                    or re.search(r'(?:^|_)(?:lower|upper|lcl|ucl)$', str(c.get('name')), re.I))]
+        for meth, body, _ in _bodies(src):
+            if any(_RATIO_CELL.search(call) for _, call in _calls(body, 'setRow|addRow|setCell')):
+                bad.append(meth)
+        if bad:
+            hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(bad))))
+    _report('combined_cells', 'estimate, interval and p-value in one text cell', hits,
+            'tables put an estimate and its interval into one text cell (section 32)')
+
+
+# "Median time: {median} (IQR: {q1} to {q3})", "Sensitivity: {value}": a label and its number, one line each.
+_LABEL_LINE = re.compile(r'\.\(\s*["\'][A-Z{][^"\'.;]{1,45}?: \{(?!method|desc|name|format|text|label)\w+\}[^"\'.]{0,45}["\']\s*\)')
+
+
+def check_number_lines():
+    """The main numbers of an analysis as text lines in an Html panel ([HIGH], timeinterval summary, oddsratio
+    diagnosticMetrics). check_html_number_lists reads <li> items and bold labels only; these were plain
+    "Label: {value}" strings joined with <br>. Four or more in one method are a table."""
+    hits = []
+    for p, name, src in _b_sources():
+        for meth, body, _ in _bodies(src):
+            n = len(_LABEL_LINE.findall(body))
+            if n >= 4 and '<br>' in body:
+                hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
+    _report('number_lines', 'main numbers as "label: value" text lines', hits,
+            'methods print four or more "label: number" lines in a panel; use a Table (section 32)')
+
+
 _HELP_PANEL = re.compile(r'explan|understand|about|guid|background|assumption|interpret|methodolog|glossar|clinical|caveat|limitation|educat|report ?sentence|copy', re.I)
 
 
@@ -3310,7 +3381,8 @@ if __name__ == '__main__':
                check_hidden_plots, check_raw_choices, check_divider_choices, check_label_repeats_control,
                check_zto_unbounded, check_html_number_lists, check_level_rows_in_run, check_warning_boxes,
                check_shared_option_titles, check_method_length,
-               check_always_panels, check_dead_controls, check_cell_lists, check_finished_tags):
+               check_always_panels, check_dead_controls, check_cell_lists, check_finished_tags,
+               check_undeclared_columns, check_combined_cells, check_number_lines):
         try:
             fn()
         except Exception as e:
