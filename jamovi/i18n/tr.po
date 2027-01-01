@@ -30405,7 +30405,7 @@ msgstr ""
 #: survivalfeaturerank/results/rankingTable.columns.title
 #: weightedlogrank/results/weightedTestsTable.columns.title
 msgid "Adjusted p"
-msgstr ""
+msgstr "Düzeltilmiş p"
 
 #: R/crosstable.b.R
 msgid ""
@@ -82272,7 +82272,7 @@ msgstr ""
 #: haralicktexture/results/distributionplot.title
 #: jviolin/options.menuSubgroup
 msgid "Distribution Plots"
-msgstr ""
+msgstr "Dağılım Grafikleri"
 
 #: distributionfit/ui[1][0].label
 msgid "Distribution Selection"
@@ -95714,7 +95714,7 @@ msgstr "Dolgu Değişkeni (GG Alluvial)"
 #: jjridges/options/fill_var.title
 #: jjridges/ui[0][2].label
 msgid "Fill Variable (Optional)"
-msgstr ""
+msgstr "Dolgu Değişkeni (İsteğe Bağlı)"
 
 #: R/alluvial.b.R
 msgid "Fill Variable Not Found"
@@ -147648,7 +147648,7 @@ msgstr ""
 
 #: jwaffle/ui[1][0][0]/rows.label
 msgid "Number of rows"
-msgstr ""
+msgstr "Satır sayısı"
 
 #: R/jwaffle.b.R
 msgid "Number of rows must be a positive integer between 1 and 50."
@@ -183677,7 +183677,7 @@ msgstr ""
 
 #: gtsummary/options/percentType/row.title
 msgid "Row percent"
-msgstr ""
+msgstr "Satır yüzdesi"
 
 #: enhancedtwowayfrequency/results/rowPercentMatrix.title
 msgid "Row Percentage Matrix"
@@ -244005,7 +244005,7 @@ msgstr ""
 
 #: R/raincloud.b.R
 msgid "Wilcoxon rank-sum test"
-msgstr ""
+msgstr "Wilcoxon sıra toplamı testi"
 
 #: R/raincloud.b.R
 msgid "Wilcoxon rank-sum test ({mode})."
@@ -247306,6 +247306,9 @@ msgstr ""
 #: contTables/results/chiSq.title
 msgid "χ² Tests"
 msgstr ""
+
+msgid "blank"
+msgstr "boş"
 
 #~ msgid ""
 #~ "%.0f%% confidence interval via the irr::kappa2 fallback (approximate, built "
@@ -257028,3 +257031,678 @@ msgstr "{method} en az {min}"
 
 msgid "{method} at most {max}"
 msgstr "{method} en fazla {max}"
+
+msgid "Fisher's exact test could not be computed; the notes and notices give the reason."
+msgstr "Fisher kesin testi hesaplanamadı; nedeni notlarda ve bildirimlerde yazılıdır."
+
+msgid "No case in this analysis was rated with this category."
+msgstr "Bu analizde hiçbir olgu bu kategoriyle değerlendirilmedi."
+
+msgid "No event of this type falls inside a patient's timeline."
+msgstr "Bu türden hiçbir olay bir hastanın zaman çizelgesinin içinde yer almıyor."
+
+msgid "No patient in the analysis has this category as best response."
+msgstr "Analizdeki hiçbir hastanın en iyi yanıtı bu kategoride değil."
+
+msgid "Not calculated; the notices give the reason."
+msgstr "Hesaplanmadı; nedeni bildirimlerde yazılıdır."
+
+msgid "Not computed: no evaluable patient has the times that person-time needs."
+msgstr "Hesaplanmadı: değerlendirilebilir hiçbir hastada kişi-zamanı için gereken zaman bilgisi yok."
+
+msgid "Not estimated: a measurement with the same value in every paired case has no correlation."
+msgstr "Tahmin edilmedi: eşleştirilen her olguda aynı değeri alan bir ölçümün korelasyonu yoktur."
+
+msgid "Not estimated: fewer levels of the covariate have studies than the variable defines."
+msgstr "Tahmin edilmedi: ortak değişkenin tanımlı düzeylerinin bazılarında çalışma yok."
+
+msgid "Not estimated: fewer than %d cases have both measurements."
+msgstr "Tahmin edilmedi: her iki ölçümün de bulunduğu olgu sayısı %d sayısının altında."
+
+msgid "Not estimated: no pair of regions has a computable correlation."
+msgstr "Tahmin edilmedi: hiçbir bölge çiftinin korelasyonu hesaplanamıyor."
+
+msgid "Not estimated: no patient in this group is evaluable for response."
+msgstr "Tahmin edilmedi: bu grupta yanıt açısından değerlendirilebilir hasta yok."
+
+msgid "Not estimated: no patient is evaluable for response."
+msgstr "Tahmin edilmedi: yanıt açısından değerlendirilebilir hasta yok."
+
+msgid "Not estimated: no responder has a known response onset."
+msgstr "Tahmin edilmedi: yanıt veren hiçbir hastanın yanıt başlangıcı bilinmiyor."
+
+msgid "Not estimated: no study in this model has this level of the covariate."
+msgstr "Tahmin edilmedi: bu modeldeki hiçbir çalışma ortak değişkenin bu düzeyinde değil."
+
+msgid "Not estimated: the observed ICC(3,1) is not available or does not lie between 0 and 1."
+msgstr "Tahmin edilmedi: gözlenen ICC(3,1) yok veya 0 ile 1 arasında değil."
+
+msgid "Not estimated: this meta-regression model was not run or could not be fitted."
+msgstr "Tahmin edilmedi: bu meta-regresyon modeli çalıştırılmadı veya uydurulamadı."
+
+msgid "Not tested: the test needs at least two different values of the characteristic, known for raters in at least two style groups."
+msgstr "Test edilmedi: test için özelliğin en az iki farklı değeri gerekir ve bu değerler en az iki stil grubundaki değerlendiriciler için bilinmelidir."
+
+msgid "Person-time metrics could not be computed (%s). The rows of the Person-Time Analysis table are left blank."
+msgstr "Kişi-zamanı metrikleri hesaplanamadı (%s). Kişi-Zamanı Analizi tablosunun satırları boş bırakıldı."
+
+msgid "The disease-control row is blank because every patient in the comparison had the same disease-control status, so Fisher's exact test has nothing to compare on that outcome."
+msgstr "Karşılaştırmadaki tüm hastaların hastalık kontrol durumu aynı olduğundan hastalık kontrol satırı boştur; Fisher kesin testinin bu sonuçta karşılaştıracağı fark bulunmaz."
+
+msgid "The objective-response row is blank because every patient in the comparison had the same response status - all responders or none - so Fisher's exact test has nothing to compare on that outcome."
+msgstr "Karşılaştırmadaki tüm hastaların yanıt durumu aynı (tümü yanıt veren veya hiçbiri) olduğundan objektif yanıt satırı boştur; Fisher kesin testinin bu sonuçta karşılaştıracağı fark bulunmaz."
+
+msgid "This is the reference level of the fitted model, so it has no coefficient."
+msgstr "Bu, uydurulan modelin referans düzeyidir; bu nedenle katsayısı yoktur."
+
+msgid "This milestone has no usable time for any patient in the analysis."
+msgstr "Bu kilometre taşı için analizdeki hiçbir hastada kullanılabilir bir zaman yok."
+
+msgid "No case has this category as its consensus rating."
+msgstr "Hiçbir olgunun uzlaşı değerlendirmesi bu kategori değil."
+
+msgid "No case has this category as its single most frequent rating."
+msgstr "Hiçbir olguda en sık verilen tek kategori bu değil."
+
+msgid "No rater used this category in the analyzed cases."
+msgstr "Analiz edilen olgularda hiçbir değerlendirici bu kategoriyi kullanmadı."
+
+msgid "No usable cutoff was found for this row."
+msgstr "Bu satır için kullanılabilir bir kesim noktası bulunamadı."
+
+msgid "Not computed: every rating is in this category or a higher one, so there is nothing to compare at this boundary."
+msgstr "Hesaplanmadı: tüm değerlendirmeler bu kategoride veya daha yüksek bir kategoride olduğundan bu sınırda karşılaştırılacak bir şey yok."
+
+msgid "Not computed: the model was fitted without the institution variance."
+msgstr "Hesaplanmadı: model, kurum varyansı olmadan kuruldu."
+
+msgid "Not computed: the penalized model retained no terms to refit."
+msgstr "Hesaplanmadı: cezalandırılmış model, yeniden uyarlanacak hiçbir terim tutmadı."
+
+msgid "Not computed: this subgroup has fewer than {n} cases rated by at least two raters."
+msgstr "Hesaplanmadı: bu alt grupta en az iki değerlendiricinin değerlendirdiği olgu sayısı {n} değerinden az."
+
+msgid "Not computed: this subgroup has fewer than {n} complete cases."
+msgstr "Hesaplanmadı: bu alt grupta eksiksiz olgu sayısı {n} değerinden az."
+
+msgid "The unpenalized refit on all candidate variables could not be fitted (%s), so its row is blank."
+msgstr "Tüm aday değişkenler üzerindeki cezalandırılmamış yeniden uyarlama uyarlanamadı (%s), bu nedenle satırı boş bırakıldı."
+
+msgid "The unpenalized refit on the retained terms could not be fitted (%s), so its row is blank."
+msgstr "Modelde tutulan terimler üzerindeki cezalandırılmamış yeniden uyarlama uyarlanamadı (%s), bu nedenle satırı boş bırakıldı."
+
+msgid "These pairs have no estimate because they had fewer than 10 jointly rated cases ({pairs})."
+msgstr "Birlikte değerlendirilen olgu sayısı 10'dan az olduğundan bu çiftler için tahmin verilmez ({pairs})."
+
+msgid "`Cross Table - ${group} (styled)`"
+msgstr "`Çapraz Tablo - ${group} (biçimlendirilmiş)`"
+
+msgid "Choose the descriptive format. Standard medical format (t1) shows mean (SD), or median (Q1, Q3) when requested; Publication-ready descriptives (t2) shows median (Q1, Q3); Comprehensive descriptive table (t3) shows mean (SD) and range. Simple frequency tables (t4) tabulate categorical variables with at most 20 recorded categories and skip numeric measurements. Set numeric category codes to Nominal or Ordinal first. In t4 a factor level without observations is listed with a count of 0; dichotomous t2 labels name the counted level."
+msgstr "Tanımlayıcı biçimi seçin. Standart tıbbi biçim (t1), ortalama (SS) veya istendiğinde medyan (Q1, Q3) gösterir; Yayına hazır tanımlayıcılar (t2) medyan (Q1, Q3) gösterir; Kapsamlı tanımlayıcı tablo (t3) ortalama (SS) ve aralık gösterir. Basit frekans tabloları (t4), en fazla 20 kayıtlı kategoriye sahip kategorik değişkenleri tablolar ve sayısal ölçümleri atlar. Sayısal kategori kodlarını önce Nominal veya Ordinal olarak ayarlayın. t4'te gözlemi olmayan bir faktör düzeyi 0 sayısıyla listelenir; iki düzeyli t2 etiketleri sayılan düzeyi adlandırır."
+
+msgid "Every value of this variable is missing."
+msgstr "Bu değişkenin tüm değerleri eksik."
+
+msgid "Frequency Tables (styled)"
+msgstr "Frekans Tabloları (biçimlendirilmiş)"
+
+msgid "No category was recorded for this variable."
+msgstr "Bu değişken için hiçbir kategori kaydedilmemiş."
+
+msgid "Simple frequency tables (janitor): counts and percentages for categorical, ordinal, text and logical variables with at most 20 recorded categories. A category without observations is listed with a count of 0. Numeric measurements are skipped; convert numeric category codes to factors explicitly. Percent uses all cases; Valid Percent uses recorded cases."
+msgstr "Basit frekans tabloları (janitor): en fazla 20 kayıtlı kategoriye sahip kategorik, sıralı, metin ve mantıksal değişkenler için sayımlar ve yüzdeler. Gözlemi olmayan bir kategori 0 sayısıyla listelenir. Sayısal ölçümler atlanır; sayısal kategori kodlarını açıkça faktöre dönüştürün. Yüzde tüm vakaları; Geçerli Yüzde kayıtlı vakaları kullanır."
+
+msgid "The row or the column category of this cell has no observations."
+msgstr "Bu hücrenin satır veya sütun kategorisinde gözlem yok."
+
+msgid "This method was left out of the run; a notice above the results says why."
+msgstr "Bu yöntem çalıştırmaya alınmadı; nedeni sonuçların üstündeki iletide yazıyor."
+
+msgid "This variable is not numeric."
+msgstr "Bu değişken sayısal değil."
+
+msgid "Tied values, or a boundary outside the data, left fewer categories than expected."
+msgstr "Eşit değerler veya verinin dışında kalan bir sınır nedeniyle beklenenden az kategori oluştu."
+
+msgid "Only one panel has observations, so there is no stratified test."
+msgstr "Yalnızca bir panelde gözlem var, bu nedenle tabakalı test yok."
+
+msgid "Only this group has usable values, so its trend is the overall correlation above."
+msgstr "Yalnızca bu grupta kullanılabilir değer var, bu nedenle eğilimi yukarıdaki genel korelasyondur."
+
+msgid "This test has no result; a message above the results says why."
+msgstr "Bu testin sonucu yok; nedeni sonuçların üstündeki iletide yazıyor."
+
+msgid "Low expected counts in %s × %s table (smallest expected count %s; Cochran, 1954). The chi-square approximation is unreliable here, and the NEJM, Lancet and Quartile summary styles always apply an uncorrected Pearson chi-square and never switch to an exact test, so this variable's p-value should not be relied on. Choose the Publication-ready style, which switches to Fisher's exact test automatically, or the Comprehensive comparison or Clinical summary style with Fisher's exact test selected."
+msgstr "%s × %s tablosunda düşük beklenen sayılar (en küçük beklenen sayı %s; Cochran, 1954). Ki-kare yaklaşımı burada güvenilir değildir; NEJM, Lancet ve Çeyreklik özeti stilleri her zaman düzeltilmemiş Pearson ki-kare testi uygular ve hiçbir zaman kesin teste geçmez, bu yüzden bu değişkenin p-değerine güvenilmemelidir. Otomatik olarak Fisher kesin testine geçen Yayına hazır stilini ya da Fisher kesin testi seçili olarak Kapsamlı karşılaştırma veya Klinik özet stilini seçin."
+
+msgid "Quartile summary"
+msgstr "Çeyreklik özeti"
+
+msgid "Q1 / median / Q3"
+msgstr "Q1 / medyan / Q3"
+
+msgid "N (%)"
+msgstr "N (%)"
+
+msgid "The variable has no recorded value in this group."
+msgstr "Değişkenin bu grupta kayıtlı değeri yok."
+
+msgid "The standard deviation cannot be computed from these values."
+msgstr "Standart sapma bu değerlerden hesaplanamıyor."
+
+msgid "Fisher's exact test, estimated by Monte Carlo simulation with 10,000 draws (random seed {seed})"
+msgstr "10 000 çekimli Monte Carlo simülasyonuyla tahmin edilen Fisher kesin testi (rastgele tohum {seed})"
+
+msgid "Numeric variables that take fewer than 5 distinct whole-number values, counting missing as one of them, are summarized as categories rather than as measurements."
+msgstr "Eksik değer de bir değer sayılmak üzere 5'ten az farklı tam sayı değeri alan sayısal değişkenler, ölçüm olarak değil kategori olarak özetlenir."
+
+msgid "One-way ANOVA assumes equal variances in the groups; a warning is shown when the standard deviation of one group is more than twice that of another or one group has no spread."
+msgstr "Tek yönlü ANOVA gruplarda varyansların eşit olduğunu varsayar; bir grubun standart sapması başka bir grubunkinin iki katını aştığında veya bir grupta yayılım olmadığında uyarı gösterilir."
+
+msgid "The Clinical summary style prints every continuous variable to one decimal, which is too coarse for {variables}: their summaries can read 0.0. The Comprehensive comparison, Publication-ready, NEJM, Lancet and Quartile summary styles choose the decimals of each variable."
+msgstr "Klinik özet stili her sürekli değişkeni tek ondalıkla yazdırır; bu {variables} için fazla kabadır: özetleri 0.0 olarak görünebilir. Kapsamlı karşılaştırma, Yayına hazır, NEJM, Lancet ve Çeyreklik özeti stilleri her değişkenin ondalık sayısını kendisi seçer."
+
+msgid "Choose table style from Options (Publication-ready by default; Comprehensive comparison, Clinical summary, NEJM, Lancet and Quartile summary are also available)."
+msgstr "Tablo stilini Seçenekler'den seçin (varsayılan Yayına hazır; Kapsamlı karşılaştırma, Klinik özet, NEJM, Lancet ve Çeyreklik özeti de kullanılabilir)."
+
+msgid "NEJM, Lancet and Quartile summary: Quartiles, proportions and the test statistic."
+msgstr "NEJM, Lancet ve Çeyreklik özeti: Çeyreklikler, oranlar ve test istatistiği."
+
+msgid "These variables are stored as numbers but take 6 or fewer distinct values, so they are most likely category codes such as grade 1, 2, 3: %s. The styles handle them differently: the Publication-ready style tabulates them and uses a chi-square or Fisher's exact test; the Clinical summary style does so only below 5 distinct values, counting missing as one, so a four-value score with missing data is continuous there; the Comprehensive comparison, NEJM, Lancet and Quartile summary styles treat them as continuous (ANOVA or Kruskal-Wallis). Their p-value can therefore change with the style alone. To get the same handling in every style, set their measure type to Nominal or Ordinal in the data. If they really are measurements, choose the Comprehensive comparison, NEJM, Lancet or Quartile summary style: the Publication-ready and Clinical summary styles tabulate them as categories even when their measure type is Continuous."
+msgstr "Bu değişkenler sayı olarak saklanıyor ancak 6 veya daha az farklı değer alıyor, bu yüzden büyük olasılıkla derece 1, 2, 3 gibi kategori kodlarıdır: %s. Stiller bunları farklı ele alır: Yayına hazır stili onları tablolar ve ki-kare veya Fisher kesin testi kullanır; Klinik özet stili bunu yalnızca eksik değeri de bir değer sayarak 5'ten az farklı değerde yapar, bu yüzden eksik verisi olan dört değerli bir skor orada sürekli kabul edilir; Kapsamlı karşılaştırma, NEJM, Lancet ve Çeyreklik özeti stilleri onları sürekli kabul eder (ANOVA veya Kruskal-Wallis). Bu nedenle p-değerleri yalnızca stil değiştirilerek değişebilir. Her stilde aynı işlemi elde etmek için veride ölçüm türlerini Nominal veya Ordinal olarak ayarlayın. Gerçekten ölçümse Kapsamlı karşılaştırma, NEJM, Lancet veya Çeyreklik özeti stilini seçin: Yayına hazır ve Klinik özet stilleri, ölçüm türleri Sürekli olsa bile onları kategori olarak tablolar."
+
+msgid "Quartiles (Q1, Q3) in the Publication-ready style use Hyndman-Fan quantile type 2 (SAS default), which can differ slightly at small n from R's default type 7 used by the Comprehensive comparison and Clinical summary styles or type 8 used by NEJM, Lancet and Quartile summary (Hyndman & Fan, 1996)."
+msgstr "Yayına hazır stilinde çeyrekler (Q1, Q3) Hyndman-Fan kantil tip 2'yi (SAS varsayılanı) kullanır; bu, küçük n'de Kapsamlı karşılaştırma ve Klinik özet stillerinin kullandığı R varsayılanı tip 7'den veya NEJM, Lancet ve Çeyreklik özeti stillerinin kullandığı tip 8'den biraz farklı olabilir (Hyndman & Fan, 1996)."
+
+msgid "Quartiles (Q1, Q3) in the %s style use Hyndman-Fan quantile type 7 (R default; Hyndman & Fan, 1996), which can differ slightly at small n from type 2 in the Publication-ready style or type 8 in NEJM, Lancet and Quartile summary."
+msgstr "%s stilinde çeyrekler (Q1, Q3) Hyndman-Fan kantil tip 7'yi (R varsayılanı; Hyndman & Fan, 1996) kullanır; bu, küçük n'de Yayına hazır stilindeki tip 2'den veya NEJM, Lancet ve Çeyreklik özeti stillerindeki tip 8'den biraz farklı olabilir."
+
+msgid "Quartiles in the NEJM, Lancet and Quartile summary styles use Hyndman-Fan quantile type 8 (Hyndman & Fan, 1996), which can differ slightly at small n from type 2 in the Publication-ready style or type 7 in the Comprehensive comparison and Clinical summary styles."
+msgstr "NEJM, Lancet ve Çeyreklik özeti stillerinde çeyrekler Hyndman-Fan kantil tip 8'i (Hyndman & Fan, 1996) kullanır; bu, küçük n'de Yayına hazır stilindeki tip 2'den veya Kapsamlı karşılaştırma ve Klinik özet stillerindeki tip 7'den biraz farklı olabilir."
+
+msgid "Categories show the count and its percentage of the recorded values in the group."
+msgstr "Kategoriler, sayıyı ve bunun gruptaki kayıtlı değerler içindeki yüzdesini gösterir."
+
+msgid "{label} is the number of missing values."
+msgstr "{label}, eksik değerlerin sayısıdır."
+
+msgid "N is the number of recorded values of the variable in all groups."
+msgstr "N, değişkenin tüm gruplardaki kayıtlı değerlerinin sayısıdır."
+
+msgid "Categories show the count, the number of recorded values in the group, and the percentage."
+msgstr "Kategoriler, sayıyı, gruptaki kayıtlı değerlerin sayısını ve yüzdeyi gösterir."
+
+msgid "The last column holds the p-values adjusted across all variables of the table by the {method} method."
+msgstr "Son sütun, tablodaki tüm değişkenler için {method} yöntemiyle düzeltilmiş p-değerlerini verir."
+
+msgid "The F statistic of a continuous variable is a one-way analysis of variance on the ranks. It approximates the Wilcoxon rank-sum test for two groups and the Kruskal-Wallis test for three or more; its p-value can differ slightly from the exact form of those tests. Categorical variables are tested with Pearson's chi-square test without continuity correction."
+msgstr "Sürekli bir değişkenin F istatistiği, sıralar üzerinde yapılan tek yönlü varyans analizidir. İki grup için Wilcoxon sıra toplamı testine, üç veya daha fazla grup için Kruskal-Wallis testine yaklaşır; p değeri bu testlerin tam biçiminden biraz farklı olabilir. Kategorik değişkenler süreklilik düzeltmesi olmaksızın Pearson ki-kare testi ile sınanır."
+
+msgid "A variable with two categories is shown by its second category only."
+msgstr "İki kategorili bir değişken yalnızca ikinci kategorisiyle gösterilir."
+
+msgid "Wilcoxon rank-sum test, F approximation"
+msgstr "Wilcoxon sıra toplamı testi, F yaklaşımı"
+
+msgid "Kruskal-Wallis test, F approximation"
+msgstr "Kruskal-Wallis testi, F yaklaşımı"
+
+msgid "the Wilcoxon rank-sum test, through the F approximation the NEJM, Lancet and Quartile summary styles use"
+msgstr "NEJM, Lancet ve Çeyreklik özeti stillerinin kullandığı F yaklaşımı üzerinden Wilcoxon sıra toplamı testi"
+
+msgid "the Kruskal-Wallis test, through the F approximation the NEJM, Lancet and Quartile summary styles use"
+msgstr "NEJM, Lancet ve Çeyreklik özeti stillerinin kullandığı F yaklaşımı üzerinden Kruskal-Wallis testi"
+
+msgid "Generate publication-ready cross tables comparing continuous and categorical variables across groups in six styles (Comprehensive comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Quartile summary) with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized mean differences, plain-language summaries, and data-quality warnings. The result is a jamovi table; a styled version of the same table can be added below it. Runs unweighted per row assuming independent observations (dataset weights are not applied; clustered multi-core or repeated-measure data require patient-level aggregation or mixed-effects models)."
+msgstr "Sürekli ve kategorik değişkenleri gruplar arasında karşılaştıran yayına hazır çapraz tabloları altı stilde (Kapsamlı karşılaştırma, Klinik özet, Yayına hazır, NEJM, Lancet ve Çeyreklik özeti) oluşturur: stile uygun hipotez testleri (ki-kare, Fisher kesin, ANOVA, Kruskal-Wallis, Wilcoxon sıra toplamı ve sıra tabanlı F), Yayına hazır stilinde isteğe bağlı çoklu test düzeltmesi (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), ağırlıksız iki grup standartlaştırılmış ortalama farkları, düz dilde özetler ve veri kalitesi uyarıları. Sonuç bir jamovi tablosudur; aynı tablonun biçimlendirilmiş hali altına eklenebilir. Bağımsız gözlemler varsayılarak satır başına ağırlıksız çalışır (veri kümesi ağırlıkları uygulanmaz; kümelenmiş çok örnekli veya tekrarlı ölçüm verileri hasta düzeyinde birleştirme ya da karma etkiler modelleri gerektirir)."
+
+msgid "Layout of the table. Comprehensive comparison, Clinical summary and Publication-ready apply the test and statistic settings below. NEJM, Lancet and Quartile summary use their own built-in tests and hold the same values: quartiles for continuous variables, proportions for categorical ones, and the test statistic. They differ in the look of the styled table only. P-value adjustment is available with Publication-ready only."
+msgstr "Tablonun düzeni. Kapsamlı karşılaştırma, Klinik özet ve Yayına hazır stilleri aşağıdaki test ve istatistik ayarlarını uygular. NEJM, Lancet ve Çeyreklik özeti kendi yerleşik testlerini kullanır ve aynı değerleri içerir: sürekli değişkenler için çeyreklikler, kategorik değişkenler için oranlar ve test istatistiği. Yalnızca biçimlendirilmiş tablonun görünümünde ayrılırlar. P-değeri düzeltmesi yalnızca Yayına hazır stilinde kullanılabilir."
+
+msgid "Method for adjusting p-values for multiple comparisons across variables. Only available with the Publication-ready table style, which then shows the adjusted values in a column of their own."
+msgstr "Değişkenler arasındaki çoklu karşılaştırmalar için p-değerlerini düzeltme yöntemi. Yalnızca Yayına hazır tablo stiliyle kullanılabilir; düzeltilmiş değerler ayrı bir sütunda gösterilir."
+
+msgid "Styled table"
+msgstr "Biçimlendirilmiş tablo"
+
+msgid "Add the styled version of the table below the jamovi table, in the layout of the chosen style. It holds the same values with a fixed number format."
+msgstr "Tablonun seçilen stilin düzeninde biçimlendirilmiş halini jamovi tablosunun altına ekler. Aynı değerleri sabit bir sayı biçimiyle içerir."
+
+msgid "`Cross Table - ${group} (Comprehensive comparison)`"
+msgstr "`Çapraz Tablo - ${group} (Kapsamlı karşılaştırma)`"
+
+msgid "`Cross Table - ${group} (Comprehensive comparison, styled)`"
+msgstr "`Çapraz Tablo - ${group} (Kapsamlı karşılaştırma, biçimlendirilmiş)`"
+
+msgid "`Cross Table - ${group} (Clinical summary)`"
+msgstr "`Çapraz Tablo - ${group} (Klinik özet)`"
+
+msgid "`Cross Table - ${group} (Clinical summary, styled)`"
+msgstr "`Çapraz Tablo - ${group} (Klinik özet, biçimlendirilmiş)`"
+
+msgid "`Cross Table - ${group} (Publication-ready)`"
+msgstr "`Çapraz Tablo - ${group} (Yayına hazır)`"
+
+msgid "q"
+msgstr "q"
+
+msgid "`Cross Table - ${group} (Publication-ready, styled)`"
+msgstr "`Çapraz Tablo - ${group} (Yayına hazır, biçimlendirilmiş)`"
+
+msgid "Number of cases"
+msgstr "Olgu sayısı"
+
+msgid "Invalid table style selected. Choose t1 (Standard medical format), t2 (Publication-ready descriptives), t3 (Comprehensive descriptive table), or t4 (Simple frequency tables)."
+msgstr "Geçersiz tablo stili seçildi. t1 (Standart tıbbi biçim), t2 (Yayına hazır tanımlayıcılar), t3 (Kapsamlı tanımlayıcı tablo) veya t4 (Basit frekans tabloları) seçin."
+
+msgid "Missing counts the cases without a recorded value, as a number and as a percentage of all cases in the table."
+msgstr "Eksik, kayıtlı değeri olmayan olguları sayı ve tablodaki tüm olguların yüzdesi olarak verir."
+
+msgid "Continuous variables are shown as median (Q1, Q3) using R type-7 quartiles; categorical variables as N (percent of cases with a recorded value for that variable)."
+msgstr "Sürekli değişkenler R tip-7 çeyreklikleriyle medyan (Q1, Q3); kategorik değişkenler N (ilgili değişken için değeri kaydedilmiş olguların yüzdesi) olarak gösterilir."
+
+msgid "The label IQR in the printed table stands for Q1 and Q3."
+msgstr "Yazdırılan tablodaki IQR etiketi Q1 ve Q3 anlamına gelir."
+
+msgid "Continuous variables are shown as median (Q1, Q3) using type-2 quartiles; categorical variables as N (percent of cases with a recorded value for that variable)."
+msgstr "Sürekli değişkenler tip-2 çeyreklikleriyle medyan (Q1, Q3); kategorik değişkenler N (ilgili değişken için değeri kaydedilmiş olguların yüzdesi) olarak gösterilir."
+
+msgid "A yes/no variable is one row, which counts the category it names."
+msgstr "Evet/hayır türü bir değişken tek satırdır ve bu satır adını verdiği kategoriyi sayar."
+
+msgid "Continuous variables are shown as mean (SD) and range; categorical variables as N (percent of cases with a recorded value for that variable)."
+msgstr "Sürekli değişkenler ortalama (SS) ve aralık; kategorik değişkenler N (ilgili değişken için değeri kaydedilmiş olguların yüzdesi) olarak gösterilir."
+
+msgid "Simple frequency tables tabulate categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."
+msgstr "Basit frekans tabloları, en fazla 20 kayıtlı kategoriye sahip kategorik, sıralı, metin ve mantıksal değişkenleri tablolar. Sayısal ölçümler otomatik olarak kategorilere dönüştürülmez. Ölçümler için başka bir stil kullanın; sayısal kategori kodlarını jamovi'de Nominal veya Ordinal olarak ayarlayın ya da R'de factor() ile dönüştürün. Dışarıda bırakılan değişkenler eksik değer dışlamasına veya analiz özetine girmez."
+
+msgid "Standard medical format: continuous variables as mean (SD), or median (Q1, Q3) using R type-7 quartiles when requested; categorical variables as N (percent). Only the second level of a binary factor is displayed, with that level named."
+msgstr "Standart tıbbi biçim: sürekli değişkenler ortalama (SS) veya istendiğinde R tip-7 çeyreklikleriyle medyan (Q1, Q3) olarak; kategorik değişkenler N (yüzde) olarak gösterilir. İkili faktörün yalnızca ikinci düzeyi, o düzeyin adıyla birlikte görüntülenir."
+
+msgid "Publication-ready descriptives: continuous variables as median (Q1, Q3) using type-2 quartiles and adaptive precision; categorical variables as N (percent). A yes/no variable is one row, which names the counted level, such as TRUE, 1 or yes. The Standard medical format uses type-7 quartiles, so small-sample quartiles can differ slightly between the two styles."
+msgstr "Yayına hazır tanımlayıcılar: sürekli değişkenler tip-2 çeyreklikler ve uyarlanabilir hassasiyetle medyan (Q1, Q3) olarak; kategorik değişkenler N (yüzde) olarak. Evet/hayır türü bir değişken tek satırdır ve bu satır sayılan düzeyi adlandırır, örneğin TRUE, 1 veya yes. Standart tıbbi biçim tip-7 çeyreklikleri kullandığından küçük örneklemlerde çeyreklikler iki stil arasında biraz farklı olabilir."
+
+msgid "Comprehensive descriptive table: continuous variables as mean (SD) with the range; categorical variables as N (percent)."
+msgstr "Kapsamlı tanımlayıcı tablo: sürekli değişkenler aralıkla birlikte ortalama (SS) olarak; kategorik değişkenler N (yüzde) olarak gösterilir."
+
+msgid "These three styles give the number and percentage of missing values of each variable in columns of their own."
+msgstr "Bu üç stil, her değişkenin eksik değerlerinin sayısını ve yüzdesini ayrı sütunlarda verir."
+
+msgid "Simple frequency tables: counts and percentages for categorical, ordinal, text and logical variables with at most 20 recorded categories. A category without observations is listed with a count of 0. Numeric measurements are skipped; convert numeric category codes to factors explicitly. Percent uses all cases; Valid Percent uses recorded cases."
+msgstr "Basit frekans tabloları: en fazla 20 kayıtlı kategoriye sahip kategorik, sıralı, metin ve mantıksal değişkenler için sayımlar ve yüzdeler. Gözlemi olmayan bir kategori 0 sayısıyla listelenir. Sayısal ölçümler atlanır; sayısal kategori kodlarını açıkça faktöre dönüştürün. Yüzde tüm vakaları; Geçerli Yüzde kayıtlı vakaları kullanır."
+
+msgid "In the Publication-ready descriptives style, a row for TRUE with 0 (0%) means no recorded value was TRUE; it does not mean there were no observations. Check which category the row label names before interpreting a percentage."
+msgstr "Yayına hazır tanımlayıcılar stilinde TRUE satırında 0 (0%) görülmesi, kaydedilmiş hiçbir değerin TRUE olmadığı anlamına gelir; hiç gözlem olmadığı anlamına gelmez. Yüzdeyi yorumlamadan önce satır etiketinin hangi kategoriyi belirttiğini kontrol edin."
+
+msgid "Stored as numbers but with fewer than 10 distinct values: {variables}. This table style shows them as categories, with N (percent). If they are measurements, choose another table style."
+msgstr "Sayı olarak saklanan ancak 10'dan az farklı değer alan değişkenler: {variables}. Bu tablo stili onları N (yüzde) ile kategori olarak gösterir. Ölçümlerse başka bir tablo stili seçin."
+
+msgid "Stored as numbers but with fewer than 10 distinct values: {variables}. The table treats them as measurements. If the numbers are category codes, set the variables to Nominal or Ordinal in jamovi, or use factor() in R."
+msgstr "Sayı olarak saklanan ancak 10'dan az farklı değer alan değişkenler: {variables}. Tablo onları ölçüm olarak ele alır. Sayılar kategori kodlarıysa değişkenleri jamovi'de Nominal veya Ordinal olarak ayarlayın ya da R'de factor() kullanın."
+
+msgid "All values are below 0.000001 in size: {variables}. They can read as 0 in the table. Consider rescaling the units before summarizing."
+msgstr "Tüm değerleri büyüklükçe 0.000001'in altında olan değişkenler: {variables}. Tabloda 0 olarak görünebilirler. Özetlemeden önce birimleri yeniden ölçeklendirmeyi düşünün."
+
+msgid "Generate an overall-cohort descriptive Table One for clinicopathological research. Four output styles are available. Each fills a table; Styled table adds the journal-style version of the same table below it. This analysis does not stratify by group or compute p-values, confidence intervals or standardized mean differences. Each row is treated as one case; check for repeated records before interpreting counts as patients."
+msgstr "Klinikopatolojik araştırmalar için tüm kohortu özetleyen betimsel bir Tablo Bir oluşturur. Dört çıktı stili sunulur. Her biri bir tablo doldurur; Biçimlendirilmiş tablo, aynı tablonun dergi biçimindeki halini altına ekler. Bu analiz gruplara göre tabakalama yapmaz; p-değeri, güven aralığı veya standartlaştırılmış ortalama farkı hesaplamaz. Her satır bir olgu sayılır; sayıları hasta sayısı olarak yorumlamadan önce yinelenen kayıtları kontrol edin."
+
+msgid "Choose the descriptive format. Standard medical format (t1) shows mean (SD), or median (Q1, Q3) when requested; Publication-ready descriptives (t2) shows median (Q1, Q3); Comprehensive descriptive table (t3) shows mean (SD) and range. Simple frequency tables (t4) tabulate categorical variables with at most 20 recorded categories and skip numeric measurements. Set numeric category codes to Nominal or Ordinal first. Styled table adds the journal-style version of the chosen table. In t4 a factor level without observations is listed with a count of 0; dichotomous t2 labels name the counted level."
+msgstr "Tanımlayıcı biçimi seçin. Standart tıbbi biçim (t1), ortalama (SS) veya istendiğinde medyan (Q1, Q3) gösterir; Yayına hazır tanımlayıcılar (t2) medyan (Q1, Q3) gösterir; Kapsamlı tanımlayıcı tablo (t3) ortalama (SS) ve aralık gösterir. Basit frekans tabloları (t4), en fazla 20 kayıtlı kategoriye sahip kategorik değişkenleri tablolar ve sayısal ölçümleri atlar. Sayısal kategori kodlarını önce Nominal veya Ordinal olarak ayarlayın. Biçimlendirilmiş tablo, seçilen tablonun dergi biçimindeki halini ekler. t4'te gözlemi olmayan bir faktör düzeyi 0 sayısıyla listelenir; iki düzeyli t2 etiketleri sayılan düzeyi adlandırır."
+
+msgid "Summarize continuous variables as median (Q1, Q3) rather than mean (SD). Use for skewed measurements. Applies to the Standard medical format only."
+msgstr "Sürekli değişkenleri ortalama (SS) yerine medyan (Q1, Q3) olarak özetle. Çarpık dağılımlı ölçümlerde kullanın. Yalnızca Standart tıbbi biçim için geçerlidir."
+
+msgid "Data quality check"
+msgstr "Veri kalitesi kontrolü"
+
+msgid "Display the data quality check with advice on how variables are stored. Warnings about your data appear above the results with or without it."
+msgstr "Değişkenlerin nasıl saklandığına ilişkin önerilerle birlikte veri kalitesi kontrolünü gösterir. Verilerinizle ilgili uyarılar, bu seçenek açık olsa da olmasa da sonuçların üstünde görünür."
+
+msgid "Add the journal-style version of the table below it, with the same values."
+msgstr "Tablonun dergi biçimindeki halini aynı değerlerle altına ekler."
+
+msgid "Table One (Standard medical format, styled)"
+msgstr "Tablo Bir (Standart tıbbi format, biçimlendirilmiş)"
+
+msgid "Summary Table (Publication-ready, styled)"
+msgstr "Özet Tablo (Yayına hazır, biçimlendirilmiş)"
+
+msgid "Descriptive Table (Comprehensive, styled)"
+msgstr "Tanımlayıcı Tablo (Kapsamlı, biçimlendirilmiş)"
+
+msgid "Cross Table - {group} ({style})"
+msgstr "Çapraz Tablo - {group} ({style})"
+
+msgid "Cross Table - {group} ({style}, styled)"
+msgstr "Çapraz Tablo - {group} ({style}, biçimlendirilmiş)"
+
+msgid "The counts come from {counts}. They must be observed frequencies, not survey weights."
+msgstr "Sayılar {counts} değişkeninden alınmıştır. Bunlar anket ağırlıkları değil, gözlenen sıklıklar olmalıdır."
+
+msgid "Showing the first {r} of {rows} row categories and the first {c} of {cols} column categories. All calculations and totals use every category. The display limit keeps large tables responsive."
+msgstr "{rows} satır kategorisinin ilk {r} tanesi ve {cols} sütun kategorisinin ilk {c} tanesi gösteriliyor. Tüm hesaplamalar ve toplamlar bütün kategorileri kullanır. Gösterim sınırı büyük tabloların hızlı çalışmasını sağlar."
+
+msgid "Categories without observations are left out of the tests and have no expected count or residual: {categories}."
+msgstr "Gözlemi olmayan kategoriler testlere alınmaz; bunların beklenen sayısı ve artığı yoktur: {categories}."
+
+msgid "None of the {m} cells has a residual beyond ±{cutoff}, so no cell is marked."
+msgstr "{m} hücrenin hiçbirinde artık ±{cutoff} sınırını aşmıyor, bu nedenle hiçbir hücre işaretlenmedi."
+
+msgid "* The residual is beyond ±{cutoff} ({k} of {m} cells). A positive value means more observations than expected (over-represented), a negative value fewer (under-represented)."
+msgstr "* Artık ±{cutoff} sınırını aşıyor ({m} hücrenin {k} tanesi). Pozitif değer beklenenden çok (aşırı temsil), negatif değer beklenenden az (yetersiz temsil) gözlem olduğunu gösterir."
+
+msgid "The limit is the fixed cutoff set in the options."
+msgstr "Sınır, seçeneklerde belirlenen sabit kesme değeridir."
+
+msgid "The limit is the normal deviate at alpha = {alpha}. The four residuals of a 2x2 table are equal in size and make one test, so it is not corrected for the number of cells."
+msgstr "Sınır, alfa = {alpha} düzeyindeki normal sapmadır. 2x2 tablodaki dört artığın büyüklüğü eşittir ve tek bir test oluşturur; bu nedenle hücre sayısı için düzeltme yapılmaz."
+
+msgid "The limit is the normal deviate at alpha = {alpha}, corrected for the number of cells (Bonferroni)."
+msgstr "Sınır, alfa = {alpha} düzeyindeki, hücre sayısına göre düzeltilmiş (Bonferroni) normal sapmadır."
+
+msgid "A comparison of two row categories uses all columns; a comparison of two column categories uses those two columns, and the others are blank."
+msgstr "İki satır kategorisinin karşılaştırması bütün sütunları kullanır; iki sütun kategorisinin karşılaştırması yalnızca bu iki sütunu kullanır ve diğerleri boştur."
+
+msgid "A category without observations in a comparison is left out of its test and has no expected count; a row without observations has no percent. There are no expected counts either when both groups have all their observations in one category, because no test is computed."
+msgstr "Bir karşılaştırmada gözlemi olmayan kategori o teste alınmaz ve beklenen sayısı yoktur; gözlemi olmayan satırın yüzdesi yoktur. Her iki grubun bütün gözlemleri tek bir kategorideyse test hesaplanmadığı için beklenen sayılar yine gösterilmez."
+
+msgid "Showing the first {shown} of {total} comparisons. All calculations use every comparison. The display limit keeps large tables responsive."
+msgstr "{total} karşılaştırmanın ilk {shown} tanesi gösteriliyor. Tüm hesaplamalar bütün karşılaştırmaları kullanır. Gösterim sınırı büyük tabloların hızlı çalışmasını sağlar."
+
+msgid "Each pairwise comparison uses Fisher's exact test, as selected in the options."
+msgstr "Seçeneklerde belirlendiği gibi, her ikili karşılaştırmada Fisher kesin testi kullanılır."
+
+msgid "Each pairwise comparison uses the chi-square test without continuity correction, as selected in the options."
+msgstr "Seçeneklerde belirlendiği gibi, her ikili karşılaştırmada süreklilik düzeltmesi olmadan ki-kare testi kullanılır."
+
+msgid "Each pairwise comparison uses the chi-square test without continuity correction. Fisher's exact test replaces it when an expected count of the comparison is below 5."
+msgstr "Her ikili karşılaştırmada süreklilik düzeltmesi olmadan ki-kare testi kullanılır. Karşılaştırmada 5'in altında bir beklenen sayı varsa bunun yerine Fisher kesin testi kullanılır."
+
+msgid "When several tests are performed, the chance of at least one false positive grows. The p-values of pairwise comparisons are therefore adjusted for their number, here with the {method} method."
+msgstr "Birden çok test yapıldığında en az bir yanlış pozitif sonuç olasılığı artar. Bu nedenle ikili karşılaştırmaların p-değerleri karşılaştırma sayısına göre düzeltilir; burada {method} yöntemi kullanılır."
+
+msgid "Cramér's V comes from the Pearson chi-square statistic without continuity correction."
+msgstr "Cramér's V, süreklilik düzeltmesi olmadan hesaplanan Pearson ki-kare istatistiğinden elde edilir."
+
+msgid "Fisher's exact test was selected in the options and used for every pairwise comparison."
+msgstr "Fisher kesin testi seçeneklerde seçildi ve her ikili karşılaştırmada kullanıldı."
+
+msgid "Fisher's exact test replaces the chi-square test for a comparison with an expected count below 5."
+msgstr "Beklenen sayısı 5'in altında olan karşılaştırmalarda ki-kare testi yerine Fisher kesin testi kullanılır."
+
+msgid "Where the Test Method column names Monte Carlo, the exact computation could not be completed and the p-value comes from {b} simulated tables."
+msgstr "Test Yöntemi sütununda Monte Carlo yazan karşılaştırmalarda kesin hesaplama tamamlanamadı; p-değeri {b} benzetim tablosundan elde edildi."
+
+msgid "This option has no effect and is kept so that scripts and saved analyses load. Rows with a missing value on a selected variable are always excluded."
+msgstr "Bu seçeneğin etkisi yoktur ve betiklerin ve kaydedilmiş analizlerin açılabilmesi için korunmaktadır. Seçilen değişkenlerden birinde eksik değer olan satırlar her zaman dışlanır."
+
+msgid "Show the expected count below each observed count in the contingency table."
+msgstr "Kontenjans tablosunda her gözlenen sayının altında beklenen sayıyı gösterir."
+
+msgid "Show the adjusted standardized residual of every cell, with a mark on the cells that exceed the critical value, and how to read them."
+msgstr "Her hücrenin düzeltilmiş standartlaştırılmış artığını, kritik değeri aşan hücreleri işaretleyerek ve nasıl okunacağını açıklayarak gösterir."
+
+msgid "Show the observed counts, expected counts and row percentages of each pairwise comparison, and which test it used."
+msgstr "Her ikili karşılaştırmanın gözlenen sayılarını, beklenen sayılarını, satır yüzdelerini ve hangi testin kullanıldığını gösterir."
+
+msgid "This option has no effect and is kept so that scripts and saved analyses load. The other tables report every statistic that this table listed."
+msgstr "Bu seçeneğin etkisi yoktur ve betiklerin ve kaydedilmiş analizlerin açılabilmesi için korunmaktadır. Bu tablonun listelediği bütün istatistikler diğer tablolarda yer alır."
+
+msgid "About Adjusted Standardized Residuals"
+msgstr "Düzeltilmiş Standartlaştırılmış Artıklar Hakkında"
+
+msgid "Test Used for Each Comparison"
+msgstr "Her Karşılaştırmada Kullanılan Test"
+
+msgid "Each variable uses its own non-missing values, one per row, without weights. If a patient has several rows (blocks, cores, specimens or visits), aggregate to one row per patient before reading these as patient-level results."
+msgstr "Her değişken kendi eksik olmayan değerlerini kullanır; satır başına bir değer alınır ve ağırlık uygulanmaz. Bir hastanın birden fazla satırı varsa (blok, kor, örnek veya ziyaret), bu sayıları hasta düzeyinde yorumlamadan önce verileri hasta başına tek satır olacak şekilde birleştirin."
+
+msgid "Shapiro-Wilk tests for a departure from the normal distribution. A p-value of 0.05 or less is evidence of a departure; a larger one does not establish normality. Skewness is 0 for a symmetric distribution and Pearson kurtosis is 3 for a normal one (both Type 1, method of moments)."
+msgstr "Shapiro-Wilk, normal dağılımdan sapmayı test eder. 0.05 veya daha küçük bir p-değeri sapma lehine kanıttır; daha büyük bir p-değeri normalliği kanıtlamaz. Çarpıklık simetrik bir dağılımda 0, Pearson basıklığı normal dağılımda 3'tür (her ikisi de Tip 1, momentler yöntemi)."
+
+msgid "A single value has no standard deviation."
+msgstr "Tek bir değerin standart sapması yoktur."
+
+msgid "The standard deviation could not be computed."
+msgstr "Standart sapma hesaplanamadı."
+
+msgid "Skewness needs at least 3 values that are not all identical."
+msgstr "Çarpıklık için tümü aynı olmayan en az 3 değer gerekir."
+
+msgid "Kurtosis needs at least 4 values that are not all identical."
+msgstr "Basıklık için tümü aynı olmayan en az 4 değer gerekir."
+
+msgid "Distribution plots"
+msgstr "Dağılım grafikleri"
+
+msgid "Only the first {shown} of {total} variables are drawn. The tables list all of them."
+msgstr "{total} değişkenin yalnızca ilk {shown} tanesi çizildi. Tablolar tüm değişkenleri listeler."
+
+msgid "Not drawn because the values cover too wide a range: {variables}."
+msgstr "Değerleri çok geniş bir aralığa yayıldığı için çizilmeyenler: {variables}."
+
+msgid "Dashed line: median"
+msgstr "Kesikli çizgi: medyan"
+
+msgid "The inline distribution plots could not be rendered, so a numeric summary table is shown instead. The Descriptive Statistics table holds the same values."
+msgstr "Satır içi dağılım grafikleri oluşturulamadığı için bunun yerine sayısal bir özet tablosu gösteriliyor. Betimsel İstatistikler tablosunda aynı değerler bulunur."
+
+msgid "Distribution plots of each variable"
+msgstr "Her değişkenin dağılım grafiği"
+
+msgid "The tables follow jamovi's number format. The sentences and the styled table show the decimals of the data, with one more for the mean and the SD. P-values in sentences are normally shown to 3 decimal places, with additional digits near 0.05 when needed to preserve the test decision."
+msgstr "Tablolar jamovi'nin sayı biçimini kullanır. Cümleler ve biçimlendirilmiş tablo verideki ondalık basamak sayısını, ortalama ve SS için ise bir fazlasını gösterir. Cümlelerdeki p-değerleri normalde 3 ondalık basamakla verilir; test kararını korumak için gerektiğinde 0.05 yakınında ek basamak gösterilir."
+
+msgid "Summary sentences"
+msgstr "Özet cümleleri"
+
+msgid "Summary Sentences"
+msgstr "Özet Cümleleri"
+
+msgid "Styled Table"
+msgstr "Biçimlendirilmiş Tablo"
+
+msgid "Rows in the data: {n}. Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage. A variable without a Missing row has no missing values."
+msgstr "Verideki satır sayısı: {n}. Geçerli yüzdeler eksik değerleri dışlar. Toplam yüzdeleri tüm satırları kullanır. Eksik değerler için geçerli yüzde hesaplanmaz. Eksik satırı olmayan bir değişkende eksik değer yoktur."
+
+msgid "Variable '{vars}' has {rate} missing data (above the 20% rule-of-thumb threshold); check whether the missing values could bias the percentages."
+msgstr "'{vars}' değişkeninde eksik veri oranı {rate} (genel kılavuz olarak kullanılan %20 eşiğinin üzerinde). Eksik değerlerin yüzdeleri yanlı hale getirip getirmediğini kontrol edin."
+
+msgid "{n} variables exceed 20% missing data (up to {rate}: {vars}); check whether the missing values could bias the percentages."
+msgstr "{n} değişkende eksik veri oranı %20'yi aşıyor (en yüksek oran {rate}: {vars}). Eksik değerlerin yüzdeleri yanlı hale getirip getirmediğini kontrol edin."
+
+msgid "The styled summary table could not be produced ({reason}). The other results are unaffected."
+msgstr "Biçimlendirilmiş özet tablosu oluşturulamadı ({reason}). Diğer sonuçlar bundan etkilenmez."
+
+msgid "The styled summary table could not be drawn in full ({reason}); the styled table is a simplified one with counts only."
+msgstr "Biçimlendirilmiş özet tablosu tam olarak çizilemedi ({reason}); biçimlendirilmiş tablo yalnızca sayıları içeren sadeleştirilmiş bir tablodur."
+
+msgid "Read the category frequencies and any warnings above them"
+msgstr "Kategori frekanslarını ve üstlerindeki uyarıları okuyun"
+
+msgid "Tick the optional outputs you need, such as the report sentences or the styled table"
+msgstr "Rapor cümleleri veya biçimlendirilmiş tablo gibi gereksinim duyduğunuz isteğe bağlı çıktıları işaretleyin"
+
+msgid "The analysis lists the count and the percentages of each category. Variable summaries, a clinical interpretation, report sentences, data quality guidance and a styled table are optional. Calculate uncertainty intervals separately using a method appropriate for the sampling design and any weights."
+msgstr "Analiz her kategorinin sayısını ve yüzdelerini listeler. Değişken özetleri, klinik yorum, rapor cümleleri, veri kalitesi açıklamaları ve biçimlendirilmiş tablo isteğe bağlıdır. Belirsizlik aralıklarını örnekleme tasarımına ve varsa ağırlıklara uygun bir yöntemle ayrıca hesaplayın."
+
+msgid "Ordinal variables should maintain their natural ordering (the frequency table lists their categories in that order)"
+msgstr "Sıralı değişkenler doğal sıralarını korumalıdır (frekans tablosu kategorileri bu sırayla listeler)"
+
+msgid "Variable summaries"
+msgstr "Değişken özetleri"
+
+msgid "Data quality and assumptions"
+msgstr "Veri kalitesi ve varsayımlar"
+
+msgid "The deviation is larger than sampling noise accounts for. Leading-digit departures arise from systematic rounding, preferred or repeated values, a subset of records entered differently, and other recording patterns; this test does not distinguish among them. The digit tables show which digit combinations carry the deviation."
+msgstr "Sapma, örnekleme gürültüsünün açıkladığından daha büyüktür. İlk basamak sapmaları sistematik yuvarlama, tercih edilen veya tekrarlanan değerler, farklı girilmiş bir kayıt alt kümesi ve diğer kayıt desenlerinden kaynaklanır; bu test bunlar arasında ayrım yapmaz. Basamak tabloları sapmayı hangi basamak kombinasyonlarının taşıdığını gösterir."
+
+msgid "The deviation is detectable but modest relative to sampling noise. The digit tables show which digit combinations carry it. Collecting at least {needed} observations would additionally make the MAD conformity classification usable."
+msgstr "Sapma tespit edilebilir düzeydedir ancak örnekleme gürültüsüne göre ılımlıdır. Basamak tabloları bunu hangi basamak kombinasyonlarının taşıdığını gösterir. En az {needed} gözlem toplamak ayrıca MAD uyum sınıflandırmasını kullanılabilir hale getirir."
+
+msgid "The departure is small relative to the MAD cut-offs. At this sample size the chi-square test also detects small, diffuse deviations, such as those of a variable that only approximately follows Benford's Law. Systematic rounding, preferred values or a subset of records entered differently can produce it as well; this test does not distinguish among them. The digit tables show which digit combinations carry it."
+msgstr "Sapma, MAD eşik değerlerine göre küçüktür. Bu örneklem büyüklüğünde ki-kare testi, Benford Yasası'na yalnızca yaklaşık olarak uyan bir değişkeninki gibi küçük ve yaygın sapmaları da saptar. Sistematik yuvarlama, tercih edilen değerler veya farklı biçimde girilmiş bir kayıt alt kümesi de bunu üretebilir; bu test bunları birbirinden ayırt etmez. Basamak tabloları sapmayı hangi basamak kombinasyonlarının taşıdığını gösterir."
+
+msgid "Recording patterns that produce leading-digit departures include systematic rounding, preferred or repeated values, truncation at a detection limit, and a subset of records entered differently. This test does not distinguish among them, and a departure can also arise where the variable simply does not follow Benford's Law. The digit tables show which digit combinations carry the deviation."
+msgstr "İlk basamak sapması üreten kayıt desenleri arasında sistematik yuvarlama, tercih edilen veya tekrarlanan değerler, bir tespit sınırında kesilme ve farklı girilmiş bir kayıt alt kümesi yer alır. Bu test bunlar arasında ayrım yapmaz; değişken Benford Yasası'na zaten uymuyorsa da sapma ortaya çıkabilir. Basamak tabloları sapmayı hangi basamak kombinasyonlarının taşıdığını gösterir."
+
+msgid "Number of observations analyzed. The values run from {min} to {max}, a range ratio of {ratio}."
+msgstr "Analiz edilen gözlem sayısı. Değerler {min} ile {max} arasındadır; aralık oranı {ratio}."
+
+msgid "{l2} = {length}, {stat2nl} = {stat}, df = {df}"
+msgstr "{l2} = {length}, {stat2nl} = {stat}, df = {df}"
+
+msgid "Observations with leading digits {bins}, the two bins that deviate most from Benford's Law. The law expects {pct} of the observations there. This is bin membership, not a count of outliers."
+msgstr "İlk basamakları {bins} olan gözlemler; bunlar Benford Yasası'ndan en fazla sapan iki gruptur. Yasaya göre gözlemlerin {pct} kadarının bu gruplarda olması beklenir. Bu sayı grup üyeliğini gösterir, aykırı değer sayısı değildir."
+
+msgid "The first {shown} of {total} observations are listed."
+msgstr "{total} gözlemin ilk {shown} tanesi listelenmiştir."
+
+msgid "An observation is listed because of its leading digits, not because it is individually unusual. Row numbers refer to the rows included in this analysis. If a row filter is active they will not match the spreadsheet row numbers."
+msgstr "Bir gözlemin listelenmesi ilk basamaklarına bağlıdır ve gözlemin tek başına olağan dışı olduğu anlamına gelmez. Satır numaraları bu analize dahil edilen satırları ifade eder. Bir satır filtresi etkinse elektronik tablo satır numaralarıyla eşleşmez."
+
+msgid "Range ratio: {ratio}"
+msgstr "Aralık oranı: {ratio}"
+
+msgid "Detailed text output"
+msgstr "Ayrıntılı metin çıktısı"
+
+msgid "Analysis guidelines"
+msgstr "Analiz kılavuzu"
+
+msgid "The custom layout is not available because a required R package is missing."
+msgstr "Gerekli bir R paketi eksik olduğu için özel yerleşim kullanılamıyor."
+
+msgid "Set 'Layout' to 'Automatic layout', or install the module again."
+msgstr "'Yerleşim' seçeneğini 'Otomatik yerleşim' yapın veya modülü yeniden yükleyin."
+
+msgid "Custom Layout Not Available"
+msgstr "Özel Yerleşim Kullanılamıyor"
+
+msgid "The custom layout is not available because a required R package is missing, so no alluvial plot can be drawn. What to do next: set 'Layout' to 'Automatic layout', which shows the same category flows without weights and without a separate fill variable, or install the module again."
+msgstr "Gerekli bir R paketi eksik olduğu için özel yerleşim kullanılamıyor; bu nedenle alüvyal diyagram çizilemiyor. Ne yapmalı: 'Yerleşim' seçeneğini 'Otomatik yerleşim' yapın (aynı kategori akışlarını ağırlıksız ve ayrı bir dolgu değişkeni olmadan gösterir) veya modülü yeniden yükleyin."
+
+msgid "Marginal plots are switched on, so the diagram and its histograms are assembled into a fixed grid that cannot take further styling. These settings were left out of this plot: color palette, theme style, translucent flow shading, flow direction, plot subtitle and custom title."
+msgstr "Kenar grafikleri açık olduğundan diyagram ve histogramları daha fazla stil uygulanamayan sabit bir ızgarada birleştirilir. Bu ayarlar bu grafikte uygulanmadı: renk paleti, tema stili, yarı saydam akış gölgelendirmesi, akış yönü, alt başlık ve özel başlık."
+
+msgid "Drawn from top to bottom"
+msgstr "Yukarıdan aşağıya çizildi"
+
+msgid "The argument orient = \"horr\" still draws the diagram from top to bottom. Use flowDirection = \"top_bottom\" instead."
+msgstr "orient = \"horr\" argümanı diyagramı hâlâ yukarıdan aşağıya çizer. Bunun yerine flowDirection = \"top_bottom\" kullanın."
+
+msgid "Flow direction decides"
+msgstr "Akış yönü belirleyicidir"
+
+msgid "This analysis was saved with the former setting 'Plot orientation' at Horizontal. 'Flow direction' alone now decides. Set it to 'Top to Bottom' to draw the diagram as before."
+msgstr "Bu analiz, eski 'Grafik yönelimi' ayarı Yatay iken kaydedilmiş. Artık yalnızca 'Akış yönü' belirleyicidir. Diyagramı önceki gibi çizmek için bu ayarı 'Yukarıdan Aşağıya' yapın."
+
+msgid "The automatic layout counts rows and cannot use a weight variable."
+msgstr "Otomatik yerleşim satırları sayar ve ağırlık değişkeni kullanamaz."
+
+msgid "Set 'Layout' to 'Custom layout' to draw weighted flows."
+msgstr "Ağırlıklı akışlar çizmek için 'Yerleşim' seçeneğini 'Özel yerleşim' yapın."
+
+msgid "Not used by the custom layout: {options}."
+msgstr "Özel yerleşimde kullanılmayanlar: {options}."
+
+msgid "Not used by the automatic layout: {options}."
+msgstr "Otomatik yerleşimde kullanılmayanlar: {options}."
+
+msgid "Use a weight variable with the custom layout for aggregated data with frequency counts"
+msgstr "Sıklık sayıları içeren toplulaştırılmış verilerde özel yerleşimle birlikte bir ağırlık değişkeni kullanın"
+
+msgid "The dataset weights and the weight variable differ. Turn off dataset weighting or select the same frequency column in both places."
+msgstr "Veri kümesi ağırlıkları ile ağırlık değişkeni farklı. Veri kümesi ağırlıklarını kapatın veya her iki yerde de aynı frekans sütununu seçin."
+
+msgid "The same frequency column is selected as dataset weight and as weight variable. Each row contributes its weight once. The row counts and condensation panel use the original rows."
+msgstr "Veri kümesi ağırlığı ve ağırlık değişkeni olarak aynı frekans sütunu seçildi. Her satırın ağırlığı bir kez uygulanır. Satır sayıları ve yoğunlaştırma paneli kaynak satırları kullanır."
+
+msgid "What to try next: set 'Layout' to 'Automatic layout'; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data."
+msgstr "Denenebilecekler: 'Yerleşim' seçeneğini 'Otomatik yerleşim' yapın; daha az değişken çizin; az olgulu kategorileri gruplayın (Veri > Dönüştür); seçilen her değişkenin veride hâlâ var olduğunu kontrol edin."
+
+msgid "What to try next: set 'Layout' to 'Custom layout'; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data."
+msgstr "Denenebilecekler: 'Yerleşim' seçeneğini 'Özel yerleşim' yapın; daha az değişken çizin; az olgulu kategorileri gruplayın (Veri > Dönüştür); seçilen her değişkenin veride hâlâ var olduğunu kontrol edin."
+
+msgid "Start with this variable. The chart shows distinct paths per 100 rows. Lower values mean more rows share paths. Dataset frequencies expand rows unless you select a weight variable for the custom layout. In that case, each analyzed source row counts once."
+msgstr "Bu değişkenle başlayın. Grafik 100 satır başına farklı yol sayısını gösterir. Düşük değerler daha fazla satırın aynı yolu izlediği anlamına gelir. Özel yerleşim için bir ağırlık değişkeni seçmezseniz satırlar veri kümesi frekanslarına göre çoğaltılır. Seçerseniz incelenen her kaynak satır bir kez sayılır."
+
+msgid "Fill variable"
+msgstr "Dolgu değişkeni"
+
+msgid "A string naming the categorical variable from `data` that will be used to color the flows. Needs the custom layout."
+msgstr "Akışları renklendirmek için kullanılacak `data` içindeki kategorik değişkenin adı. Özel yerleşim gerektirir."
+
+msgid "Optional weight for the flow width in the custom layout. When dataset weights are active, select the same frequency column to apply it once or turn off dataset weighting. With this weight selected, the condensation panel counts each analyzed source row once."
+msgstr "Özel yerleşimde akış genişliği için isteğe bağlı ağırlık. Veri kümesi ağırlıkları etkinse ağırlığın bir kez uygulanması için aynı frekans sütununu seçin veya veri kümesi ağırlıklarını kapatın. Bu ağırlık seçildiğinde yoğunlaştırma panelinde incelenen her kaynak satır bir kez sayılır."
+
+msgid "Curve style for flows. Needs the custom layout."
+msgstr "Akışlar için eğri biçemi. Özel yerleşim gerektirir."
+
+msgid "Automatic layout"
+msgstr "Otomatik yerleşim"
+
+msgid "Custom layout (weights, curves, node labels)"
+msgstr "Özel yerleşim (ağırlıklar, eğriler, düğüm etiketleri)"
+
+msgid "The automatic layout counts cases and can add marginal plots. The custom layout can use a weight variable and a fill variable of its own, and sets the curves and the node labels."
+msgstr "Otomatik yerleşim olguları sayar ve kenar grafikleri ekleyebilir. Özel yerleşim bir ağırlık değişkeni ve ayrı bir dolgu değişkeni kullanabilir; eğriler ve düğüm etiketleri de burada ayarlanır."
+
+msgid "Show node labels. Needs the custom layout."
+msgstr "Düğüm etiketlerini göster. Özel yerleşim gerektirir."
+
+msgid "Flow Shape"
+msgstr "Akış Şekli"
+
+msgid "p"
+msgstr "p"
+
+msgid "Generate unweighted per-row descriptive statistics (mean, standard deviation, median, interquartile range, and observed minimum/maximum) and distribution plots for continuous variables, with optional Type-1 distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x IQR outlier screening, and draft statistical summary sentences."
+msgstr "Sürekli değişkenler için satır başına ağırlıksız betimsel istatistikler (ortalama, standart sapma, medyan, çeyrekler arası aralık ve gözlenen en küçük/en büyük değer) ile dağılım grafikleri üretir. İsteğe bağlı olarak Tip-1 dağılım tanıları (Shapiro-Wilk testi, çarpıklık, basıklık), 1.5 x IQR aykırı değer taraması ve taslak istatistiksel özet cümleleri de verir."
+
+msgid "Summarizes categorical variables with counts, percentages of valid and of all cases, and missing-value information in a category frequency table. Sentences for each variable, a clinical interpretation, report sentences, guidance and a styled table are optional. Dataset weights are applied when present."
+msgstr "Kategorik değişkenleri sayılar, geçerli ve tüm olgular üzerinden yüzdeler ve eksik değer bilgisiyle bir kategori frekans tablosunda özetler. Her değişken için cümleler, klinik yorum, rapor cümleleri, açıklamalar ve biçimlendirilmiş tablo isteğe bağlıdır. Veri kümesi ağırlıkları varsa uygulanır."
+
+msgid "Draws an alluvial diagram: a flow picture of how cases move between the categories of several categorical variables. Ribbon width is the number of cases taking that path; with the custom layout and a weight variable it is the total of that weight over those cases, while the automatic layout always counts cases. Every axis variable is drawn with its own recorded values as the strata."
+msgstr "Alüvyal diyagram çizer: olguların birkaç kategorik değişkenin kategorileri arasında nasıl hareket ettiğinin akış resmi. Şerit genişliği o yolu izleyen olgu sayısıdır; özel yerleşim ve bir ağırlık değişkeniyle o olgular üzerindeki ağırlık toplamıdır, otomatik yerleşim ise her zaman olguları sayar. Her eksen değişkeni kendi kayıtlı değerleri katman olarak alınarak çizilir."
+
+msgid "Values far from the rest"
+msgstr "Diğerlerinden çok uzak değerler"
+
+msgid "{variable} has values far from the bulk of its data. Check the variable for sentinel codes such as 999 before analysis."
+msgstr "{variable} değişkeninde verinin büyük kısmından çok uzak değerler var. Analizden önce değişkeni 999 gibi özel kodlar açısından kontrol edin."
+
+msgid "{variable} have values far from the bulk of their data. Check these variables for sentinel codes such as 999 before analysis."
+msgstr "{variable} değişkenlerinde verinin büyük kısmından çok uzak değerler var. Analizden önce bu değişkenleri 999 gibi özel kodlar açısından kontrol edin."
+
+msgid "{variable} has values far from the bulk of its data, so its inline histogram would need {bars} bars; a numeric summary table is shown instead."
+msgstr "{variable} değişkeninde verinin büyük kısmından çok uzak değerler var, bu nedenle satır içi histogramı {bars} çubuk gerektirirdi; bunun yerine sayısal bir özet tablo gösterilir."
+
+msgid "{variable} have values far from the bulk of their data, so their inline histograms would need more than 200 bars each; a numeric summary table is shown instead."
+msgstr "{variable} değişkenlerinde verinin büyük kısmından çok uzak değerler var, bu nedenle satır içi histogramlarının her biri 200'den fazla çubuk gerektirirdi; bunun yerine sayısal bir özet tablo gösterilir."
+
+msgid "Rows count observations with positive weight. Percentages use valid weight or total weight, as indicated. Missing values have no valid percentage. A variable without a Missing row has no missing values among these rows."
+msgstr "Satırlar pozitif ağırlıklı gözlemleri sayar. Yüzdeler belirtilen şekilde geçerli ağırlığa veya toplam ağırlığa göre hesaplanır. Eksik değerler için geçerli yüzde hesaplanmaz. Eksik satırı olmayan bir değişkende bu satırlar arasında eksik değer yoktur."
+
+msgid "Rows without weight that have a missing value in a selected variable: {n}. They are not counted here."
+msgstr "Ağırlığı olmayan ve seçilen bir değişkende eksik değer içeren satır sayısı: {n}. Bu satırlar burada sayılmaz."
+
+msgid "In multi-variable pattern/sequence mode, the first split and the Pattern Table use the total sample size (N={n}), including combinations with missing values. Child nodes use their parent as the denominator and can show 100% when all its cases follow the same path. Decimal places used for percentages in the tree: {d}."
+msgstr "Çok değişkenli örüntü veya dizi modunda ilk ayrımda ve Örüntü Tablosu'nda eksik değer içeren kombinasyonlar dahil toplam örneklem büyüklüğü (N={n}) kullanılır. Alt düğümlerde payda bir üst düğümdeki olgu sayısıdır. Tüm olgular aynı yolu izlediğinde bu oran %100 olabilir. Ağaçtaki yüzdelerde kullanılan ondalık basamak sayısı: {d}."
+
+msgid "Pattern Table percentages use the non-missing case count as the denominator because 'Valid percentages' is ON (missing rows appear without a percentage)."
+msgstr "'Geçerli yüzdeler' açık olduğu için Örüntü Tablosu yüzdeleri payda olarak eksik olmayan olgu sayısını kullanır (eksik satırlar yüzdesiz görünür)."
+
+msgid "Pattern Table percentages use the total sample size (N={n}) as the denominator across all observed combinations (including missing-value combinations)."
+msgstr "Örüntü Tablosu yüzdeleri gözlenen tüm kombinasyonlar (eksik değer kombinasyonları dahil) için payda olarak toplam örneklem büyüklüğünü (N={n}) kullanır."
+
+msgid "Adds the methodology (models, how the sample size is computed, analysis advice) and the step-by-step Study Explanation. The sample size and the warnings are always shown."
+msgstr "Yöntemi (modeller, örneklem büyüklüğünün nasıl hesaplandığı, analiz önerileri) ve adım adım Çalışma Açıklamasını ekler. Örneklem büyüklüğü ve uyarılar her zaman gösterilir."
+
+msgid "The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values."
+msgstr "Grafiğin X ekseni (bağımlı değişken) log10 ölçeğini kullanır; özet istatistikler, aykırı değer analizi, normallik testleri ve grup karşılaştırmaları özgün (dönüştürülmemiş) ölçekte hesaplanır. Kutu ve bıyıklar log10 değerlerinden çizilir; bu nedenle, seçilen aykırı değer kuralını özgün değerlere uygulayan aykırı değer işaretleriyle uyuşmaları gerekmez."
+
+msgid "The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values."
+msgstr "Grafiğin Y ekseni log10 ölçeğini kullanır; özet istatistikler, aykırı değer analizi, normallik testleri ve grup karşılaştırmaları özgün (dönüştürülmemiş) ölçekte hesaplanır. Kutu ve bıyıklar log10 değerlerinden çizilir; bu nedenle, seçilen aykırı değer kuralını özgün değerlere uygulayan aykırı değer işaretleriyle uyuşmaları gerekmez."

@@ -7,7 +7,7 @@ jrs:   '1.1'
 items:
 
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: recode counts are a Table (rows from .init());
+    # Recode counts are a Table (rows from .init());
     # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
     - name: eventRecodeTable
       title: 'Outcome Recode'
@@ -439,8 +439,7 @@ items:
         - analysistype
         - interactions
 
-    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
-    #   the condition is here and no code hides it
+    # The options decide this, so the condition is here and no code hides it
     - name: survMetricsPlot
       title: 'Brier Score Over Time'
       type: Image
@@ -1303,8 +1302,7 @@ items:
           - timetypeoutput
           - timetypedata
 
-    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
-    #   the condition is here and no code hides it
+    # The options decide this, so the condition is here and no code hides it
     - name: plot_adj
       title: Adjusted Probability Plot
       type: Image
@@ -1354,8 +1352,7 @@ items:
     #   title: mydataview_nomogram
     #   type:  Preformatted
 
-    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
-    #   the condition is here and no code hides it
+    # The options decide this, so the condition is here and no code hides it
     - name: plot_nomogram
       title: Nomogram
       type: Image
@@ -1418,7 +1415,7 @@ items:
           - awd
           - awod
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: nomogram points and the points-to-risk
+    # Nomogram points and the points-to-risk
     # conversion are Tables; nomogram_display above keeps the instructions only
     - name: nomogramPoints
       title: 'Input Variables'
@@ -1592,8 +1589,7 @@ items:
     #       - ac_method
     #       - adjexplanatory
 
-    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
-    #   the condition is here and no code hides it
+    # The options decide this, so the condition is here and no code hides it
     - name: adjustedSurvTable
       title: Adjusted Probability at Timepoints
       type: Table
@@ -1887,7 +1883,7 @@ items:
           - landmark
           - timetypeoutput
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: the adjusted model's cox.zph test is a Table;
+    # The adjusted model's cox.zph test is a Table;
     # the Preformatted below is kept for the failure message only
     - name: adjustedCoxPHTable
       title: Proportional Hazards Test (Adjusted Cox)

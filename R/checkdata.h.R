@@ -211,8 +211,8 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="noOutliers",
-                title="Outlier Detection (Consensus: >=2 methods)",
-                visible="(length(var) > 0 && showOutliers)",
+                title="Outlier Detection",
+                visible=FALSE,
                 clearWith=list(
                     "var",
                     "showOutliers",

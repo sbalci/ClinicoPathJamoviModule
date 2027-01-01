@@ -197,23 +197,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             summaryTable$addRow(rowKey = "y_max", values = list(
                 statistic = .("Y Maximum")))
 
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: scaffold fixed correlation rows in .init() and fill via setRow() in .run() (guide section 6)
-            if (isTRUE(self$options$trendline) && !is.null(self$options$xvar) && !is.null(self$options$yvar)) {
-                x_col <- if (!is.null(self$data) && self$options$xvar %in% names(self$data)) self$data[[self$options$xvar]] else NULL
-                x_is_numeric_like <- is.null(x_col) || is.numeric(x_col) || inherits(x_col, "haven_labelled")
-                if (!x_is_numeric_like && is.character(x_col)) {
-                    uv <- unique(x_col[!is.na(x_col)])
-                    x_is_numeric_like <- length(uv) > 0 &&
-                        all(grepl("^[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][+-]?[0-9]+)?$", uv, perl = TRUE))
-                }
-                if (x_is_numeric_like) {
-                    corrTable <- self$results$correlation
-                    corrTable$addRow(rowKey = "pearson", values = list(measure = .("Pearson Correlation")))
-                    corrTable$addRow(rowKey = "r2",      values = list(measure = .("R-squared (Effect Size)")))
-                    corrTable$addRow(rowKey = "slope",   values = list(measure = .("Regression Slope")))
-                    corrTable$addRow(rowKey = "copy",    values = list(measure = .("Copy-Ready Summary")))
-                }
-            }
+            private$.layoutCorrelation()
 
             # Show onboarding welcome message only when required variables are unset.
             # Visibility of analysis outputs is driven declaratively in linechart.r.yaml.
@@ -223,10 +207,50 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
         },
 
+        # Groups with a trend row: every category of a factor, used or not. Text has none before the run.
+        .trendGroups = function() {
+            lv <- if (length(self$options$groupby) == 1L) levels(self$data[[self$options$groupby]])
+            if (length(lv) >= 2L && length(lv) <= 200L) lv
+        },
+        .trendLabel = function(group) {
+            # module audit 2026-12-07 [LOW] (C3): cell text is HTML-parsed; keep "<LOD" visible.
+            .fmt(.("Group Trend: {group} (Pearson r)"), group = .safeCellText(group))
+        },
+
+        # Scaffold the known correlation rows in .init() and fill them in .run()
+        # rows-in-run: correlation groups of a text variable, and whether cases repeat, are found in the data
+        .layoutCorrelation = function() {
+            .deleteTableRows(self$results$correlation)
+            if (isTRUE(self$options$trendline) && !is.null(self$options$xvar) && !is.null(self$options$yvar)) {
+                x_col <- if (!is.null(self$data) && self$options$xvar %in% names(self$data)) self$data[[self$options$xvar]] else NULL
+                x_is_numeric_like <- is.null(x_col) || is.numeric(x_col) || inherits(x_col, "haven_labelled")
+                if (!x_is_numeric_like && is.character(x_col)) {
+                    uv <- unique(x_col[!is.na(x_col)])
+                    x_is_numeric_like <- length(uv) > 0 &&
+                        all(grepl("^[+-]?([0-9]+\\.?[0-9]*|\\.[0-9]+)([eE][+-]?[0-9]+)?$", uv, perl = TRUE))
+                }
+                if (x_is_numeric_like) {
+                    groups <- private$.trendGroups()
+                    labels <- c(pearson = .("Pearson Correlation"), r2 = .("R-squared (Effect Size)"),
+                                slope = .("Regression Slope"), copy = .("Copy-Ready Summary"),
+                                spearman = .("Spearman Correlation (Rank-based)"),
+                                stats::setNames(vapply(groups, private$.trendLabel, character(1)),
+                                                sprintf("group_%d", seq_along(groups))))
+                } else if (nlevels(x_col) >= 2L) {
+                    groups <- private$.trendGroups()
+                    labels <- c(anova = .("ANOVA F-statistic"))
+                } else return(invisible(NULL))
+                # Several cases share a category, so the validity row belongs to a factor X as well.
+                if (length(groups) || "anova" %in% names(labels)) labels <- c(labels, validity = .("Statistical Validity"))
+                .layoutRows(self$results$correlation, names(labels),
+                            lapply(unname(labels), function(x) list(measure = x)))
+            }
+        },
+
         .run = function() {
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-            #   Validation failures propagate directly via jmvcore::reject() to jamovi's native error.
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey. Validation failures propagate directly via jmvcore::reject() to jamovi's native
+            # error.
             configured <- !is.null(self$options$xvar) && !is.null(self$options$yvar)
             if (configured) {
                 if (is.null(self$data) || nrow(self$data) == 0) {
@@ -248,7 +272,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             for (key in self$results$summary$rowKeys)
                 self$results$summary$setRow(rowKey = key,
                     values = list(count = "", value = "", details = ""))
-            .deleteTableRows(self$results$correlation)
+            private$.layoutCorrelation()
             private$.pending_notices <- list()
             for (item in self$results$items) {
                 if (inherits(item, "Notice")) item$setVisible(FALSE)
@@ -629,6 +653,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 if (!is.null(groupby)) {
                     grp_vec <- droplevels(as.factor(data[[groupby]]))
                     grp_levels <- levels(grp_vec)
+                    correlation_stats$groups_used <- grp_levels
                     if (length(grp_levels) >= 2L) {
                         group_trends <- list()
                         for (lvl in grp_levels) {
@@ -699,8 +724,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             return(correlation_stats)
         },
 
-        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw numeric statistics to type: number,
-        #   counts to type: integer, and non-numeric entries (Group Names, Y Range) to type: text details.
+        # Pass raw numeric statistics to type: number, counts to type: integer, and non-numeric entries (Group
+        # Names, Y Range) to type: text details.
         # Populate summary table. Rows are created in .init(); cells are filled here.
         .populateSummary = function(summary_stats) {
             table <- self$results$summary
@@ -911,12 +936,24 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             # Per-group stratified trends when groupby is active (numeric X)
-            if (!is.null(correlation_stats$group_trends) && length(correlation_stats$group_trends) > 0L) {
-                for (gi in seq_along(correlation_stats$group_trends)) {
-                    gt <- correlation_stats$group_trends[[gi]]
-                    # module audit 2026-12-07 [LOW] (C3): cell text is HTML-parsed; keep "<LOD" visible.
-                    grp_label <- .fmt(.("Group Trend: {group} (Pearson r)"), group = .safeCellText(gt$group))
+            trends <- correlation_stats$group_trends
+            groups <- private$.trendGroups()
+            if (!all(names(trends) %in% groups)) groups <- names(trends)
+            no_trend <- character()
+            if (has_pearson) {
+                for (gi in seq_along(groups)) {
+                    at <- match(groups[gi], names(trends))        # [[""]] finds no blank name
+                    gt <- if (!is.na(at)) trends[[at]]
+                    grp_label <- private$.trendLabel(groups[gi])
                     rk <- paste0("group_", gi)
+                    if (is.null(gt)) {
+                        fill_row(rk, list(measure = grp_label, value = "", ci_lower = "", ci_upper = "",
+                                          pvalue = "", interpretation = ""))
+                        no_trend[rk] <- if (length(trends) || !groups[gi] %in% correlation_stats$groups_used)
+                            .("This group has no usable values.")
+                            else .("Only this group has usable values, so its trend is the overall correlation above.")
+                        next
+                    }
                     if (isTRUE(gt$valid)) {
                         g_key <- paste(
                             .correlationBandKey(gt$pearson_r),
@@ -994,6 +1031,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .deleteTableRows(table)
             for (key in names(rows))
                 .fillRow(table, key, rows[[key]])
+            for (key in names(no_trend))
+                table$addFootnote(rowKey = key, col = "measure", note = no_trend[[key]])
             table$setVisible(length(rows) > 0L)
         },
 

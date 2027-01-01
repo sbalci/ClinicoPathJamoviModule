@@ -281,6 +281,8 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
                  ".generate_missing_data_info", ".hasRepeatedSubjects", ".poolingNote", ".format_p_value",
                  # release review 2026-12-06: the fixed rows carry an arm label when the tables split by arm
                  ".armVar",
+                 # library-audit 2026-12-29 (rows laid out in .init()): levels, pairs and the footnotes of blank rows
+                 ".groupLevels", ".effectPairs", ".footnoteRows", ".footnoteArms",
                  # library-audit 2026-12-29: refused change analyses are notices; .run() was split into helpers
                  ".changeNotComputed", ".resetRunState", ".clearResults", ".welcomeHtml"))
     env$private[[name]] <- .audit_a_method("advancedraincloud", name, env)

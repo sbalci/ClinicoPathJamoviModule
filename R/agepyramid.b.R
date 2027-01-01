@@ -55,6 +55,15 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .noticeList = list(),
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
+        .init = function() {
+            if (is.null(self$options$age) || is.null(self$options$gender)) return()
+            chosen <- sum(nzchar(c(self$options$female, self$options$male)), na.rm = TRUE)
+            # With one gender level chosen, only a variable without other levels is known to be complete.
+            single <- chosen == 1L && nlevels(self$data[[self$options$gender]]) == 1L
+            if (chosen == 2L || single)
+                private$.layoutDataInfo(!is.null(attr(self$data, "jmv-weights", exact = TRUE)), single)
+        },
+
         .addNotice = function(type, title, content) {
             duplicate <- vapply(private$.noticeList, function(notice) {
                 identical(notice$type, type) &&
@@ -849,6 +858,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # a color re-runs .run() with the rows still in place, so clear first.
             .deleteTableRows(pyramidTable)
             for (i in seq_len(nrow(plotData2))) {
+                # rows-in-run: pyramidTable which age bands hold observations depends on the ages
                 pyramidTable$addRow(rowKey = i, values = plotData2[i, ])
             }
 
@@ -1163,6 +1173,132 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             c(Female = "#E91E63", Male = "#2196F3")
         },
 
+        # Ages above 120 among the analyzed observations: say how many and where they are drawn.
+        .noteImplausibleAges = function(age, raw_bin, show_empty_bands) {
+            n_implausible_age <- sum(age > 120)
+            if (n_implausible_age > 0L) {
+                max_analyzed_age <- max(age, na.rm = TRUE)
+                # Presets end in one open band, so every age above 120 shares it; bin-width
+                # and custom bands can spread distinct outliers (130, 999) over several bands.
+                outlier_bins <- unique(raw_bin[age > 120])
+                one_top_band <- length(outlier_bins) == 1L && outlier_bins == max(raw_bin)
+                outlier_tpl <- if (!one_top_band) {
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: each such observation is counted in the age band that contains its value, at the top of the pyramid. Check the age column before reading the figure.")
+                } else if (show_empty_bands) {
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid with empty intermediate bands displayed across the gap. Check the age column before reading the figure.")
+                } else {
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid, and because empty intermediate bands are omitted, that outlier band is drawn directly above the highest populated age group without a visible gap. Check the age column before reading the figure.")
+                }
+                private$.addNotice(
+                    "STRONG_WARNING",
+                    .("Some ages are above 120 years"),
+                    .fmt(outlier_tpl, n = n_implausible_age, maxAge = round(max_analyzed_age, 2))
+                )
+            }
+        },
+
+        .noteGapBands = function(labels, occupied_idx, show_empty_bands) {
+            # Occupied bands that are not contiguous: the default drops the empty
+            # bands between them from the table and the axis, so say how many.
+            n_gap_bands <- if (!show_empty_bands && length(occupied_idx) >= 2L) {
+                max(occupied_idx) - min(occupied_idx) + 1L - length(occupied_idx)
+            } else {
+                0L
+            }
+            if (n_gap_bands > 0L) {
+                gap_tpl <- if (n_gap_bands == 1L) {
+                    .("1 age band between '{first}' and '{last}' holds no observations and is left out of the Population Data table and the figure, so the bands on either side of that gap are drawn next to each other. Tick 'Empty intermediate age bands' to show it with zero counts.")
+                } else {
+                    .("{k} age bands between '{first}' and '{last}' hold no observations and are left out of the Population Data table and the figure, so the bands on either side of a gap are drawn next to each other. Tick 'Empty intermediate age bands' to show them with zero counts.")
+                }
+                private$.addNotice(
+                    "INFO",
+                    .("Empty age bands are not drawn"),
+                    .fmt(gap_tpl, k = n_gap_bands,
+                         first = labels[min(occupied_idx)], last = labels[max(occupied_idx)])
+                )
+            }
+        },
+
+        # Counts, or exact sums of the row weights, per gender and age band.
+        .countBands = function(mydata, is_weighted, show_empty_bands, labels, occupied_idx) {
+            if (is_weighted) {
+                plotData <- mydata %>%
+                    dplyr::select(Gender = Gender2, Pop, .weight) %>%
+                    dplyr::group_by(Gender, Pop) %>%
+                    dplyr::summarise(n = sum(.weight), .groups = "drop") %>%
+                    dplyr::arrange(Pop) %>%
+                    as.data.frame()
+            } else {
+                plotData <- mydata %>%
+                    dplyr::select(Gender = Gender2, Pop) %>%
+                    dplyr::group_by(Gender, Pop) %>%
+                    dplyr::count() %>%
+                    dplyr::ungroup() %>%
+                    dplyr::arrange(Pop) %>%
+                    as.data.frame()
+            }
+
+            # Optionally expand empty intermediate bands strictly between the
+            # youngest and oldest occupied bands so gaps remain visible.
+            if (show_empty_bands && length(occupied_idx) >= 2L) {
+                span_labels <- labels[seq.int(min(occupied_idx), max(occupied_idx))]
+                present_genders <- intersect(c("Female", "Male"), unique(as.character(plotData$Gender)))
+                plotData <- plotData %>%
+                    dplyr::mutate(
+                        Gender = as.character(Gender),
+                        Pop = factor(as.character(Pop), levels = span_labels)
+                    ) %>%
+                    tidyr::complete(
+                        Gender = present_genders,
+                        Pop = factor(span_labels, levels = span_labels),
+                        fill = list(n = 0)
+                    ) %>%
+                    dplyr::arrange(Pop, Gender) %>%
+                    as.data.frame()
+            }
+            plotData
+        },
+
+        .noteWeights = function(w_info, total_weight, n_final) {
+            w_str <- private$.formatNumber(total_weight, 4L)
+            w_msg <- if (!is.null(w_info$name) && nzchar(w_info$name)) {
+                .fmt(.("Dataset weights ('{name}') are applied: counts and percentages sum exact row weights (total weight {wTotal} across {n} analyzed observations) without rounding. Weighting adjusts point estimates only and does not model complex-survey variance."),
+                     name = w_info$name, wTotal = w_str, n = n_final)
+            } else {
+                .fmt(.("Dataset weights are applied: counts and percentages sum exact row weights (total weight {wTotal} across {n} analyzed observations) without rounding. Weighting adjusts point estimates only and does not model complex-survey variance."),
+                     wTotal = w_str, n = n_final)
+            }
+            private$.addNotice("INFO", .("Dataset weights are applied"), w_msg)
+        },
+
+        # What the two plots draw: the counts and the percentage of each band.
+        .setPlotStates = function(plotData, pct_base) {
+            plotState <- plotData
+            gender_totals <- tapply(plotData$n, as.character(plotData$Gender), sum)
+            plotState$pct <- if (pct_base == "total") {
+                plotData$n / sum(plotData$n) * 100
+            } else {
+                denom <- as.numeric(gender_totals[as.character(plotData$Gender)])
+                ifelse(denom > 0, plotData$n / denom * 100, 0)
+            }
+
+            self$results$plot$setState(plotState)
+
+            if (isTRUE(self$options$enableGGCharts)) {
+                if (!requireNamespace("ggcharts", quietly = TRUE)) {
+                    private$.addNotice(
+                        "WARNING",
+                        .("The ggcharts pyramid cannot be drawn"),
+                        .("The R package 'ggcharts' is not installed, so the second pyramid (the 'Age Pyramid (Split-Panel)' plot) is empty. The main Age Pyramid plot and the Population Data table above are complete and unaffected. To get the split-panel version, install the package with install.packages(\"ggcharts\") and re-run; otherwise clear the 'Split-panel pyramid' checkbox to hide the empty plot.")
+                    )
+                }
+                self$results$plotGGCharts$setState(plotState)
+            } else {
+                self$results$plotGGCharts$setState(NULL)
+            }
+        },
+
         .run = function() {
             private$.noticeList <- list()
 
@@ -1180,8 +1316,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             self$results$welcome$setVisible(FALSE)
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             if (nrow(self$data) == 0L)
                 private$.rejectClean(.("Data contains no (complete) rows"))
@@ -1249,27 +1385,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.rejectClean(.("No observations fall within the specified age break range. Adjust the custom age breaks or bin width so they cover the data."))
             }
 
-            # Implausible ages (> 120) among analyzed in-range observations
-            n_implausible_age <- sum(mydata[["Age"]] > 120)
-            if (n_implausible_age > 0L) {
-                max_analyzed_age <- max(mydata[["Age"]], na.rm = TRUE)
-                # Presets end in one open band, so every age above 120 shares it; bin-width
-                # and custom bands can spread distinct outliers (130, 999) over several bands.
-                outlier_bins <- unique(raw_bin[mydata[["Age"]] > 120])
-                one_top_band <- length(outlier_bins) == 1L && outlier_bins == max(raw_bin)
-                outlier_tpl <- if (!one_top_band) {
-                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: each such observation is counted in the age band that contains its value, at the top of the pyramid. Check the age column before reading the figure.")
-                } else if (show_empty_bands) {
-                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid with empty intermediate bands displayed across the gap. Check the age column before reading the figure.")
-                } else {
-                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid, and because empty intermediate bands are omitted, that outlier band is drawn directly above the highest populated age group without a visible gap. Check the age column before reading the figure.")
-                }
-                private$.addNotice(
-                    "STRONG_WARNING",
-                    .("Some ages are above 120 years"),
-                    .fmt(outlier_tpl, n = n_implausible_age, maxAge = round(max_analyzed_age, 2))
-                )
-            }
+            private$.noteImplausibleAges(mydata[["Age"]], raw_bin, show_empty_bands)
 
             # Exact integer equality guarantees consistency with cut()'s strict inequality
             age_whole <- all(mydata[["Age"]] == round(mydata[["Age"]]))
@@ -1296,26 +1412,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_occupied_bands
             }
 
-            # Occupied bands that are not contiguous: the default drops the empty
-            # bands between them from the table and the axis, so say how many.
-            n_gap_bands <- if (!show_empty_bands && n_occupied_bands >= 2L) {
-                max(occupied_idx) - min(occupied_idx) + 1L - n_occupied_bands
-            } else {
-                0L
-            }
-            if (n_gap_bands > 0L) {
-                gap_tpl <- if (n_gap_bands == 1L) {
-                    .("1 age band between '{first}' and '{last}' holds no observations and is left out of the Population Data table and the figure, so the bands on either side of that gap are drawn next to each other. Tick 'Empty intermediate age bands' to show it with zero counts.")
-                } else {
-                    .("{k} age bands between '{first}' and '{last}' hold no observations and are left out of the Population Data table and the figure, so the bands on either side of a gap are drawn next to each other. Tick 'Empty intermediate age bands' to show them with zero counts.")
-                }
-                private$.addNotice(
-                    "INFO",
-                    .("Empty age bands are not drawn"),
-                    .fmt(gap_tpl, k = n_gap_bands,
-                         first = labels[min(occupied_idx)], last = labels[max(occupied_idx)])
-                )
-            }
+            private$.noteGapBands(labels, occupied_idx, show_empty_bands)
 
             private$.emitPostCutNotices(
                 breaks_seq = breaks_seq,
@@ -1330,85 +1427,18 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Aggregate counts or exact row weights per (Gender, Pop) ----
             private$.checkpoint()
-            if (is_weighted) {
-                plotData <- mydata %>%
-                    dplyr::select(Gender = Gender2, Pop, .weight) %>%
-                    dplyr::group_by(Gender, Pop) %>%
-                    dplyr::summarise(n = sum(.weight), .groups = "drop") %>%
-                    dplyr::arrange(Pop) %>%
-                    as.data.frame()
-            } else {
-                plotData <- mydata %>%
-                    dplyr::select(Gender = Gender2, Pop) %>%
-                    dplyr::group_by(Gender, Pop) %>%
-                    dplyr::count() %>%
-                    dplyr::ungroup() %>%
-                    dplyr::arrange(Pop) %>%
-                    as.data.frame()
-            }
-
-            # Optionally expand empty intermediate bands strictly between the
-            # youngest and oldest occupied bands so gaps remain visible.
-            if (show_empty_bands && n_occupied_bands >= 2L) {
-                span_labels <- labels[seq.int(min(occupied_idx), max(occupied_idx))]
-                present_genders <- intersect(c("Female", "Male"), unique(as.character(plotData$Gender)))
-                plotData <- plotData %>%
-                    dplyr::mutate(
-                        Gender = as.character(Gender),
-                        Pop = factor(as.character(Pop), levels = span_labels)
-                    ) %>%
-                    tidyr::complete(
-                        Gender = present_genders,
-                        Pop = factor(span_labels, levels = span_labels),
-                        fill = list(n = 0)
-                    ) %>%
-                    dplyr::arrange(Pop, Gender) %>%
-                    as.data.frame()
-            }
+            plotData <- private$.countBands(mydata, is_weighted, show_empty_bands, labels, occupied_idx)
 
             total_weight <- sum(plotData$n, na.rm = TRUE)
             if (!is.finite(total_weight))
                 private$.rejectClean(.("The total weight is too large. Rescale all weights by the same factor and try again."))
             private$.startRun()
-            if (is_weighted) {
-                w_str <- private$.formatNumber(total_weight, 4L)
-                w_msg <- if (!is.null(w_info$name) && nzchar(w_info$name)) {
-                    .fmt(.("Dataset weights ('{name}') are applied: counts and percentages sum exact row weights (total weight {wTotal} across {n} analyzed observations) without rounding. Weighting adjusts point estimates only and does not model complex-survey variance."),
-                         name = w_info$name, wTotal = w_str, n = n_final)
-                } else {
-                    .fmt(.("Dataset weights are applied: counts and percentages sum exact row weights (total weight {wTotal} across {n} analyzed observations) without rounding. Weighting adjusts point estimates only and does not model complex-survey variance."),
-                         wTotal = w_str, n = n_final)
-                }
-                private$.addNotice("INFO", .("Dataset weights are applied"), w_msg)
-            }
+            if (is_weighted) private$.noteWeights(w_info, total_weight, n_final)
 
             raw_pb <- self$options$pct_base
             pct_base <- if (is.character(raw_pb) && length(raw_pb) == 1L && !is.na(raw_pb)) raw_pb else "within_gender"
 
-            # Build plot state with per-band percentages alongside counts
-            plotState <- plotData
-            gender_totals <- tapply(plotData$n, as.character(plotData$Gender), sum)
-            plotState$pct <- if (pct_base == "total") {
-                plotData$n / sum(plotData$n) * 100
-            } else {
-                denom <- as.numeric(gender_totals[as.character(plotData$Gender)])
-                ifelse(denom > 0, plotData$n / denom * 100, 0)
-            }
-
-            self$results$plot$setState(plotState)
-
-            if (isTRUE(self$options$enableGGCharts)) {
-                if (!requireNamespace("ggcharts", quietly = TRUE)) {
-                    private$.addNotice(
-                        "WARNING",
-                        .("The ggcharts pyramid cannot be drawn"),
-                        .("The R package 'ggcharts' is not installed, so the second pyramid (the 'Age Pyramid (Split-Panel)' plot) is empty. The main Age Pyramid plot and the Population Data table above are complete and unaffected. To get the split-panel version, install the package with install.packages(\"ggcharts\") and re-run; otherwise clear the 'Split-panel pyramid' checkbox to hide the empty plot.")
-                    )
-                }
-                self$results$plotGGCharts$setState(plotState)
-            } else {
-                self$results$plotGGCharts$setState(NULL)
-            }
+            private$.setPlotStates(plotData, pct_base)
 
             # Validate custom color inputs so invalid strings surface an INFO notice
             private$.validateCustomColors()
@@ -1908,61 +1938,55 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(labels)
         },
 
-        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table instead of HTML <table> (guide section 26)
+        # Rows of the Data Summary table. `excluded` names the exclusions this run found.
+        # rows-in-run: dataInfo an exclusion has a row only when the data hold such observations
+        .layoutDataInfo = function(weighted, single_gender, excluded = character()) {
+            metrics <- c(
+                initial = .("Initial observations"),
+                final = .("Final observations"),
+                total_weight = if (weighted) .("Total weight"),
+                c(excluded = .("Excluded"),
+                  source_na = .("Excluded: missing age/gender (source NA)"),
+                  invalid_weight = .("Excluded: zero or missing weight"),
+                  invalid_age = .("Excluded: unusable ages (non-numeric, negative or infinite)"),
+                  missing_gender = .("Excluded: missing/unrecognized gender"),
+                  unbinned = .("Excluded: outside age-break range"))[excluded],
+                if (single_gender) c(cohort_type = .("Cohort type"))
+                else c(female_level = .("Female level"), male_level = .("Male level")))
+            .layoutRows(self$results$dataInfo, names(metrics), lapply(unname(metrics), function(x) list(metric = x)))
+        },
+
         .populateDataSummary = function(n_initial, n_final, is_single_gender,
                                         female_level, male_level, single_gender_label,
                                         n_invalid_weight = 0L, n_invalid_age = 0L,
                                         n_missing_gender = 0L, n_unbinned = 0L,
                                         is_weighted = FALSE, total_weight = NA_real_) {
             tbl <- self$results$dataInfo
-            .deleteTableRows(tbl)
-
             n_excluded <- n_initial - n_final
-            n_source_na <- max(0L, as.integer(n_excluded - n_invalid_weight - n_invalid_age - n_missing_gender - n_unbinned))
-
-            add <- function(key, metric, count = "", pct = "", details = "") {
-                tbl$addRow(rowKey = key, values = list(
-                    metric = metric,
-                    count = count,
-                    pct = pct,
-                    details = .descriptivesCellText(details)
-                ))
+            weighted <- is_weighted && is.finite(total_weight)
+            excluded <- c(excluded = n_excluded,
+                source_na = n_excluded - n_invalid_weight - n_invalid_age - n_missing_gender - n_unbinned,
+                invalid_weight = n_invalid_weight, invalid_age = n_invalid_age,
+                missing_gender = n_missing_gender, unbinned = n_unbinned)
+            excluded <- if (n_excluded > 0L) excluded[excluded > 0]
+            private$.layoutDataInfo(weighted, is_single_gender, names(excluded))
+            fill <- function(key, count = "", pct = "", details = "") {
+                tbl$setRow(rowKey = key, values = list(count = count, pct = pct,
+                                                       details = .descriptivesCellText(details)))
             }
 
-            add("initial", .("Initial observations"), count = as.integer(n_initial))
-            add("final", .("Final observations"), count = as.integer(n_final))
-            if (is_weighted && is.finite(total_weight)) {
-                add("total_weight", .("Total weight"),
-                    details = private$.formatNumber(total_weight, 4L))
-            }
-
-            if (n_excluded > 0L) {
-                add("excluded", .("Excluded"),
-                    count = as.integer(n_excluded),
-                    pct = if (n_initial > 0L) n_excluded / n_initial else "")
-                if (n_source_na > 0L)
-                    add("source_na", .("Excluded: missing age/gender (source NA)"),
-                        count = as.integer(n_source_na))
-                if (n_invalid_weight > 0L)
-                    add("invalid_weight", .("Excluded: zero or missing weight"),
-                        count = as.integer(n_invalid_weight))
-                if (n_invalid_age > 0L)
-                    add("invalid_age", .("Excluded: unusable ages (non-numeric, negative or infinite)"),
-                        count = as.integer(n_invalid_age))
-                if (n_missing_gender > 0L)
-                    add("missing_gender", .("Excluded: missing/unrecognized gender"),
-                        count = as.integer(n_missing_gender))
-                if (n_unbinned > 0L)
-                    add("unbinned", .("Excluded: outside age-break range"),
-                        count = as.integer(n_unbinned))
-            }
-
+            fill("initial", as.integer(n_initial))
+            fill("final", as.integer(n_final))
+            if (weighted)
+                fill("total_weight", details = private$.formatNumber(total_weight, 4L))
+            for (key in names(excluded))
+                fill(key, as.integer(excluded[[key]]),
+                     if (key == "excluded") n_excluded / n_initial else "")
             if (is_single_gender) {
-                add("cohort_type", .("Cohort type"),
-                    details = .fmt(.("Single-gender ({level})"), level = single_gender_label))
+                fill("cohort_type", details = .fmt(.("Single-gender ({level})"), level = single_gender_label))
             } else {
-                add("female_level", .("Female level"), details = as.character(female_level))
-                add("male_level", .("Male level"), details = as.character(male_level))
+                fill("female_level", details = as.character(female_level))
+                fill("male_level", details = as.character(male_level))
             }
             invisible(NULL)
         }

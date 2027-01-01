@@ -783,6 +783,29 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(code)
         },
 
+        .init = function() {
+            if (length(self$options$var) > 0) private$.layoutBins()
+        },
+
+        # The method and its options give the number of categories. Manual break points may gain an
+        # outer category at each end of the data, and those rows are added when the values are read.
+        .layoutBins = function() {
+            method <- self$options$method
+            manual <- length(private$.parseManualBreaks(self$options$breaks))
+            n_breaks <- switch(method, manual = manual, median = 3L, meansd = 5L, self$options$nbins + 1L)
+            if (!isTRUE(n_breaks >= 1 && n_breaks <= 200)) return(invisible(NULL))
+            index <- seq_len(n_breaks)
+            .layoutRows(self$results$breakpointsTable, index, lapply(index, function(i) list(index = i)))
+            labels <- if (!identical(self$options$labels, "auto") &&
+                          (method != "manual" || isTRUE(self$options$excludeoutofrange)))
+                private$.generateLabels(index, self$options$labels, self$options$customlabels, TRUE, TRUE)
+            .layoutRows(self$results$freqTable, index[-1L] - 1L, lapply(index[-1L] - 1L, function(i)
+                list(category = if (is.null(labels)) "" else private$.safeTableCell(labels[i]))))
+        },
+
+        .fewerBinsNote = function()
+            .("Tied values, or a boundary outside the data, left fewer categories than expected."),
+
         # Reset all result containers, so stale notices, tables or plots never
         # persist into a run that is accepted or ends early.
         .resetResults = function() {
@@ -806,6 +829,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Replace the previous results with the variable summary, once a run is accepted.
         .startResults = function(varname, x_clean, n_total, n_valid, n_missing) {
             private$.resetResults()
+            private$.layoutBins()
             self$results$todo$setContent("<div></div>")
             self$results$summaryText$setContent(
                 private$.buildSummaryHtml(varname, x_clean, n_total, n_valid, n_missing))
@@ -894,7 +918,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             breakTable$setNote("method", if (method == "quantile")
                 .("Sample quantiles computed using R's default Hyndman-Fan type 7 definition."), init = FALSE)
             for (i in seq_along(breaks)) {
-                breakTable$addRow(rowKey = i, values = list(
+                # rows-in-run: breakpointsTable the outer break points added to manual ones come from the data range
+                .fillRow(breakTable, i, list(
                     index = i,
                     # No round() here: rounding to 4 DECIMAL places printed every
                     # break point of a sub-unit variable as 0. The column is
@@ -902,6 +927,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     value = breaks[i]
                 ))
             }
+            for (i in seq_len(breakTable$rowCount)[-seq_along(breaks)])
+                .blankRow(breakTable, i, list(index = i), "value", private$.fewerBinsNote())
         },
 
         .populateFreqTable = function(x, x_clean, x_cat, breaks, n_categories) {
@@ -939,7 +966,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 breaks, x = x_clean, rightclosed = isTRUE(self$options$rightclosed))
 
             # Add valid categories
-            row_idx <- 1
+            row_idx <- 1L
             for (i in valid_indices) {
                 cat_name <- names(freq)[i]
 
@@ -982,16 +1009,21 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     cum_pct_val <- ""
                 }
 
-                freqTable$addRow(rowKey = row_idx, values = list(
+                .fillRow(freqTable, row_idx, list(
                     category = private$.safeTableCell(cat_name),
                     range = range_str,
                     n = as.integer(freq[i]),
                     percent = pct_val,
                     cumPercent = cum_pct_val
                 ))
-                row_idx <- row_idx + 1
+                row_idx <- row_idx + 1L
+            }
+            while (row_idx <= freqTable$rowCount) {
+                .blankRow(freqTable, row_idx, list(), "category", private$.fewerBinsNote())
+                row_idx <- row_idx + 1L
             }
 
+            # rows-in-run: freqTable missing and out-of-range values, and outer categories of manual breaks, are found in the data
             if (n_missing_obs > 0) {
                 freqTable$addRow(rowKey = row_idx, values = list(
                     category = .("Missing"),
@@ -1001,7 +1033,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         "" else n_missing_obs / pct_denom,
                     cumPercent = ""
                 ))
-                row_idx <- row_idx + 1
+                row_idx <- row_idx + 1L
             }
 
             if (n_oor_obs > 0) {
@@ -1025,7 +1057,6 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         "" else n_oor_obs / pct_denom,
                     cumPercent = ""
                 ))
-                row_idx <- row_idx + 1
             }
 
             # Disclose the percentage denominator whenever missing or
@@ -1700,8 +1731,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             notices
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases;
-        #   each phase is a helper of its own.
+        # .run() reads as the list of its phases; each phase is a helper of its own.
         .run = function() {
 
             private$.resetOutput()
@@ -1712,8 +1742,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
 
             # Get data ----
             varname <- self$options$var

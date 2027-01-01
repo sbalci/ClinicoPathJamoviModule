@@ -19,17 +19,20 @@ children:
     collapsed: false
     children:
       - type: CheckBox
+        name: distribution_plots
+      - type: CheckBox
         name: distr
-      - type: TextBox
-        name: decimal_places
-        format: number
+      - type: CheckBox
+        name: outliers
   - type: CollapseBox
     label: Additional Outputs
     collapsed: true
     children:
       - type: CheckBox
-        name: outliers
+        name: summary_text
       - type: CheckBox
         name: report_sentences
+      - type: CheckBox
+        name: styledTable
       - type: CheckBox
         name: show_guidance

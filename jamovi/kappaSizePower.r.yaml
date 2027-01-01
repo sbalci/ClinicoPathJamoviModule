@@ -4,7 +4,7 @@ title: Power Approach for the Number of Subjects Required
 jrs:   '1.1'
 
 items:
-    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the answer is a Table cell; text panes only explain it
+    # The answer is a Table cell; text panes only explain it
     - name:  resultTable
       title: Required Sample Size
       type:  Table
@@ -55,8 +55,9 @@ items:
     # they need no results item here (2026-12-19).
     # This panel keeps the answer sentence and the method text.
     - name:  methodology
-      title: Notes
+      title: Methodology
       type:  Html
+      visible: (showExplanations)
       clearWith:
           - outcome
           - kappa0
@@ -99,6 +100,7 @@ items:
     - name:  text2
       title: Study Explanation
       type:  Preformatted
+      visible: (showExplanations)
       clearWith:
           - outcome
           - kappa0

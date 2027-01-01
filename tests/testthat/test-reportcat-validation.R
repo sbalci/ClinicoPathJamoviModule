@@ -4,12 +4,17 @@
 
 library(testthat)
 
+# The panels are optional; these tests read all of them.
+val_rc_panels <- list(showSummaries = TRUE, showInterpretation = TRUE, showReportSentences = TRUE,
+                      showAssumptions = TRUE, showAbout = TRUE, styledTable = TRUE)
+val_rc_options <- function(vars) do.call(ClinicoPath:::reportcatOptions$new, c(list(vars = vars), val_rc_panels))
+
 val_rc_call <- function(data, vars) {
   old_cache <- getOption("sass.cache")
   options(sass.cache = FALSE)
   on.exit(options(sass.cache = old_cache), add = TRUE)
   withCallingHandlers(
-    do.call(ClinicoPath::reportcat, list(data = data, vars = vars)),
+    do.call(ClinicoPath::reportcat, c(list(data = data, vars = vars), val_rc_panels)),
     warning = function(w) {
       if (grepl("cannot open file.*[/]sass[/]", conditionMessage(w)))
         invokeRestart("muffleWarning")
@@ -206,7 +211,7 @@ test_that("C25, C27: metamorphic invariances and jamovi integer frequency weight
   attr(dw, "jmv-weights") <- c(2L, 3L, 5L)
   attr(dw, "jmv-weights-name") <- "wt"
   aw <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "Cat"),
+    options = val_rc_options(vars = "Cat"),
     data = dw
   )
   old_cache <- getOption("sass.cache")
@@ -253,14 +258,14 @@ test_that("C11, C12, C22, C23, C24, C28: fallbacks, adversarial names, visibilit
 
   # Direct R6 finite numeric rejection
   a_num <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "Age"),
+    options = val_rc_options(vars = "Age"),
     data = data.frame(Age = c(45.2, 62.1, 71.8))
   )
   expect_error(a_num$run(), "Non-categorical")
 
   # Welcome visibility
   a_wel <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = NULL),
+    options = val_rc_options(vars = NULL),
     data = data.frame()
   )
   a_wel$run()
@@ -271,12 +276,11 @@ test_that("C11, C12, C22, C23, C24, C28: fallbacks, adversarial names, visibilit
   # Fallback accuracy
   d_fb <- data.frame(G = factor(c("A", "B", "A", "B", NA), levels = c("A", "B", "C")))
   priv <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "G"),
+    options = val_rc_options(vars = "G"),
     data = d_fb
   )$.__enclos_env__$private
-  fb1 <- as.character(priv$.gtExtras_style_fallback_cat(d_fb, "G", "boom"))
+  fb1 <- as.character(priv$.gtExtras_style_fallback_cat(d_fb, "G"))
   expect_match(fb1, "A, B", fixed = TRUE)
-  expect_match(fb1, "Reason: boom", fixed = TRUE)
 
   # Same-seed byte determinism across all panels
   set.seed(999)
@@ -520,7 +524,7 @@ test_that("C01 (REV-reportcat-05): large registry counts (n = 100000) render as 
 
 test_that("C18 (REV-reportcat-06): documented default reportcat(data = df) displays welcome screen", {
   d <- data.frame(g = factor(c("A", "B")))
-  res <- ClinicoPath::reportcat(data = d)
+  res <- ClinicoPath::reportcat(data = d, showAbout = TRUE, showSummaries = TRUE)
   expect_true(res$todo$visible)
   expect_true(res$aboutAnalysis$visible)
   expect_false(res$text$visible)
@@ -536,10 +540,10 @@ test_that("C21 (REV-reportcat-07): Cochran (1954) cited in prose is declared in 
 test_that("C19 (REV-reportcat-08): fallback tables report ordinal/nominal type, Valid N, count+pct Missing, and Obs/Decl Levels", {
   d <- data.frame(grade = ordered(c("G1", "G2", NA), levels = c("G1", "G2", "G3")))
   priv <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "grade"),
+    options = val_rc_options(vars = "grade"),
     data = d
   )$.__enclos_env__$private
-  fb1 <- as.character(priv$.gtExtras_style_fallback_cat(d, "grade", reason = "test"))
+  fb1 <- as.character(priv$.gtExtras_style_fallback_cat(d, "grade"))
   expect_match(fb1, "ordinal", ignore.case = TRUE)
   expect_match(fb1, "Valid N")
   expect_match(fb1, "1 \\(33\\.3%\\)")
@@ -548,7 +552,7 @@ test_that("C19 (REV-reportcat-08): fallback tables report ordinal/nominal type, 
   expect_false(grepl("color:\\s*#FFFFFF[^\"']*background-color:\\s*#F8F9FA", fb1, ignore.case = TRUE))
   expect_match(fb1, "background-color:\\s*#0076BA", ignore.case = TRUE)
 
-  fb2 <- as.character(priv$.create_simple_cat_summary_table(d, "grade", reason = "test"))
+  fb2 <- as.character(priv$.create_simple_cat_summary_table(d, "grade"))
   expect_match(fb2, "ordinal", ignore.case = TRUE)
   expect_match(fb2, "Valid N")
   expect_match(fb2, "1 \\(33\\.3%\\)")
@@ -614,7 +618,7 @@ test_that("Full-audit: native jmvcore::Notice banners respect priority order, si
 
   # Reused R6 instance does not duplicate dynamic notices across runs
   a <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = c("allna", "hm")),
+    options = val_rc_options(vars = c("allna", "hm")),
     data = d_warn
   )
   old_cache <- getOption("sass.cache")
@@ -636,15 +640,15 @@ test_that("Full-audit: schema cleanup, no Html warning panel, no dead .fmtPercen
   expect_false(any(grepl("name:\\s*dataWarnings", r_yaml)))
 })
 
-test_that("Review refactor: extracted .summarizeVariable() and .buildNotices() handle fallback notice cleanly", {
+test_that("Review refactor: extracted .describeVariable() and .buildNotices() handle fallback notice cleanly", {
   d <- data.frame(grade = ordered(c("G1", "G2", "G2"), levels = c("G1", "G2", "G3")))
   priv <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "grade"),
+    options = val_rc_options(vars = "grade"),
     data = d
   )$.__enclos_env__$private
   wt <- priv$.computeWeights(d)
 
-  s <- priv$.summarizeVariable("grade", d, wt)
+  s <- priv$.describeVariable("grade", d, wt)
   expect_match(s, "<strong>grade</strong> has 3 rows and 3 levels\\.")
   expect_match(s, "1 of these levels has no observations\\.")
   expect_match(s, "G1: n = 1, 33\\.3% of valid cases\\.")
@@ -674,7 +678,7 @@ test_that("Release review: A -> B protobuf restore matches fresh B byte-for-byte
 
   run_once <- function(vars) {
     a <- ClinicoPath:::reportcatClass$new(
-      options = ClinicoPath:::reportcatOptions$new(vars = vars),
+      options = val_rc_options(vars = vars),
       data = d
     )
     a$run()
@@ -689,7 +693,7 @@ test_that("Release review: A -> B protobuf restore matches fresh B byte-for-byte
   pb_a <- res_a$asProtoBuf()
 
   a_b <- ClinicoPath:::reportcatClass$new(
-    options = ClinicoPath:::reportcatOptions$new(vars = "sex"),
+    options = val_rc_options(vars = "sex"),
     data = d
   )
   a_b$init()
@@ -784,7 +788,7 @@ test_that("Security #2 (Category I): direct R6 .run() rejects missing column nam
 
 test_that("Fix-function: 0-row welcome, tibble input, NA weights, zero valid weight, and 50-level SVG bounds", {
   # 0-row, >=1-col data.frame with vars = NULL shows welcome panel cleanly
-  r_0w <- ClinicoPath::reportcat(data = data.frame(g = factor(character(0))))
+  r_0w <- ClinicoPath::reportcat(data = data.frame(g = factor(character(0))), showAbout = TRUE)
   expect_true(r_0w$todo$visible)
   expect_true(r_0w$aboutAnalysis$visible)
   expect_false(r_0w$text$visible)

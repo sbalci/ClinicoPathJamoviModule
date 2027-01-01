@@ -322,7 +322,7 @@ test_that("A factor outcome with no event level fits nothing and lists its level
 
   pending <- lassologistic(data = d, outcome = "y", outcomeLevel = NULL,
                            explanatory = c("x1", "x2", "x3"))
-  expect_equal(nrow(pending$coefficients$asDF), 0)
+  expect_no_values(pending$coefficients)
   expect_match(pending$todo$content, "Choose the event level")
   expect_match(pending$todo$content, "Zeta \\(n=[0-9]+\\), Alpha \\(n=[0-9]+\\)")
 
@@ -341,7 +341,7 @@ test_that("Numeric outcomes: 0/1 defaults to 1, any other coding must be chosen 
   ms <- r01$modelSummary$asDF
   expect_match(ms$value[ms$statistic == "Event class (positive)"], "^1 ")
   r12 <- lassologistic(data = d, outcome = "y12", outcomeLevel = NULL, explanatory = c("x1", "x2", "x3"))
-  expect_equal(nrow(r12$coefficients$asDF), 0)
+  expect_no_values(r12$coefficients)
   expect_match(r12$todo$content, "not coded 0/1")
 })
 

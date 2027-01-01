@@ -314,7 +314,7 @@ jjbarstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="about",
                 title="About This Analysis",
-                visible=TRUE))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",

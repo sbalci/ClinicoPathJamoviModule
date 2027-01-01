@@ -41,15 +41,17 @@ test_that("unused Total levels and exclusion cannot corrupt frequency totals", {
   d <- data.frame(g = factor(c("A", "B", NA), levels = c("A", "B", "Total")))
   result <- tableone(d, "g", sty = "t4", excl = TRUE, showReportSentence = TRUE)
   rows <- tableone_frequency_rows(result)
-  expect_length(rows, 3L)
-  expect_identical(rows[[3]], c("Total", "2", "100.0%", "100.0%"))
+  expect_length(rows, 4L)
+  # the unused level is listed with 0, and the row of all cases is named apart from it
+  expect_identical(rows[[3]], c("Total", "0", "0.0%", "0.0%"))
+  expect_identical(rows[[4]], c("Total (all cases)", "2", "100.0%", "100.0%"))
   expect_match(result$reportSentence$content, "2 cases with complete data")
 })
 
 test_that("gtsummary distinguishes Unknown categories from missing records", {
   d <- data.frame(g = factor(rep(c("Unknown", "Missing (NA)", "A", NA), each = 5)))
   before <- d
-  result <- tableone(d, "g", sty = "t2")
+  result <- tableone(d, "g", sty = "t2", styledTable = TRUE)
   rows <- tableone_collision_rows(result$tablestyle2$content)
   names <- vapply(rows, `[`, "", 1)
   expect_false(anyDuplicated(names) > 0L)
@@ -61,7 +63,7 @@ test_that("gtsummary distinguishes Unknown categories from missing records", {
 
 test_that("arsenal distinguishes N-Miss categories from missing records", {
   d <- data.frame(g = factor(rep(c("N-Miss", "Missing (NA)", "A", NA), each = 5)))
-  result <- tableone(d, "g", sty = "t3")
+  result <- tableone(d, "g", sty = "t3", styledTable = TRUE)
   rows <- tableone_collision_rows(result$tablestyle3$content)
   names <- vapply(rows, `[`, "", 1)
   expect_false(anyDuplicated(names) > 0L)
@@ -81,7 +83,7 @@ test_that("collision labels use the compiled Turkish translations", {
   engine_labels <- vapply(c("Total", "Unknown", "N-Miss", "Missing"), translator$translate, "")
   run <- function(levels, style) {
     d <- data.frame(g = factor(rep(c(levels, NA), 4)))
-    opts <- get("tableoneOptions", ns)$new(vars = "g", sty = style)
+    opts <- get("tableoneOptions", ns)$new(vars = "g", sty = style, styledTable = TRUE)
     opts$.__enclos_env__$private$.translator <- translator
     analysis <- get("tableoneClass", ns)$new(data = d, options = opts)
     analysis$run()
@@ -105,7 +107,7 @@ test_that("reserved-label repairs survive actual framework save and load", {
   make <- function(data, style) {
     get("tableoneClass", ns)$new(data = data,
       options = get("tableoneOptions", ns)$new(vars = "g", sty = style,
-        showSummary = TRUE, showReportSentence = TRUE), datasetId = "1", analysisId = 1L)
+        showSummary = TRUE, showReportSentence = TRUE, styledTable = TRUE), datasetId = "1", analysisId = 1L)
   }
   for (style in c("t1", "t2", "t3", "t4")) {
     path <- tempfile(fileext = ".pb")
@@ -123,7 +125,7 @@ test_that("reserved-label repairs survive actual framework save and load", {
     # jmvcore::Table$fromProtoBuf() restores cells only into rows that already
     # exist, so the frequency table's run-built rows come back with .run().
     if (style == "t4") {
-      expect_identical(restored$results$frequencyTable$rowCount, 0)
+      expect_no_values(restored$results$frequencyTable)
       restored$run()
     }
     expect_identical(tableone_main_text(restored$results, style),

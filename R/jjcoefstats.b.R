@@ -93,7 +93,7 @@ jjcoefstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$notices$setContent(html)
         },
 
-        # library-audit 2026-09-16 meddecide [LOW] DONE (same class): modelMetrics has a fixed row set, so .init()
+        # modelMetrics has a fixed row set, so .init()
         # scaffolds the rows and .run() fills them with setRow()
         # The rows are chosen by the modelType option, which .init() can already see.
         .modelMetricLabels = function() {

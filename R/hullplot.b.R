@@ -20,7 +20,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         .prepared_data = NULL,
         .data_cache_key = NULL,
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -50,9 +50,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             !any(vapply(chosen, function(v) is.null(v) || identical(v, ""), logical(1)))
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the rows follow from the grouping levels:
-        #   .init() lays them out, .run() fills them with setRow(), and a level without usable cases
-        #   keeps a blank row with a footnote.
+        # The rows follow from the grouping levels: .init() lays them out, .run() fills them with setRow(), and
+        # a level without usable cases keeps a blank row with a footnote.
         # `used` holds the groups that have data; NULL in .init(), where that is not known yet.
         .layoutGroupRows = function(used = NULL) {
             values <- self$data[[self$options$group_var]]
@@ -461,8 +460,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # Check if required variables have been selected
             configured <- private$.configured()
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             if (configured) {
                 # ggforce (>= 0.5.0) computes concave hulls itself: geom_mark_hull()
                 # carries its own C++ port of concaveman, so neither the concaveman
@@ -618,7 +617,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                         plot_data, x_var, y_var, group_var, sample_note))
             }
 
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a compact readiness flag in image$state;
+            # Store only a compact readiness flag in image$state;
             # .plot() rebuilds prepared data from self$data under requiresData: true (no raw rows saved in .omv).
             self$results$plot$setState(list(ready = TRUE))
 
@@ -956,8 +955,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             }
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: per-group counts are a native Table; the
-        #   rule, the total and the caveats are its notes.
+        # Per-group counts are a native Table; the rule, the total and the caveats are its notes.
         .generate_outlier_analysis = function(data, x_var, y_var, group_var) {
             # Simple outlier detection using IQR method within groups
             table <- self$results$outliers

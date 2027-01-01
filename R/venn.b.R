@@ -225,10 +225,10 @@ vennClass <- if (requireNamespace('jmvcore'))
                     private$.generateGlossary()
             },
 
-            # library-audit 2026-09-16 ClinicoPathDescriptives [MEDIUM] DONE: summary has a fixed row set,
-            #   so .init() scaffolds the rows, .run() fills them with setRow() (no deleteRows()), and
-            #   blanked cells write "" rather than NA_real_ so jamovi renders blanks instead of NaN.
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): summary has a fixed row set, so .init()
+            # summary has a fixed row set, so .init() scaffolds the rows, .run() fills them with setRow() (no
+            # deleteRows()), and blanked cells write "" rather than NA_real_ so jamovi renders blanks instead of
+            # NaN.
+            # summary has a fixed row set, so .init()
             # scaffolds the rows and .run() fills them with setRow()
             # One summary row per selected variable slot, named by the SLOT ("var1" ..
             # "var7") and valued by the variable name. The slot is the rowKey: the same
@@ -427,7 +427,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                 welcome_content <- paste0(welcome_content,
                     "</div>",
 
-                    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide Section 26)
                     "<div style='display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;'>",
                     "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
                     "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Quick Start Guide"), "</h4>",
@@ -588,10 +587,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                 list(data = mydata, name_mapping = name_mapping)
             },
 
-            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the plots need set membership,
-            #   not the rows, so state holds each distinct TRUE/FALSE pattern once with its count
-            #   (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
-            #   names for the labels, because private$.name_mapping is empty on a redraw.
+            # The plots need set membership, not the rows, so state holds each distinct TRUE/FALSE pattern once
+            # with its count (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
+            # names for the labels, because private$.name_mapping is empty on a redraw.
             .membershipPatterns = function(mydata, name_mapping) {
                 # Pass columns positionally, even if named sep, collapse or recycle0.
                 pattern_key <- do.call(paste, c(unname(lapply(mydata, as.character)), sep = "\r"))
@@ -828,8 +826,8 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             .run = function() {
-                # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
-                #   analysis; each one is a method of its own, with what it needs as arguments.
+                # .run() only orders the phases of the analysis; each one is a method of its own, with what it
+                # needs as arguments.
                 private$.checkpoint()
 
                 # Reset notices at the start of each run
@@ -904,8 +902,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 flags <- private$.membershipFlags(complete$data, variables, true_levels, safe_lookup)
                 mydata <- flags$data
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey.
                 private$.startRun()
 
                 # Store name mapping for use in plots and calculations
@@ -2419,8 +2417,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                                 union_text, "</p>")
                         }
                     } else if (!any(requested)) {
-                        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a message is a native notice
-                        #   like every other one of this analysis, never an amber or red box in a panel.
+                        # A message is a native notice like every other one of this analysis, never an amber or
+                        # red box in a panel.
                         private$.addNotice("INFO", .("Set calculations"), paste0(
                             .("No set calculation is currently switched on. Tick one or more of:"), " ",
                             paste(.("Overlap calculations"), .("Unique member calculations"),
@@ -2663,6 +2661,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                         return(invisible(NULL))
                     }
 
+                    # rows-in-run: membershipTable one row per case, and .init() does not know the number of cases.
                     for (i in seq_len(nrow(data_frame))) {
                         row_values <- list()
 

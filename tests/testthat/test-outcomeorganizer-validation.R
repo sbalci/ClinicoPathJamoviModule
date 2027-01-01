@@ -956,8 +956,8 @@ test_that("VAL-outcomeorganizer-01: Unset ('') or non-matching recurrenceLevel i
   res_pfs <- .val_run(data = d_val01, outcome = "vital", outcomeLevel = "Dead",
                       analysistype = "pfs", recurrence = "prog", recurrenceLevel = "Relapse",
                       outputTable = TRUE)
-  expect_equal(nrow(res_ttp$out_df), 0L)
-  expect_equal(nrow(res_pfs$out_df), 0L)
+  expect_true(all(is.na(res_ttp$out_df$count)))
+  expect_true(all(is.na(res_pfs$out_df$count)))
 })
 
 test_that("VAL-outcomeorganizer-02: eventRecodeInfo updates after administrative censoring or event hierarchy modifies myoutcome", {

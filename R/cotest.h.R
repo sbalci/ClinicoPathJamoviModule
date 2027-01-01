@@ -281,7 +281,8 @@ cotestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="explanation",
-                title="Explanation"))
+                title="Explanation",
+                visible="(showGuidance)"))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot1",
@@ -414,9 +415,10 @@ cotestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   specificity. A kappa is an agreement statistic, not this correlation.
 #' @param prevalence Prior probability (disease prevalence in the population).
 #'   Requires a value between 0.001 and 0.999.
-#' @param showGuidance Show the introductory guidance panel and the
-#'   explanation of conditional dependence. Turn this off once you are familiar
-#'   with the analysis to leave only the results.
+#' @param showGuidance Show the introductory guidance, the reading of the
+#'   results with a copy-ready summary, and the explanation of conditional
+#'   dependence. Turn this off once you are familiar with the analysis to leave
+#'   only the results.
 #' @param fnote Add explanatory footnotes to the Test Parameters and
 #'   Co-Testing Results tables, describing what each sensitivity, specificity,
 #'   likelihood ratio and post-test probability means.

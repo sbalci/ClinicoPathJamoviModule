@@ -9,8 +9,8 @@ items:
       type: Html
       description: Welcome screen shown when no variables selected
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): results show once the selection is complete: two
-    #   different measurements, the reference counting as one. Declared here for every item, never set in the .b.R.
+    # Results show once the selection is complete: two different measurements, the reference counting as one.
+    # Declared here for every item, never set in the .b.R.
     - name: interpretation
       title: Clinical Interpretation and Analysis Summary
       type: Html

@@ -14,7 +14,8 @@ crosstable(
   pcat = "chisq",
   p_adjust = "none",
   showSMD = FALSE,
-  showSummary = FALSE
+  showSummary = FALSE,
+  styledTable = FALSE
 )
 }
 \arguments{
@@ -26,9 +27,12 @@ crosstable(
 table.}
 
 \item{sty}{Table style. "arsenal", "finalfit" and "gtsummary" honour the
-test and statistic options below; "nejm", "lancet" and "hmisc" are tangram
-layouts that apply their own built-in tests. P-value adjustment is
-available in "gtsummary" only.}
+test and statistic options below. "nejm", "lancet" and "hmisc" apply their
+own built-in tests and hold the same values: the lower quartile, median and
+upper quartile of continuous variables, the proportion and count of
+categorical ones, and the test statistic. They differ in the look of the
+styled table only (see styledTable). P-value adjustment is available in
+"gtsummary" only.}
 
 \item{excl}{Exclude rows with missing values.}
 
@@ -47,8 +51,8 @@ the finalfit style and the uncorrected Pearson chi-square in the arsenal
 and gtsummary styles, so those p-values differ between styles.}
 
 \item{p_adjust}{Method for adjusting p-values for multiple comparisons
-across variables. Only available with the Publication-ready (gtsummary)
-table style.}
+across variables. Only available with the Publication-ready table style,
+which then shows the adjusted values in a column of their own.}
 
 \item{showSMD}{Add an unweighted standardized mean difference (SMD) table
 comparing the two groups for each variable - a standard balance diagnostic
@@ -61,15 +65,23 @@ sample size, the groups, the tests the chosen style applied and the
 variables that differed at p < 0.05 (adjusted p < 0.05 for Bonferroni/Holm
 or q < 0.05 for BH/BY when a p-value adjustment is applied in the gtsummary
 style).}
+
+\item{styledTable}{Add the styled version of the table below the jamovi
+table, in the layout of the chosen style. It holds the same values with a
+fixed number format.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
+\code{results$arsenalTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr
 \code{results$finalfitTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+\code{results$gtsummaryTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
+\code{results$tangramTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
@@ -79,22 +91,24 @@ A results object containing:
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 
-\code{results$finalfitTable$asDF}
+\code{results$arsenalTable$asDF}
 
-\code{as.data.frame(results$finalfitTable)}
+\code{as.data.frame(results$arsenalTable)}
 }
 \description{
 Generate publication-ready cross tables comparing continuous and
 categorical variables across groups in six styles (Comprehensive
-comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc)
-with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA,
-Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional
-multiple-testing correction in Publication-ready style (Bonferroni, Holm,
-Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized
-mean differences, plain-language summaries, and data-quality warnings. Runs
-unweighted per row assuming independent observations (dataset weights are
-not applied; clustered multi-core or repeated-measure data require
-patient-level aggregation or mixed-effects models).
+comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Quartile
+summary) with style-appropriate hypothesis tests (chi-square, Fisher's
+exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F),
+optional multiple-testing correction in Publication-ready style
+(Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted
+two-group standardized mean differences, plain-language summaries, and
+data-quality warnings. The result is a jamovi table; a styled version of
+the same table can be added below it. Runs unweighted per row assuming
+independent observations (dataset weights are not applied; clustered
+multi-core or repeated-measure data require patient-level aggregation or
+mixed-effects models).
 }
 \examples{
 \donttest{

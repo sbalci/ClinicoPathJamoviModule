@@ -52,25 +52,23 @@ testing.}
 
 \item{sig}{alpha level for significance testing}
 
-\item{excl}{Rows with a missing value on the row, column or counts variable
-are always excluded before the contingency table is built, because counting
-missing values as a category of their own adds a row or column to the table
-and changes the degrees of freedom of the chi-square test. This option is
-checked by default and is retained so that saved analyses and existing
-scripts continue to load; clearing it does not re-admit missing values. A
-notice reports how many rows were dropped whenever any were.}
+\item{excl}{This option has no effect and is kept so that scripts and saved
+analyses load. Rows with a missing value on a selected variable are always
+excluded.}
 
-\item{exp}{show expected values in the table}
+\item{exp}{Show the expected count below each observed count in the
+contingency table.}
 
 \item{plot}{display plot of standardized residuals}
 
-\item{showResiduals}{display standardized residuals analysis with
-interpretation}
+\item{showResiduals}{Show the adjusted standardized residual of every cell,
+with a mark on the cells that exceed the critical value, and how to read
+them.}
 
 \item{showEducational}{display educational guidance and explanations}
 
-\item{showDetailedTables}{display individual pairwise contingency
-sub-tables (2xC or Rx2) for each pairwise comparison}
+\item{showDetailedTables}{Show the observed counts, expected counts and row
+percentages of each pairwise comparison, and which test it used.}
 
 \item{residualsCriterion}{How the critical value for flagging a cell
 residual is chosen. 'Bonferroni-corrected z' divides the significance level
@@ -104,9 +102,9 @@ for the overall table and applies Fisher's exact test to any pairwise
 comparison whose expected counts fall below 5. Always Fisher's exact
 applies it to the overall table as well as to every pairwise comparison.}
 
-\item{exportResults}{Add a table that lists every reported statistic as one
-row (measure, value, interpretation), ready to copy into a spreadsheet.
-Nothing is written to a file.}
+\item{exportResults}{This option has no effect and is kept so that scripts
+and saved analyses load. The other tables report every statistic that this
+table listed.}
 
 \item{showClinicalSummary}{Display natural-language summary of results for
 clinical interpretation}
@@ -137,7 +135,6 @@ A results object containing:
 \code{results$posthocTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$detailedComparisons} \tab \tab \tab \tab \tab a html \cr
 \code{results$pairwiseCells} \tab \tab \tab \tab \tab a table \cr
-\code{results$exportTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
 \code{results$glossaryPanel} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr

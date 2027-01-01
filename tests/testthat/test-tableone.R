@@ -28,7 +28,7 @@ test_that("tableone analysis works", {
       excl = FALSE,
       showSummary = FALSE,
       showAbout = FALSE,
-      showReportSentence = FALSE
+      showReportSentence = FALSE, styledTable = TRUE
     )
   })
 
@@ -53,7 +53,7 @@ test_that("tableone reports the same n across all four styles", {
   )
 
   for (style in c("t1", "t2", "t3", "t4")) {
-    res <- tableone(data = data, vars = c("score", "grp"), sty = style)
+    res <- tableone(data = data, vars = c("score", "grp"), sty = style, styledTable = TRUE)
     expect_true(nzchar(trimws(tableone_main_text(res, style))), info = style)
   }
 })

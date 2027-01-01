@@ -125,7 +125,7 @@ test_that("decision: ready -> pending -> ready on one object leaves no stale num
     expect_equal(r$rawContingency$rowCount, 3L)          # scaffold kept, values blanked
     expect_equal(r$confusionMatrixSummary$rowCount, 4L)
     for (tbl in c("rawCounts", "falsePositiveTable", "falseNegativeTable"))
-        expect_equal(r[[tbl]]$rowCount, 0L, info = tbl)
+        expect_no_values(r[[tbl]], info = tbl)
     expect_null(r$plot1$state)
     for (html in c("naturalLanguageSummary", "reportTemplate", "misclassificationInterpretation",
                    "misclassifiedHeading", "missingDataSummary"))
@@ -187,7 +187,7 @@ test_that("decisioncombine: every unset positive level of a selected variable is
         expect_match(notices, slots[[slot]]$title, fixed = TRUE, info = info)
         expect_match(notices, slots[[slot]]$counts, fixed = TRUE, info = info)
         expect_false(.native_notice_has(res, "ERROR"), info = info)
-        expect_equal(res$combinationTable$rowCount, 0L, info = info)
+        expect_no_values(res$combinationTable, info = info)
         expect_true(all(is.na(res$individualTest1$test1Stats$asDF$estimate)), info = info)
         expect_true(all(is.na(res$individualTest1$test1Contingency$asDF$goldPos)), info = info)
     }
@@ -226,7 +226,7 @@ test_that("decisioncombine: ready -> pending -> ready on one object leaves no st
     expect_match(.native_notice_text(r), "Choose the Positive Level for Test 2", fixed = TRUE)
     for (tbl in c("combinationTable", "combinationTableCI", "combinationTableCIRatios",
                   "goldFreqTable", "crossTabTable"))
-        expect_equal(r[[tbl]]$rowCount, 0L, info = tbl)
+        expect_no_values(r[[tbl]], info = tbl)
     for (i in 1:3) {
         group <- r[[paste0("individualTest", i)]]
         expect_true(all(is.na(group[[paste0("test", i, "Stats")]]$asDF$estimate)), info = i)
@@ -250,7 +250,7 @@ test_that("decisioncombine: a non-empty level that is not in the data is still a
     expect_match(.native_notice_text(res), "Missing Level", fixed = TRUE)
     expect_true(.native_notice_has(res, "ERROR"))
     expect_no_match(.native_notice_text(res), "Choose the Positive Level for Test 1", fixed = TRUE)
-    expect_equal(res$combinationTable$rowCount, 0L)
+    expect_no_values(res$combinationTable)
 })
 
 test_that("decisioncombine: the syntax of a pending analysis is runnable R", {

@@ -33,7 +33,7 @@ clearWith:
 
 items:
 
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
+    # Notices emit via native jmvcore::Notice instead of Preformatted
     - name: about
       title: About This Analysis
       type: Html

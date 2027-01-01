@@ -6,35 +6,36 @@ jrs:   '1.1'
 items:
 
     # Errors and data-quality warnings are native jmvcore::Notice banners
-    # (.renderNativeNotices() in R/crosstable.b.R). The Html items errorNotice
-    # and dataQualityNotice were removed: they showed the same kind of message
-    # in a second presentation (check-module release pass, 2026-12-19).
+    # (.renderNativeNotices() in R/crosstable.b.R).
 
     - name: todo
       title: To Do
       type: Html
-      visible: true
+      visible: (length(vars) == 0 || length(group) == 0)
       clearWith:
           - vars
           - group
           - sty
           - excl
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide which table is
-    #   shown, here and not with setVisible() in .run(), so a refused run leaves the previous one in place.
+    # Always empty: the method note of the Clinical summary style is a note under finalfitTable.
+    # The item stays so that scripts which read it keep running.
     - name: todo2
       title: Method Note (Clinical summary)
       type: Html
-      visible: (length(vars) > 0 && length(group) > 0 && sty:finalfit)
+      visible: false
       clearWith:
           - vars
           - group
           - sty
           - excl
 
-    - name: tablestyle1
-      title: '`Cross Table - ${group}`'
-      type: Html
+    # One native table per style, which .init() completes with a column per group. The styled item
+    # below it holds the same values and is computed only when styledTable is on.
+    - name: arsenalTable
+      title: '`Cross Table - ${group} (Comprehensive comparison)`'
+      type: Table
+      rows: 0
       clearWith:
           - vars
           - group
@@ -44,17 +45,44 @@ items:
           - excl
       visible: (length(vars) > 0 && length(group) > 0 && sty:arsenal)
       refs: arsenal
+      columns:
+          - name: label
+            title: "Variable"
+            type: text
+          - name: levels
+            title: ""
+            type: text
+          - name: total
+            title: "Total"
+            type: text
+          - name: p
+            title: "p"
+            type: number
+            format: zto,pvalue
+
+    - name: tablestyle1
+      title: '`Cross Table - ${group} (Comprehensive comparison, styled)`'
+      type: Html
+      clearWith:
+          - vars
+          - group
+          - sty
+          - cont
+          - pcat
+          - excl
+      visible: (length(vars) > 0 && length(group) > 0 && sty:arsenal && styledTable)
+      refs: arsenal
 
     - name: finalfitTable
-      title: '`Cross Table - ${group}`'
+      title: '`Cross Table - ${group} (Clinical summary)`'
       type: Table
       rows: 0
       clearWith:
           - vars
           - group
+          - sty
           - cont
           - pcat
-          - sty
           - excl
       visible: (length(vars) > 0 && length(group) > 0 && sty:finalfit)
       refs: finalfit
@@ -73,8 +101,8 @@ items:
             type: number
             format: zto,pvalue
 
-    - name: tablestyle3
-      title: '`Cross Table - ${group}`'
+    - name: tablestyle2
+      title: '`Cross Table - ${group} (Clinical summary, styled)`'
       type: Html
       clearWith:
           - vars
@@ -82,20 +110,102 @@ items:
           - sty
           - cont
           - pcat
-          - p_adjust
           - excl
+      visible: (length(vars) > 0 && length(group) > 0 && sty:finalfit && styledTable)
+      refs: finalfit
+
+    - name: gtsummaryTable
+      title: '`Cross Table - ${group} (Publication-ready)`'
+      type: Table
+      rows: 0
+      clearWith:
+          - vars
+          - group
+          - sty
+          - cont
+          - pcat
+          - excl
+          - p_adjust
       visible: (length(vars) > 0 && length(group) > 0 && sty:gtsummary)
       refs: gtsummary
+      columns:
+          - name: label
+            title: "Variable"
+            type: text
+          - name: levels
+            title: ""
+            type: text
+          - name: n
+            title: "N"
+            type: integer
+          - name: total
+            title: "Total"
+            type: text
+          - name: p
+            title: "p"
+            type: number
+            format: zto,pvalue
+          - name: q
+            title: "q"
+            type: number
+            format: zto,pvalue
+            visible: (p_adjust:bonferroni || p_adjust:holm || p_adjust:BH || p_adjust:BY)
 
-    - name: tablestyle4
-      title: '`Cross Table - ${group}`'
+    - name: tablestyle3
+      title: '`Cross Table - ${group} (Publication-ready, styled)`'
       type: Html
+      clearWith:
+          - vars
+          - group
+          - sty
+          - cont
+          - pcat
+          - excl
+          - p_adjust
+      visible: (length(vars) > 0 && length(group) > 0 && sty:gtsummary && styledTable)
+      refs: gtsummary
+
+    - name: tangramTable
+      title: '`Cross Table - ${group}`'
+      type: Table
+      rows: 0
       clearWith:
           - vars
           - group
           - sty
           - excl
       visible: (length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc))
+      refs: tangram
+      columns:
+          - name: label
+            title: "Variable"
+            type: text
+          - name: levels
+            title: ""
+            type: text
+          - name: n
+            title: "N"
+            type: integer
+          - name: statistic
+            title: "Statistic"
+            type: number
+          - name: df
+            title: "df"
+            type: text
+          - name: p
+            title: "p"
+            type: number
+            format: zto,pvalue
+
+    - name: tablestyle4
+      title: '`Cross Table - ${group} (styled)`'
+      type: Html
+      clearWith:
+          - vars
+          - group
+          - sty
+          - excl
+      visible: (length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc) && styledTable)
       refs: tangram
 
     - name: summary
@@ -115,7 +225,7 @@ items:
     - name: qvalueExplanation
       title: "Multiple Testing Adjustment Explanation"
       type: Html
-      visible: false
+      visible: (length(vars) > 0 && length(group) > 0 && sty:gtsummary && (p_adjust:bonferroni || p_adjust:holm || p_adjust:BH || p_adjust:BY))
       clearWith:
           - vars
           - group
@@ -153,7 +263,7 @@ items:
     - name: notes
       title: Notes
       type: Preformatted
-      visible: false
+      visible: (length(vars) > 0 && length(group) > 0)
       clearWith:
           - vars
           - group

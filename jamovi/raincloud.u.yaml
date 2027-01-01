@@ -156,6 +156,8 @@ children:
           - type: CheckBox
             name: log_transform
             label: "Log scale for the dependent variable"
+          - type: CheckBox
+            name: show_interpretation
       - type: LayoutBox
         margin: large
         children:

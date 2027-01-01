@@ -833,8 +833,8 @@ test_that("the adjusted time-point table says which time points it could not rep
   a <- af23_run("multisurvival", d, list(elapsedtime = "t_years", outcome = "ev", explanatory = "sex",
     contexpl = "age", timetypeoutput = "years", ac = TRUE, adjexplanatory = "sex", ac_summary = TRUE))
   tbl <- a$results$adjustedSurvTable
-  expect_equal(tbl$rowCount, 1)   # one blank row: the client can keep old cells of an empty table
-  expect_identical(unlist(lapply(tbl$columns, function(col) col$cells[[1]]$value), use.names = FALSE), rep("", 7))
+  expect_equal(tbl$rowCount, 6)   # two groups at three time points: laid out before the run, and blank
+  expect_length(shown_values(tbl, c("strata", "time")), 0)
   expect_match(tbl$notes[["beyond"]]$note, "12, 36, 60", fixed = TRUE)
   b <- af23_run("multisurvival", d, list(elapsedtime = "t_years", outcome = "ev", explanatory = "sex",
     contexpl = "age", timetypeoutput = "years", ac = TRUE, adjexplanatory = "sex", ac_summary = TRUE, cutp = "1, 3, 60"))

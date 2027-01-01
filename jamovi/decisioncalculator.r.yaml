@@ -40,7 +40,7 @@ items:
       visible: (showGlossary)
       clearWith: [showGlossary]
 
-    # library-audit 2026-12-29 meddecide [LOW] DONE: tables that had an empty title are named
+    # Tables that had an empty title are named
     - name:  cTable
       title: '2x2 Table'
       type: Table

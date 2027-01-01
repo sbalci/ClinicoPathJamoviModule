@@ -7,7 +7,7 @@ jrs:   '1.1'
 items:
 
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: recode counts are a Table (rows from .init());
+    # Recode counts are a Table (rows from .init());
     # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
     - name: eventRecodeTable
       title: 'Outcome Recode'
@@ -70,6 +70,7 @@ items:
       title: To Do
       type:  Html
 
+    # data-caution: clinicalWarnings filled and shown only when this data has a very high event rate or a short follow-up
     - name:  clinicalWarnings
       title: Clinical Assumptions and Warnings
       type:  Html

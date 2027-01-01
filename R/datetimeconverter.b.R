@@ -1548,7 +1548,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$qualityAssessment$setContent(quality_html)
         },
 
-        # library-audit 2026-11-20 jsurvival [HIGH] DONE: the counts and percentages are the
+        # The counts and percentages are the
         # qualityCounts Table; this panel holds the parse-rate sentence and the warnings only
         .formatQualityAssessmentGuide = function(quality_summary, misuse_html) {
             paste0(

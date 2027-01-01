@@ -630,7 +630,7 @@ test_that("REV-alluvial-08 & 12: weighted flowTable/notice label rows accurately
 
     r_ea <- .val_al(.val_tiny_clean(), vars = c("Stage", "Grade"), engine = "easyalluvial",
                     fillGgalluvial = "Stage")
-    expect_match(.native_notice_text(r_ea), "Fill Variable \\(GG Alluvial\\)")
+    expect_match(.native_notice_text(r_ea), "Not used by the automatic layout: Fill Variable")
 })
 
 test_that("REV-alluvial-09: ggalluvial labelNodes + showCounts separate vertically without glyph overlap", {

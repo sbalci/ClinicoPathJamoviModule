@@ -604,7 +604,7 @@ test_that("calendar-dated milestones on a numeric timeline are refused, not epoc
     r <- ClinicoPath::swimmerplot(data = d, patientID = "id", startTime = "s",
                                   endTime = "e", milestone1Name = "M",
                                   milestone1Date = "m")
-    expect_equal(nrow(r$milestoneTable$asDF), 0)
+    expect_true(all(is.na(r$milestoneTable$asDF$n_events)))
     expect_match(paste(.native_notice_text(r), collapse = ""),
                  "calendar dates on a numeric timeline")
 })

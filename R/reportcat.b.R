@@ -1,10 +1,9 @@
 #' @title Summary of Categorical Variables
-#' @return Category frequencies, visual summaries and explanatory text.
+#' @return Category frequencies, and optional summaries and explanatory text.
 #'
 #' @importFrom R6 R6Class
 #' @import jmvcore
 #'
-# Improved version of reportcatClass with enhanced messages and formatting
 reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     "reportcatClass",
     inherit = reportcatBase,
@@ -40,233 +39,193 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
+        .maxListed = 100L,   # categories listed for one variable
+
+        .init = function() {
+            rows <- private$.frequencyRows(self$data, character())
+            if (NROW(rows) <= 200L) private$.layoutFrequencies(rows)
+        },
+
+        # Rows of the frequency table: up to 100 categories of every selected variable, then a row for the
+        # missing values of the variables in `incomplete`. A text variable has no categories before the run.
+        # rows-in-run: frequencies missing values and text categories are found in the data
+        .frequencyRows = function(data, incomplete) {
+            vars <- intersect(unique(as.character(unlist(self$options$vars))), names(data))
+            do.call(rbind, lapply(vars, function(v) {
+                x <- data[[v]]
+                lv <- levels(as.factor(x))
+                lv <- lv[!is.na(lv) & !private$.blankLabel(lv)]
+                missing <- c(logical(min(private$.maxListed, length(lv))), if (v %in% incomplete) TRUE)
+                level <- c(utils::head(lv, private$.maxListed), if (v %in% incomplete) private$.missingLabel(lv))
+                data.frame(variable = rep(v, length(level)), level = level, missing = missing,
+                           ordered = rep(is.ordered(x), length(level)), stringsAsFactors = FALSE)
+            }))
+        },
+
+        # Nominal categories are listed by count, so their names wait for the counts.
+        .layoutFrequencies = function(rows) {
+            shown <- ifelse(rows$ordered | rows$missing, rows$level, "")
+            .layoutRows(self$results$frequencies, seq_len(NROW(rows)), lapply(seq_len(NROW(rows)), function(i)
+                list(variable = .descriptivesCellText(rows$variable[i]), level = .descriptivesCellText(shown[i]))))
+        },
+
+        .missingLabel = function(levels) {
+            label <- .("Missing")
+            if (label %in% levels)
+                label <- utils::tail(make.unique(c(levels, .("Missing (NA)"))), 1L)
+            label
+        },
+
         .run = function() {
-
-            # aboutAnalysis is declared visible: true, so it must be populated
-            # before any early return - otherwise the very first screen shows an
-            # empty "About This Analysis" heading whose text tells the user to
-            # select variables.
-            self$results$aboutAnalysis$setContent(private$.generateAboutContent())
-
-            # Check if any variables have been selected.
-            # Enhanced welcome message with HTML formatting for a more user-friendly experience.
+            self$results$aboutAnalysis$setContent(
+                if (isTRUE(self$options$showAbout)) private$.generateAboutContent() else "<div></div>")
             if (length(self$options$vars) == 0) {
                 private$.showWelcome()
                 return()
-            } else {
-
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: jamovi restores the previous text but
-                #   not that it was shown, so show it again; a refused run then has it to grey.
-                for (item in c("text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
-                    if (nzchar(gsub("<[^>]*>|\\s", "", self$results[[item]]$content)))
-                        self$results[[item]]$setVisible(TRUE)
-
-                # Fatal validation goes through jmvcore::reject(): jamovi greys
-                # the pane and shows the message with the previous results left
-                # in place while the user edits, instead of collapsing them to a
-                # lone error panel. reject() text is rendered as plain text by
-                # jamovi, so variable names are NOT html-escaped here.
-                mydata <- self$data
-                # Raw, unquoted, deduplicated variable names: every downstream
-                # use is mydata[[myvar]], which needs the raw name. Deduplicating
-                # prevents data.frame subsetting (`mydata[myvars]`) from
-                # fabricating ".1" suffixes when an R caller repeats a name.
-                myvars <- unique(unlist(self$options$vars))
-                if (!is.character(myvars) || any(is.na(myvars))) {
-                    jmvcore::reject(
-                        .("Selected variable names must be non-missing character strings."),
-                        code = "invalid_vars"
-                    )
-                }
-                missing_cols <- setdiff(myvars, names(mydata))
-                if (length(missing_cols) > 0L) {
-                    jmvcore::reject(
-                        .fmt(
-                            .("Selected variables were not found in the dataset: {vars}."),
-                            vars = paste(missing_cols, collapse = ", ")
-                        ),
-                        code = "missing_vars"
-                    )
-                }
-
-                if (nrow(self$data) == 0) {
-                    jmvcore::reject(
-                        .("The dataset has no rows. Check whether a row filter is excluding every case."),
-                        code = "no_rows")
-                }
-
-                wt <- private$.computeWeights(mydata)
-
-                # Validate that selected variables are actually categorical
-                # (unreachable from the GUI - permitted: [factor] - and from the
-                # wrapper, which coerces with as.factor; kept as defence).
-                non_categorical <- myvars[!sapply(mydata[myvars], function(x) is.factor(x) || is.character(x))]
-                if (length(non_categorical) > 0) {
-                    jmvcore::reject(
-                        .fmt(
-                            .("Non-categorical variables detected: {vars}. Please select only categorical (factor or character) variables."),
-                            vars = paste(non_categorical, collapse = ", ")),
-                        code = "not_categorical")
-                }
-
-                # Normalize genuine NA factor levels and blank/whitespace-only
-                # strings ("", common on R CSV imports) to missing values while
-                # preserving literal "NA" labels, ordered class, and jamovi
-                # values metadata. Matches .rocOutcomeCoding() in R/utils.R.
-                blank_recoded_vars <- character(0)
-                for (var in myvars) {
-                    x <- mydata[[var]]
-                    if (is.factor(x)) {
-                        old_levels <- levels(x)
-                        non_na_blank <- !is.na(old_levels) & private$.blankLabel(old_levels)
-                        blank_mask <- is.na(old_levels) | non_na_blank
-                        if (any(blank_mask)) {
-                            if (any(non_na_blank) &&
-                                any(as.character(x) %in% old_levels[non_na_blank], na.rm = TRUE)) {
-                                blank_recoded_vars <- c(blank_recoded_vars, var)
-                            }
-                            values <- attr(x, "values", exact = TRUE)
-                            new_levels <- old_levels
-                            new_levels[blank_mask] <- NA_character_
-                            levels(x) <- new_levels
-                            if (!is.null(values) && length(values) == length(old_levels))
-                                attr(x, "values") <- values[!blank_mask]
-                            mydata[[var]] <- x
-                        }
-                    } else if (is.character(x)) {
-                        is_blank_char <- !is.na(x) & private$.blankLabel(x)
-                        if (any(is_blank_char)) {
-                            blank_recoded_vars <- c(blank_recoded_vars, var)
-                            x[is_blank_char] <- NA_character_
-                            mydata[[var]] <- x
-                        }
-                    }
-                }
-
-                # Catch numeric vectors with NaN or -Inf that the generated R
-                # wrapper silently coerced via as.factor() (which turns numeric
-                # NaN into the observed level "NaN"). Only inspect OBSERVED
-                # levels without jamovi values metadata, and do not reject
-                # "Inf" alone (which can be a legitimate clinical abbreviation
-                # such as "Inferior" or "Infiltrating" - instead warn below if
-                # "Inf" appears alongside numeric-only observed levels).
-                non_finite_numeric <- character(0)
-                inf_numeric_advisory <- character(0)
-                for (var in myvars) {
-                    x <- mydata[[var]]
-                    if (!is.factor(x) || !is.null(attr(x, "values", exact = TRUE))) next
-                    obs_tbl <- table(x, useNA = "no")
-                    obs_lvs <- names(obs_tbl)[as.integer(obs_tbl) > 0L]
-                    if (length(obs_lvs) == 0L) next
-                    all_num_like <- all(obs_lvs %in% c("NaN", "Inf", "-Inf") |
-                                            !is.na(suppressWarnings(as.numeric(obs_lvs))))
-                    if (!all_num_like) next
-                    if (any(obs_lvs %in% c("NaN", "-Inf"))) {
-                        non_finite_numeric <- c(non_finite_numeric, var)
-                    } else if ("Inf" %in% obs_lvs && length(setdiff(obs_lvs, "Inf")) > 0L) {
-                        inf_numeric_advisory <- c(inf_numeric_advisory, var)
-                    }
-                }
-                if (length(non_finite_numeric) > 0) {
-                    jmvcore::reject(
-                        .fmt(
-                            .("Non-finite numeric values (NaN or -Inf) were detected in {vars}. Select only categorical (factor or character) variables, or recode non-finite numeric values to NA before summarizing."),
-                            vars = paste(non_finite_numeric, collapse = ", ")),
-                        code = "non_finite_numeric")
-                }
-
-                # Check for empty factor levels, all-NA, or zero-valid-weight variables
-                empty_vars <- myvars[sapply(mydata[myvars], function(x) {
-                    if (is.factor(x)) {
-                        length(levels(x)) == 0 || sum(wt$w[!is.na(x)]) <= 0
-                    } else {
-                        sum(wt$w[!is.na(x)]) <= 0 || length(unique(x[!is.na(x)])) == 0
-                    }
-                })]
-
-                if (length(empty_vars) == length(myvars)) {
-                    if (wt$weighted)
-                        jmvcore::reject(
-                            .("Every selected variable is empty or all-missing among rows with positive weight. Check the weights and selected variables."),
-                            code = "all_empty")
-                    jmvcore::reject(
-                        .fmt(
-                            .("Every selected variable was empty or all-missing, so there is nothing to summarize: {vars}. Select at least one variable that has observed categories."),
-                            vars = paste(empty_vars, collapse = ", ")),
-                        code = "all_empty")
-                }
-
-                # Validation passed: reset and hide everything written by the
-                # previous run. Runs AFTER fatal checks so a reject() leaves
-                # previous results in place in jamovi.
-                private$.resetOutputs()
-
-                # Excluded, blank-recoded and 'Inf'-level variables are reported as
-                # native banners by .buildNotices(); the Html panel that repeated
-                # them (dataWarnings) was removed on 2026-12-19.
-                myvars <- myvars[!myvars %in% empty_vars]
-                kept_blank_vars <- intersect(blank_recoded_vars, myvars)
-                kept_inf_vars <- intersect(inf_numeric_advisory, myvars)
-
-                tab <- self$results$frequencies
-                tab$getColumn("weight")$setVisible(wt$weighted)
-                tab$setNote("base", if (wt$weighted)
-                    .("Rows count observations with positive weight. Percentages use valid weight or total weight, as indicated. Missing values have no valid percentage.")
-                else
-                    .("Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage."), init = FALSE)
-
-                # Generate variable-by-variable text summaries
-                # lapply(), not purrr::map(): purrr re-wraps an error from the
-                # mapped function and drops its code, so a checkpoint restart
-                # inside .summarizeVariable() would surface as a failure.
-                summaries <- lapply(myvars, function(v) private$.summarizeVariable(v, mydata, wt))
-                summary_text <- paste(summaries, collapse = "<br><br>")
-                self$results$text$setContent(summary_text)
-                self$results$text$setVisible(TRUE)
-
-                # The gt render below is the heavier HTML step; let jamovi poll
-                # for option/data changes before committing to it.
-                private$.checkpoint()
-
-                # Build visual summary table with pure functional fallback capture (no super-assignment)
-                table_res <- private$.buildSummaryTableWithFallback(mydata, myvars, wt)
-                self$results$text1$setContent(table_res$html)
-                self$results$text1$setVisible(TRUE)
-
-                # Add clinical interpretation (disclosing any excluded all-missing variables)
-                clinical_interpretation <- private$.generateClinicalInterpretation(
-                    myvars, mydata, excluded_vars = empty_vars, wt = wt
-                )
-                self$results$clinicalSummary$setContent(clinical_interpretation)
-                self$results$clinicalSummary$setVisible(TRUE)
-
-                # Add copy-ready report sentences
-                report_sentences <- private$.generateReportSentences(myvars, mydata, wt = wt)
-                self$results$reportSentences$setContent(report_sentences)
-                self$results$reportSentences$setVisible(TRUE)
-
-                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a data problem is a native notice
-                #   (.buildNotices), never a coloured panel as well; the assumptions panel holds general guidance only.
-                misuse <- private$.detectMisusePatterns(mydata, myvars, wt = wt)
-                assumptions_content <- private$.generateAssumptionsContent(weighted = isTRUE(wt$weighted))
-                self$results$assumptions$setContent(assumptions_content)
-                self$results$assumptions$setVisible(TRUE)
-
-                # Publish concise single-line native jmvcore::Notice banners at
-                # the top of results in priority order (STRONG_WARNING ->
-                # WARNING -> INFO).
-                notices <- private$.buildNotices(
-                    empty_vars = empty_vars,
-                    kept_blank_vars = kept_blank_vars,
-                    kept_inf_vars = kept_inf_vars,
-                    misuse = misuse,
-                    fallback_reason = table_res$fallback_reason,
-                    table_unavailable = isTRUE(table_res$unavailable),
-                    wt = wt,
-                    raw_n = nrow(mydata)
-                )
-                private$.publishNotices(notices)
             }
+
+            # Every refusal comes before the first write, so a refused run leaves the previous results in place.
+            input <- private$.checkInput(self$data)
+            input <- private$.recodeBlankLabels(input)
+            input <- private$.checkNonFinite(input)
+            input <- private$.dropEmptyVariables(input)
+            private$.resetOutputs()
+
+            misuse <- private$.detectMisusePatterns(input$data, input$vars, wt = input$wt)
+            private$.fillFrequencies(input)
+            fallback <- private$.fillPanels(input)
+            private$.publishNotices(private$.buildNotices(
+                empty_vars = input$empty_vars,
+                kept_blank_vars = intersect(input$blank_vars, input$vars),
+                kept_inf_vars = intersect(input$inf_vars, input$vars),
+                misuse = misuse,
+                fallback_reason = fallback$fallback_reason,
+                table_unavailable = isTRUE(fallback$unavailable),
+                wt = input$wt,
+                raw_n = nrow(input$data)
+            ))
+        },
+
+        # reject() text is rendered as plain text by jamovi, so variable names are not HTML-escaped here.
+        .checkInput = function(data) {
+            # A name repeated by an R caller would make data[vars] invent a ".1" suffix.
+            vars <- unique(unlist(self$options$vars))
+            if (!is.character(vars) || any(is.na(vars)))
+                jmvcore::reject(.("Selected variable names must be non-missing character strings."),
+                                code = "invalid_vars")
+            absent <- setdiff(vars, names(data))
+            if (length(absent) > 0L)
+                jmvcore::reject(.fmt(.("Selected variables were not found in the dataset: {vars}."),
+                                     vars = paste(absent, collapse = ", ")), code = "missing_vars")
+            if (nrow(data) == 0)
+                jmvcore::reject(.("The dataset has no rows. Check whether a row filter is excluding every case."),
+                                code = "no_rows")
+            wt <- private$.computeWeights(data)
+            # Neither jamovi (permitted: factor) nor the R wrapper (as.factor) lets such a column through.
+            other <- vars[!vapply(data[vars], function(x) is.factor(x) || is.character(x), NA)]
+            if (length(other) > 0)
+                jmvcore::reject(.fmt(
+                    .("Non-categorical variables detected: {vars}. Please select only categorical (factor or character) variables."),
+                    vars = paste(other, collapse = ", ")), code = "not_categorical")
+            list(data = data, vars = vars, wt = wt)
+        },
+
+        # NA factor levels and blank strings (common in imported CSV files) become missing values. A literal "NA"
+        # label, the order of the levels and the jamovi values stay.
+        .recodeBlankLabels = function(input) {
+            blank_vars <- character(0)
+            for (var in input$vars) {
+                x <- input$data[[var]]
+                if (is.factor(x)) {
+                    old_levels <- levels(x)
+                    blank <- !is.na(old_levels) & private$.blankLabel(old_levels)
+                    drop <- is.na(old_levels) | blank
+                    if (!any(drop)) next
+                    if (any(as.character(x) %in% old_levels[blank], na.rm = TRUE))
+                        blank_vars <- c(blank_vars, var)
+                    values <- attr(x, "values", exact = TRUE)
+                    levels(x) <- ifelse(drop, NA_character_, old_levels)
+                    if (!is.null(values) && length(values) == length(old_levels))
+                        attr(x, "values") <- values[!drop]
+                } else {
+                    blank <- !is.na(x) & private$.blankLabel(x)
+                    if (!any(blank)) next
+                    blank_vars <- c(blank_vars, var)
+                    x[blank] <- NA_character_
+                }
+                input$data[[var]] <- x
+            }
+            input$blank_vars <- blank_vars
+            input
+        },
+
+        # as.factor() in the R wrapper turns a numeric NaN into the observed level "NaN". "Inf" alone can be a real
+        # abbreviation (inferior, infiltrating), so it is refused only as "-Inf" and otherwise reported.
+        .checkNonFinite = function(input) {
+            refused <- advised <- character(0)
+            for (var in input$vars) {
+                x <- input$data[[var]]
+                if (!is.factor(x) || !is.null(attr(x, "values", exact = TRUE))) next
+                counts <- table(x, useNA = "no")
+                seen <- names(counts)[as.integer(counts) > 0L]
+                if (length(seen) == 0L ||
+                    !all(seen %in% c("NaN", "Inf", "-Inf") | !is.na(suppressWarnings(as.numeric(seen))))) next
+                if (any(seen %in% c("NaN", "-Inf")))
+                    refused <- c(refused, var)
+                else if ("Inf" %in% seen && length(seen) > 1L)
+                    advised <- c(advised, var)
+            }
+            if (length(refused) > 0)
+                jmvcore::reject(.fmt(
+                    .("Non-finite numeric values (NaN or -Inf) were detected in {vars}. Select only categorical (factor or character) variables, or recode non-finite numeric values to NA before summarizing."),
+                    vars = paste(refused, collapse = ", ")), code = "non_finite_numeric")
+            input$inf_vars <- advised
+            input
+        },
+
+        # A variable without an observed category, or with no weight on the observed ones, is left out and named in
+        # a notice. The run stops when no variable is left.
+        .dropEmptyVariables = function(input) {
+            vars <- input$vars
+            empty <- vars[vapply(input$data[vars], function(x) sum(input$wt$w[!is.na(x)]) <= 0, NA)]
+            if (length(empty) == length(vars)) {
+                if (input$wt$weighted)
+                    jmvcore::reject(
+                        .("Every selected variable is empty or all-missing among rows with positive weight. Check the weights and selected variables."),
+                        code = "all_empty")
+                jmvcore::reject(.fmt(
+                    .("Every selected variable was empty or all-missing, so there is nothing to summarize: {vars}. Select at least one variable that has observed categories."),
+                    vars = paste(empty, collapse = ", ")), code = "all_empty")
+            }
+            input$empty_vars <- empty
+            input$vars <- setdiff(vars, empty)
+            input
+        },
+
+        # The panels that repeat or explain the frequency table, each only when its option is on. Returns why the
+        # styled table is a simplified one, if it is.
+        .fillPanels = function(input) {
+            data <- input$data
+            vars <- input$vars
+            wt <- input$wt
+            results <- self$results
+            if (isTRUE(self$options$showSummaries))
+                # lapply(), not purrr::map(): purrr re-wraps an error and drops the code of a checkpoint restart.
+                results$text$setContent(paste(
+                    lapply(vars, private$.describeVariable, data, wt), collapse = "<br><br>"))
+            if (isTRUE(self$options$showInterpretation))
+                results$clinicalSummary$setContent(private$.generateClinicalInterpretation(
+                    vars, data, excluded_vars = input$empty_vars, wt = wt))
+            if (isTRUE(self$options$showReportSentences))
+                results$reportSentences$setContent(private$.generateReportSentences(vars, data, wt = wt))
+            if (isTRUE(self$options$showAssumptions))
+                results$assumptions$setContent(private$.generateAssumptionsContent(weighted = isTRUE(wt$weighted)))
+            if (!isTRUE(self$options$styledTable)) return(NULL)
+
+            private$.checkpoint()
+            styled <- private$.buildSummaryTableWithFallback(data, vars, wt)
+            results$text1$setContent(styled$html)
+            styled
         },
 
         .showWelcome = function() {
@@ -286,64 +245,84 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         variable_types_note = .("Only Nominal, Ordinal, or Categorical variables (factors) are allowed.")
         )
             self$results$todo$setContent(todo)
-            self$results$todo$setVisible(TRUE)
         },
 
-        # Summarize a single categorical variable as formatted HTML lines
         # PCRE horizontal and vertical whitespace include nonbreaking spaces.
         # Keep internal spaces and nonblank labels exactly as recorded.
         .blankLabel = function(x) !nzchar(trimws(x, whitespace = "[\\h\\v]")),
 
-        .summarizeVariable = function(myvar, mydata, wt) {
+        # Weighted count of every category: ordinal ones in their own order, nominal ones by count (declared order
+        # on ties).
+        .categoryCounts = function(x, w) {
+            counts <- private$.weightedTable(x, w)
+            if (!is.ordered(x)) counts <- counts[order(-counts, seq_along(counts))]
+            counts
+        },
+
+        .fillFrequencies = function(input) {
+            data <- input$data
+            wt <- input$wt
+            tab <- self$results$frequencies
+            incomplete <- Filter(function(v) sum(wt$w[is.na(data[[v]])]) > 0, input$vars)
+            rows <- private$.frequencyRows(data, incomplete)
+            private$.layoutFrequencies(rows)
+            for (i in which(rows$variable %in% input$empty_vars))
+                .blankRow(tab, i,
+                          list(variable = .descriptivesCellText(rows$variable[i]),
+                               level = .descriptivesCellText(rows$level[i])),
+                          "variable", .("No category was recorded for this variable."))
+            tab$getColumn("weight")$setVisible(wt$weighted)
+            tab$setNote("base", if (wt$weighted)
+                .("Rows count observations with positive weight. Percentages use valid weight or total weight, as indicated. Missing values have no valid percentage. A variable without a Missing row has no missing values among these rows.")
+            else
+                .fmt(.("Rows in the data: {n}. Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage. A variable without a Missing row has no missing values."),
+                     n = nrow(data)), init = FALSE)
+            # Missing values in rows of zero weight are in no row of the table.
+            unseen <- sum(!stats::complete.cases(data[unique(c(input$vars, input$empty_vars))]) & wt$w <= 0)
+            tab$setNote("unweighted", if (unseen > 0) .fmt(
+                .("Rows without weight that have a missing value in a selected variable: {n}. They are not counted here."),
+                n = private$.formatCount(unseen, is_int = TRUE)), init = FALSE)
+            for (v in input$vars) private$.fillVariable(v, data[[v]], wt, which(rows$variable == v))
+        },
+
+        # `keys`: the rows of this variable in the frequency table, the last one for its missing values, if any.
+        .fillVariable = function(myvar, x, wt, keys) {
+            tab <- self$results$frequencies
+            counts <- private$.categoryCounts(x, wt$w)
+            support <- private$.weightedTable(x, as.numeric(wt$w > 0))
+            valid <- sum(wt$w[!is.na(x)])
+            missing <- sum(wt$w[is.na(x)])
+            fill_category <- function(key, label, rows, count, valid_pct) {
+                tab$setRow(rowKey = key, values = list(
+                    variable = .descriptivesCellText(myvar), level = .descriptivesCellText(label),
+                    rows = as.integer(rows), weight = count, validPercent = valid_pct,
+                    totalPercent = count / wt$total))
+            }
+            # An identifier column has thousands of categories: list the first 100 and say how many there are.
+            listed <- utils::head(counts, private$.maxListed)
+            for (i in seq_along(listed)) {
+                if (i %% 100L == 0L) private$.checkpoint(flush = FALSE)
+                fill_category(keys[i], names(listed)[i], support[[names(listed)[i]]], listed[[i]], listed[[i]] / valid)
+            }
+            if (missing > 0)
+                fill_category(utils::tail(keys, 1L), private$.missingLabel(names(counts)),
+                              sum(is.na(x) & wt$w > 0), missing, "")
+            if (length(counts) > length(listed))
+                tab$setNote(paste0("omitted:", myvar), sub("\001", .descriptivesCellText(myvar), .fmt(
+                    .("{variable}: only the first {shown} of {total} categories are listed."),
+                    variable = "\001", shown = length(listed), total = length(counts)), fixed = TRUE), init = FALSE)
+        },
+
+        # One variable as sentences (HTML).
+        .describeVariable = function(myvar, mydata, wt) {
             x <- mydata[[myvar]]
             total_obs <- wt$total
             missing_obs <- sum(wt$w[is.na(x)])
             valid_obs <- sum(wt$w[!is.na(x)])
-
-            tbl_w <- private$.weightedTable(x, wt$w)
-            summar <- data.frame(
-                level = names(tbl_w),
-                n = as.numeric(tbl_w),
-                stringsAsFactors = FALSE
-            )
-            # Only NOMINAL variables are re-ordered by descending count
-            # (stable on ties by declared level order). Ordered factors
-            # preserve their declared clinical scale order.
-            if (!is.ordered(x) && nrow(summar) > 1L) {
-                summar <- summar[order(-summar$n, seq_len(nrow(summar))), , drop = FALSE]
-                rownames(summar) <- NULL
-            }
-            summar$validtotal <- valid_obs
-
-            # Reuse the same ordering and denominators as the visual report.
-            tab <- self$results$frequencies
-            support <- private$.weightedTable(x, as.numeric(wt$w > 0))
-            add_category <- function(label, rows, count, valid_pct) {
-                tab$addRow(rowKey = tab$rowCount + 1L, values = list(
-                    variable = .descriptivesCellText(myvar), level = .descriptivesCellText(label),
-                    rows = as.integer(rows), weight = count, validPercent = valid_pct,
-                    totalPercent = count / total_obs))
-            }
-            # Table$addRow() costs time in proportion to the rows already in
-            # the table, so an identifier column of a few thousand levels took
-            # many minutes. List the first 100 levels and say how many were left out.
-            max_listed <- 100L
-            n_omitted <- max(0L, nrow(summar) - max_listed)
-            for (i in seq_len(nrow(summar) - n_omitted)) {
-                if (i %% 100L == 0L) private$.checkpoint(flush = FALSE)
-                add_category(summar$level[i], support[[summar$level[i]]],
-                             summar$n[i], summar$n[i] / valid_obs)
-            }
-            if (missing_obs > 0) {
-                label <- .("Missing")
-                if (label %in% summar$level)
-                    label <- utils::tail(make.unique(c(summar$level, .("Missing (NA)"))), 1L)
-                add_category(label, sum(is.na(x) & wt$w > 0), missing_obs, "")
-            }
-            if (n_omitted > 0L)
-                tab$setNote(paste0("omitted:", myvar), sub("\001", .descriptivesCellText(myvar), .fmt(
-                    .("{variable}: only the first {shown} of {total} categories are listed."),
-                    variable = "\001", shown = max_listed, total = nrow(summar)), fixed = TRUE), init = FALSE)
+            counts <- private$.categoryCounts(x, wt$w)
+            summar <- data.frame(level = names(counts), n = as.numeric(counts), validtotal = valid_obs,
+                                 stringsAsFactors = FALSE)
+            n_omitted <- max(0L, nrow(summar) - private$.maxListed)
 
             count_formatted <- vapply(
                 summar$n,
@@ -363,7 +342,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             )
 
             if (n_omitted > 0L) {
-                description <- c(description[seq_len(max_listed)], if (n_omitted == 1L) {
+                description <- c(description[seq_len(private$.maxListed)], if (n_omitted == 1L) {
                     .("1 further category is not listed.")
                 } else {
                     .fmt(.("{n} further categories are not listed."), n = n_omitted)
@@ -451,11 +430,11 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (!is.null(e$code)) stop(e)
                 reason <- conditionMessage(e)
                 html <- tryCatch({
-                    private$.gtExtras_style_fallback_cat(mydata, myvars, reason, wt = wt)
+                    private$.gtExtras_style_fallback_cat(mydata, myvars, wt = wt)
                 }, error = function(e2) {
                     if (!is.null(e2$code)) stop(e2)
                     tryCatch({
-                        private$.create_simple_cat_summary_table(mydata, myvars, reason, wt = wt)
+                        private$.create_simple_cat_summary_table(mydata, myvars, wt = wt)
                     }, error = function(e3) {
                         if (!is.null(e3$code)) stop(e3)
                         NULL      # no table at all: .buildNotices() says so and why
@@ -529,13 +508,13 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
                 hm_msg <- if (length(misuse$high_missing_vars) == 1L) {
                     .fmt(
-                        .("Variable '{vars}' has {rate} missing data (above the 20% rule-of-thumb threshold); review Data Quality & Assumptions."),
+                        .("Variable '{vars}' has {rate} missing data (above the 20% rule-of-thumb threshold); check whether the missing values could bias the percentages."),
                         vars = misuse$high_missing_vars,
                         rate = max_rate_plain
                     )
                 } else {
                     .fmt(
-                        .("{n} variables exceed 20% missing data (up to {rate}: {vars}); review Data Quality & Assumptions."),
+                        .("{n} variables exceed 20% missing data (up to {rate}: {vars}); check whether the missing values could bias the percentages."),
                         n = length(misuse$high_missing_vars),
                         rate = max_rate_plain,
                         vars = paste(misuse$high_missing_vars, collapse = ", ")
@@ -579,9 +558,9 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     type = jmvcore::NoticeType$WARNING,
                     content = .fmt(
                         if (table_unavailable)
-                            .("The summary table could not be produced ({reason}). The other results are unaffected.")
+                            .("The styled summary table could not be produced ({reason}). The other results are unaffected.")
                         else
-                            .("The visual summary table could not be produced ({reason}); a simplified counts table is shown below."),
+                            .("The styled summary table could not be drawn in full ({reason}); the styled table is a simplified one with counts only."),
                         reason = gsub("[[:space:]]+", " ", trimws(fallback_reason))
                     )
                 )
@@ -752,8 +731,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Unified proportion-to-percentage formatter across every panel.
         # Input p is a proportion in [0, 1]. Always prints 1 decimal place
-        # (with "%") so Variable Summaries, Summary Table, Clinical Interpretation,
-        # Copy-Ready Sentences, and Statistical Guidance never disagree:
+        # (with "%") so the panels never disagree:
         #   - exact 0 -> "0.0%"
         #   - 0 < p < 0.001 -> "&lt;0.1%" (HTML) or "<0.1%" (plain)
         #   - 0.999 < p < 1 -> "&gt;99.9%" (HTML) or ">99.9%" (plain)
@@ -765,7 +743,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (p >= 1) return("100.0%")
             if (p < 0.001) return(if (html) "&lt;0.1%" else "<0.1%")
             if (p > 0.999) return(if (html) "&gt;99.9%" else ">99.9%")
-            # The Summary Table cell is printed by the jamovi client, which
+            # The table cell is printed by the jamovi client, which
             # takes an exact tie upward (7/112 = 6.25% shows as 6.3); round()
             # takes it to the even digit. A tie at one decimal is a fractional
             # part of exactly .25 (at .75 both rules give .8).
@@ -962,21 +940,16 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             htmltools::HTML(html_output)
         },
 
-        # Clear every output, and hide the managed panels and any previously inserted dynamic
-        # notices (for reused R6 instances). Emptying content before hiding
-        # prevents stale text from persisting in memory, while setVisible(FALSE)
-        # prevents stray empty headings in jamovi.
+        .resetPanel = function(items) {
+            for (item in items) self$results[[item]]$setContent("<div></div>")
+        },
+
+        # Clear what the previous run of this object wrote, and hide its notices.
         .resetOutputs = function() {
             .deleteTableRows(self$results$frequencies)
-            self$results$frequencies$setNote("base", NULL)
-            keys <- names(self$results$frequencies$notes)
-            for (key in grep("^omitted:", keys, value = TRUE))
+            for (key in grep("^base$|^unweighted$|^omitted:", names(self$results$frequencies$notes), value = TRUE))
                 self$results$frequencies$setNote(key, NULL)
-            for (item in c("todo", "text", "text1", "clinicalSummary",
-                           "reportSentences", "assumptions")) {
-                self$results[[item]]$setContent("<div></div>")
-                self$results[[item]]$setVisible(FALSE)
-            }
+            private$.resetPanel(c("todo", "text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
             existing_names <- names(self$results)
             for (nm in c("excludedVars", "continuousDecimals", "infAdvisory",
                          "highMissing", "sparseCategories", "summaryTableFallback",
@@ -1015,19 +988,8 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             invisible(NULL)
         },
 
-        # Prefix for both fallback tables: they carry the same title as the
-        # primary output but different columns and no distribution plots, so
-        # say plainly that this is the reduced version - and why.
-        .fallbackNotice = function(reason = NULL) {
-            msg <- .("The visual distribution summary could not be produced; counts only are shown below.")
-            if (!is.null(reason) && nzchar(reason))
-                msg <- paste(msg, glue::glue(.("Reason: {detail}"),
-                                             detail = htmltools::htmlEscape(reason)))
-            glue::glue("<p style='margin: 0 0 8px 0;'><em>{msg}</em></p>", msg = msg)
-        },
-
         # Simple categorical summary list without resource-intensive gt rendering
-        .create_simple_cat_summary_table = function(dataset, var_list, reason = NULL, wt = NULL) {
+        .create_simple_cat_summary_table = function(dataset, var_list, wt = NULL) {
             if (is.null(wt)) wt <- private$.computeWeights(dataset)
             cat_vars <- var_list[sapply(dataset[var_list], function(x) is.factor(x) || is.character(x))]
 
@@ -1069,7 +1031,6 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             html <- paste0(
-                private$.fallbackNotice(reason),
                 if (wt$weighted) .("Counts are weighted. Missing is the percentage of total weight."),
                 "<div style='padding: 12px 16px; background-color: rgba(138, 155, 172, 0.06); border: 1px solid rgba(138, 155, 172, 0.25); border-radius: 4px; color: inherit; margin: 10px 0;'>",
                 "<ul style='list-style: none; margin: 0; padding: 0;'>",
@@ -1203,7 +1164,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             interpretation <- glue::glue(
-                "<div style='padding: 20px; background-color: rgba(33, 159, 33, 0.1); border-left: 4px solid #28a745; margin: 10px 0; color: inherit;'>
+                "<div style='padding: 20px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid rgba(138, 155, 172, 0.85); margin: 10px 0; color: inherit;'>
                 <h4 style='margin-top: 0;'>{title}</h4>
                 <p><strong>{summary}:</strong> {desc}</p>
                 <p><strong>{quality}:</strong> {quality_desc}</p>
@@ -1352,7 +1313,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     </div>
                     <small style='margin-top: 10px; display: block; opacity: 0.8;'>{note}</small>
                     </div>",
-                    title = .("Copy-Ready Clinical Summary"),
+                    title = .("Report Sentences"),
                     content = paste(sentences, collapse = "<br><br>"),
                     note = .("Copy these sentences directly into clinical reports or manuscripts. Point proportions are shown without confidence intervals.")
                 )
@@ -1371,7 +1332,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Generate about content explaining the analysis
         .generateAboutContent = function() {
             about_content <- glue::glue(
-                "<div style='padding: 20px; background-color: rgba(33, 152, 239, 0.13); border-left: 4px solid #2196f3; margin: 10px 0; color: inherit;'>
+                "<div style='padding: 20px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid rgba(138, 155, 172, 0.85); margin: 10px 0; color: inherit;'>
                 <h4 style='margin-top: 0;'>{title}</h4>
 
                 <h5>{what_title}</h5>
@@ -1405,10 +1366,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 when_4 = .("Generating descriptive statistics for pathology or clinical reports"),
                 how_title = .("How to Use"),
                 how_1 = .("Select categorical variables (factors or text variables) from your dataset"),
-                how_2 = .("Review the variable summaries and data quality metrics"),
-                how_3 = .("Use the copy-ready sentences for clinical reports if needed"),
+                how_2 = .("Read the category frequencies and any warnings above them"),
+                how_3 = .("Tick the optional outputs you need, such as the report sentences or the styled table"),
                 output_title = .("Outputs Provided"),
-                output_desc = .("The analysis provides counts and valid-case percentages, a visual summary table, clinical interpretation, data quality guidance and report sentences. Calculate uncertainty intervals separately using a method appropriate for the sampling design and any weights.")
+                output_desc = .("The analysis lists the count and the percentages of each category. Variable summaries, a clinical interpretation, report sentences, data quality guidance and a styled table are optional. Calculate uncertainty intervals separately using a method appropriate for the sampling design and any weights.")
             )
 
             return(about_content)
@@ -1451,7 +1412,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 consider_1 = .("As a convention, variables with more than 20 observed categories may benefit from recoding or grouping for readable summary tables"),
                 consider_2 = .("Observed categories with fewer than 5 cases are flagged as a rule of thumb; downstream chi-square validity depends on expected contingency cell counts (Cochran, 1954), and exact tests or penalized models are alternatives to collapsing biologically distinct categories"),
                 consider_3 = .("Missing data rates above 20% are flagged as a conventional threshold requiring careful interpretation of missingness mechanisms"),
-                consider_4 = .("Ordinal variables should maintain their natural ordering (preserved in both Variable Summaries and the Summary Table)")
+                consider_4 = .("Ordinal variables should maintain their natural ordering (the frequency table lists their categories in that order)")
             )
 
             return(assumptions_content)
@@ -1554,7 +1515,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
 
         # Fallback with gt-styled appearance for categorical data
-        .gtExtras_style_fallback_cat = function(dataset, var_list, reason = NULL, wt = NULL) {
+        .gtExtras_style_fallback_cat = function(dataset, var_list, wt = NULL) {
             if (is.null(wt)) wt <- private$.computeWeights(dataset)
             cat_vars <- var_list[sapply(dataset[var_list], function(x) is.factor(x) || is.character(x))]
 
@@ -1651,7 +1612,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 gt::as_raw_html(gt_table)
             })
 
-            return(htmltools::HTML(paste0(private$.fallbackNotice(reason), html_raw)))
+            return(htmltools::HTML(html_raw))
         }
     )
 )

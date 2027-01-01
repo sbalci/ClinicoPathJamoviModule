@@ -30,8 +30,8 @@ cotestClass <- if (requireNamespace("jmvcore"))
             },
 
             .init = function() {
-                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): teaching text has a neutral box;
-                #   the warning about a worked example in use is the native notice in .run()
+                # Teaching text has a neutral box; the warning about a worked example in use is the native
+                # notice in .run()
                 # Add welcome instructions
                 # The leading newline is layout, not message: keeping it out of the msgid
                 # stops the catalog entry starting with whitespace.
@@ -116,9 +116,8 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 t1_name <- private$.testLabel(self$options$test1_name, .("Test 1"))
                 t2_name <- private$.testLabel(self$options$test2_name, .("Test 2"))
                 # A worked example names its own tests, unless the user typed something.
-                # library-audit 2026-10-23 meddecide [INFO] DONE: events.js writes the example's names
-                #   into the boxes in English, so a box that still holds that name (in English or as
-                #   translated) shows the translated name; only a name the user typed wins.
+                # events.js writes the example's names into the boxes in English, so a box that still holds that
+                # name (in English or as translated) shows the translated name; only a name the user typed wins.
                 if (self$options$preset != "custom") {
                     pv <- private$.getPresetValues(self$options$preset)
                     if (!is.null(pv)) {

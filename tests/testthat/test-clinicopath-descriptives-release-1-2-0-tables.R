@@ -26,6 +26,17 @@ stopifnot(is.character(.rel_pkg), length(.rel_pkg) == 1L, nzchar(.rel_pkg))
     })
 }
 
+# A native table as rows of cell text: the column titles, then the cells of each row.
+.rel_native <- function(table) {
+    cols <- Filter(function(col) isTRUE(col$visible), table$columns)
+    cells <- lapply(cols, function(col) vapply(col$cells, function(cell)
+        if (is.numeric(cell$value)) sprintf("%.3f", cell$value) else paste(cell$value), character(1)))
+    titles <- vapply(cols, function(col) col$title, character(1), USE.NAMES = FALSE)
+    c(list(titles), lapply(seq_len(table$rowCount), function(i) vapply(cells, `[[`, character(1), i, USE.NAMES = FALSE)))
+}
+
+.rel_note <- function(table, key) paste(table$notes[[key]]$note)
+
 .rel_cell <- function(table, key, col) table$getCell(rowKey = key, col)$value
 
 # Total (n = 38) vs Subtotal (n = 32) resection: the group named "Total" is
@@ -51,7 +62,18 @@ test_that("crosstable arsenal: a group level named Total shows that group, not t
     own_lvi <- sprintf("%d (%.1f%%)", k, 100 * k / n_total)
 
     res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "resection",
-                                  sty = "arsenal")
+                                  sty = "arsenal", styledTable = TRUE)
+    rows <- .rel_native(res$arsenalTable)
+    row <- function(level) rows[[which(vapply(rows, function(r) identical(r[2], level), logical(1)))]]
+    col <- which(rows[[1]] == "Total")
+    expect_length(col, 1L)
+    all_col <- which(rows[[1]] == "Overall")
+    expect_length(all_col, 1L)
+    expect_identical(row("Mean (SD)")[c(col, all_col)], c(own, cohort))
+    expect_identical(row("Absent")[col], own_lvi)
+    expect_identical(rows[[2]][c(1, col, all_col)], c("N", n_total, nrow(d)))
+
+    # the styled version, which prints the sizes in its headings
     rows <- .rel_rows(res$tablestyle1$content)
     header <- rows[[1]]
     col <- which(header == sprintf("Total (N=%d)", n_total))
@@ -73,17 +95,22 @@ test_that("crosstable arsenal: the all-groups column never shares its name with 
     set.seed(5)
     header <- function(lv) {
         d <- data.frame(g = factor(sample(lv, 150, TRUE), levels = lv), age = round(rnorm(150, 60, 10)))
-        res <- .rel_get("crosstable")(data = d, vars = "age", group = "g", sty = "arsenal")
+        res <- .rel_get("crosstable")(data = d, vars = "age", group = "g", sty = "arsenal", styledTable = TRUE)
+        native <- .rel_native(res$arsenalTable)
         rows <- .rel_rows(res$tablestyle1$content)
         mean_row <- rows[[which(vapply(rows, function(r) identical(r[1], "Mean (SD)"), logical(1)))]]
         cohort <- sprintf("%.1f (%.1f)", mean(d$age), sd(d$age))
-        list(header = rows[[1]], d = d, all_col = which(mean_row == cohort))
+        list(header = rows[[1]], d = d, all_col = which(mean_row == cohort), native = native,
+             native_all = which(native[[3]] == cohort))
     }
     expect_all_groups <- function(h, label) {
         groups <- sprintf("%s (N=%d)", levels(h$d$g), as.integer(table(h$d$g)))
         expect_identical(h$header[-1], c(groups, sprintf("%s (N=%d)", label, nrow(h$d)), "p value"))
         # the renamed column still holds the whole cohort
         expect_identical(h$all_col, length(groups) + 2L)
+        expect_identical(h$native[[1]][-(1:2)], c(levels(h$d$g), label, "p"))
+        expect_identical(h$native[[2]][-c(1:2, length(h$native[[2]]))], as.character(c(table(h$d$g), nrow(h$d))))
+        expect_identical(h$native_all, length(groups) + 3L)
     }
     expect_all_groups(header(c("Subtotal", "Partial")), "Total")
     expect_all_groups(header(c("Overall", "Partial")), "Total")
@@ -124,7 +151,17 @@ test_that("crosstable arsenal and finalfit: other reserved group labels keep eac
         sprintf("%.1f (%.1f)", mean(d$age[d$grp == lv]), sd(d$age[d$grp == lv])), character(1))
     expect_identical(anyDuplicated(own), 0L)
 
-    ars <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "grp", sty = "arsenal")
+    ars <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "grp", sty = "arsenal",
+                                  styledTable = TRUE)
+    rows <- .rel_native(ars$arsenalTable)
+    mean_row <- rows[[which(vapply(rows, function(r) identical(r[2], "Mean (SD)"), logical(1)))]]
+    for (lv in levels(d$grp)) {
+        col <- 2L + which(rows[[1]][-(1:2)] == lv)
+        col <- col[col <= 2L + nlevels(d$grp)]                    # the p-value column is called p too
+        expect_length(col, 1L)
+        expect_identical(mean_row[col], own[[lv]], info = lv)
+        expect_identical(rows[[2]][col], as.character(sum(d$grp == lv)), info = lv)
+    }
     rows <- .rel_rows(ars$tablestyle1$content)
     header <- rows[[1]]
     mean_row <- rows[[which(vapply(rows, function(r) identical(r[1], "Mean (SD)"), logical(1)))]]
@@ -154,15 +191,22 @@ test_that("crosstable NEJM, Lancet and Hmisc: proportions are not rounded to one
         lvi = factor(c(rep(c("Absent", "Present"), c(25, 8)), rep(c("Absent", "Present"), c(24, 13)))))
     # 8/33 = 0.242 and 13/37 = 0.351 were both printed as 0.2 and 0.4.
     for (sty in c("nejm", "lancet", "hmisc")) {
-        res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "arm", sty = sty)
+        res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "arm", sty = sty,
+                                      styledTable = TRUE)
+        rows <- .rel_native(res$tangramTable)
+        row <- function(label) rows[[which(vapply(rows, function(r) identical(r[1], label), logical(1)))]]
         text <- gsub("\\s", "", .rel_text(res$tablestyle4$content))
         for (lv in c("A", "B")) {
             n <- sum(d$arm == lv)
             k <- sum(d$lvi[d$arm == lv] == "Present")
             expect_true(grepl(paste0(sprintf("%.3f", k / n), k, "/", n), text, fixed = TRUE),
                         info = paste(sty, lv))
+            expect_identical(row("lvi")[c(2, which(rows[[1]] == lv))], c("Present", sprintf("%.3f (%d/%d)", k / n, k, n)),
+                             info = paste(sty, lv))
             # Continuous rows keep one decimal (Hmisc type-8 quartiles).
             q <- stats::quantile(d$age[d$arm == lv], c(0.25, 0.5, 0.75), type = 8)
+            expect_identical(row("age")[c(2, which(rows[[1]] == lv))],
+                             c("Q1 / median / Q3", paste(sprintf("%.1f", q), collapse = " / ")), info = paste(sty, lv))
             expect_true(grepl(paste(sprintf("%.1f", q), collapse = ""), text, fixed = TRUE),
                         info = paste(sty, lv))
         }
@@ -174,10 +218,12 @@ test_that("crosstable NEJM, Lancet and Hmisc: the table says what its cells cont
         arm = factor(rep(c("A", "B"), c(33, 37))),
         age = c(seq(41, 73), seq(38, 74)),
         lvi = factor(c(rep(c("Absent", "Present"), c(25, 8)), rep(c("Absent", "Present"), c(24, 13)))))
-    res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "arm", sty = "nejm")
-    text <- .rel_text(res$tablestyle4$content)
-    expect_match(text, "lower quartile, the median and the upper quartile", fixed = TRUE)
-    expect_match(text, "count over the number of non-missing observations in that group", fixed = TRUE)
+    res <- .rel_get("crosstable")(data = d, vars = c("age", "lvi"), group = "arm", sty = "nejm",
+                                  styledTable = TRUE)
+    for (text in c(.rel_note(res$tangramTable, "cells"), .rel_text(res$tablestyle4$content))) {
+        expect_match(text, "lower quartile, the median and the upper quartile", fixed = TRUE)
+        expect_match(text, "count over the number of non-missing observations in that group", fixed = TRUE)
+    }
 })
 
 test_that("crosstable SMD: a categorical variable has no signed SMD, only its size", {
@@ -348,7 +394,11 @@ test_that("chisqposttest: a table with more than 500 pairs says why no pairwise 
 
 test_that("tableone arsenal style: a small-scale variable does not force its decimals on the others", {
     d <- .rel_small_scale()
-    res <- .rel_get("tableone")(data = d, vars = c("age", "marker"), sty = "t3")
+    res <- .rel_get("tableone")(data = d, vars = c("age", "marker"), sty = "t3", styledTable = TRUE)
+    rows <- .rel_native(res$comprehensiveTable)
+    shown <- vapply(Filter(function(r) identical(r[2], "Mean (SD)"), rows), `[[`, character(1), which(rows[[1]] == "Overall"))
+    expect_identical(shown, c(sprintf("%.2f (%.2f)", mean(d$age), sd(d$age)),
+                              sprintf("%.6f (%.6f)", mean(d$marker), sd(d$marker))))
     text <- .rel_text(res$tablestyle3$content)
     expect_match(text, sprintf("%.2f (%.2f)", mean(d$age), sd(d$age)), fixed = TRUE)
     expect_false(grepl(sprintf("%.6f", mean(d$age)), text, fixed = TRUE))
@@ -361,7 +411,10 @@ test_that("tableone gtsummary style: small-scale quartiles keep more than one si
     shown <- sprintf("%.6f", floor(q * 1e6 + 0.5) / 1e6)
     expect_false(identical(shown[2], shown[3]))
     expect_identical(sprintf("%.4f", q[2]), sprintf("%.4f", q[3]))
-    res <- .rel_get("tableone")(data = d, vars = c("age", "marker"), sty = "t2")
+    res <- .rel_get("tableone")(data = d, vars = c("age", "marker"), sty = "t2", styledTable = TRUE)
+    rows <- .rel_native(res$publicationTable)
+    marker <- Filter(function(r) identical(r[1], "marker"), rows)[[1]]
+    expect_identical(marker[which(rows[[1]] == "Overall")], sprintf("%s (%s, %s)", shown[1], shown[2], shown[3]))
     text <- .rel_text(res$tablestyle2$content)
     expect_match(text, sprintf("%s (%s, %s)", shown[1], shown[2], shown[3]), fixed = TRUE)
 })

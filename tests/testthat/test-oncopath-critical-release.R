@@ -60,7 +60,8 @@ test_that("swimmer refuses the comparison for conflicting patient groups regardl
             r <- swimmerplot(d[idx, ], patientID = "id", startTime = "start",
                              endTime = "end", groupVar = "group", responseVar = "resp")
             expect_match(.native_notice_text(r), "conflicting non-missing group values", fixed = TRUE)
-            expect_equal(r$groupComparisonTest$rowCount, 0)
+            # Both rows stay, blank: no test was run.
+            expect_true(all(is.na(r$groupComparisonTest$asDF$p_value)))
             expect_equal(r$summary$asDF$value[1], count)
             # The group feeds only the response comparison; without one it is
             # ignored, not a reason to fail (2026-10-19, R61).

@@ -240,10 +240,10 @@ test_that("survival low-event gating, competing-risks prose, row-order invarianc
   r_low <- .sv_validation_run(d_low, age_adjustment = TRUE, age_variable = "age",
                               age_interaction = TRUE, age_time_scale = TRUE,
                               rcs_analysis = TRUE, rcs_variable = "age")
-  expect_equal(nrow(r_low$coxTable$asDF), 0L)
-  expect_equal(nrow(r_low$ageAdjustedCoxTable$asDF), 0L)
-  expect_equal(nrow(r_low$ageInteractionTable$asDF), 0L)
-  expect_equal(nrow(r_low$ageTimeScaleTable$asDF), 0L)
+  expect_no_values(r_low$coxTable)
+  expect_no_values(r_low$ageAdjustedCoxTable)
+  expect_no_values(r_low$ageInteractionTable)
+  expect_no_values(r_low$ageTimeScaleTable)
   expect_true(all(is.na(r_low$rcsTestTable$asDF$loglik)))
 
   d_cr <- .sv_validation_data()

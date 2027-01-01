@@ -317,13 +317,13 @@ test_that("Boundary & guard conditions: 0 events, <10 events, constant marker, n
   r0 <- .sc_val_run(d0, findcut = TRUE)
   expect_match(.sc_strip_html(r0$strongWarnings$content), "Only 0 event(s) observed", fixed = TRUE)
   expect_match(.sc_strip_html(r0$eventRecodeInfo$content), "No events: check the event level", fixed = TRUE)
-  expect_equal(r0$rescutTable$rowCount, 0L)
+  expect_no_values(r0$rescutTable)
 
   # < 10 events suppresses single and multiple cut-offs
   d8 <- d[1:30, ]; d8$status <- c(rep(1L, 8), rep(0L, 22))
   r8 <- .sc_val_run(d8, findcut = TRUE, multiple_cutoffs = TRUE)
-  expect_equal(r8$rescutTable$rowCount, 0L)
-  expect_equal(r8$multipleCutTable$rowCount, 0L)
+  expect_no_values(r8$rescutTable)
+  expect_no_values(r8$multipleCutTable)
   expect_match(.sc_strip_html(r8$strongWarnings$content), "Cut-off determination is suppressed", fixed = TRUE)
 
   # Negative survival time caught before landmark filter
@@ -508,11 +508,12 @@ test_that("IR-survivalcont-01 to IR-survivalcont-07: Independent cold-audit regr
   opt_lm$value <- TRUE
   opt_lm_val <- an_reuse$options$option("landmark")
   opt_lm_val$value <- 99999
-  # A landmark beyond follow-up is a jmvcore::reject() now; the tables are cleared first.
+  # A landmark beyond follow-up is a jmvcore::reject() now, before anything is written: the previous
+  # results stay and jamovi greys them.
+  before <- list(an_reuse$results$coxTable$asDF, an_reuse$results$rmstTable$asDF)
   expect_error(suppressWarnings(suppressMessages(an_reuse$run())),
                "No patients remain at risk at landmark time", fixed = TRUE)
-  expect_equal(nrow(an_reuse$results$coxTable$asDF), 0L)
-  expect_equal(nrow(an_reuse$results$rmstTable$asDF), 0L)
+  expect_identical(list(an_reuse$results$coxTable$asDF, an_reuse$results$rmstTable$asDF), before)
 
   d_dates <- data.frame(
     dx = as.character(as.Date("2020-01-01") + seq_len(30)),
@@ -636,7 +637,7 @@ test_that("IR-survivalcont-01 to IR-survivalcont-07: Independent cold-audit regr
   suppressWarnings(suppressMessages(an_bad_num$run()))
   expect_match(.sc_strip_html(an_bad_num$results$warnings$content), "Invalid rate multiplier", fixed = TRUE)
   expect_match(.sc_strip_html(an_bad_num$results$errors$content), "Invalid RMST horizon", fixed = TRUE)
-  expect_equal(nrow(an_bad_num$results$rmstTable$asDF), 0L)
+  expect_no_values(an_bad_num$results$rmstTable)
   expect_match(.sc_strip_html(an_bad_num$results$warnings$content), "Invalid minimum group size", fixed = TRUE)
   expect_equal(an_bad_num$.__enclos_env__$private$.plotYLim(), c(0, 1))
 })

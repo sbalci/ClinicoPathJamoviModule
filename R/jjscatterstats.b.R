@@ -14,7 +14,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # re-render - a credible interval that moves when nothing changed.
 
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: collect warnings and render directly via native jmvcore::Notice (guide §13)
+        # Collect warnings and render directly via native jmvcore::Notice
         .warningList = list(),
 
         # Pure option overrides for clinical presets (jamovi options are read-only at
@@ -87,8 +87,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             if (!is.null(self$options$dep) && !is.null(self$options$group)) {
                 if (nrow(self$data) == 0)
                     jmvcore::reject(.('Data contains no (complete) rows'))

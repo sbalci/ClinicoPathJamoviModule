@@ -94,8 +94,8 @@ test_that("an infinite follow-up time is rejected instead of poisoning every sum
                          outcomeLevel = "Dead", person_time = TRUE)
 
     expect_match(refusal_message(res), "infinite")
-    expect_equal(res$personTimeTable$rowCount, 0)
-    expect_equal(res$medianTable$rowCount, 0)
+    expect_length(shown_values(res$personTimeTable, "interval"), 0)
+    expect_length(shown_values(res$medianTable), 0)
 })
 
 test_that("a missing follow-up time is still only excluded, not rejected", {
@@ -122,7 +122,7 @@ test_that("a negative rate multiplier is rejected instead of printing negative i
                          person_time = TRUE, rate_multiplier = -100, cutp = "5")
 
     expect_match(strip_html(res$errors$content), "Rate multiplier must be a finite positive number")
-    expect_equal(res$personTimeTable$rowCount, 0)
+    expect_length(shown_values(res$personTimeTable, "interval"), 0)
     # Named regression of this change: only the person-time section is skipped.
     # The rest of the analysis is unaffected by a bad rate unit.
     expect_equal(res$medianTable$rowCount, 1)
@@ -162,7 +162,7 @@ test_that("the same variable cannot serve as elapsed time and outcome", {
 
     expect_match(refusal_message(res),
                  "Elapsed time and outcome must be different variables")
-    expect_equal(res$medianTable$rowCount, 0)
+    expect_length(shown_values(res$medianTable), 0)
 })
 
 test_that("start and end dates must be different variables", {
@@ -174,7 +174,7 @@ test_that("start and end dates must be different variables", {
 
     expect_match(refusal_message(res),
                  "must be different variables")
-    expect_equal(res$medianTable$rowCount, 0)
+    expect_length(shown_values(res$medianTable), 0)
 })
 
 test_that("a time-zero event is counted with no person-time, as in the other analyses", {

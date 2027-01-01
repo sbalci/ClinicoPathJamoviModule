@@ -243,7 +243,7 @@ test_that("no test, no low-cell warning, and the empty table says why", {
   # "Fisher exact test has cells with counts below 5".
   # Was (S34): the table was visible and empty with no explanation.
   r <- sw_groups(rep(c("CR", "PR"), 10))          # every patient responds
-  expect_equal(nrow(r$groupComparisonTest$asDF), 0)
+  expect_true(all(is.na(r$groupComparisonTest$asDF$p_value)))
   expect_false(grepl("counts below 5", sw_strip(.native_notice_text(r)), fixed = TRUE))
   n <- vapply(r$groupComparisonTest$notes, function(x) paste(x$note, collapse = " "), "")
   expect_true(any(grepl("nothing to compare", n, fixed = TRUE)))
@@ -524,7 +524,7 @@ test_that("event markers dropped outside the timeline are reported", {
   expect_match(notes, "3 fall after the patient's last end.", fixed = TRUE)
   # and the table is explicitly scoped to what survived
   expect_match(notes, "only the 6 markers", fixed = TRUE)
-  expect_equal(sum(r$eventMarkerTable$asDF$n_events), 6)
+  expect_equal(sum(r$eventMarkerTable$asDF$n_events, na.rm = TRUE), 6)   # a type without a shown marker is blank
 
   # nothing dropped -> nothing said
   inside <- merge(ev[ev$et > 0 & ev$et < 8, ], d, by = "id", all.x = TRUE)
@@ -1111,7 +1111,7 @@ test_that("a refused first run shows empty tables, not placeholder values", {
   an2 <- ClinicoPath:::swimmerplotClass$new(options = o, data = bad)
   an2$run(noThrow = TRUE)
   expect_true(an2$errored)
-  expect_equal(an2$results$personTimeTable$rowCount, 0)
+  expect_true(all(is.na(an2$results$personTimeTable$asDF$total_time)))
   expect_equal(an2$results$timelineData$rowCount, 0)
   expect_equal(an2$results$groupComparisonTest$rowCount, 0)
   expect_identical(trimws(sw_strip(an2$results$copyReadyReport$content)), "")
@@ -1256,7 +1256,7 @@ test_that("the group comparison refuses a non-RECIST response instead of printin
   notes <- paste(sw_notes(r$groupComparisonTest), collapse = " ")
   expect_match(notes, "only for RECIST-coded responses")
   expect_false(grepl("responded \\(0.0%\\)", notes))
-  expect_equal(nrow(r$groupComparisonTest$asDF), 0)
+  expect_true(all(is.na(r$groupComparisonTest$asDF$p_value)))
 })
 
 

@@ -177,9 +177,9 @@ test_that("a severe expected-count violation is not downgraded by a small sample
 test_that("the Fisher method notice reflects a forced selection", {
   res <- cq(cq_data(), posthoc = "bonferroni", testSelection = "fisher")
   expect_true(all(startsWith(res$posthocTable$asDF$test_method, "Fisher")))
-  html <- as.character(res$multipleTestingInfo$content)
-  expect_match(html, "selected in the options")
-  expect_false(grepl("automatically", html))
+  note <- res$posthocTable$notes$fisher$note
+  expect_match(note, "selected in the options")
+  expect_false(grepl("below 5", note))
   detail <- as.character(cq(cq_data(), posthoc = "bonferroni", testSelection = "fisher",
                             showDetailedTables = TRUE)$detailedComparisons$content)
   expect_match(detail, "chosen in the options")
@@ -196,9 +196,8 @@ test_that("the weighted-data panel is written before the table is built", {
   d <- cq_data()
   agg <- as.data.frame(table(d$rows, d$cols), stringsAsFactors = TRUE)
   names(agg) <- c("rows", "cols", "n")
-  # counts chosen but rows/cols not yet: the panel is visible:(counts) and used
-  # to be a titled, empty box in this state
-  res <- chisqposttest(data = agg, rows = NULL, cols = NULL, counts = "n")
+  # counts chosen but rows/cols not yet: the panel must not be a titled, empty box
+  res <- chisqposttest(data = agg, rows = NULL, cols = NULL, counts = "n", showEducational = TRUE)
   expect_match(as.character(res$weightedDataInfo$content), "frequency counts")
 })
 

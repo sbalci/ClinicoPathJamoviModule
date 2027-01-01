@@ -202,9 +202,8 @@ test_that("survivalcont() refuses the hand-off instead of analysing it inverted"
     # "biomarker = high" with 2 records / 2 events out of 30 patients.
     expect_equal(nrow(as.data.frame(res$medianTable)), 0L)
     expect_equal(nrow(as.data.frame(res$coxTable)), 0L)
-    expect_match(res$errors$content, "Competing risks not available")
-    # Running .cleandata() first also lets the refusal explain itself.
-    expect_true(nchar(res$eventRecodeInfo$content) > 0)
+    # A refused run shows its error only; the panels keep the previous run.
+    expect_match(refusal_message(res), "does not support competing risks", fixed = TRUE)
 })
 
 run_multisurvival_handoff <- function(d)
@@ -238,7 +237,7 @@ test_that("multisurvival() withholds a nonconvergent Fine-Gray hand-off fit", {
     d$biomarker <- seq(2, 10, length.out = nrow(d))
     res <- run_multisurvival_handoff(d)
 
-    expect_equal(res$fittedTable$rowCount, 0L)
+    expect_length(shown_values(res$fittedTable, "column1"), 0)
     expect_match(res$strongWarnings$content, "estimates are withheld", fixed = TRUE)
 })
 

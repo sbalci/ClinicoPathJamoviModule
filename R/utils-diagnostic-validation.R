@@ -1,6 +1,6 @@
 # Shared fixed-model diagnostic validation primitives. No model fitting or cutoff selection.
 
-# library-audit 2026-12-29 meddecide [LOW] DONE: free-text context boxes became menus
+# Free-text context boxes became menus
 .dvContextMenus <- c("cohortRole", "samplingDesign", "thresholdSource")
 
 # These three were text boxes until 2026-12-30. jamovi hands a saved file's old value to the engine
@@ -24,8 +24,10 @@
 }
 
 .dvProvenance <- function(table, options, text = NULL) {
-  .deleteTableRows(table)
-  if (!isTRUE(options$showValidationContext)) return(invisible(NULL))
+  if (!isTRUE(options$showValidationContext)) {
+    .deleteTableRows(table)
+    return(invisible(NULL))
+  }
   # Self-contained (no .diag* calls): this file also ships to modules without the comparator
   # helper. File-level code cannot call .(), so a caller wanting translated output passes
   # `text` (any subset of the names below). Show the reference label, not the option key,
@@ -45,6 +47,7 @@
          note = "User-declared context does not verify independence or external validation. Mapping and exclusion ledgers define the analyzed pairs; unknown levels must not silently become negative.")
   if (length(text)) t[names(text)] <- unlist(text)
   fields <- c("cohortRole", "samplingDesign", "thresholdSource", "analysisUnit", "referenceType")
+  .layoutRows(table, fields, rep(list(list()), length(fields)))
   for (name in fields) {
     value <- tryCatch(as.character(options[[name]]), error = function(e) character())
     if (name == "referenceType" && length(value) == 1L &&
@@ -54,7 +57,7 @@
       value <- if (identical(value, "unspecified")) "" else unname(t[paste0(name, ".", value)])
     value <- if (length(value) != 1L || is.na(value) || !nzchar(trimws(value))) t[["not_specified"]]
              else gsub("<(?=[A-Za-z/!?])", "< ", value, perl = TRUE)
-    table$addRow(rowKey = name, values = list(setting = t[[name]], value = value))
+    table$setRow(rowKey = name, values = list(setting = t[[name]], value = value))
   }
   table$setNote("provenance", t[["note"]])
 }

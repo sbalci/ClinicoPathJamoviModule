@@ -227,8 +227,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 list(check = check, line = line, item = item)
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: messages are native notices, never styled
-        #   Html panels; one notice per failed check, naming the variables and groups it failed for.
+        # Messages are native notices, never styled Html panels; one notice per failed check, naming the
+        # variables and groups it failed for.
         .dataNotices = function() {
             checks <- list(
                 few = list("STRONG_WARNING", .("Fewer than 3 valid observations: {items}.")),
@@ -809,6 +809,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Note: the '{palette}' palette has fewer colors than there are groups, so the Publication-Ready Plot uses the jamovi palette instead."),
                     palette = htmltools::htmlEscape(self$options$ggpubrPalette))))
 
+            # An option that does less than its name says: shown with the explanations off as well
+            if (isTRUE(opts$pairwisecomparisons) && isTRUE(opts$varequal) &&
+                identical(opts$typestatistics, "parametric") && private$.any3Groups(mydata, deps))
+                out <- c(out, entry("INFO", .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead.")))
+
             if (isTRUE(private$.bfCaptionUnavailable(mydata)))
                 out <- c(out, entry("INFO", .("Note: 'Bayes factor message' has no effect here. A Bayes factor caption is available only for parametric comparisons; for nonparametric, robust, or Bayesian analyses no separate Bayes factor caption is added.")))
 
@@ -838,8 +843,6 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 identical(opts$typestatistics, "parametric") && any_3plus
             out <- character()
 
-            if (brackets && isTRUE(opts$varequal))
-                out <- c(out, .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead."))
             if (brackets && !identical(opts$padjustmethod, "none"))
                 out <- c(out, .("Note: for three or more groups, parametric pairwise brackets report single-step Games-Howell studentized-range family-wise error rate adjusted p-values (p_GH-adj) rather than applying a second adjustment pass."))
             if (!isTRUE(opts$resultssubtitle)) return(out)
@@ -1960,8 +1963,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .run = function() {
             withr::local_preserve_seed()
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             deps <- private$.depVars()
             mydata <- if (length(deps) > 0L && !is.null(self$options$group) && private$.validateInputs()) {
                 private$.checkpoint()

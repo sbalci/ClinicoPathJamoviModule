@@ -47,8 +47,9 @@ expect_refused_run_keeps <- function(a, data, message, ...) {
 test_that("a refused benford run leaves the previous results in place", {
   run <- refused_run_class("benford")
   d <- data.frame(x = c(1.02^(1:300), 11.5), few = c(1:20, rep(NA, 281)), neg = c(-1, 0, 1.03^(1:299)))
-  a <- run(d, var = "x")
+  a <- run(d, var = "x", showReport = TRUE, showDetails = TRUE, showAbout = TRUE, showGuidelines = TRUE)
   expect_false(is.null(a$results$plot$state))
+  expect_match(a$results$text$content, "Mantissa Arc Test", fixed = TRUE)
   expect_gt(a$results$digitDistribution$rowCount, 0)
   expect_refused_run_keeps(a, d[0, ], "no rows")
   expect_refused_run_keeps(a, d, "too few valid observations", var = "few")
@@ -61,7 +62,8 @@ test_that("a refused benford run leaves the previous results in place", {
   expect_null(a$results$plot$state)
   expect_equal(a$results$digitDistribution$rowCount, 0)
   expect_identical(a$results$text$content, "")
-  expect_true(a$results$welcome$visible)
+  expect_match(a$results$welcome$content, "<h", fixed = TRUE)
+  expect_true(run(d, var = NULL)$results$welcome$visible)       # the options decide (.r.yaml)
 })
 
 test_that("a refused categorize run leaves the previous results in place", {
@@ -162,26 +164,33 @@ test_that("a refused outlierdetection run leaves the previous results in place",
 test_that("a refused reportcat run leaves the previous results in place", {
   run <- refused_run_class("reportcat")
   d <- data.frame(s = rep(c("I", "II", "III"), 10), g = rep(c("A", NA), 15), num = 1:30 / 7, none = NA_character_)
-  a <- run(d, vars = c("s", "g"))
+  a <- run(d, vars = c("s", "g"), showSummaries = TRUE, showInterpretation = TRUE, showReportSentences = TRUE, showAssumptions = TRUE,
+           showAbout = TRUE, styledTable = TRUE)
+  expect_match(a$results$reportSentences$content, "most", fixed = TRUE)
   expect_refused_run_keeps(a, d[0, ], "no rows")
   expect_refused_run_keeps(a, d, "Non-categorical variables", vars = c("s", "num"))
   expect_refused_run_keeps(a, d, "empty or all-missing", vars = "none")
   refused_run_again(a, d, vars = NULL)
   expect_equal(a$results$frequencies$rowCount, 0)
-  expect_true(a$results$todo$visible)
+  expect_match(a$results$todo$content, "<h", fixed = TRUE)
+  expect_true(run(d, vars = NULL)$results$todo$visible)
 })
 
 test_that("a refused summarydata run leaves the previous results in place", {
   run <- refused_run_class("summarydata")
   d <- data.frame(x = c(1:29, 200), y = 30:1 / 3, txt = "a", none = NA_real_)
-  a <- run(d, vars = c("x", "y"), distr = TRUE, outliers = TRUE, report_sentences = TRUE, show_guidance = TRUE)
+  a <- run(d, vars = c("x", "y"), distr = TRUE, outliers = TRUE, report_sentences = TRUE, show_guidance = TRUE,
+           summary_text = TRUE, styledTable = TRUE)
   expect_refused_run_keeps(a, d[0, ], "no rows")
-  expect_refused_run_keeps(a, d, "whole number between 0 and 5", decimal_places = 9L)
+  kept <- a$results$text$content                                                           # no effect any more, so no refusal
+  refused_run_again(a, d, decimal_places = 9L)
+  expect_identical(a$results$text$content, kept)
   expect_refused_run_keeps(a, d, "No usable numeric variables", vars = c("txt", "none"))    # names each one first
   refused_run_again(a, d, vars = NULL)
   expect_equal(a$results$statistics$rowCount, 0)
   expect_false(grepl("200", a$results$outlierReport$content, fixed = TRUE))
-  expect_true(a$results$todo$visible)
+  expect_match(a$results$todo$content, "<h", fixed = TRUE)
+  expect_true(run(d, vars = NULL)$results$todo$visible)
 })
 
 test_that("a refused tableone run leaves the previous results in place", {
@@ -297,20 +306,37 @@ test_that("a refused venn run leaves the previous results in place", {
   }
 })
 
-# jamovi restores a panel's text on the next run but not that code had shown it.
-test_that("a refused run shows the panels that still hold the previous text", {
+# jamovi restores a panel's text on the next run but not that code had shown it, so the options alone decide.
+test_that("a refused crosstable run shows the panels that still hold the previous text", {
   d <- data.frame(g = factor(rep(c("A", "B"), 30)), x = c(1:59, 40) + .5, s = factor(rep(c("u", "v", "u"), 20)))
-  for (name in c("reportcat", "crosstable")) {
-    run <- refused_run_class(name)
-    a <- if (name == "reportcat") run(d, vars = c("g", "s")) else
-      run(d, vars = c("x", "s"), group = "g", sty = "nejm", p_adjust = "BH")
-    panels <- Filter(function(i) (inherits(i, "Html") || inherits(i, "Preformatted")) && i$visible &&
-                       nzchar(gsub("<[^>]*>|\\s", "", i$content)), a$results$items)
-    hidden <- Filter(function(i) i$name %in% if (name == "reportcat")
-      c("text", "text1", "clinicalSummary", "reportSentences", "assumptions") else c("qvalueExplanation", "notes"), panels)
-    expect_gt(length(hidden), 0)
-    for (i in hidden) i$setVisible(FALSE)             # what the next analysis object starts from
-    expect_error(refused_run_again(a, d[0, ]))
-    for (i in hidden) expect_true(i$visible, label = paste(name, i$name))
+  run <- refused_run_class("crosstable")
+  for (sty in c("nejm", "gtsummary")) {
+    a <- run(d, vars = c("x", "s"), group = "g", sty = sty, p_adjust = "BH")
+    held <- c("notes", if (sty == "gtsummary") "qvalueExplanation")
+    for (name in held) expect_true(nzchar(gsub("<[^>]*>|\\s", "", a$results[[name]]$content)), label = paste(sty, name))
+    # what the next analysis object starts from: the options, and no run yet
+    ns <- environment(run)$ns
+    fresh <- get("crosstableClass", ns)$new(data = d, options = get("crosstableOptions", ns)$new(
+      vars = c("x", "s"), group = "g", sty = sty, p_adjust = "BH"))
+    fresh$init()
+    for (name in held) expect_true(fresh$results[[name]]$visible, label = paste(sty, name))
+    text <- lapply(held, function(name) a$results[[name]]$content)
+    expect_error(refused_run_again(a, d[0, ]), "no rows")
+    for (name in held) expect_true(a$results[[name]]$visible, label = paste(sty, name))
+    expect_identical(lapply(held, function(name) a$results[[name]]$content), text)
   }
+})
+
+# The categorical summary does the same, before any run and after a refused one.
+test_that("a refused reportcat run keeps the requested panels on screen", {
+  run <- refused_run_class("reportcat")
+  d <- data.frame(g = factor(rep(c("A", "B"), 30)), s = factor(rep(c("u", "v", "u"), 20)))
+  a <- run(d, vars = c("g", "s"), showSummaries = TRUE, showInterpretation = TRUE, showReportSentences = TRUE,
+           showAssumptions = TRUE, showAbout = TRUE, styledTable = TRUE)
+  fresh <- run(d, vars = NULL)                         # an object with the same class and no results yet
+  names <- c("text", "text1", "clinicalSummary", "reportSentences", "assumptions", "aboutAnalysis")
+  for (name in names) expect_true(nzchar(gsub("<[^>]*>|\\s", "", a$results[[name]]$content)), label = name)
+  expect_error(refused_run_again(a, d[0, ]), "no rows")
+  for (name in names) expect_true(a$results[[name]]$visible, label = name)
+  for (name in names) expect_false(fresh$results[[name]]$visible, label = name)
 })

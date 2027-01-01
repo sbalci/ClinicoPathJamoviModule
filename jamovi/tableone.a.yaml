@@ -9,7 +9,8 @@ jas: '1.2'
 description:
   main: >
     Generate an overall-cohort descriptive Table One for clinicopathological research.
-    Four output styles are available. This analysis does not stratify by group or
+    Four output styles are available. Each fills a table; Styled table adds the journal-style
+    version of the same table below it. This analysis does not stratify by group or
     compute p-values, confidence intervals or standardized mean differences.
     Each row is treated as one case; check for repeated records before interpreting counts as patients.
   R:
@@ -74,26 +75,30 @@ options:
     description:
       R: >
         Specify the descriptive table style using "t1", "t2", "t3", or "t4".
-        "t1" (Standard medical format; tableone) reports mean (SD), or median (Q1, Q3)
+        "t1" (Standard medical format) reports mean (SD), or median (Q1, Q3)
         when nonnormal is TRUE, and categorical N (percent); only the second level of
-        binary factors is displayed. "t2" (Publication-ready descriptives; gtsummary)
+        binary factors is displayed. "t2" (Publication-ready descriptives)
         reports median (Q1, Q3) for continuous variables and may treat numeric variables
         with fewer than 10 distinct values as categorical. "t3" (Comprehensive descriptive
-        table; arsenal) reports mean (SD) and range. "t4" (Simple frequency tables;
-        janitor) tabulates factors, characters and logicals with at most 20 recorded
+        table) reports mean (SD) and range. "t4" (Simple frequency tables) tabulates factors, characters and logicals with at most 20 recorded
         categories; numeric measurements are skipped. Convert numeric category codes with
         factor() before using "t4". Omitted variables do not enter listwise exclusion
         or supplementary summaries.
-        Dichotomous "t2" rows explicitly name the counted level. "t4" does not display
-        unused factor levels.
+        Dichotomous "t2" rows explicitly name the counted level. "t4" lists a
+        factor level without observations with a count of 0.
+        The results are the tables standardTable (t1), publicationTable (t2),
+        comprehensiveTable (t3) and frequencyTable (t4); "t1" to "t3" give the number and
+        proportion of missing values of each variable in columns of their own. The styled
+        versions in tablestyle1 to tablestyle4 are empty unless styledTable is TRUE.
       jamovi: >
         Choose the descriptive format. Standard medical format (t1) shows mean (SD),
         or median (Q1, Q3) when requested; Publication-ready descriptives (t2) shows
         median (Q1, Q3); Comprehensive descriptive table (t3) shows mean (SD) and
         range. Simple frequency tables (t4) tabulate categorical variables with at most
         20 recorded categories and skip numeric measurements. Set numeric category codes
-        to Nominal or Ordinal first. Unused factor levels are hidden in t4; dichotomous
-        t2 labels name the counted level.
+        to Nominal or Ordinal first. Styled table adds the journal-style version of the
+        chosen table. In t4 a factor level without observations is
+        listed with a count of 0; dichotomous t2 labels name the counted level.
         
   - name: excl
     title: "Missing-value exclusion (NA)"
@@ -144,7 +149,27 @@ options:
     default: false
     description:
       R: >
-        Applies only to the 'tableone' style. When TRUE, continuous variables are summarized as median (Q1, Q3) instead of mean (SD), which is the appropriate summary for right-skewed measurements such as Ki-67 index, tumor size or marker concentrations. Categorical variables are unaffected.
+        Applies only to the Standard medical format ("t1"). When TRUE, continuous variables are summarized as median (Q1, Q3) instead of mean (SD), which is the appropriate summary for right-skewed measurements such as Ki-67 index, tumor size or marker concentrations. Categorical variables are unaffected.
       jamovi: >
-        Summarize continuous variables as median (Q1, Q3) rather than mean (SD). Use for skewed measurements. Applies to the 'tableone' style only.
+        Summarize continuous variables as median (Q1, Q3) rather than mean (SD). Use for skewed measurements. Applies to the Standard medical format only.
+
+  - name: showDataQuality
+    title: "Data quality check"
+    type: Bool
+    default: false
+    description:
+      R: >
+        Show the data quality panel (result `assumptions`): the all-clear for sample size, missing data and case loss, or advice on how variables are stored. Warnings that change how the table must be read are notices and appear whether or not the panel is shown.
+      jamovi: >
+        Display the data quality check with advice on how variables are stored. Warnings about your data appear above the results with or without it.
+
+  - name: styledTable
+    title: "Styled table"
+    type: Bool
+    default: false
+    description:
+      R: >
+        When TRUE, the journal-style version of the table is added below it: printed text in tablestyle1 for "t1", HTML in tablestyle2 to tablestyle4 for "t2" to "t4". It holds the same values as the table above it. When FALSE these results are empty and are not computed.
+      jamovi: >
+        Add the journal-style version of the table below it, with the same values.
 ...

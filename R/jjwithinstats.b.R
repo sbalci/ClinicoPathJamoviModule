@@ -243,7 +243,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # instead. When every run filled this panel with "Processing 3
         # measurements..." there was no visual difference between a healthy run
         # and one reporting 60% missing data.
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit warnings via shared native jmvcore::Notice helper (guide §13)
+        # Emit warnings via shared native jmvcore::Notice helper
         .accumulateMessage = function(message) {
             if (is.null(private$.messages)) {
                 private$.messages <- character()
@@ -299,8 +299,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.accumulateInfoMessage(message)
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per pair of measurements (and its
-        #   ratio), laid out in .init() in the order of .jjWithinPairedEffects() (guide section 6)
+        # One row per pair of measurements (and its ratio), laid out in .init() in the order of
+        # .jjWithinPairedEffects()
         .layoutPairedChanges = function() {
             vars <- c(self$options$dep1, self$options$dep2, self$options$dep3, self$options$dep4)
             labels <- list()
@@ -1306,8 +1306,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Clear previous output after validation, or for an incomplete selection.
         # jamovi skips empty HTML strings, so send a non-empty blank element.
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: visibility comes only from `visible:` in
-        #   jjwithinstats.r.yaml; never setVisible() a result here, a refused run must keep it on screen.
+        # Visibility comes only from `visible:` in jjwithinstats.r.yaml; never setVisible() a result here, a
+        # refused run must keep it on screen.
         .clearResults = function() {
             private$.resetMessages()
             self$results$todo$setContent("<div></div>")
@@ -1318,9 +1318,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # run ----
         .run = function() {
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-            #   .prepareData() raises them; the call further down reuses its cached result.
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey. .prepareData() raises them; the call further down reuses its cached result.
             if (!is.null(self$options$dep1) && !is.null(self$options$dep2))
                 private$.prepareData()
             private$.clearResults()
@@ -1473,11 +1472,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (identical(e$code, "restart")) stop(e)
                     self$results$summary$setContent(paste0("<br>", .("Analysis summary temporarily unavailable"), "<br>"))
                 })
-
-                ### todo ----
-                todo <- paste0("<br>", .fmt(.("Ready for analysis: Violin Plot comparing {n} repeated measurements."), n = num_measurements), "<br><hr>")
-
-                self$results$todo$setContent(todo)
             }
         }
 

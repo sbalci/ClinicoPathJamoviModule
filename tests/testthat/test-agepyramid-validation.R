@@ -789,7 +789,7 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   r_same_dirty <- .ap_rejected("different levels", d_bad, "age", "sex", "F", "F", showSummary = TRUE, showExplanations = TRUE)
   expect_false(grepl("Some ages could not be used", .native_notice_text(r_same_dirty), fixed = TRUE))
   expect_equal(r_same_dirty$pyramidTable$rowCount, 0L)
-  expect_equal(r_same_dirty$dataInfo$rowCount, 0L)
+  expect_no_values(r_same_dirty$dataInfo)
 
   # 2. Female_Pct / Male_Pct format: pc in .r.yaml (cells are unrounded proportions) + weighted within_gender footnote
   r_path <- testthat::test_path("..", "..", "jamovi", "agepyramid.r.yaml")

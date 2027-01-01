@@ -2,7 +2,7 @@
 tableone_review_analysis <- function(data, ...) {
   ns <- environment(tableone)
   get("tableoneClass", ns)$new(
-    options = get("tableoneOptions", ns)$new(...), data = data,
+    options = get("tableoneOptions", ns)$new(..., styledTable = TRUE), data = data,
     datasetId = "1", analysisId = 1L
   )
 }
@@ -23,9 +23,11 @@ test_that("NA factor levels share canonical missingness across all outputs", {
     for (style in c("t1", "t2", "t3", "t4")) {
       for (exclude in c(FALSE, TRUE)) {
         actual <- tableone(d, c("x", "g"), sty = style, excl = exclude,
-                          showSummary = TRUE, showReportSentence = TRUE)
+                          showSummary = TRUE, showReportSentence = TRUE, styledTable = TRUE,
+                            showDataQuality = TRUE)
         expected <- tableone(canonical, c("x", "g"), sty = style, excl = exclude,
-                            showSummary = TRUE, showReportSentence = TRUE)
+                            showSummary = TRUE, showReportSentence = TRUE, styledTable = TRUE,
+                            showDataQuality = TRUE)
         expect_identical(tableone_main_text(actual, style), tableone_main_text(expected, style),
                          info = paste(ordered, style, exclude))
         for (item in c("summary", "reportSentence", "assumptions")) {
@@ -48,7 +50,7 @@ test_that("NA factor levels share canonical missingness across all outputs", {
 test_that("actual NA levels do not recode literal categories or all-missing columns", {
   d <- data.frame(g = factor(c("NA", "Unknown", "<20%", NA), exclude = NULL))
   for (style in c("t1", "t2", "t3", "t4")) {
-    result <- tableone(d, "g", sty = style, excl = TRUE, showReportSentence = TRUE)
+    result <- tableone(d, "g", sty = style, excl = TRUE, showReportSentence = TRUE, styledTable = TRUE)
     expect_match(result$reportSentence$content, "3 cases with complete data")
     rendered <- tableone_main_text(result, style)
     expect_match(rendered, "Unknown")
@@ -57,10 +59,14 @@ test_that("actual NA levels do not recode literal categories or all-missing colu
     if (style %in% c("t2", "t3")) expect_match(rendered, "&lt;20%", fixed = TRUE)
     if (style == "t4") expect_true("<20%" %in% result$frequencyTable$asDF$level)
     empty <- data.frame(g = factor(rep(NA, 40), exclude = NULL), x = 1:40)
+    if (style == "t4") {                                      # nothing left to tabulate
+      expect_error(tableone(empty, c("g", "x"), sty = style, excl = TRUE), "could be tabulated")
+      next
+    }
     result <- tableone(empty, c("g", "x"), sty = style, excl = TRUE,
-                      showReportSentence = TRUE)
+                      showReportSentence = TRUE, styledTable = TRUE)
     expect_match(.native_notice_text(result), "Every value of this variable is missing")
-    if (style != "t4") expect_match(result$reportSentence$content, "40 cases")
+    expect_match(result$reportSentence$content, "40 cases")
   }
 })
 
@@ -73,14 +79,14 @@ test_that("original non-scalar columns are rejected before framework flattening"
     before <- d
     for (vars in list("m", c("x", "m"))) {
       for (style in c("t1", "t2", "t3", "t4")) {
-        expect_error(tableone(d, vars = !!vars, sty = style),
+        expect_error(tableone(d, vars = !!vars, sty = style, styledTable = TRUE),
                      "Unsupported non-scalar columns: m")
       }
     }
     expect_identical(d, before)
     # Unselected columns must not affect valid analyses or onboarding.
-    expect_match(tableone(d, "x")$tablestyle1$content, "20.50 (11.69)", fixed = TRUE)
-    expect_match(tableone(d)$todo$content, "Welcome")
+    expect_match(tableone(d, "x", styledTable = TRUE)$tablestyle1$content, "20.50 (11.69)", fixed = TRUE)
+    expect_match(tableone(d, styledTable = TRUE)$todo$content, "Welcome")
   }
   analysis <- tableone_review_analysis(d, vars = "m")
   expect_error(analysis$init(noThrow = TRUE), NA)
@@ -112,16 +118,16 @@ test_that("frequency rendering is bounded by recorded categories", {
   expect_equal(g$validPercent, c(0.5, 0.5, NA, 1))
   expect_lt(length(RProtoBuf::serialize(r$frequencyTable$asProtoBuf(), NULL)), 5000L)
   d <- data.frame(g = factor(paste0("L", 1:21), levels = paste0("L", 1:1000)))
-  r <- tableone(d, "g", sty = "t4", showReportSentence = TRUE)
-  expect_match(tableone_freq_text(r), "maximum 20 categories")
-  expect_identical(r$reportSentence$content, "<div></div>")
+  expect_error(tableone(d, "g", sty = "t4"), "could be tabulated")
+  d$ok <- factor(rep_len(c("a", "b"), 21))
+  expect_match(tableone_freq_text(tableone(d, c("g", "ok"), sty = "t4")), "maximum 20 categories")
 })
 
 test_that("dichotomous rows identify the counted level", {
   d <- data.frame(flag = rep(FALSE, 40), yes = rep(c("yes", "no"), 20),
                   code = rep(0:1, 20))
   attr(d$flag, "label") <- "Flag <flag>"
-  r <- tableone(d, names(d), sty = "t2")
+  r <- tableone(d, names(d), sty = "t2", styledTable = TRUE)
   html <- as.character(r$tablestyle2$content)
   expect_match(html, "Flag &lt;flag&gt; = TRUE", fixed = TRUE)
   expect_match(html, "yes = yes", fixed = TRUE)

@@ -127,7 +127,7 @@ test_that("IR-06 penalty labels and coefficient plot scales match the selected m
   for (penalty in c("lasso", "ridge", "elasticnet")) {
     r <- ll84_run(d, penalty = penalty, showModelComparison = TRUE)
     want <- switch(penalty, lasso = "LASSO", ridge = "Ridge", elasticnet = "Elastic Net")
-    expect_match(ll84_key(r$modelComparison, "1")$model_type, want, fixed = TRUE)
+    expect_match(ll84_key(r$modelComparison, "penalized")$model_type, want, fixed = TRUE)
     expect_match(r$coef_plot$state$penalty, want, fixed = TRUE)
     expect_match(r$cv_plot$state$penalty, want, fixed = TRUE)
     cf <- r$coefficients$asDF; state <- r$coef_plot$state

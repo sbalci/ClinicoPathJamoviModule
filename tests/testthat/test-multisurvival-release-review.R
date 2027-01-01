@@ -109,8 +109,8 @@ test_that("zero events are refused with an actionable result message", {
   result <- .msrr_run(data, explanatory = "group")
 
   expect_match(as.character(result$errors$content), "No events observed")
-  expect_false("HR (multivariable)" %in% .msrr_cox_header(result))
-  expect_equal(nrow(result$fittedTable$asDF), 0L)
+  hr <- .msrr_cox_header(result)
+  expect_no_values(result$fittedTable, labels = names(hr)[!grepl("HR", hr)])
 })
 
 test_that("Fine-Gray coefficients use the robust reference fit", {

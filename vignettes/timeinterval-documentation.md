@@ -44,9 +44,9 @@
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
 | `messages` | `Html` | `` |  |
-| `todo` | `Html` | `Getting Started` |  |
-| `aboutPanel` | `Html` | `About This Analysis` |  |
-| `personTimeInfo` | `Html` | `Understanding Person-Time Analysis` |  |
+| `todo` | `Html` | `Getting Started` | `(length(dx_date) == 0 || length(fu_date) == 0)` |
+| `aboutPanel` | `Html` | `About This Analysis` | `(show_explanations && length(dx_date) > 0 && length(fu_date) > 0)` |
+| `personTimeInfo` | `Html` | `Understanding Person-Time Analysis` | `(show_explanations && length(dx_date) > 0 && length(fu_date) > 0)` |
 | `qualityAssessment` | `Html` | `Data Quality Assessment` |  |
 | `caveatsPanel` | `Html` | `Caveats & Assumptions` |  |
 | `summary` | `Html` | `Statistical Summary & Person-Time Analysis` |  |

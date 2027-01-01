@@ -111,4 +111,6 @@ children:
     collapsed: true
     children:
       - type: CheckBox
+        name: showExplanations
+      - type: CheckBox
         name: showSummary

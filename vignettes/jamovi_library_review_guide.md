@@ -350,7 +350,7 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 54 | A plot or table hidden from the code, so a refused run leaves an empty pane | JJ 3 analyses (round 13), JS 4, OP 1, CPD 5 → 0 (2026-12-31); `check_hidden_plots` **FAIL** | MEDIUM |
 | 55 | List items that are R argument values (`biased`, `everything`) | JJ 4 lists (round 13), JS 12 → 0 (2026-12-31); `check_raw_choices` **FAIL** | MEDIUM |
 | 56 | One figure per group written as an HTML list | JJ 6 methods (round 13), MD 1, CPD 2 → 0 (2026-12-31); `check_html_number_lists` **FAIL** | MEDIUM |
-| 57 | One row per factor level added in `.run()` | JJ 6 tables, 5 detected (round 13), JS 2, OP 3, MD 3, CPD 1 → 0 detected (2026-12-31; tables it cannot see: `survival`, `decisioncompare` strata, `agreement`, `swimmerplot`); `check_level_rows_in_run` **FAIL** | MEDIUM |
+| 57 | One row per factor level added in `.run()` | JJ 6 tables, 5 detected (round 13), JS 2, OP 3, MD 3, CPD 1 → 0 detected (2026-12-31). It follows only level names that the method itself computes; the tables it cannot see were read by hand in all five modules and laid out the same day; `check_level_rows_in_run` **FAIL** | MEDIUM |
 | 58 | A warning drawn as an amber or red box beside native notices | JJ 17 methods (round 13), JS 1, OP 3, MD 3, CPD 13 → 0 (2026-12-31); `check_warning_boxes` **FAIL** | MEDIUM |
 | 59 | `zto` on a value that can exceed 1 | JJ 11 columns (round 13), JS 32, OP 27, MD 3 → 0 (2026-12-31); `check_zto_unbounded` **FAIL** | LOW |
 | 60 | A divider line that can be selected | JJ 2 (round 13) → 0 everywhere; `check_divider_choices` **FAIL** | LOW |
@@ -900,6 +900,19 @@ with zero rows and full factor levels, and one row per level can be laid out the
   and above that add only the groups that have data.
 - **A text or numeric grouping variable has no levels in `.init()`.** Fall back to adding the rows in `.run()`.
 - Rows that only the computation can decide stay in `.run()`, with `# rows-in-run: <table> <why>` in the code.
+
+**Four rules from laying out the rest (2026-12-31, all five modules):**
+
+1. **Lay out rows, not promises.** A row exists beforehand only if the run always reaches it. `chisqposttest` first laid
+   out its pairwise rows, and a test that was not significant left 24 + 168 blank rows on screen. Those rows depend on
+   the overall test, so they stay in `.run()`, and a note gives the reason when there are none.
+2. **A count of nobody is 0; a statistic of nobody is blank.** Frequency tables list an unused level with 0. A mean, a
+   hazard ratio or a p-value that cannot be computed is `""` with a footnote.
+3. **Nothing under the welcome text (user decision).** `agreement` and `pathagreement` can show about 50 tables. None is
+   visible before two raters are chosen; after that, only ticked ones. A ticked table that cannot be calculated stays,
+   and its own note says why, because the notice with the reason can be many screens above it.
+   Watch `setVisible()` later in `.run()`: a reset method made two of the tables visible again.
+4. **A text variable has no levels in `.init()`.** Its rows come in `.run()`. Above 200 rows, lay out nothing.
 
 **Enforce it:** `check_level_rows_in_run` (**FAIL**). It missed `hullplot`, whose level list came through a helper's
 argument, so a 0 is not proof.
@@ -1629,6 +1642,16 @@ contain: "Step N:" prefixes, a table laid out in a `Label`, and an option that p
 jamovi's syntax mode already does. When two study designs share one panel, the common one comes first. `check_panel_text`
 (**FAIL**) covers the first two; the others need a reader.
 
+### A control that does nothing leaves the panel (2026-12-29 ClinicoPathDescriptives [LOW])
+
+An option that another one replaced, or that no longer changes the result, stays in the `.a.yaml` with `hidden: true`,
+and its control goes out of the `.u.yaml`. Saved files and scripts still load. The description says "no effect, kept so
+that scripts and saved analyses load". When the old option can still change something in a script, say in one notice
+which setting to use. `check_dead_controls` (**FAIL**) reads the title and description of every option in the panel.
+
+Name a choice by what the user gets ("Custom layout (weights, curves, node labels)"), never by the R package, and put it
+above the controls that depend on it.
+
 ---
 
 ## 13. Notices: the native element, and the `insert()` trap
@@ -1991,6 +2014,14 @@ Then prove which code ran. Look for something only the new build prints, or list
 `tools/release_gate.py` `check_review_breadcrumbs` (**FAIL** since 2026-10-24) flags a `library-audit` tag in
 `README.md`/`README.Rmd`/`DESCRIPTION`/`NEWS.md` and on a test line that greps for one in those
 files. `check_artifacts` FAILs on tracked `_problems/` and `testthat-problems.rds`.
+
+### A finished finding leaves no tag (2026-12-29 ClinicoPathDescriptives [INFO])
+
+The reviewer counted 23 `library-audit` comments in shipped files and asked for the finished ones to go. The code keeps
+the reason ("draw from image$state only; export never runs .run()"), without the report, severity and status. A tag
+stays in shipped files only for DEFERRED, PARTIAL and REJECTED, where it tells the next reviewer something. Tags above
+tests stay: tests are not shipped to users. `python3 tools/strip_audit_tags.py --write` removes them, and
+`check_finished_tags` (**FAIL**) finds new ones.
 
 ---
 
@@ -3199,6 +3230,34 @@ Four lessons:
 4. **Run the older tests of the umbrella too.** The module's own suite was green, while an older test in the umbrella
    showed that one new label undid an earlier correction.
 
+### Round 14 (2026-12-29 ClinicoPathDescriptives, release 1.2.2, rejected)
+
+Eleven findings, one HIGH, on a build the gate read as 0 blocking.
+
+| Finding | Class | Why it was there |
+|---|---|---|
+| 1. Main tables are HTML or printed text [HIGH] | RECURRED / DOCUMENTED | Section 26 listed these styles as an open design decision for eleven days. The check looks for HTML in our source, and here the package writes it. |
+| 2. Results hidden on an input error [MEDIUM] | RECURRED / INSTANCE | Same class as rounds 8, 11 and 13. Fixed in all modules before this report was read. |
+| 3. Structure built in `.run()` [MEDIUM] | RECURRED / INSTANCE | Fixed in all modules on 2026-12-31. |
+| 4. Contingency table with one row per cell [LOW] | NEW / NO-CHECK | It was a native Table, so every check passed. |
+| 5. Controls that do nothing [LOW] | NEW / TAUGHT | We kept old options for saved files and left them in the panel. |
+| 6. Panel named after R packages [LOW] | RECURRED / DETECTOR-GAP | The package list had no Hmisc, janitor or gtExtras. |
+| 7. Panels that always show [LOW] | NEW / NO-RULE | The gate read what a panel says, not when it shows. |
+| 8. Styled banners [LOW] | RECURRED / INSTANCE | Round 13 class. |
+| 9. Decimals option, repeated table [LOW] | NEW / NO-RULE | jamovi formats numbers itself. |
+| 10. Long `.run()` methods [LOW] | RECURRED | The limit of 350 lines came after this build. |
+| 11. Developer notes out of date [INFO] | RECURRED / TAUGHT | Our own convention asked for a comment per finished finding. |
+
+Four lessons:
+
+1. **An open question written down is still open.** "A design decision that has not been taken" stood in this guide
+   while the module was submitted. Ask the author before the release, with the choices and what each one costs.
+2. **Native beside HTML is not enough when the HTML is the default.** The reviewer reads what appears first. The native
+   table is the default for every style; the styled version is a checkbox, off.
+3. **Backward compatibility belongs in the option, not in the panel.** `hidden: true` in the `.a.yaml` and no control
+   in the `.u.yaml` keep scripts and saved files working.
+4. **Our comments are read too.** A finished finding leaves the reason in the code and no record of the process.
+
 ---
 
 ## 19. Rule: a bare symbol must be importable from the submodule's own namespace
@@ -3886,6 +3945,41 @@ be formatted, sorted or pasted as a grid.
 **Enforce it:** `check_html_number_lists` (**FAIL**). Sentences per group that are not figures stay, with
 `# html-list: <method> <why>`.
 
+### A styled layout stands beside the table (2026-12-31, updated 2027-01-01, user decisions)
+
+Styled HTML tables (arsenal, finalfit, gtsummary, tangram, janitor) are what `crosstable` and `tableone` are for. **Never
+replace one with a native table. Add the native table and keep the styled one.** The 2026-12-18 conversion below removed
+the finalfit and janitor layouts; both came back on 2026-12-31.
+
+- **The native table is the default output of every style.** The styled version shows with one Bool option, `styledTable`
+  ("Styled table", default `false`, last option, next to the style list). Off means it is not computed.
+- Both read the same computed values: arsenal's data frame, gtsummary's `table_body`, the tangram cells. The class test
+  compares the cells of the two.
+- p-values, counts and test statistics are number columns, unrounded. The name of the test is a footnote on p. A
+  composite cell such as "48 (52.2)" stays text.
+- Escape the user's labels (`kable(escape = TRUE)`), and write no colours of its own (results theme).
+- Declare it at the method: `# styled-html: <method> <why>, beside <table>`. `check_html_tables` accepts it only when that
+  table exists in the same file. The check cannot see a table that a package writes, so list the styles by hand.
+- If a reviewer asks for the grid as a native table, the answer is the table beside it, not a removal.
+
+### Round 14: what the main output looks like (2026-12-29 ClinicoPathDescriptives [HIGH], [LOW])
+
+- **A cross-tabulation puts the categories across the top.** One column per level of the column variable, built in
+  `.init()` with `addColumn(superTitle = )`; observed, expected and percentages are stacked with the `1[observed]`,
+  `1[expected]` column names that jmv uses, so each statistic keeps its own format. Not one row per cell. Set a level's
+  title after `addColumn()`, which would translate a category called "Yes". Limit the number of columns and say so in
+  a note. `check_cell_lists` (**FAIL**) finds tables with a row-level and a column-level column.
+- **Explanation panels need a checkbox, off.** Help in an empty analysis is fine. "About this analysis", assumptions,
+  guidelines, interpretation and report sentences beside a result are optional. A caution about this user's data is not
+  explanation: it is a notice or a table note and shows with the box off. Use the explanations checkbox the analysis
+  already has before adding one, and read the panel first: two of the eleven moved on 2027-01-01 held a caution (the log
+  scale in `raincloud`, the limits of "Equal variances" in `jjbetweenstats`). Start-up help leaves by itself:
+  `visible: (length(dep) < 2)`, without a sentence such as "Ready for analysis" in its place. A panel that appears only
+  when the data has a problem is declared with `# data-caution: <item> <why>`. `check_always_panels` (**FAIL**).
+- **No "Decimal places" option for a table.** jamovi has that setting. Sentences take the precision of the data. Plot
+  labels may have the option. No check: it cannot tell a plot from a table.
+- **No second table with the same numbers.** Move the figures that only the "detailed" version had into the first one.
+
 ### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits
 
 `crosstable::.tableFinalfit` and `tableone::.renderTable` printed a data frame with
@@ -3913,8 +4007,8 @@ tangram styles of `crosstable`, and the gtsummary and arsenal styles and the pri
 style of `tableone`. They call the package's own HTML writer (`as_kable_extra()`,
 `summary(text = "html")`, `tangram::html5()`), so no `<table` or `kable(format = "html")` literal
 appears in our source. A 0 from `check_html_tables` for this module means the two `kable()` sites
-are gone, not that every grid is a Table. Whether a style whose point is a package's own layout
-should become a Table is a design decision that has not been taken.
+are gone, not that every grid is a Table. The reviewer rated them HIGH on 2026-12-29; every style has a native table
+since 2027-01-01 (round 14 above).
 
 ---
 

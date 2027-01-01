@@ -167,7 +167,7 @@ test_that("R8: the bootstrap floor counts cases rated at least twice", {
     n_usable <- sum(complete.cases(d))
     expect_equal(n_usable, 6)
     a <- agreement_run(d, vars = c("R1", "R2"), bootstrapCI = TRUE, nBoot = 100)
-    expect_equal(nrow(a$results$advancedGroup$bootstrapCITable$asDF), 0)
+    expect_no_values(a$results$advancedGroup$bootstrapCITable)
     expect_match(agreement_notes(a$results$advancedGroup$bootstrapCITable)[["insufficient"]],
                  sprintf("; %d were available", n_usable), fixed = TRUE)
 })

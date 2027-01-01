@@ -65,7 +65,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
             # Stop with the sentence that says what is wrong. jamovi shows the error message over the
             # greyed results, so a banner repeating it is not added.
-            # library-audit 2026-12-29 meddecide [LOW] DONE: "Validation failed" said nothing (14 sites)
             .fatal = function(title, content) {
                 .diagRejectInputErrors(list(list(type = "ERROR", title = title, content = content)))
             },
@@ -531,6 +530,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 # Initialize table rows for dynamic population
                 private$.initializeTables()
                 private$.scaffoldComparisonRows()
+                private$.scaffoldSelectionRows()
                 private$.scaffoldOriginalData()
                 # Option-only tables get their rows here so they never render as an empty
                 # header that then restructures; .run()/.validateMappings() refill the same keys.
@@ -577,13 +577,14 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     test_other <- !test_missing & is.na(comparisons[[nm]]$call)
                     other_n <- sum(gold_other | test_other)
                     missing_n <- sum(!gold_other & !test_other & (gold_missing | test_missing))
-                    self$results$comparatorPopulation$setRow(rowKey = i, values = list(
+                    self$results$comparatorPopulation$setRow(rowKey = as.character(i), values = list(
                         missing = missing_n, other = other_n))
                 }
                 self$results$comparatorReport$setContent(.diagComparatorReport(summaries, text))
                 if (self$options$statComp) {
                     rows <- list()
                     informative <- logical(0)
+                    labels <- private$.differenceLabels(tests)
                     for (pair in utils::combn(tests, 2L, simplify = FALSE)) {
                         x <- comparisons[[pair[1]]]$call
                         y <- comparisons[[pair[2]]]$call
@@ -598,11 +599,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                                 a <- a == reference[take]; b <- b == reference[take]
                             }
                             d <- pairedProportionDifference(a, b)
-                            row <- list(comparison = .diagCellText(sprintf(jmvcore::.("%1$s minus %2$s"),
-                                    pair[1], pair[2])),
-                                metric = metric, n = sum(take), diff = NULL, lower = NULL,
-                                upper = NULL, p = NULL, adjusted = NULL,
-                                method = jmvcore::.("No eligible paired cases"))
+                            row <- c(labels[[length(rows) + 1L]], list(n = sum(take), diff = NULL,
+                                lower = NULL, upper = NULL, p = NULL, adjusted = NULL,
+                                method = jmvcore::.("No eligible paired cases")))
                             if (!is.null(d)) {
                                 discordant <- d$counts[c("x_only", "y_only")]
                                 test <- private$.mcnemarTest(discordant[1], discordant[2],
@@ -626,15 +625,16 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     if (any(informative))
                         adjusted[informative] <- stats::p.adjust(p[informative], "holm")
                     for (i in seq_along(rows)) {
-                        rows[[i]]$adjusted <- if (is.na(adjusted[i])) NULL else adjusted[i]
-                        self$results$comparatorDifferences$addRow(rowKey = i, values = rows[[i]])
+                        if (!is.na(adjusted[i])) rows[[i]]$adjusted <- adjusted[i]
+                        self$results$comparatorDifferences$setRow(rowKey = as.character(i), values = rows[[i]])
                     }
                     self$results$comparatorDifferences$setNote("paired", jmvcore::.("First minus second on common cases. PPA uses reference-positive cases; NPA uses reference-negative cases; OPA compares agreement with the reference. Holm adjustment covers the displayed pair/metric tests that have discordant pairs; a test without discordance keeps p = 1 and is not adjusted. Intervals are pointwise, not multiplicity-adjusted. Independent cases are required."))
                 }
                 stratum <- private$.opt("stratify")
                 if (!is.null(stratum)) {
                     groups <- as.character(self$data[[stratum]])
-                    strata <- private$.strataOrder(self$data[[stratum]])
+                    strata <- private$.strataOrder(self$data[[stratum]], 7L * length(tests))
+                    private$.layoutStrata(strata, tests)
                     n_missing_stratum <- sum(is.na(groups))
                     if (n_missing_stratum > 0)
                         private$.addNotice(type = "INFO",
@@ -644,12 +644,18 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     any_pairs <- FALSE
                     for (level in strata) for (nm in tests) {
                         take <- !is.na(groups) & groups == level
+                        keys <- paste(match(level, strata), match(nm, tests), 1:7)
+                        if (!any(take)) {  # a level nobody has keeps its rows
+                            for (i in 1:7) .blankRow(self$results$comparatorStrata, keys[i],
+                                private$.stratumLabels(level, nm, i), "stratum",
+                                jmvcore::.("Not computed: no analyzed observations for this row."))
+                            next
+                        }
                         m <- .diagComparatorMetrics(comparisons[[nm]]$call[take],
                             reference[take], FALSE, text)$metrics
                         any_pairs <- any_pairs || m$denominator[3] > 0
-                        for (i in seq_len(nrow(m))) self$results$comparatorStrata$addRow(
-                            rowKey = paste(match(level, strata), match(nm, tests), i), values =
-                            list(stratum = .diagCellText(level), test = .diagCellText(nm), metric = m$metric[i],
+                        for (i in seq_len(nrow(m))) self$results$comparatorStrata$setRow(
+                            rowKey = keys[i], values = list(
                                 numerator = m$numerator[i], denominator = m$denominator[i],
                                 estimate = if (is.na(m$estimate[i])) NULL else m$estimate[i]))
                     }
@@ -717,7 +723,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         # still empty: an INFO names it and the run stops without an error.
                         # A refusal leaves the previous results alone: jamovi greys them under
                         # the message. They are cleared only once the inputs are accepted.
-                        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+                        # Validate first, clear after
                         mapping <- private$.validateInputs()
                         private$.clearResults()
                         if (isTRUE(mapping)) {
@@ -836,22 +842,17 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # Empty every result a previous run filled. clearWith handles ordinary option changes;
             # this also covers a restored file and a run whose required variables were removed.
             .clearResults = function() {
-                .deleteTableRows(self$results$levelMapping)
                 .diagReferenceDefinition(self$results, self$options,
                     jmvcore::.("Select reference and test levels; binary recoding is displayed after validation"),
                     jmvcore::.("Per-test available binary pairs; differences use common cases"),
                     private$.diagText())
-                for (nm in c("comparatorMetrics", "comparatorCounts", "comparatorPopulation",
-                             "comparatorDifferences", "comparatorStrata"))
-                    .deleteTableRows(self$results[[nm]])
                 self$results$comparatorReport$setContent("")
                 for (nm in c("comparatorPlot", "comparatorRadar", "comparatorHeatmap"))
                     self$results[[nm]]$setState(NULL)
 
-                # The option-fixed tables are rebuilt as labelled, empty rows; the stratified
-                # table's rows come from the data.
+                # The tables are rebuilt as labelled, empty rows.
                 private$.scaffoldComparisonRows()
-                .deleteTableRows(self$results$stratifiedTable)
+                private$.scaffoldSelectionRows()
                 # Deleting rows does not remove table notes from a previous method or dataset.
                 for (key in c("mcnemar_multiplicity", "mcnemar_uninformative_excluded",
                               "mcnemar_midp_nostat", "cochran_q_failed", "cochran_method"))
@@ -981,7 +982,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             .publishMappings = function(mapping) {
                 rows <- mapping$rows
                 for (i in seq_along(rows))
-                    self$results$levelMapping$addRow(rowKey = i, values = rows[[i]])
+                    self$results$levelMapping$setRow(rowKey = as.character(i), values = rows[[i]])
                 self$results$levelMapping$setNote("policy", jmvcore::.("Positive and negative mean exactly the selected levels, not ordinal cutoffs. Other observed levels are never negative. Column counts may overlap across variables. Missing results are excluded per test; paired comparisons use common eligible cases."))
                 population <- if (self$options$excludeIndeterminate)
                     jmvcore::.("Per-test selected positive/negative pairs; differences use common paired cases; missing results excluded; other observed levels explicitly excluded")
@@ -1245,9 +1246,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
             },
 
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the rows (test x level) and reference
-            #   columns of the original-data tables follow from the factor levels, so .init() lays them
-            #   out. Without rows here when a variable is not a factor: its levels are its values.
+            # The rows (test x level) and reference columns of the original-data tables follow from the factor
+            # levels, so .init() lays them out. Without rows here when a variable is not a factor: its levels
+            # are its values.
             .scaffoldOriginalData = function() {
                 .deleteTableRows(self$results$goldFrequency)
                 .deleteTableRows(self$results$originalCrossTab)
@@ -1322,8 +1323,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
                 private$.layoutOriginalData(lv)
 
-                # library-audit 2026-10-23 meddecide [HIGH] DONE: Tables, not table() in a Preformatted and
-                #   kable(format = "html").
+                # Tables, not table() in a Preformatted and kable(format = "html").
                 gold <- factor(mydata[[goldVariable]], levels = lv$gold)
                 freq <- table(gold)
                 for (k in seq_along(lv$gold))
@@ -1365,10 +1365,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 list(pairs = pairs, keys = keys, labels = labels)
             },
 
-            # library-audit 2026-10-23 meddecide [MEDIUM] DONE: one row per selected test, per pair and
-            #   per pair x metric follows from the options, so the rows are laid down here - from .init()
-            #   and again at the start of .run() - and filled with .fillRow(); a pair that cannot be
-            #   computed keeps its labelled, empty row beside the notice that says why (guide section 6).
+            # One row per selected test, per pair and per pair x metric follows from the options, so the rows
+            # are laid down here - from .init() and again at the start of .run() - and filled with .fillRow(); a
+            # pair that cannot be computed keeps its labelled, empty row beside the notice that says why.
             .scaffoldComparisonRows = function() {
                 tests <- private$.getTestVariables()
                 cmp <- self$results$comparisonTable
@@ -1401,6 +1400,73 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
             },
 
+            # The rows of the level, comparator and subgroup tables: the selected variables, their pairs
+            # and the stratifier's levels are known before the run (guide section 6). Called by .init()
+            # and by .clearResults(), so a previous run's values never stay.
+            .scaffoldSelectionRows = function() {
+                r <- self$results
+                for (nm in c("levelMapping", "comparatorMetrics", "comparatorCounts", "comparatorPopulation",
+                             "comparatorDifferences", "comparatorStrata", "stratifiedTable"))
+                    .deleteTableRows(r[[nm]])
+                if (!private$.hasRequiredVars()) return(invisible())
+                tests <- private$.getTestVariables()
+                variables <- c(self$options$gold, tests)
+                positives <- c(list(self$options$goldPositive), unname(private$.getTestPositives()[tests]))
+                negatives <- c(list(private$.opt("goldNegative")), unname(private$.getTestNegatives()[tests]))
+                level <- function(x) if (length(x) == 1L && !is.na(x)) .diagCellText(x) else ""
+                # A level box still empty: the run stops before it fills these rows.
+                if (!all(nzchar(vapply(c(positives, negatives), level, "")))) return(invisible())
+                .layoutRows(r$levelMapping, as.character(seq_along(variables)),
+                    lapply(seq_along(variables), function(i) list(variable = .diagCellText(variables[i]),
+                        positive = level(positives[[i]]), negative = level(negatives[[i]]))))
+
+                comparator <- .diagReferenceMode(self$options$referenceType)$comparator
+                if (comparator) {
+                    .diagLayoutComparator(r, tests, private$.diagText())
+                    if (isTRUE(self$options$statComp)) {
+                        labels <- private$.differenceLabels(tests)
+                        .layoutRows(r$comparatorDifferences, as.character(seq_along(labels)), labels)
+                    }
+                }
+                stratum <- private$.opt("stratify")
+                if (!is.null(stratum) && stratum %in% names(self$data))
+                    private$.layoutStrata(private$.strataOrder(self$data[[stratum]],
+                        length(tests) * if (comparator) 7L else 1L), tests)
+            },
+
+            # Label cells of the paired differences: every pair of tests times PPA, NPA and OPA.
+            .differenceLabels = function(tests) {
+                unlist(lapply(utils::combn(tests, 2L, simplify = FALSE), function(pair)
+                    lapply(c("PPA", "NPA", "OPA"), function(metric) list(
+                        comparison = .diagCellText(sprintf(jmvcore::.("%1$s minus %2$s"), pair[1], pair[2])),
+                        metric = metric))), recursive = FALSE)
+            },
+
+            # Label cells of a subgroup row; `metric` numbers the seven measures of comparator mode.
+            .stratumLabels = function(level, test, metric = NULL) {
+                if (is.null(metric)) return(list(stratum = .diagCellText(level), test = test))
+                list(stratum = .diagCellText(level), test = .diagCellText(test),
+                     metric = .diagMetricLabels(private$.diagText())[metric])
+            },
+
+            # One row per subgroup and test (and measure, in comparator mode).
+            # rows-in-run: stratifiedTable laid in .init() too, unless the stratifier is text or needs over 200 rows
+            # rows-in-run: comparatorStrata as stratifiedTable
+            .layoutStrata = function(strata, tests) {
+                comparator <- .diagReferenceMode(self$options$referenceType)$comparator
+                keys <- character(0)
+                labels <- list()
+                for (s in seq_along(strata)) for (t in seq_along(tests))
+                    for (m in if (comparator) 1:7 else 1L) {
+                        keys <- c(keys, if (comparator) paste(s, t, m)
+                                        else as.character((s - 1L) * length(tests) + t))
+                        labels[[length(labels) + 1L]] <- private$.stratumLabels(strata[s], tests[t],
+                            if (comparator) m)
+                    }
+                .layoutRows(if (comparator) self$results$comparatorStrata else self$results$stratifiedTable,
+                            keys, labels)
+            },
+
             # Get valid test variables
             .getTestVariables = function() {
                 testVariables <- c(self$options$test1, self$options$test2, self$options$test3)
@@ -1423,11 +1489,15 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 return(testPositives)
             },
 
-            # Strata in the stratifier's level order (grade, stage), not in row order.
-            .strataOrder = function(x) {
+            # Strata in the stratifier's level order (grade, stage), not in row order. A level nobody
+            # has is kept (its rows stay blank) unless the table would pass 200 rows. A text or numeric
+            # stratifier shows its values only when the data are there.
+            .strataOrder = function(x, rows_per_level) {
                 values <- as.character(x)
                 values <- values[!is.na(values)]
-                if (is.factor(x)) intersect(levels(x), values) else unique(values)
+                if (!is.factor(x)) return(unique(values))
+                known <- levels(x)[!is.na(levels(x))]
+                if (length(known) * rows_per_level <= 200L) known else intersect(known, values)
             },
 
             # Explicit negative levels, keyed by test variable name (mirrors
@@ -2073,14 +2143,14 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # Populate stratified comparison table
             .populateStratifiedTable = function(processed_data, test_results) {
                 stratTable <- self$results$stratifiedTable
-                .deleteTableRows(stratTable)
 
                 strat_var <- self$options$stratify
                 mydata <- processed_data$data
                 if (is.null(strat_var) || !nzchar(strat_var) || !strat_var %in% colnames(mydata)) return()
 
                 stratum_values <- as.character(mydata[[strat_var]])
-                strata <- private$.strataOrder(mydata[[strat_var]])
+                strata <- private$.strataOrder(mydata[[strat_var]], length(test_results))
+                private$.layoutStrata(strata, names(test_results))
                 n_missing_stratum <- sum(is.na(stratum_values))
                 if (n_missing_stratum > 0) {
                     private$.addNotice(
@@ -2094,6 +2164,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                 row_idx <- 0
                 any_blank <- FALSE
+                any_cases <- FALSE
                 for (stratum in strata) {
                     # One 2x2 plus a full metric set per test per stratum; checkpoint so a
                     # many-level stratifier stays interruptible.
@@ -2101,10 +2172,15 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                     stratum_idx <- !is.na(stratum_values) & stratum_values == stratum
                     n_stratum <- sum(stratum_idx)
-                    if (n_stratum == 0) next
+                    any_cases <- any_cases || n_stratum > 0
 
                     for (tv in names(test_results)) {
                         row_idx <- row_idx + 1
+                        if (n_stratum == 0) {  # a level nobody has keeps its rows
+                            .blankRow(stratTable, as.character(row_idx), private$.stratumLabels(stratum, tv),
+                                "stratum", jmvcore::.("Not computed: no analyzed observations for this row."))
+                            next
+                        }
                         result <- test_results[[tv]]
                         valid <- stratum_idx & result$determinate
                         n_analyzed <- sum(valid)
@@ -2127,14 +2203,12 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         if (TP + FN == 0 || FP + TN == 0) metrics$PPV <- metrics$NPV <- NA_real_
                         opa_val <- if (total > 0) (TP + TN) / total else NA_real_
 
-                        stratTable$addRow(
-                            rowKey = row_idx,
+                        stratTable$setRow(
+                            rowKey = as.character(row_idx),
                             values = list(
-                                stratum = .diagCellText(stratum),
                                 n = as.integer(n_analyzed),
                                 excluded = as.integer(n_excluded),
-                                excludedRate = if (n_stratum > 0) n_excluded / n_stratum else NA_real_,
-                                test = tv,
+                                excludedRate = n_excluded / n_stratum,
                                 Sens = private$.blankNA(metrics$Sens),
                                 Spec = private$.blankNA(metrics$Spec),
                                 AccurT = private$.blankNA(metrics$AccurT),
@@ -2150,7 +2224,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                 stratTable$setNote("not_estimable", if (any_blank)
                     jmvcore::.("A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV). PPV and NPV are also blank in a subgroup with only one reference class, where they would be 0 or 1 whatever the test does."))
-                if (row_idx == 0) {
+                if (!any_cases) {
                     private$.addNotice(
                         type = "WARNING",
                         title = jmvcore::.("Stratification Empty"),
@@ -3652,8 +3726,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
-                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): cautions are native notices, the panel
-                #   only describes the measured performance
+                # Cautions are native notices, the panel only describes the measured performance
                 # IR-decisioncompare-01: the paragraph above names the balanced-accuracy leader. When a
                 # significant comparison found it LESS accurate overall, say so as well.
                 conflict <- if (ranked) private$.rankingConflictSentence(best_test, exploratory_note = TRUE) else ""

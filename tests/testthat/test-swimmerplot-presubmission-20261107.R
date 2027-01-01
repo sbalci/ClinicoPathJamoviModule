@@ -55,7 +55,7 @@ test_that("SW-L10: a group that varies within a patient skips only the compariso
     r <- sp7(data = g, patientID = "id", startTime = "s", endTime = "e", responseVar = "r",
              groupVar = "arm")
     expect_equal(r$summary$asDF$value[1], 3)
-    expect_equal(r$groupComparisonTest$rowCount, 0)
+    expect_true(all(is.na(r$groupComparisonTest$asDF$p_value)))   # both tests keep a blank row
     expect_match(sp7_note(r$groupComparisonTest, "not_run"), "different group values", fixed = TRUE)
     expect_match(sp7_txt(.native_notice_text(r)), "Group comparison skipped", fixed = TRUE)
 })

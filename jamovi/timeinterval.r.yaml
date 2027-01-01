@@ -12,14 +12,17 @@ items:
     - name: todo
       title: 'Getting Started'
       type: Html
+      visible: (length(dx_date) == 0 || length(fu_date) == 0)
 
     - name: aboutPanel
       title: About This Analysis
       type: Html
+      visible: (show_explanations && length(dx_date) > 0 && length(fu_date) > 0)
 
     - name: personTimeInfo
       title: Understanding Person-Time Analysis
       type: Html
+      visible: (show_explanations && length(dx_date) > 0 && length(fu_date) > 0)
 
     - name: qualityCounts
       title: Data Quality Counts

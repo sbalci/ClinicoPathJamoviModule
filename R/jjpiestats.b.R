@@ -19,7 +19,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .plotTheme = NULL,
         .droppedInfo = NULL,
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
         .gofWarning = NULL,
 
@@ -297,7 +297,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                      outcome = outcome, method = method)
         },
 
-        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-sentence .() templates with {} placeholders via .fmt()
+        # Use whole-sentence .() templates with {} placeholders via .fmt()
         .generateSummaryContent = function(data = NULL) {
             # Basic summary based on current selections
             dep_info <- if (!is.null(self$options$dep)) {
@@ -716,7 +716,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                                     opts$counts, opts$conflevel, opts$digits)))
                 .("Fisher's exact test for the sparse two-way chart")
             else .("Pearson's chi-squared test")
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: whole-sentence .fmt() template, no spliced semicolon fragment
+            # Whole-sentence .fmt() template, no spliced semicolon fragment
             if (show_omnibus && has_group && !is.null(opts$grvar) &&
                 !isTRUE(opts$paired) && !is_bayes)
                 method_name <- .fmt(

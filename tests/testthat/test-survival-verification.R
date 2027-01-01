@@ -163,7 +163,10 @@ test_that("survTable never reports survival beyond a group's observed follow-up"
         explanatory = "grp", cutp = paste0("12, ", ceiling(max_time) + 100)
     )
 
+    # the later time keeps its rows, without an estimate
     got <- res$survTable$asDF
+    expect_true(any(is.na(got$surv)))
+    got <- got[!is.na(got$surv), ]
     expect_true(all(as.numeric(got$time) <= max_time))
     expect_true(all(as.numeric(got$n.risk) > 0))
     # the omission must be disclosed, not silent
@@ -183,7 +186,7 @@ test_that("survTable drops an unsupported cutpoint only for the group lacking fo
 
     got <- res$survTable$asDF
     expect_true(any(got$strata == "A" & as.numeric(got$time) == 60))
-    expect_false(any(got$strata == "B" & as.numeric(got$time) == 60))
+    expect_true(all(is.na(got$surv[got$strata == "B" & as.numeric(got$time) == 60])))
 })
 
 test_that("non-numeric cutpoints are ignored instead of aborting the analysis", {
@@ -247,5 +250,5 @@ test_that("edge cases: single-level factor and low event count stay graceful", {
     })
     # Descriptive output survives; model-based output is suppressed, not faked.
     expect_gt(nrow(res$medianTable$asDF), 0)
-    expect_equal(nrow(res$coxTable$asDF), 0)
+    expect_no_values(res$coxTable)
 })

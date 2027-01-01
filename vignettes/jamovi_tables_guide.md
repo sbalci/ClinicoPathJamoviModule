@@ -1082,6 +1082,11 @@ self$results$summary$setContent("\\* p < .05; \\*\\* p < .01")  # Text: escaped
 
 #### Counts by two factors: one integer column per level
 
+Never one row per cell with a row-level and a column-level column: a 3 x 3 table becomes nine rows
+(`check_cell_lists`, **FAIL**). For several statistics per cell, name the columns `1[observed]`, `1[expected]`,
+`1[residual]` as jmv's `conttables` does: jamovi stacks them as rows, and each keeps its own number format.
+`chisqposttest` is the worked example.
+
 A cross-tabulation is a grid. Add a column for each level of the second factor in `.init()`, where the levels are
 already known, and put the variable's name over them. Fill the counts in `.run()`:
 
@@ -1365,10 +1370,11 @@ For complex formatting beyond standard tables, use `Html` result type:
 
 `Html` is **not** the home for a table of results, however it is drawn: a
 `knitr::kable(format = "html")` cross-tab was one of the four sites in the
-2026-10-23 meddecide [HIGH] (`decisioncompare`). Results go in a `Table`; the
-package examples below are for a whole publication table a package already lays
-out (a `gtsummary` Table 1), and even then the user loses number formatting,
-Copy as a grid and Copy Latex. For narrative or
+2026-10-23 meddecide [HIGH] (`decisioncompare`). Results go in a `Table`. A table that
+a package lays out (a `gtsummary` Table 1) is a second, optional view: fill a native `Table`
+from the package's data (`$table_body`) as the default output, and show the package's own layout
+only when the user ticks a "Styled table" checkbox, off by default. Four analyses that showed
+only the package's HTML were rated HIGH on 2026-12-29 (ClinicoPathDescriptives, update refused). For narrative or
 explanatory text about a table (interpretation, methods summary), the official jamovi
 dev docs say to prefer `type: Text` over hand-rolled HTML - see
 [`Text`](jamovi_r_yaml_guide.md#text-jamovi-283) (jamovi 28.11+; module-wide
@@ -1458,8 +1464,8 @@ Do **not** generate manual HTML `<table>` elements for tabular data results. Han
 Tabular data must be declared as a `type: Table` element in `.r.yaml`, with static rows scaffolded in `.init()` and computed values populated in `.run()`. Use `setNote()` for table footnotes.
 
 Reserve `type: Html` solely for:
-1. A whole publication table that a dedicated package lays out (`gtsummary`) and that has no
-   `Table` equivalent - never a 2x2, a confusion matrix, a cross-tab or a check list, and never
+1. A whole publication table that a dedicated package lays out (`gtsummary`), beside the native
+   `Table` with the same values and behind a checkbox - never a 2x2, a confusion matrix, a cross-tab or a check list, and never
    `knitr::kable(format = "html")` or a `table()` printed into a `Preformatted`, or
 2. Non-tabular empty-state and instructional panels (quick-start guides, glossaries, format diagrams).
 

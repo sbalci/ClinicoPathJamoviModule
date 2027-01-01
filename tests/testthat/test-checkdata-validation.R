@@ -269,11 +269,11 @@ test_that("VAL-checkdata-01 (C24) categorical encoding, case, and whitespace che
 test_that("VAL-checkdata-02 (C07/C08) outlier detection does not silently report green 'No outliers detected' at zero-power n=3 or n=10 MAD=0", {
   # Oracle: algebraic bounds (Type 7 IQR fence >= x_(3) at n=3; Shiffler 1988 max|z| = (n-1)/sqrt(n) = 2.846 < 3 at n=10)
   r_n3 <- .cd_call(data.frame(x = c(0, 0, 1e100)), var = "x", showOutliers = TRUE)
-  expect_true(nrow(r_n3$outliers$asDF) > 0L || grepl("Insufficient data", r_n3$noOutliers$content))
+  expect_true(nrow(r_n3$outliers$asDF) > 0L || grepl("At least 4 complete observations", r_n3$outliers$notes$empty$note))
 
   r_n10 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 1, 1, 2, 2, 2, 1e12)), var = "x", showOutliers = TRUE)
   expect_true(nrow(r_n10$outliers$asDF) > 0L ||
-              grepl("impossible|cannot|n\\s*<=\\s*10|n\\s*<\\s*11", r_n10$noOutliers$content, ignore.case = TRUE))
+              grepl("impossible|cannot|n\\s*<=\\s*10|n\\s*<\\s*11", r_n10$outliers$notes$empty$note, ignore.case = TRUE))
 })
 
 test_that("VAL-checkdata-03 (C17/C27) constant categorical variable is neither 'well balanced' nor Grade A (100/100)", {
@@ -444,11 +444,11 @@ test_that("VAL-checkdata-17 (C20) runs test formats p < 0.001 as 'p<0.001' rathe
   expect_match(runs_desc, "p<0\\.001|p < 0\\.001")
 })
 
-test_that("VAL-checkdata-18 (C19) duplicates excludes unused zero-count factor levels and explains 0-duplicate numeric runs", {
+test_that("VAL-checkdata-18 (C19) duplicates lists unused factor levels with a count of 0 and explains 0-duplicate numeric runs", {
   # Oracle: consistency with distribution num_categories and empty-table disclosure rule
   d_f <- data.frame(g = factor(c("A", "A", "B"), levels = c("A", "B", "Unused")))
   r_f <- .cd_call(d_f, var = "g", showDuplicates = TRUE)
-  expect_identical(nrow(r_f$duplicates$asDF), 2L)
+  expect_equal(as.numeric(r_f$duplicates$asDF$count[match(c("A", "B", "Unused"), r_f$duplicates$asDF$value)]), c(2, 1, 0))
 
   set.seed(123)
   r_u <- .cd_call(data.frame(x = stats::rnorm(50)), var = "x", showDuplicates = TRUE)
@@ -466,10 +466,10 @@ test_that("VAL-checkdata-19 (C06/C17) n=1 unique_vals does not claim 'Very high 
   expect_true(grepl("Drug A", interp) && grepl("Drug B", interp))
 })
 
-test_that("VAL-checkdata-20 (C13/C29) noOutliers title at n<10, qualityText informative-only line, and skipped transform are disclosed", {
+test_that("VAL-checkdata-20 (C13/C29) outlier table title at n<10, qualityText informative-only line, and skipped transform are disclosed", {
   # Oracle: cross-output disclosure consistency
   r_n6 <- .cd_call(data.frame(x = 10:15), var = "x", showOutliers = TRUE)
-  expect_false(grepl(">=2 methods", r_n6$noOutliers$title))
+  expect_false(grepl(">=2 methods", r_n6$outliers$title))
 
   # at most two thirds tied: with 6 of 8 tied the IQR rule is not applied and nothing is flagged
   r_n8 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 2, 2, 3, 10)), var = "x", showOutliers = TRUE)
@@ -638,21 +638,20 @@ test_that("C25/C29/C33/C34 explicit ASCII unit-token override, visibility contra
   r_out <- .cd_call(data.frame(x = c(10, 12, 12, 14, 15, 16, 17, 18, 20, 100)), var = "x", showOutliers = TRUE)
   expect_true(r_out$outliers$visible)
   expect_true(r_out$outlierMethodSummary$visible)
-  expect_false(r_out$noOutliers$visible)
+  expect_null(r_out$outliers$notes$empty)
 
   r_no <- .cd_call(data.frame(x = 1:20), var = "x", showOutliers = TRUE)
   # tables without rows stay in place and say why
   expect_true(r_no$outliers$visible)
   expect_equal(r_no$outliers$rowCount, 0)
-  expect_gt(length(r_no$outliers$notes), 0L)
+  expect_match(r_no$outliers$notes$empty$note, "does not establish that the variable is free of erroneous values")
   expect_true(r_no$outlierMethodSummary$visible)
-  expect_true(r_no$noOutliers$visible)
 
   r_cat <- .cd_call(data.frame(g = factor(c("A", "B", "A", "B"))), var = "g", showOutliers = TRUE)
   expect_false(r_cat$outliers$visible)
   expect_false(r_cat$outlierMethodSummary$visible)
-  expect_true(r_cat$noOutliers$visible)
-  expect_identical(r_cat$noOutliers$title, "Outlier Detection")
+  shown <- unlist(lapply(r_cat$items, function(x) if (inherits(x, "Notice") && x$visible) x$content))
+  expect_true(any(grepl("numeric variables only", shown)))
 
   # Distribution methodsNote discloses g1 skewness and Type 7 quartiles; runsMethodNote cites Swed-Eisenhart
   r_fn <- .cd_call(data.frame(x = c(1:14, rep(NA, 6))), var = "x", showDistribution = TRUE, showPatterns = TRUE)

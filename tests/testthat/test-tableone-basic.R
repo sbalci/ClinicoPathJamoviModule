@@ -70,7 +70,7 @@ test_that("tableone produces expected output structure", {
   result <- tableone(
     data = tableone_test,
     vars = c("Age", "Sex", "TumorStage"),
-    sty = "t1"
+    sty = "t1", styledTable = TRUE
   )
 
   # Check that result object exists and is valid

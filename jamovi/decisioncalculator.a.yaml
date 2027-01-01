@@ -202,7 +202,7 @@ options:
           R: >
             Boolean selection whether to show clinical glossary.
 
-    # library-audit 2026-12-29 meddecide [LOW] DONE: "cutoff", spelled as in the other analyses
+    # "cutoff", spelled as in the other analyses
     # Multiple cutoff evaluation (DiagROC inspired)
     - name: multiplecuts
       title: "Multiple cutoff evaluation"

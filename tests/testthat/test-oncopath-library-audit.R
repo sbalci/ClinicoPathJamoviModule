@@ -908,8 +908,6 @@ test_that("stringr is pruned from OncoPath and no unused packages are held in zz
                  info = "stringr is still imported in OncoPath R/zzz_imports.R")
     expect_false(any(grepl("importFrom\\(stringr", ns)),
                  info = "stringr is still imported in OncoPath NAMESPACE")
-    expect_true(any(grepl("library-audit 2026-09-22 OncoPath \\[LOW\\] DONE: stringr", zzz)),
-                info = "OncoPath R/zzz_imports.R missing 2026-09-22 DONE breadcrumb")
 
     # Invariant: Every package in Imports is actually used by R/ code (no dummy-held deps)
     imports_field <- read.dcf(oncopath_file("DESCRIPTION"), fields = "Imports")[[1]]
@@ -1751,4 +1749,234 @@ test_that("quantities that can exceed 1 do not use the zto format", {
     expect_true(all(free[[name]] %in% names(formats)), info = name)
     expect_false(any(grepl("zto", unlist(formats[free[[name]]]))), info = name)
   }
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows that follow from the options or from the levels
+#   of a variable are laid out by .init(), which has the columns but no cases in jamovi; .run() fills the same rows.
+#   A row with nothing to report stays, blank, with the reason as a footnote.
+test_that("diagnosticmeta lays out the meta-regression terms in .init()", {
+  audit_skip_unloaded("diagnosticmeta")
+  d <- data.frame(study = paste("Study", 1:12), tp = c(45, 38, 60, 25, 71, 33, 52, 48, 41, 36, 58, 27),
+                  fp = c(5, 8, 3, 6, 9, 4, 7, 2, 6, 7, 4, 5), fn = c(6, 9, 5, 7, 10, 3, 8, 4, 9, 5, 7, 6),
+                  tn = c(90, 70, 85, 60, 95, 66, 80, 77, 88, 72, 81, 63),
+                  mod = factor(rep(c("CT", "MRI", "PET"), 4), levels = c("CT", "US", "MRI", "PET")))
+  make <- function(data) diagnosticmetaClass$new(data = data, options = diagnosticmetaOptions$new(
+    study = "study", true_positives = "tp", false_positives = "fp", false_negatives = "fn", true_negatives = "tn",
+    covariate = "mod", meta_regression = TRUE))
+  empty <- make(d[0, ])
+  empty$init()
+  a <- make(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  table <- a$results$metaregression
+  expect_length(empty$results$metaregression$rowKeys, 8)   # intercept and three contrasts, twice
+  expect_identical(table$rowKeys, empty$results$metaregression$rowKeys)
+  shown <- table$asDF
+  expect_identical(is.na(shown$estimate), rep(c(FALSE, TRUE, FALSE, FALSE), 2))
+  expect_match(.footnotes(table), "no study in this model has this level", fixed = TRUE)
+})
+
+test_that("ihcheterogeneity lays out the rows of the selected measurements in .init()", {
+  audit_skip_unloaded("ihcheterogeneity")
+  d <- oncopath_ihc()
+  tables <- c("reproducibilitytable", "samplingbiastable", "variancetable", "samplesizetable")
+  keys <- function(a) lapply(stats::setNames(nm = tables), function(n) as.character(unlist(a$results[[n]]$rowKeys)))
+  empty <- oncopath_ihc_object(d[0, ])
+  empty$init()
+  expect_identical(lengths(keys(empty)), c(reproducibilitytable = 8L, samplingbiastable = 3L, variancetable = 4L, samplesizetable = 3L))
+  a <- oncopath_ihc_object(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  expect_identical(keys(a), keys(empty))
+
+  # Too few cases have the second region: its rows stay and say so.
+  oncopath_rerun(a, transform(d, b2 = replace(b2, -(1:2), NA)))
+  expect_identical(keys(a), keys(empty))
+  expect_identical(is.na(a$results$samplingbiastable$asDF$n), c(FALSE, TRUE, TRUE))
+  expect_match(.footnotes(a$results$samplingbiastable), "fewer than 3 cases have both measurements", fixed = TRUE)
+  expect_match(.footnotes(a$results$reproducibilitytable), "fewer than 5 cases have both measurements", fixed = TRUE)
+})
+
+test_that("waterfall lays out metrics, person-time and group rows in .init()", {
+  audit_skip_unloaded("waterfall")
+  d <- do.call(rbind, lapply(1:10, function(i) data.frame(id = sprintf("P%02d", i), t = c(0, 2, 4),
+    size = 50 * c(1, c(0.4, 0.8, 1.5)[1 + i %% 3], c(0.3, 0.9, 1.6)[1 + i %% 3]), g = c("B", "A")[1 + i %% 2])))
+  d$g <- factor(d$g, levels = c("B", "None", "A"))
+  tables <- c("clinicalMetrics", "personTimeTable", "groupComparisonTable", "groupComparisonTest")
+  keys <- function(a) lapply(stats::setNames(nm = tables), function(n) as.character(unlist(a$results[[n]]$rowKeys)))
+  make <- function(data) waterfallClass$new(data = data, options = waterfallOptions$new(
+    patientID = "id", responseVar = "size", timeVar = "t", inputType = "raw", groupVar = "g"))
+  empty <- make(d[0, ])
+  empty$init()
+  expect_identical(lengths(keys(empty)), c(clinicalMetrics = 6L, personTimeTable = 5L, groupComparisonTable = 3L, groupComparisonTest = 2L))
+  a <- make(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  expect_identical(keys(a), keys(empty))
+  groups <- a$results$groupComparisonTable$asDF
+  expect_identical(groups$group, c("B", "None", "A"))
+  expect_equal(groups$n_patients, c(5, NA, 5))
+  expect_match(.footnotes(a$results$groupComparisonTable), "no patient in this group is evaluable", fixed = TRUE)
+
+  # Nobody responds: the timing rows and the response test stay, blank. One patient is not evaluable.
+  oncopath_rerun(a, transform(d, size = ifelse(id == "P01" & t > 0, NA, 50 + t)))
+  expect_identical(keys(a)[-1], keys(empty)[-1])
+  expect_identical(setdiff(keys(a)$clinicalMetrics, keys(empty)$clinicalMetrics), c("orr_all", "dcr_all"))
+  expect_match(.footnotes(a$results$clinicalMetrics), "No patient reached a response", fixed = TRUE)
+  expect_true(all(is.na(a$results$groupComparisonTest$asDF$p_value)))
+})
+
+test_that("swimmerplot lays out person-time, milestone, event and test rows in .init()", {
+  audit_skip_unloaded("swimmerplot")
+  d <- data.frame(id = sprintf("P%02d", 1:8), s = 0, e = c(5, 8, 12, 6, 9, 14, 7, 11), m1 = 1:8 / 4, m2 = NA_real_, et = 1,
+                  r = factor(rep(c("CR", "PD"), 4), levels = c("PD", "SD", "CR")),
+                  ev = factor(rep(c("Tox", "Scan"), 4), levels = c("Tox", "Relapse", "Scan")),
+                  g = factor(rep(c("A", "B"), each = 4)))
+  tables <- c("personTimeTable", "milestoneTable", "eventMarkerTable", "groupComparisonTest")
+  keys <- function(a) lapply(stats::setNames(nm = tables), function(n) as.character(unlist(a$results[[n]]$rowKeys)))
+  make <- function(data) swimmerplotClass$new(data = data, options = swimmerplotOptions$new(
+    patientID = "id", startTime = "s", endTime = "e", responseVar = "r", groupVar = "g",
+    milestone1Name = "Surgery", milestone1Date = "m1", milestone2Name = "Biopsy", milestone2Date = "m2",
+    showEventMarkers = TRUE, eventVar = "ev", eventTimeVar = "et"))
+  empty <- make(d[0, ])
+  empty$init()
+  expect_identical(keys(empty), list(personTimeTable = c("CR", "SD", "PD"), milestoneTable = c("Biopsy", "Surgery"),
+                                     eventMarkerTable = c("Relapse", "Scan", "Tox"), groupComparisonTest = c("1", "2")))
+  a <- make(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  expect_identical(keys(a), keys(empty))
+  expect_equal(a$results$personTimeTable$asDF$n_patients, c(4, NA, 4))
+  expect_equal(a$results$milestoneTable$asDF$n_events, c(NA, 8))
+  expect_equal(a$results$eventMarkerTable$asDF$n_events, c(NA, 4, 4))
+  expect_match(.footnotes(a$results$personTimeTable), "No patient in the analysis has this category", fixed = TRUE)
+  expect_match(.footnotes(a$results$milestoneTable), "no usable time", fixed = TRUE)
+  expect_match(.footnotes(a$results$eventMarkerTable), "No event of this type", fixed = TRUE)
+})
+
+test_that("pathagreement lays out rows from options, raters and categories in .init()", {
+  audit_skip_unloaded("pathagreement")
+  levels <- c("Low", "Never", "Mid", "High")
+  base <- rep(c("Low", "Mid", "High"), 8)
+  rater <- function(change) factor(replace(base, change, "Mid"), levels = levels)
+  d <- data.frame(a = rater(1:3), b = rater(4:6), c = rater(7:12), d = rater(10:18), ref = factor(base, levels = levels))
+  tables <- c("gwetACTable", "pabakTable", "consensusSummary", "raterBiasTable", "stabilityTable", "categoryTable",
+              "diagnosticAccuracyTable", "diagnosticStyleTable", "styleSummaryTable", "styleGroupSummary",
+              "styleGroupProfiles", "referenceComparison", "sampleSizeTable")
+  keys <- function(a) lapply(stats::setNames(nm = tables), function(n) as.character(unlist(a$results[[n]]$rowKeys)))
+  make <- function(data) pathagreementClass$new(data = data, options = pathagreementOptions$new(
+    vars = c("a", "b", "c", "d"), gwetAC = TRUE, pabak = TRUE, consensus = TRUE, raterBiasAnalysis = TRUE,
+    agreementStabilityAnalysis = TRUE, bootstrapSamples = 100, categoryAnalysis = TRUE, pathologyContext = TRUE,
+    performClustering = TRUE, nStyleGroups = 2, referenceStandard = "ref", sampleSizePlanning = TRUE, pairwiseAnalysis = TRUE))
+  empty <- make(d[0, ])
+  empty$init()
+  expect_identical(unname(lengths(keys(empty))), c(2L, 1L, 8L, 4L, 2L, 4L, 4L, 4L, 2L, 2L, 8L, 2L, 3L))
+  a <- make(d)
+  suppressWarnings(suppressMessages(for (i in 1:2) { a$init(); a$run() }))
+  expect_identical(keys(a), keys(empty))
+  category <- a$results$categoryTable
+  expect_identical(category$asDF$category, levels)
+  expect_identical(is.na(category$asDF$frequency), levels == "Never")
+  expect_match(.footnotes(category), "No case in this analysis was rated with this category", fixed = TRUE)
+  # Nobody used "Never", so its count in each style group is 0, not a blank.
+  profiles <- a$results$styleGroupProfiles$asDF
+  expect_identical(profiles$frequency[profiles$category == "Never"], c(0, 0))
+  expect_false(anyNA(profiles$frequency))
+
+  # Four cases cannot be clustered: the style tables keep their rows and say so.
+  oncopath_rerun(a, d[c(1, 5, 9, 20), ])
+  expect_identical(keys(a)$styleGroupSummary, c("1", "2"))
+  expect_true(all(is.na(a$results$styleGroupSummary$asDF$n_raters)))
+  expect_match(.footnotes(a$results$styleGroupSummary), "at least 5 cases", fixed = TRUE)
+})
+
+test_that("pathagreement lays out the reader workflow tables in .init()", {
+  audit_skip_unloaded("pathagreement")
+  yn <- function(x) factor(x, levels = c("No", "Yes"))
+  d <- data.frame(a = yn(rep(c("Yes", "No"), 6)), b = yn(rep(c("Yes", "No", "No"), 4)), ref = yn(rep(c("Yes", "No", "Yes", "No"), 3)))
+  tables <- c("readerSettings", "readerDataSummary", "readerAccuracyTable", "cutoffAgreementTable")
+  rows <- function(a) vapply(tables, function(n) a$results[[n]]$rowCount, 0)
+  make <- function(data, positive = "Yes") pathagreementClass$new(data = data, options = pathagreementOptions$new(
+    vars = c("a", "b"), readerWorkflow = "binary", readerPositive = positive, readerNegative = "No",
+    referenceStandard = "ref", referenceAccuracy = TRUE, referencePositive = "Yes", referenceNegative = "No"))
+  empty <- make(d[0, ])
+  empty$init()
+  a <- make(d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  expect_true(all(rows(empty) > 1))
+  expect_identical(rows(empty), rows(a))
+
+  # Without the positive label the analysis is not set up: one row, the next step.
+  empty <- make(d[0, ], "")
+  empty$init()
+  expect_equal(unname(rows(empty)), c(1, 0, 0, 0))
+
+  # Long format: the readers are the levels of the reader column.
+  long <- expand.grid(id = sprintf("C%02d", 1:12), reader = c("R1", "R2"), arm = c("Pre", "Post"))
+  long$rating <- yn(rep(c("Yes", "No", "No", "Yes", "No"), length.out = 48))
+  long$ref <- yn(rep(rep(c("Yes", "No"), 6), 4))
+  tables <- c("readerSettings", "readerDataSummary", "readerAvailability", "readerModalitySummary", "readerModalityContrast")
+  make <- function(data) pathagreementClass$new(data = data, options = pathagreementOptions$new(
+    readerWorkflow = "binary", readerFormat = "long", caseID = "id", readerID = "reader", modality = "arm",
+    rating = "rating", baselineModality = "Pre", comparisonModality = "Post", readerPositive = "Yes",
+    readerNegative = "No", referenceStandard = "ref", referenceAccuracy = TRUE, referencePositive = "Yes",
+    referenceNegative = "No", readerModalityComparison = TRUE))
+  empty <- make(long[0, ])
+  empty$init()
+  a <- make(long)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  expect_true(all(rows(empty) > 1))
+  expect_identical(rows(empty), rows(a))
+})
+
+test_that("pathagreement shows no empty table before two raters are selected, and says why a ticked one stays empty", {
+  audit_skip_unloaded("pathagreement")
+  # User decision 2026-12-31.
+  tables <- function(item) {
+    if (!isTRUE(item$visible)) return(list())
+    if (inherits(item, "Group")) return(unlist(lapply(item$items, tables), recursive = FALSE))
+    if (inherits(item, "Table") || inherits(item, "Image")) list(item) else list()
+  }
+  rating <- function(shift) factor(c("Low", "Mid", "High")[1 + (0:29 + shift) %% 3], levels = c("Low", "Mid", "High"))
+  d <- data.frame(a = rating(0), b = replace(rating(0), 1:4, "Mid"))
+  build <- function(...) pathagreementClass$new(options = pathagreementOptions$new(...), data = d)
+  run <- function(a) suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  one <- build(vars = "a", performClustering = TRUE, pathologyContext = TRUE)
+  one$init()
+  expect_length(tables(one$results), 0)
+  run(one)
+  expect_length(tables(one$results), 0)
+  two <- build(vars = c("a", "b"), performClustering = TRUE, pathologyContext = TRUE)
+  run(two)
+  shown <- Filter(function(x) inherits(x, "Table"), tables(two$results))
+  names(shown) <- vapply(shown, function(x) x$name, "")
+  for (name in c("diagnosticStyleTable", "styleGroupSummary", "diagnosticAccuracyTable")) {
+    expect_true(name %in% names(shown), info = name)
+    notes <- unlist(lapply(shown[[name]]$notes, function(x) x$note))
+    expect_match(paste(notes, collapse = " "), "at least 3 raters|Select a reference", info = name)
+  }
+  # The reader workflow keeps the one table that names the next step.
+  reader <- build(vars = "a", readerWorkflow = "binary")
+  run(reader)
+  expect_identical(unname(vapply(tables(reader$results), function(x) x$name, "")), "readerSettings")
+  expect_match(paste(reader$results$readerSettings$asDF$value, collapse = " "), "[a-z]")
+})
+
+test_that("pathagreement keeps running when no case was rated by every reader, and drops the old notes", {
+  audit_skip_unloaded("pathagreement")
+  set.seed(2)
+  rating <- function() factor(sample(c("Benign", "Malignant"), 60, TRUE))
+  d <- data.frame(R1 = rating(), R2 = rating(), R3 = rating(), ref = rating())
+  a <- oncopath_run("pathagreement", d, vars = c("R1", "R2", "R3"), referenceStandard = "ref", pathologyContext = TRUE,
+                    pairwiseAnalysis = TRUE)
+  a$results$referenceComparison$setNote("earlier", "from an earlier run")
+  d[cbind(1:60, rep(1:3, 20))] <- NA
+  expect_no_error(oncopath_rerun(a, d))
+  expect_equal(a$results$diagnosticAccuracyTable$rowCount, 3)
+  expect_null(a$results$referenceComparison$notes$earlier)
+})
+
+test_that("swimmerplot drops the units note together with the summary it describes", {
+  audit_skip_unloaded("swimmerplot")
+  d <- data.frame(id = c("a", "b"), s = 0, e = c(5, 8))
+  a <- oncopath_run("swimmerplot", d, patientID = "id", startTime = "s", endTime = "e")
+  a$results$summary$setNote("units", "from an earlier run")
+  a$.__enclos_env__$private$.resetSummaryTable()
+  expect_null(a$results$summary$notes$units)
 })

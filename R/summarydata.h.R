@@ -11,7 +11,10 @@ summarydataOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             decimal_places = 2,
             outliers = FALSE,
             report_sentences = FALSE,
-            show_guidance = FALSE, ...) {
+            show_guidance = FALSE,
+            distribution_plots = TRUE,
+            summary_text = FALSE,
+            styledTable = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -36,7 +39,8 @@ summarydataOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 decimal_places,
                 min=0,
                 max=5,
-                default=2)
+                default=2,
+                hidden=TRUE)
             private$..outliers <- jmvcore::OptionBool$new(
                 "outliers",
                 outliers,
@@ -49,6 +53,18 @@ summarydataOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 "show_guidance",
                 show_guidance,
                 default=FALSE)
+            private$..distribution_plots <- jmvcore::OptionBool$new(
+                "distribution_plots",
+                distribution_plots,
+                default=TRUE)
+            private$..summary_text <- jmvcore::OptionBool$new(
+                "summary_text",
+                summary_text,
+                default=FALSE)
+            private$..styledTable <- jmvcore::OptionBool$new(
+                "styledTable",
+                styledTable,
+                default=FALSE)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..distr)
@@ -56,6 +72,9 @@ summarydataOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             self$.addOption(private$..outliers)
             self$.addOption(private$..report_sentences)
             self$.addOption(private$..show_guidance)
+            self$.addOption(private$..distribution_plots)
+            self$.addOption(private$..summary_text)
+            self$.addOption(private$..styledTable)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -63,14 +82,20 @@ summarydataOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
         decimal_places = function() private$..decimal_places$value,
         outliers = function() private$..outliers$value,
         report_sentences = function() private$..report_sentences$value,
-        show_guidance = function() private$..show_guidance$value),
+        show_guidance = function() private$..show_guidance$value,
+        distribution_plots = function() private$..distribution_plots$value,
+        summary_text = function() private$..summary_text$value,
+        styledTable = function() private$..styledTable$value),
     private = list(
         ..vars = NA,
         ..distr = NA,
         ..decimal_places = NA,
         ..outliers = NA,
         ..report_sentences = NA,
-        ..show_guidance = NA)
+        ..show_guidance = NA,
+        ..distribution_plots = NA,
+        ..summary_text = NA,
+        ..styledTable = NA)
 )
 
 summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -78,8 +103,10 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        text = function() private$.items[["text"]],
         statistics = function() private$.items[["statistics"]],
+        distribution = function() private$.items[["distribution"]],
+        distributionPlots = function() private$.items[["distributionPlots"]],
+        text = function() private$.items[["text"]],
         text1 = function() private$.items[["text1"]],
         clinicalInterpretation = function() private$.items[["clinicalInterpretation"]],
         aboutAnalysis = function() private$.items[["aboutAnalysis"]],
@@ -107,17 +134,9 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="todo",
                 title="Data Information",
+                visible="(length(vars) == 0)",
                 clearWith=list(
                     "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="text",
-                title="",
-                visible="(vars)",
-                clearWith=list(
-                    "vars",
-                    "distr",
-                    "decimal_places")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="statistics",
@@ -167,14 +186,63 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `name`="maximum", 
                         `title`="Maximum", 
                         `type`="number"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="distribution",
+                title="Distribution Diagnostics",
+                visible="(length(vars) > 0 && distr)",
+                rows=0,
+                clearWith=list(
+                    "vars",
+                    "distr"),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="w", 
+                        `title`="Shapiro-Wilk W", 
+                        `type`="number"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="skewness", 
+                        `title`="Skewness", 
+                        `type`="number"),
+                    list(
+                        `name`="kurtosis", 
+                        `title`="Kurtosis", 
+                        `type`="number"))))
+            self$add(jmvcore::Image$new(
+                options=options,
+                name="distributionPlots",
+                title="Distribution Plots",
+                visible="(length(vars) > 0 && distribution_plots)",
+                width=780,
+                height=250,
+                renderFun=".plotDistributions",
+                requiresData=FALSE,
+                clearWith=list(
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="text",
+                title="Summary Sentences",
+                visible="(length(vars) > 0 && summary_text)",
+                clearWith=list(
+                    "vars",
+                    "distr")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text1",
-                title="Continuous Data Plots",
-                visible="(vars)",
+                title="Styled Table",
+                visible="(length(vars) > 0 && styledTable)",
                 clearWith=list(
-                    "vars",
-                    "decimal_places")))
+                    "vars")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="clinicalInterpretation",
@@ -198,8 +266,7 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 visible="(length(vars) > 0 && outliers)",
                 clearWith=list(
                     "vars",
-                    "outliers",
-                    "decimal_places")))
+                    "outliers")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentences",
@@ -208,8 +275,7 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 clearWith=list(
                     "vars",
                     "report_sentences",
-                    "distr",
-                    "decimal_places")))
+                    "distr")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="glossary",
@@ -245,8 +311,8 @@ summarydataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Summary of Continuous Variables
 #'
 #' Generate unweighted per-row descriptive statistics (mean, standard 
-#' deviation, median, interquartile range, and observed minimum/maximum) and a 
-#' visual summary table for continuous variables, with optional Type-1 
+#' deviation, median, interquartile range, and observed minimum/maximum) and 
+#' distribution plots for continuous variables, with optional Type-1 
 #' distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x IQR 
 #' outlier screening, and draft statistical summary sentences.
 #' 
@@ -266,17 +332,12 @@ summarydataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{data} to summarize. At least one selected numeric variable must
 #'   contain an observed value. With no variables selected (\code{vars = NULL},
 #'   the default) the welcome instructions are shown.
-#' @param distr If TRUE, additional distribution diagnostics (Shapiro-Wilk
-#'   test, skewness, and kurtosis) will be computed and explained.
-#' @param decimal_places Decimal places for measurements in the text and
-#'   visual summary. Skewness and kurtosis retain at least two decimal places.
-#'   The native statistics table stores unrounded values for copying and export.
-#'   Default of 2 is a general-purpose starting value; adjust to match
-#'   measurement precision (typically one decimal place beyond raw
-#'   measurements). Governs the text summary, the skewness and kurtosis values,
-#'   the visual summary table, the outlier report and the draft statistical
-#'   summary. P-values are normally shown to 3 decimal places; additional digits
-#'   are retained near 0.05 when needed to preserve the test decision.
+#' @param distr If TRUE, a table with the Shapiro-Wilk test, skewness and
+#'   kurtosis of each variable is added. The summary sentences then include them
+#'   too.
+#' @param decimal_places Has no effect; kept so that existing scripts and
+#'   saved analyses load. The tables follow jamovi's number format, and the
+#'   sentences choose their decimals from the data.
 #' @param outliers If TRUE, flag observations outside the 1.5 x IQR fences as
 #'   potential outliers. Helpful for quality control and identifying possible
 #'   data entry errors or genuine extreme values that need contextual review.
@@ -288,11 +349,19 @@ summarydataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   methodological explanation, and statistical glossary. These panels provide
 #'   general educational guidance and do not establish clinical reference
 #'   intervals.
+#' @param distribution_plots If TRUE (the default), draw a small histogram of
+#'   each variable, with a dashed line at its median.
+#' @param summary_text If TRUE, describe each variable in one sentence. The
+#'   sentences repeat the values of the tables.
+#' @param styledTable If TRUE, also show a formatted summary table with a
+#'   small plot of each variable, below the standard table.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$statistics} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$distribution} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$distributionPlots} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalInterpretation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
@@ -315,7 +384,10 @@ summarydata <- function(
     decimal_places = 2,
     outliers = FALSE,
     report_sentences = FALSE,
-    show_guidance = FALSE) {
+    show_guidance = FALSE,
+    distribution_plots = TRUE,
+    summary_text = FALSE,
+    styledTable = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("summarydata requires jmvcore to be installed (restart may be required)")
@@ -333,7 +405,10 @@ summarydata <- function(
         decimal_places = decimal_places,
         outliers = outliers,
         report_sentences = report_sentences,
-        show_guidance = show_guidance)
+        show_guidance = show_guidance,
+        distribution_plots = distribution_plots,
+        summary_text = summary_text,
+        styledTable = styledTable)
 
     analysis <- summarydataClass$new(
         options = options,

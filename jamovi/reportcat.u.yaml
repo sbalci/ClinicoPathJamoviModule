@@ -14,3 +14,19 @@ children:
           - type: VariablesListBox
             name: vars
             isTarget: true
+  - type: CollapseBox
+    label: Additional Outputs
+    collapsed: true
+    children:
+      - type: CheckBox
+        name: showSummaries
+      - type: CheckBox
+        name: showInterpretation
+      - type: CheckBox
+        name: showReportSentences
+      - type: CheckBox
+        name: showAssumptions
+      - type: CheckBox
+        name: styledTable
+      - type: CheckBox
+        name: showAbout

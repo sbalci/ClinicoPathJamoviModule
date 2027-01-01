@@ -174,6 +174,63 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     values = list(model_type = c(.("Unpenalized refit after LASSO selection"),
                         .("Standard Cox (all variables)"))[i]))
             }
+            private$.layoutTables()
+        },
+
+        # Rows that follow from the options, the selected predictors and their levels: laid out by
+        # .init() and again by .run() after the previous results are cleared.
+        .layoutTables = function() {
+            if (self$options$suitabilityCheck) {
+                checks <- c(.("Events-Per-Variable"), .("Regularization Need"), .("Sample Size"),
+                    .("Event Rate"), .("Multicollinearity"), .("Data Quality"), .("Proportional Hazards"))
+                private$.fillSuitabilityTable("", checks, "", "")
+            }
+            if (self$options$showEncoding) {
+                rows <- private$.encodingRows()
+                if (length(rows) <= 200L)
+                    .layoutRows(self$results$encoding, names(rows), rows)
+            }
+            if (self$options$showReproducibility) {
+                items <- private$.reproducibilityItems(min(self$options$nfolds, 180L))
+                .layoutRows(self$results$reproducibility, seq_along(items),
+                    lapply(items, function(x) list(item = x)))
+            }
+        },
+
+        .reproducibilityItems = function(nfolds) {
+            c(.("Selected lambda"), "lambda.min", "lambda.1se", .("Lambda rule"),
+              .("Lambda values used / searched"), .("Random seed"), .("Tie handling"), .("Internal standardization"),
+              .("Removed constant predictors"), .("Removed constant design columns"), .("R version"),
+              .("glmnet version"), .("survival version"),
+              vapply(seq_len(nfolds), function(k)
+                  .fmt(.("Fold {fold}: events / censored"), fold = k), character(1)))
+        },
+
+        # One row per numeric predictor and per non-reference level of a factor. `encoding` is the
+        # design the model used; without it (.init()) the declared levels say what the rows are. The
+        # reference is the first level that has patients, so a level nobody has keeps its place.
+        # rows-in-run: encoding the values of a text predictor are its levels, known from the data only
+        .encodingRows = function(encoding = NULL) {
+            rows <- list()
+            predictors <- intersect(unique(self$options$explanatory), names(self$data))
+            for (v in seq_along(predictors)) {
+                name <- predictors[v]
+                x <- self$data[[name]]
+                used <- encoding[encoding$variable == name, , drop = FALSE]
+                categorical <- is.factor(x) || is.character(x) || is.logical(x)
+                known <- if (is.logical(x)) c("FALSE", "TRUE") else as.character(stats::na.omit(levels(x)))
+                reference <- if (NROW(used)) used$reference[1] else known[1]
+                level <- if (categorical) setdiff(c(known, used$level), reference) else ""
+                for (j in seq_along(level)) rows[[paste(v, j)]] <- list(
+                    variable = .rocLabel(name, note = FALSE),
+                    column = .rocLabel(paste0(name, level[j]), note = FALSE),
+                    coding = if (!categorical) .("Numeric: one-unit increase")
+                        else if (is.ordered(x)) .("Ordered factor: treatment indicators")
+                        else .("Treatment indicators"),
+                    reference = if (categorical) .rocLabel(reference, note = FALSE) else "",
+                    level = .rocLabel(level[j], note = FALSE))
+            }
+            rows
         },
 
         .run = function() {
@@ -190,10 +247,9 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 invokeRestart("muffleWarning")
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-            #   Errors are deliberately NOT caught: a catch-all here swallowed every
-            #   jmvcore::reject() raised by .cleanData()/.fitModel() into a red box (section 16).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey. Errors are deliberately NOT caught: a catch-all here swallowed every
+            # jmvcore::reject() raised by .cleanData()/.fitModel() into a red box (section 16).
             if (!private$.dependencyError() && private$.inputsReady() && NROW(self$data) > 0) {
                 withCallingHandlers({
                     # Prepare and validate data
@@ -209,6 +265,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (private$.dependencyError()) return()
             # init() supplies an empty frame when no variables are selected.
             if (!private$.inputsReady()) return()
+            private$.layoutTables()
             if (is.null(self$data) || nrow(self$data) == 0) {
                 self$results$todo$setContent(paste0("<div class='alert alert-info'><p>",
                     .("The dataset has no rows to analyse. If a filter is active, check that it leaves some rows."),
@@ -309,8 +366,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         # Comprehensive data cleaning and validation
-        # library-audit 2026-09-15 jsurvival [LOW] DONE: cleaning delegates outcome/design
-        #   encoding; suitability delegates collinearity and proportional-hazards checks.
+        # Cleaning delegates outcome/design encoding; suitability delegates collinearity and
+        # proportional-hazards checks.
         .cleanData = function() {
             data <- self$data
             time_var <- self$options$elapsedtime
@@ -1110,28 +1167,28 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .populateReproducibility = function(results) {
-            .deleteTableRows(self$results$encoding)
-            .deleteTableRows(self$results$reproducibility)
             if (self$options$showEncoding) {
-                for (i in seq_len(nrow(results$data$encoding))) {
-                    row <- as.list(results$data$encoding[i, , drop = FALSE])
-                    for (fld in c("variable", "column", "level", "reference")) {
-                        if (!is.null(row[[fld]]) && !is.na(row[[fld]])) {
-                            row[[fld]] <- .rocLabel(as.character(row[[fld]]), note = FALSE)
-                        }
+                table <- self$results$encoding
+                encoding <- results$data$encoding
+                rows <- private$.encodingRows(encoding)
+                .layoutRows(table, names(rows), rows)
+                used <- paste(.rocLabel(encoding$variable, note = FALSE), .rocLabel(encoding$level, note = FALSE), sep = "\r")
+                for (key in names(rows)) {
+                    row <- rows[[key]]
+                    i <- match(paste(row$variable, row$level, sep = "\r"), used)
+                    if (is.na(i)) {
+                        .blankRow(table, key, row, "selected",
+                            .("Not in the model: no variation or no patients in the rows analyzed."))
+                    } else {
+                        row$selected <- if (i %in% results$selected_vars) .("Yes") else .("No")
+                        table$setRow(rowKey = key, values = row)
                     }
-                    row$coding <- switch(row$coding,
-                        numeric = .("Numeric: one-unit increase"),
-                        ordered_treatment = .("Ordered factor: treatment indicators"),
-                        .("Treatment indicators"))
-                    row$selected <- if (i %in% results$selected_vars) .("Yes") else .("No")
-                    self$results$encoding$addRow(rowKey = i, values = row)
                 }
                 self$results$encoding$setNote("coding",
                     .("The first observed level in the supplied factor order is the reference; character levels are sorted. Global and custom contrasts are overridden. Indicators are penalized and selected separately, not as whole factors."), init = FALSE)
             }
             if (self$options$showReproducibility) {
-                details <- stats::setNames(list(
+                details <- list(
                     base::format(results$lambda_optimal, digits = 17),
                     base::format(results$cv_fit$lambda.min, digits = 17),
                     base::format(results$cv_fit$lambda.1se, digits = 17),
@@ -1146,21 +1203,20 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                         paste(results$data$removed_design_columns, collapse = ", ") else .("None"),
                     as.character(getRversion()),
                     as.character(utils::packageVersion("glmnet")),
-                    as.character(utils::packageVersion("survival"))),
-                    c(.("Selected lambda"), "lambda.min", "lambda.1se", .("Lambda rule"),
-                      .("Lambda values used / searched"), .("Random seed"), .("Tie handling"), .("Internal standardization"),
-                      .("Removed constant predictors"), .("Removed constant design columns"), .("R version"),
-                      .("glmnet version"), .("survival version")))
+                    as.character(utils::packageVersion("survival")))
                 for (k in seq_len(results$nfolds_used)) {
                     idx <- results$foldid == k
-                    details[[.fmt(.("Fold {fold}: events / censored"), fold = k)]] <-
+                    details[[length(details) + 1L]] <-
                         paste(sum(results$data$status[idx] == 1),
                               sum(results$data$status[idx] == 0), sep = " / ")
                 }
+                items <- private$.reproducibilityItems(results$nfolds_used)
                 for (i in seq_along(details)) {
-                    self$results$reproducibility$addRow(rowKey = i,
-                        values = list(item = names(details)[i], value = .rocLabel(as.character(details[[i]]), note = FALSE)))
+                    .fillRow(self$results$reproducibility, i,
+                        list(item = items[i], value = .rocLabel(as.character(details[[i]]), note = FALSE)))
                 }
+                .blankOpenRows(self$results$reproducibility, "value",
+                    .("Fold not used: there are fewer events or censored observations than folds requested."))
                 self$results$reproducibility$setNote("scope",
                     .("Folds depend on complete-case row order and event coding. Reproducing a fit requires the same data, coding, row order, options, and compatible software versions. Lambda tuning is not full-process model validation."), init = FALSE)
             }
@@ -1320,6 +1376,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 table$setNote("units",
                     .("Selection depends on the units of each predictor; changing a unit can change which predictors are selected."), init = FALSE)
 
+            # rows-in-run: coefficients LASSO decides which columns are selected
             if (length(results$selected_vars) == 0) {
                 table$addRow(rowKey = 1, values = list(
                     variable = .("No variables selected"),
@@ -1815,6 +1872,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             table <- self$results$variableImportance
             .deleteTableRows(table)
             
+            # rows-in-run: variableImportance LASSO decides which columns are selected
             if (length(results$selected_vars) == 0) {
                 table$addRow(rowKey = 1, values = list(
                     variable = .("No variables selected"),
@@ -2207,17 +2265,21 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .formatSuitabilityGuide = function(checks, overall_bg, overall_text, dot_colors) {
-            values <- data.frame(
+            private$.fillSuitabilityTable(
                 status = vapply(checks, function(x) switch(x$color,
                     green = .("No issue detected"), yellow = .("Caution"),
                     red = .("Concern"), .("Not determined")), character(1)),
                 check = vapply(checks, function(x) x$label, character(1)),
                 value = vapply(checks, function(x) as.character(x$value), character(1)),
                 detail = vapply(checks, function(x) x$detail, character(1)))
-            names(values) <- c(.("Status"), .("Check"), .("Value"), .("Detail"))
-            .populateSurvivalTable(self$results$suitabilityChecks, values)
             paste0("<div style='", overall_bg, " padding: 12px;'>",
                 "<strong>", .("Overall:"), " ", overall_text, "</strong></div>")
+        },
+
+        .fillSuitabilityTable = function(status, check, value, detail) {
+            values <- data.frame(status, check, value, detail)
+            names(values) <- c(.("Status"), .("Check"), .("Value"), .("Detail"))
+            .populateSurvivalTable(self$results$suitabilityChecks, values)
         },
 
         .coxRefit = function(data, columns) {

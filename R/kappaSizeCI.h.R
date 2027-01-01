@@ -204,7 +204,8 @@ kappaSizeCIResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             self$add(jmvcore::Html$new(
                 options=options,
                 name="methodology",
-                title="Notes",
+                title="Methodology",
+                visible="(showExplanations)",
                 clearWith=list(
                     "outcome",
                     "citype",
@@ -329,8 +330,8 @@ kappaSizeCIBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param alpha Significance level of the confidence interval - 0.05 gives a
 #'   95 percent interval (capped at 0.20). Two-sided intervals use qchisq(1 -
 #'   alpha, 1); a one-sided lower bound uses qchisq(1 - 2*alpha, 1).
-#' @param showExplanations If TRUE, adds the Methodology panel to the Notes
-#'   and shows the Study Explanation.
+#' @param showExplanations If TRUE, shows the Methodology and Study
+#'   Explanation panels.
 #' @param showSummary If TRUE, shows the kappaSize package's own summary
 #'   output.
 #' @return A results object containing:

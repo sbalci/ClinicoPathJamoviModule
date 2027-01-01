@@ -12,14 +12,14 @@ test_that("publication and comprehensive styles retain verified statistics", {
   # Mean = 290/20; sample SD = sqrt(sum((x - 14.5)^2)/19).
   # gtsummary uses type-2 quartiles (5.5, 10.5, 15.5), displayed
   # at its default precision as 6, 11, 16 for integer measurements.
-  publication <- tableone(d, c("x", "g"), sty = "t2")
+  publication <- tableone(d, c("x", "g"), sty = "t2", styledTable = TRUE)
   p <- plain(publication$tablestyle2$content)
   expect_match(p, "N = 20", fixed = TRUE)
   expect_match(p, "11 (6, 16)", fixed = TRUE)
   expect_match(p, "B 8 (44%)", fixed = TRUE)
   expect_match(p, "Unknown 2", fixed = TRUE)
 
-  comprehensive <- tableone(d, c("x", "g"), sty = "t3")
+  comprehensive <- tableone(d, c("x", "g"), sty = "t3", styledTable = TRUE)
   a <- plain(comprehensive$tablestyle3$content)
   expect_match(a, "Overall (N=20)", fixed = TRUE)
   expect_match(a, "14.50 (20.86)", fixed = TRUE)
@@ -60,7 +60,10 @@ test_that("the default style discloses missing values", {
   d <- tableone_test[1:120, ]
   d$Age[1:8] <- NA
 
-  out <- t1(tableone(data = d, vars = c("Age", "Sex")))
+  res <- tableone(data = d, vars = c("Age", "Sex"), styledTable = TRUE)
+  expect_equal(res$standardTable$asDF$missing[2], 8)
+  expect_equal(res$standardTable$asDF$missingPercent[2], 8 / 120)
+  out <- t1(res)
   expect_match(out, "Missing")
   # 8 of 120 = 6.7%
   expect_match(out, "6\\.7")

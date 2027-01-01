@@ -80,7 +80,9 @@ test_that("B-2 Bootstrap iterations sets the resamples of the bootstrapped cutpo
 test_that("B-3 the chi-squared metric never selects a reversed cut-point", {
     d <- .r118roc_data(seed = 21, digits = 1)
     rev <- .r118roc_run(d, direction = "<=", metric = "p_chisquared")$resultsTable$get("x")$asDF
-    expect_true(all(rev$youden >= 0))          # was one row with Youden -0.34
+    # was one row with Youden -0.34; no cutoff is usable, so the row is blank
+    expect_identical(nrow(rev), 1L)
+    expect_true(is.na(rev$cutpoint) && is.na(rev$youden))
     fwd <- .r118roc_run(d, metric = "p_chisquared")$resultsTable$get("x")$asDF
     yy <- d$y == "D"
     cuts <- sort(unique(d$x))

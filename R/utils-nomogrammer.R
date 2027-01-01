@@ -516,9 +516,8 @@ nomogrammer <- function(Prevalence,
     return(p)
 }
 
-# library-audit 2026-10-23 meddecide [INFO] DONE (the decisioncalculator palette note): the Fagan lines
-#   follow jamovi's palette by default ("jamovi"); "classic" keeps red for positive, blue for negative.
-#   The callers also pass LegendLabels, because without a legend colour was the lines' only key.
+# The Fagan lines follow jamovi's palette by default ("jamovi"); "classic" keeps red for positive, blue for
+# negative. The callers also pass LegendLabels, because without a legend colour was the lines' only key.
 .faganColors <- function(choice, theme = NULL) {
     if (identical(choice, "classic")) return(c(pos = "red", neg = "blue"))
     palette <- jmvcore::colorPalette(2, if (is.null(theme$palette)) "jmv" else theme$palette, type = "color")

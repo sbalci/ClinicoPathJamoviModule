@@ -321,7 +321,7 @@ items:
       type: Html
       visible: (show_interpretation)
 
-    # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: reference tables belong in Table results, not hand-built HTML (guide section 26)
+    # Reference tables belong in Table results, not hand-built HTML
     - name: likelihoodRatioGuide
       title: Likelihood Ratios for Clinical Decision-Making
       type: Table
@@ -338,7 +338,7 @@ items:
           title: Clinical Interpretation
           type: text
 
-    # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: computed clinical tables belong in Table results, derived from pooled estimates (guide section 26)
+    # Computed clinical tables belong in Table results, derived from pooled estimates
     - name: predictiveValues
       title: Predictive Values by Prevalence
       type: Table

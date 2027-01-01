@@ -182,7 +182,7 @@ test_that("decision: a restart requested at a table checkpoint escapes .run()", 
         a$init()
         a
     }
-    for (opts in list(list(showMisclassified = TRUE), list(od = TRUE))) {
+    for (opts in list(list(showMisclassified = TRUE))) {  # od has four fixed rows and no loop since 2026-12-31
         a <- do.call(make, opts)
         p <- a$.__enclos_env__$private
         calls <- 0L

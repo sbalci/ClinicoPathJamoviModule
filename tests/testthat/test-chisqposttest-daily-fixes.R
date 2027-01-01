@@ -20,8 +20,7 @@ test_that('VAL-chisqposttest-01 actual NA levels are excluded before every calcu
     expect_match(.native_notice_text(got),'2 of 122 rows',fixed=TRUE)
     expect_match(.native_notice_text(got),'120 observations in a 3 x 2 table',fixed=TRUE)
     expect_match(got$clinicalSummary$content,'n = 120',fixed=TRUE)
-    expect_equal(sum(as.numeric(got$exportTable$asDF$value[
-      got$exportTable$asDF$category=='Contingency Table'])),120)
+    expect_equal(sum(chisq_wide(got$contingencyTable,'observed')),120)
     expect_equal(nrow(got$posthocTable$asDF),3L)
     # Same policy for frequency-table row and count variables.
     w<-as.data.frame(table(d$r,d$c));names(w)<-c('r','c','n')
@@ -51,7 +50,6 @@ test_that('VAL-chisqposttest-02 empty selection clears prior computed results an
   expect_true(all(is.na(a$results$chisqTable$asDF$value)))
   expect_true(all(is.na(a$results$chisqTable$asDF$p)))
   expect_equal(nrow(a$results$posthocTable$asDF),0L)
-  expect_equal(nrow(a$results$exportTable$asDF),0L)
   for(nm in c('contingencyTable','residualCells','pairwiseCells'))
     expect_equal(nrow(a$results[[nm]]$asDF),0L,info=nm)
   for(nm in c('clinicalSummary','reportSentences','assumptionsCheck',
@@ -60,7 +58,7 @@ test_that('VAL-chisqposttest-02 empty selection clears prior computed results an
     expect_identical(a$results[[nm]]$content,'<div></div>',info=nm)
   opt$value<-'r';p$.init();p$.run()
   fresh<-do.call(chisqposttest,c(list(data=d),settings))
-  for(nm in c('chisqTable','posthocTable','exportTable','contingencyTable','residualCells','pairwiseCells'))
+  for(nm in c('chisqTable','posthocTable','contingencyTable','residualCells','pairwiseCells'))
     expect_equal(a$results[[nm]]$asDF,fresh[[nm]]$asDF,info=nm)
   expect_identical(a$results$clinicalSummary$content,fresh$clinicalSummary$content)
   # A subsequent valid null table must not retain old detailed significant comparisons.
@@ -69,7 +67,7 @@ test_that('VAL-chisqposttest-02 empty selection clears prior computed results an
   p$.init();p$.run()
   expect_equal(nrow(a$results$posthocTable$asDF),0L)
   expect_false(grepl('A vs B|Chi-square test', a$results$detailedComparisons$content))
-  expect_match(a$results$detailedComparisons$content,'not statistically significant',fixed=TRUE)
+  expect_match(a$results$pairwiseCells$notes$norows$note,'not significant',fixed=TRUE)
   expect_match(a$results$clinicalSummary$content,'was not statistically significant at',fixed=TRUE)
 })
 

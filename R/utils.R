@@ -20,7 +20,7 @@ utils::globalVariables(c(
     "lo_y",
     "type",
     "x",
-    # library-audit 2026-09-16 jjstatsplot [INFO] DONE: keep shared NSE symbols module-neutral
+    # Keep shared NSE symbols module-neutral
     # Additional ggplot2 aes() columns used across shared plot helpers
     "level",
     "lower",

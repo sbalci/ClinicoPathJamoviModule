@@ -45,8 +45,7 @@ options:
       description:
           R: The data as a data frame.
 
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the variable boxes come first; Reference
-    #   Interpretation sits directly below them
+    # The variable boxes come first; Reference Interpretation sits directly below them
     - name: referenceType
       title: Reference interpretation
       type: List
@@ -491,8 +490,8 @@ options:
       description:
           R: >
             Display the user-declared validation context (cohort role, sampling design, threshold source, unit of observation) with the reference interpretation in the Validation Context table.
-    # library-audit 2026-12-29 meddecide [LOW] DONE: menus with enhancedROC's choices replace the free
-    #   text; modelVersion, referenceDescription and targetDefinition are removed
+    # Menus with enhancedROC's choices replace the free text; modelVersion, referenceDescription and
+    # targetDefinition are removed
     - name: cohortRole
       title: Cohort role
       type: List

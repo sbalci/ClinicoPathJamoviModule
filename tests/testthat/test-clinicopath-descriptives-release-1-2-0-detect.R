@@ -46,7 +46,7 @@ test_that("benford: values recorded with one significant digit are not read as a
   expect_equal(allowed, 0.1197, tolerance = 1e-3)
   expect_gt(n_short, stats::qbinom(0.999, n, allowed))
 
-  r2 <- benford(data = data.frame(PSA = psa), var = "PSA", digits = 2)
+  r2 <- benford(data = data.frame(PSA = psa), var = "PSA", digits = 2, showReport = TRUE)
   expect_identical(.rel_bf_row(r2, "Assessment")$value, "Not assessable at this digit count")
   nt <- .rel_notices(r2)
   hit <- grepl("Recorded precision too low", nt$text, fixed = TRUE)
@@ -107,10 +107,17 @@ test_that("benford: 1-digit analysis is not advised to switch to 1-digit analysi
   benford <- .rel_get("benford")
   set.seed(2)
   x <- 10^runif(500, 0, 4)
-  s1 <- .rel_strip(benford(data = data.frame(x = x), var = "x", digits = 1)$reportSentence$content)
+  # the report sentence, and the note below the summary table that every reader sees
+  said <- function(digits) {
+    r <- benford(data = data.frame(x = x), var = "x", digits = digits, showReport = TRUE)
+    note <- r$summary$notes$reading$note
+    expect_match(.rel_strip(r$reportSentence$content), note, fixed = TRUE)
+    note
+  }
+  s1 <- said(1)
   expect_match(s1, "observations are needed for 1-digit analysis", fixed = TRUE)
   expect_false(grepl("switch to 1-digit", s1, fixed = TRUE))
-  s2 <- .rel_strip(benford(data = data.frame(x = x), var = "x", digits = 2)$reportSentence$content)
+  s2 <- said(2)
   expect_match(s2, "switch to 1-digit", fixed = TRUE)
 })
 

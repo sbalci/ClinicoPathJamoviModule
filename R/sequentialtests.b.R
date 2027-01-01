@@ -56,7 +56,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
             },
 
             .run = function() {
-                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
+                # One method per step
                 private$.noticeList <- list()
 
                 vals <- private$.readInputs()
@@ -208,7 +208,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 if (test1_sens + test1_spec <= 1) {
                     private$.addNotice('STRONG_WARNING', .('Test 1 Uninformative or Inverted'), sprintf(.('Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test1_sens*100, test1_spec*100))
                 } else if (test1_sens + test1_spec < 1.1) {
-                    # library-audit 2026-12-29 meddecide [LOW] DONE: Youden's J named as elsewhere; numbered placeholders
+                    # Youden's J named as elsewhere; numbered placeholders
                     private$.addNotice('WARNING', .('Test 1 Low Discrimination'), sprintf(.("Test 1 has low overall discrimination (Sensitivity=%1$.1f%%, Specificity=%2$.1f%%, Youden's J=%3$.2f). Verify whether these assumptions are suitable for the intended illustrative comparison."), test1_sens*100, test1_spec*100, test1_sens + test1_spec - 1))
                 }
                 if (test2_sens + test2_spec <= 1) {

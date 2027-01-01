@@ -95,6 +95,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # map [] to () for notes while preserving real names in cells).
         .safeLabel = function(x, note = TRUE) {
             x <- as.character(x)
+            x[!is.na(x) & !nzchar(trimws(x))] <- .("blank")
             if (note) x <- chartr("[]", "()", x)
             gsub("<([A-Za-z/!?])", "< \\1", x)
         },
@@ -184,6 +185,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # been through jmvtools::prepare() takes down the whole analysis. Falling
         # back here means a stale header degrades to "the test did not run" - the
         # safe direction - instead of a crash.
+        # Why a laid-out test has no result, by row key.
+        .emptyTests = character(0),
         .testNoteKeys = c("count_assumption", "stdres_note", "missing_excluded", "panel_holm", "statistic_col"),
 
         .optionOr = function(name, default) {
@@ -218,7 +221,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         },
 
         # Collect notices into a single pre-declared `type: Html` item (`warnings`) so
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .addNotice = function(type, title, content) {
           private$.noticeList[[length(private$.noticeList) + 1]] <- list(
             type = type,
@@ -267,15 +270,61 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             )
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): every
-        #   Statistical Tests row goes through here, so a statistic that is not computed (Fisher's
-        #   Cramer's V; its statistic on a table larger than 2x2; a failed test) is a blank cell (""),
-        #   not a double NA, which jamovi prints as "NaN". $asDF still reads it back as NA.
+        # Every Statistical Tests row goes through here, so a statistic that is not computed (Fisher's Cramer's
+        # V; its statistic on a table larger than 2x2; a failed test) is a blank cell (""), not a double NA,
+        # which jamovi prints as "NaN". $asDF still reads it back as NA.
         .addTestRow = function(rowKey, values) {
             # module audit 2026-12-07 [LOW] (C4): blank every missing non-character cell
             # (the error row's NA_integer_ df rendered "."), not only doubles.
             values <- lapply(values, function(v) if (length(v) == 1L && !is.character(v) && is.na(v)) "" else v)
-            self$results$statistical_tests$addRow(rowKey = rowKey, values = values)
+            .fillRow(self$results$statistical_tests, rowKey = rowKey, values = values)
+        },
+
+        # The tests that will be run, one row each, named by row key. A text panel variable has no
+        # categories before the run, so its rows are added then.
+        .layoutTests = function() {
+            private$.emptyTests <- character(0)
+            .deleteTableRows(self$results$statistical_tests)
+            opts <- self$options
+            if (is.null(opts$x_var) || is.null(opts$y_var) || is.null(opts$fill_var) ||
+                !isTRUE(opts$show_statistical_tests) || !isTRUE(private$.optionOr("y_is_count", FALSE)))
+                return(invisible(NULL))
+            labels <- c()
+            facet_var <- opts$facet_var
+            fisher <- isTRUE(private$.optionOr("fisher_exact", FALSE))
+            if (is.null(facet_var) || !nzchar(facet_var)) {
+                labels <- c(chisq = .("Pearson's Chi-square"), if (fisher) c(fisher = .("Fisher's Exact Test")))
+            } else {
+                panels <- levels(self$data[[facet_var]])
+                panels <- panels[!is.na(panels)]
+                if (length(panels) >= 2L) labels <- c(cmh = .("Cochran-Mantel-Haenszel"))
+                for (p in panels) {
+                    p_lbl <- private$.safeLabel(p, note = FALSE)
+                    labels[paste0("chisq:", p)] <- .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl)
+                    if (fisher) labels[paste0("fisher:", p)] <- .fmt(.("Fisher's Exact Test ({panel})"), panel = p_lbl)
+                }
+            }
+            if (length(labels) <= 200L)
+                .layoutRows(self$results$statistical_tests, names(labels),
+                            lapply(unname(labels), function(x) list(test_name = x)))
+        },
+
+        .emptyTestKeys = function() {
+            table <- self$results$statistical_tests
+            Filter(function(key) {
+                said <- table$getCell(rowKey = key, "interpretation")$value
+                is.null(said) || is.na(said) || !nzchar(said)
+            }, as.character(unlist(table$rowKeys)))
+        },
+
+        # A test without a result keeps its row, with blank cells and the reason.
+        .explainEmptyTests = function() {
+            table <- self$results$statistical_tests
+            for (key in private$.emptyTestKeys()) {
+                why <- private$.emptyTests[key]
+                .blankRow(table, key, list(test_name = table$getCell(rowKey = key, "test_name")$value), "test_name",
+                    if (is.na(why)) .("This test has no result; a message above the results says why.") else unname(why))
+            }
         },
 
         # jmvcore has no public way to clear a table's row names (deleteRows() leaves them
@@ -325,7 +374,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             if (!is.null(self$results$statistical_tests)) {
-                private$.clearTableRows(self$results$statistical_tests)
+                private$.layoutTests()
                 for (key in private$.testNoteKeys)
                     self$results$statistical_tests$setNote(key, NULL)
             }
@@ -343,7 +392,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
         },
 
-        # library-audit 2026-09-16 meddecide [LOW] DONE (same class): detailed_stats has a fixed row set, so .init()
+        # detailed_stats has a fixed row set, so .init()
         # scaffolds the rows and .run() fills them with setRow()
         .detailedStatsLabels = function() {
             c(categories    = .("Total Categories"),
@@ -372,6 +421,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 self$results$instructions$setContent(private$.instructionsHtml())
                 self$results$instructions$setVisible(TRUE)
             }
+
+            private$.layoutTests()
 
             # Set plot size based on user options
             private$.syncPlotSize()
@@ -408,8 +459,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Check if required variables are specified
             configured <- !is.null(x_var) && !is.null(y_var) && !is.null(fill_var)
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             if (configured) {
                 # Validate data
                 if (nrow(data) == 0) {
@@ -497,6 +548,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     }
                     private$.performStatisticalTests(facet_var = facet_var)
                 }
+                private$.explainEmptyTests()
             }
 
             # The clinical summary quotes the test result, so it is written after the tests run.
@@ -1369,8 +1421,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             active_comp <- composition_data[composition_data$total_in_category > 0, , drop = FALSE]
 
-            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw integer counts, raw numeric total,
-            #   unrounded proportions (format: pc), and text details rather than R-formatted text cells.
+            # Pass raw integer counts, raw numeric total, unrounded proportions (format: pc), and text details
+            # rather than R-formatted text cells.
             num_or_blank <- function(x) {
                 if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.numeric(x) else ""
             }
@@ -2370,8 +2422,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         },
 
         # Adds the Cochran-Mantel-Haenszel row, or a notice when it cannot be computed.
-        # Returns the next free row key.
-        .addCmhRow = function(xt3, cells, facet_var, row_idx) {
+        .addCmhRow = function(xt3, cells, facet_var) {
             alpha <- cells$alpha
             facet_var_cell <- private$.safeLabel(facet_var, note = FALSE)
             cmh_test <- tryCatch(
@@ -2388,7 +2439,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         reason = cmh_err
                     )
                 )
-                return(row_idx)
+                return(invisible(NULL))
             }
             # Check expectations within informative strata. Pooled margins
             # can obscure sparse cells in every stratum.
@@ -2418,7 +2469,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                      x = cells$x_name, fill = cells$fill_name, facet = facet_var_cell, alpha = alpha)
             }
             private$.addTestRow(
-                rowKey = row_idx,
+                rowKey = "cmh",
                 values = list(
                     test_name = .("Cochran-Mantel-Haenszel"),
                     statistic = as.numeric(cmh_test$statistic[[1]]),
@@ -2429,7 +2480,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 )
             )
             private$.noticeOpposingStrata(xt3)
-            row_idx + 1L
         },
 
         # For 2x2xK tables, check for opposing stratum odds-ratio directions
@@ -2457,7 +2507,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
         # Adds the chi-square (and Fisher) row of every panel. Returns the finite chi-square p-values
         # by panel and the within-panel counts of low and of all expected cells.
-        .addPanelRows = function(xt3, cells, row_idx) {
+        .addPanelRows = function(xt3, cells) {
             alpha <- cells$alpha
             total_low_cells <- 0L
             total_checked_cells <- 0L
@@ -2475,11 +2525,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 p_lbl_cell <- private$.safeLabel(p_lbl, note = FALSE)
                 if (any(dim(sub_m) < 2)) {
                     private$.addTestRow(
-                        rowKey = row_idx,
+                        rowKey = paste0("chisq:", p_lbl),
                         values = list(
                             test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
-                            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): untestable
-                            #   panel -> blank cells (""); a double NA prints "NaN" in jamovi.
+                            # Untestable panel -> blank cells (""); a double NA prints "NaN" in jamovi.
                             statistic = "",
                             df = NA_integer_,
                             p_value = "",
@@ -2487,7 +2536,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             interpretation = sprintf(.("Panel '%s' has fewer than two non-empty categories or segments."), p_lbl_cell)
                         )
                     )
-                    row_idx <- row_idx + 1L
                     next
                 }
 
@@ -2507,7 +2555,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     .fmt(.("Panel {panel}: no significant association detected (p >= {alpha})"), panel = p_lbl_cell, alpha = alpha)
                 }
                 private$.addTestRow(
-                    rowKey = row_idx,
+                    rowKey = paste0("chisq:", p_lbl),
                     values = list(
                         test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
                         statistic = as.numeric(chi_k$statistic[[1]]),
@@ -2517,7 +2565,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         interpretation = interp_k
                     )
                 )
-                row_idx <- row_idx + 1L
 
                 # audit 2026-12-21 [LOW]: with one non-empty panel there is no CMH test,
                 # so this panel's test is the test; the summary must quote it.
@@ -2528,10 +2575,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                               n_excluded = cells$n_excluded,
                                               low_expected = low_k, n_cells = length(chi_k$expected))
 
-                if (cells$use_fisher) {
-                    private$.addFisherRow(sub_m, cells, row_idx, panel_lbl = p_lbl, is_main = single_panel)
-                    row_idx <- row_idx + 1L
-                }
+                if (cells$use_fisher)
+                    private$.addFisherRow(sub_m, cells, paste0("fisher:", p_lbl), panel_lbl = p_lbl, is_main = single_panel)
             }
             list(p = panel_p, low = total_low_cells, checked = total_checked_cells)
         },
@@ -2554,8 +2599,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (length(panel_p) < 2L)
                 return(invisible(NULL))
             p_holm <- stats::p.adjust(panel_p, method = "holm")
-            holm_txt <- paste(vapply(names(p_holm), function(nm) {
-                pv <- p_holm[[nm]]
+            holm_txt <- paste(vapply(seq_along(p_holm), function(i) {
+                nm <- names(p_holm)[i]
+                pv <- p_holm[[i]]
                 near <- .jjPValueNearCutoff(pv, alpha, 3L)
                 p_text <- if (pv < 0.001) "p < 0.001" else
                     paste0("p = ", if (is.null(near)) sprintf("%.3f", pv) else near)
@@ -2600,10 +2646,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 init = FALSE
             )
 
-            row_idx <- 1L
             if (dim(xt3)[3] >= 2L)
-                row_idx <- private$.addCmhRow(xt3, cells, facet_var, row_idx)
-            panels <- private$.addPanelRows(xt3, cells, row_idx)
+                private$.addCmhRow(xt3, cells, facet_var)
+            else
+                private$.emptyTests["cmh"] <- .("Only one panel has observations, so there is no stratified test.")
+            for (p in union(levels(self$data[[facet_var]]), levels(cells$panel)))
+                private$.emptyTests[paste0(c("chisq:", "fisher:"), p)] <- sprintf(
+                    .("Panel '%s' has fewer than two non-empty categories or segments."), private$.safeLabel(p))
+            # rows-in-run: statistical_tests the panels of a text variable are found in the data
+            panels <- private$.addPanelRows(xt3, cells)
 
             if (is.null(private$.mainTest) && length(panels$p) > 0L)
                 private$.mainTest <- list(panel_only = TRUE, n_excluded = cells$n_excluded)
@@ -2621,7 +2672,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
         },
 
-        # Adds the Pearson row (key 1) of the unfaceted table. Returns the test and whether it is significant.
+        # Adds the Pearson row of the unfaceted table. Returns the test and whether it is significant.
         .addChisqRow = function(mat, cells) {
             alpha <- cells$alpha
             chi_test <- suppressWarnings(stats::chisq.test(mat, correct = FALSE))
@@ -2673,7 +2724,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 interpretation = interpretation
             )
 
-            private$.addTestRow(rowKey = 1L, values = test_row)
+            private$.addTestRow(rowKey = "chisq", values = test_row)
             list(test = chi_test, significant = is_significant)
         },
 
@@ -2761,22 +2812,20 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (any(dim(contingency_matrix) < 2))
                 stop(.("At least two nonempty categories and segments are required."))
             chi <- private$.addChisqRow(contingency_matrix, cells)
-            next_row_key <- 2L
 
-            if (cells$use_fisher) {
-                private$.addFisherRow(contingency_matrix, cells, next_row_key)
-                next_row_key <- next_row_key + 1L
-            }
+            if (cells$use_fisher)
+                private$.addFisherRow(contingency_matrix, cells, "fisher")
 
             # Post-hoc residuals for any significant table > 2x2
+            # rows-in-run: statistical_tests residuals are shown only for a significant table above 2x2
             has_resid_row <- chi$significant &&
                 (nrow(contingency_matrix) > 2 || ncol(contingency_matrix) > 2) &&
-                private$.addResidualRow(chi$test, cells$alpha, next_row_key)
+                private$.addResidualRow(chi$test, cells$alpha, "residuals")
             private$.noteStatisticColumn(cells$use_fisher, has_resid_row)
         },
 
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: every test has its own helper above; this only
-        #   clears the table, picks the layout and turns an error into the "Test failed" row.
+        # Every test has its own helper above; this only clears the table, picks the layout and turns an error
+        # into the "Test failed" row.
         .performStatisticalTests = function(facet_var = NULL) {
 
             data <- private$.processed_data
@@ -2786,7 +2835,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             # Clear existing results and dynamic footnotes
-            private$.clearTableRows(self$results$statistical_tests)
+            private$.layoutTests()
             for (key in private$.testNoteKeys)
                 self$results$statistical_tests$setNote(key, NULL)
             private$.mainTest <- NULL
@@ -2813,8 +2862,13 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         msg = e$message
                     )
                 )
+                # The reason stands in the first test when none has a result, or in a row of its own.
+                table <- self$results$statistical_tests
+                empty <- private$.emptyTestKeys()
+                key <- if (length(empty) > 0L && length(empty) == table$rowCount) empty[1L] else "test_error"
                 error_row <- list(
-                    test_name = .("Chi-square Test"),
+                    test_name = if (key == "test_error") .("Chi-square Test")
+                                else table$getCell(rowKey = key, "test_name")$value,
                     statistic = NA_real_,
                     df = NA_integer_,
                     p_value = NA_real_,
@@ -2823,8 +2877,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 )
 
                 # module audit 2026-12-07 [LOW]: a fixed key 1 duplicated (and accumulated
-                # with) a row already added before the failure; the error row has its own key.
-                private$.addTestRow(rowKey = "test_error", values = error_row)
+                # with) a row already added before the failure.
+                private$.addTestRow(rowKey = key, values = error_row)
             })
             # Notices are rendered once at the end of .run() (not here), so they
             # appear whether or not statistical tests are requested.

@@ -21,6 +21,7 @@ cpd_cycle <- function(scenarios) {
       nulls = sum(vapply(a$results$items, is.null, TRUE)),
       bytes = length(RProtoBuf::serialize(pb, NULL)),
       names = names(a$results$items),
+      error = paste(a$results$.__enclos_env__$private$.error, collapse = " "),
       notices = unname(vapply(shown, function(n) as.character(n$content), "")))
   }
   out
@@ -72,11 +73,11 @@ test_that("benford saves and restores through every stop and warning", {
     clean = mk("ok"), too_few = mk("few"), nonpositive = mk("neg"), narrow = mk("narrow"),
     nonfinite = mk("inf"), zero_rows = mk("ok", d[0, ]), clean_again = mk("ok")))
   expect_cycle_sound(res)
-  expect_match(res$too_few$notices[1], "too few valid observations", fixed = TRUE)
-  expect_match(res$nonpositive$notices[1], "non-positive values present", fixed = TRUE)
+  expect_match(res$too_few$error, "too few valid observations", fixed = TRUE)
+  expect_match(res$nonpositive$error, "non-positive values present", fixed = TRUE)
   expect_match(paste(res$narrow$notices, collapse = " "), "less than two orders of magnitude", fixed = TRUE)
   expect_match(paste(res$nonfinite$notices, collapse = " "), "Non-finite values excluded", fixed = TRUE)
-  expect_match(res$zero_rows$notices[1], "no rows to analyze", fixed = TRUE)
+  expect_match(res$zero_rows$error, "no rows to analyze", fixed = TRUE)
   expect_false("dataWarning" %in% res$clean$names)
 })
 

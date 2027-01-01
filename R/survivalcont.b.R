@@ -623,9 +623,104 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 return(warnings)
             },
 
+            .markerGroups = function(n_cuts) {
+                switch(as.character(n_cuts),
+                    "1" = c("Low marker", "High marker"),
+                    "2" = c("Low marker", "Middle marker", "High marker"),
+                    "3" = c("Lowest marker", "Low-middle marker", "High-middle marker", "Highest marker"),
+                    "4" = c("Lowest marker", "Low marker", "Middle marker", "High marker", "Highest marker"),
+                    paste("Group", seq_len(n_cuts + 1)))
+            },
+            .requestedCutoffs = function() {
+                switch(self$options$num_cutoffs, "two" = 2, "three" = 3, "four" = 4)
+            },
+            .survivalTimes = function(quiet = FALSE) {
+                private$.parseSurvivalTimePoints(self$options$cutp, private$.getDefaultCutpoints(), quiet)
+            },
+            # Blank or "default" select 1, 3 and 5 years in the selected unit, as for
+            # the survival time points; the factory "12, 36, 60" is used as typed.
+            .intervalsTyped = function() {
+                typed <- self$options$time_intervals
+                if (tolower(gsub("[[:space:]]+", "", typed)) %in% c("", "default"))
+                    private$.getDefaultCutpoints()
+                else suppressWarnings(as.numeric(unlist(strsplit(trimws(typed), "[,[:space:]]+"))))
+            },
+            .personTimeRows = function(raw_bounds, longest = Inf) {
+                bounds <- sort(unique(raw_bounds[is.finite(raw_bounds) & raw_bounds > 0 & raw_bounds < longest]))
+                landmark <- isTRUE(self$options$uselandmark) && isTRUE(self$options$landmark > 0)
+                starts <- c(0, bounds)
+                rows <- c(overall = if (landmark) .("Overall (from landmark)") else .("Overall (0-max)"),
+                          if (length(bounds)) stats::setNames(
+                              paste0(starts, c(paste0("-", bounds), "+")), paste0("from:", starts)))
+                lapply(rows, function(x) list(interval = x))
+            },
+            # `n_cuts` numbered cut-offs and the marker groups they form.
+            .multipleCutoffRows = function(n_cuts, groups, times) {
+                numbers <- seq_len(n_cuts)
+                at <- expand.grid(time = times, group = groups, stringsAsFactors = FALSE)
+                list(
+                    multipleCutTable = stats::setNames(lapply(numbers, function(i)
+                        list(cutpoint_number = i, group_created = groups[i + 1])), numbers),
+                    multipleMedianTable = stats::setNames(lapply(groups, function(g) list(risk_group = g)), groups),
+                    multipleSurvTable = stats::setNames(lapply(seq_len(nrow(at)), function(i)
+                        list(risk_group = at$group[i], time_point = at$time[i])),
+                        paste(at$group, at$time, sep = "_"))
+                )
+            },
+
+            # The rows of each table that follow from the options. .init() lays them out, a run starts
+            # by blanking them (`blank`) and fills them with .fillRow().
+            .layoutKnownRows = function(blank = FALSE) {
+                o <- self$options
+                missing_time <- if (isTRUE(o$tint)) is.null(o$dxdate) || is.null(o$fudate) else is.null(o$elapsedtime)
+                no_event <- isTRUE(o$multievent) &&
+                    is.null(o$dod) && is.null(o$dooc) && is.null(o$awd) && is.null(o$awod)
+                if (missing_time || is.null(o$outcome) || is.null(o$contexpl) || no_event ||
+                    .competingDeclared(o, self$data)) return(invisible(NULL))
+                variable <- .rocLabel(o$contexpl, note = FALSE)
+                cut_groups <- c("high", "low")   # the order of surv_categorize() groups in survfit()
+                cut_labels <- private$.cutGroupLabels(cut_groups)
+                times <- private$.survivalTimes(quiet = TRUE)
+                at <- expand.grid(time = times, group = 1:2)
+                rows <- c(
+                    list(coxTable = list(predictor = list(Explanatory = variable))),
+                    if (isTRUE(o$stratified_cox) && length(o$strata_variable))
+                        list(stratifiedCoxTable = list(predictor = list(term = variable))),
+                    if (isTRUE(o$person_time))
+                        list(personTimeTable = private$.personTimeRows(private$.intervalsTyped())),
+                    if (isTRUE(o$rmst_analysis)) list(rmstTable = if (isTRUE(o$findcut))
+                        stats::setNames(lapply(cut_labels, function(x) list(group = x)), cut_groups)
+                        else list(Overall = list(group = "Overall"))),
+                    if (isTRUE(o$findcut)) list(
+                        rescutTable = list(cutoff = list()),
+                        medianTable = stats::setNames(lapply(paste0(variable, " = ", cut_labels),
+                                                             function(x) list(factor = x)), cut_groups),
+                        survTable = stats::setNames(lapply(seq_len(nrow(at)), function(i) list(
+                            strata = paste0(variable, " = ", cut_labels[at$group[i]]), time = at$time[i])),
+                            paste(cut_groups[at$group], at$time, sep = "|"))),
+                    if (isTRUE(o$multiple_cutoffs)) private$.multipleCutoffRows(
+                        private$.requestedCutoffs(), private$.markerGroups(private$.requestedCutoffs()), times)
+                )
+                for (table_name in names(rows))
+                    .layoutLabelledRows(self$results[[table_name]], rows[[table_name]], blank)
+            },
+            # Rows of the low and high groups when there is no cut-off.
+            .footnoteNoCutoff = function(note) {
+                cols <- c(rescutTable = "cutpoint", medianTable = "records", survTable = "surv", rmstTable = "rmst")
+                for (table_name in names(cols))
+                    .footnoteUnfilled(self$results[[table_name]], "Overall", cols[[table_name]], note)
+            },
+            .footnoteNoMultipleCutoffs = function(note) {
+                cols <- c(multipleCutTable = "cutpoint_value", multipleMedianTable = "n_patients",
+                          multipleSurvTable = "survival_prob")
+                for (table_name in names(cols))
+                    .footnoteUnfilled(self$results[[table_name]], character(), cols[[table_name]], note)
+            },
+
             # init ----
             .init = function() {
-                .initEventRecodeTable(self$results$eventRecodeTable, self$options)
+                .initEventRecodeTable(self$results$eventRecodeTable, self$options, self$data)
+                private$.layoutKnownRows()
                 # Initialize HTML message outputs
                 private$.initializeMessageOutputs()
                 missing_time <- if (self$options$tint)
@@ -727,6 +822,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         .deleteTableRows(self$results[[tbl_name]])
                     }
                 }
+                private$.layoutKnownRows(blank = TRUE)
                 # The jamovi client skips an Html update whose content is "", so a run that
                 # never refills these panels would keep the previous run's text on screen.
                 for (html_name in c("coxSummary", "tCoxtext2", "personTimeSummary"))
@@ -740,14 +836,36 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             ,
             .inputErrors = character(),
+            .checking = FALSE,       # TRUE until the input is accepted
+            .heldMessages = list(),  # messages of a run that may still be refused
+            # The only place that empties the results: once the input is accepted, or when a variable is
+            # missing. A refused run never gets here, so jamovi greys the previous results.
+            .startResults = function() {
+                private$.checking <- FALSE
+                private$.initializeMessageOutputs()
+                private$.clearAnalysisOutputs()
+                self$results$clinicalWarnings$setContent("<div></div>")
+                self$results$clinicalWarnings$setVisible(FALSE)
+                self$results$eventRecodeInfo$setContent("<div></div>")  # "" would leave the previous run's disclosure
+                for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+                private$.heldMessages <- list()
+            },
             .rejectInputErrors = function() {
-                jmvcore::reject(paste(unique(private$.inputErrors), collapse = " "))
+                # A refused run shows its error only, so a warning that explains it (dates that could not be read) goes with it.
+                held <- Filter(function(m) m[[1L]] %in% c("warning", "strongWarning"), private$.heldMessages)
+                reasons <- c(private$.inputErrors, vapply(held, function(m) m[[3L]], character(1)))
+                jmvcore::reject(paste(unique(reasons), collapse = " "))
             },
             # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
             #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
             .addHtmlMessage = function(type, title, message) {
                 if (identical(type, "error"))
                     private$.inputErrors <- c(private$.inputErrors, message)
+                # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
+                if (private$.checking) {
+                    private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
+                    return(invisible(NULL))
+                }
                 # Add a message to the appropriate HTML output
                 # type: "error", "strongWarning", "warning", "info"
 
@@ -1165,7 +1283,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (is.null(outcome))
                     return(NULL)
                 if (is.null(factor)) {
-                    if (!nzchar(self$results$errors$content %||% "")) {
+                    if (!length(private$.inputErrors)) {
                         private$.addHtmlMessage(
                             "error",
                             .("Continuous variable problem"),
@@ -1364,18 +1482,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 private$.inputErrors <- character()
                 private$.cutpointPlotResult <- NULL
                 private$residuals_data <- NULL
-
-                # Reset accumulating HTML message outputs at the start of every run
-                # so notices are not duplicated across re-run cycles.
-                private$.initializeMessageOutputs()
-                private$.clearAnalysisOutputs()
-                self$results$clinicalWarnings$setContent("<div></div>")
-                self$results$clinicalWarnings$setVisible(FALSE)
+                private$.heldMessages <- list()
+                private$.checking <- TRUE
+                on.exit(private$.checking <- FALSE, add = TRUE)
                 private$.eventRecode <- NULL
                 private$.cutoffRan <- FALSE
                 private$.multicutRan <- FALSE
                 private$.multicutFailReason <- NULL
-                self$results$eventRecodeInfo$setContent("<div></div>")  # "" would leave the previous run's disclosure
 
                 # Errors, Warnings ----
 
@@ -1386,6 +1499,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
 
                 if (not_continue_analysis) {
+                    private$.startResults()
                     private$.handleIncompleteAnalysis()
                     return()
                 }
@@ -1406,17 +1520,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (is.null(results))
                     private$.rejectInputErrors()
 
-                # Always disclose how the outcome was recoded. A silent recode is a
-                # clinical-safety hazard: the reader of a survival curve cannot otherwise
-                # see which levels were collapsed into "censored", nor which estimand
-                # the probability-scale outputs actually correspond to.
-                if (!is.null(private$.eventRecode))
-                {
-                    self$results$eventRecodeInfo$setContent(
-                        .describeEventIndicator(private$.eventRecode, self$options$outcome, followup = FALSE))
-                    .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
-                }
-
                 ## Competing risks are not implemented here ----
                 # Gated once, rather than at each consumer: this analysis has ~15
                 # places that build a survfit/coxph and only .cox was ever guarded.
@@ -1432,22 +1535,36 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # 0/1/2 status arrives with multievent unset -- so exactly the case
                 # that needs blocking walked straight past. .isCompetingRisk() reads
                 # private$.eventRecode, which only exists once .cleandata() has run,
-                # so the gate has to follow it. Running .cleandata() first also lets
-                # the recode disclosure above explain WHY the analysis stopped.
+                # so the gate has to follow it.
                 if (private$.isCompetingRisk()) {
                     private$.addHtmlMessage(
                         "error",
                         .("Competing risks not available in this analysis"),
                         .("Cut-off analysis for a continuous predictor does not support competing risks. Use Survival Analysis or Multivariable Survival Analysis for competing-risk models, or set survival type to Overall, Cause Specific, or Disease-Free here."))
-                    # Returning here means the setState() block further down never
-                    # runs, so a plot state left over from the PREVIOUS (valid)
-                    # outcome variable would still be rendered -- a correct-looking
-                    # curve sitting under an error message. Drop them.
-                    for (p in c("plot2", "plot3", "plot4", "plot5", "plot6", "plot7",
-                                "plotMultipleCutoffs", "plotMultipleSurvival",
-                                "residualsPlot"))
-                        self$results[[p]]$setState(NULL)
                     private$.rejectInputErrors()
+                }
+
+                # The last checks. They stop on times or outcomes that are missing, not finite or negative,
+                # and on data without any positive follow-up.
+                if (!is.null(results$cleanData) &&
+                    isFALSE(private$.validateInputs(
+                        data = results$cleanData,
+                        time_var = results$name1time,
+                        outcome_var = results$name2outcome,
+                        contexpl_var = results$name3contexpl)))
+                    private$.rejectInputErrors()
+
+                private$.startResults()
+
+                # Always disclose how the outcome was recoded. A silent recode is a
+                # clinical-safety hazard: the reader of a survival curve cannot otherwise
+                # see which levels were collapsed into "censored", nor which estimand
+                # the probability-scale outputs actually correspond to.
+                if (!is.null(private$.eventRecode))
+                {
+                    self$results$eventRecodeInfo$setContent(
+                        .describeEventIndicator(private$.eventRecode, self$options$outcome, followup = FALSE))
+                    .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
                 }
 
                 # Event Count Validation (Critical for Survival Analysis) ----
@@ -1573,24 +1690,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                # Additional validation after data cleaning
                 if (!is.null(results$cleanData)) {
-                    inputs_valid <- private$.validateInputs(
-                        data = results$cleanData,
-                        time_var = results$name1time,
-                        outcome_var = results$name2outcome,
-                        contexpl_var = results$name3contexpl
-                    )
-
                     # Memory usage monitoring for large datasets
                     private$.checkMemoryUsage(results$cleanData)
-
-                    # Halt if survival times/outcomes are invalid (NA, non-finite,
-                    # negative, or with no positive follow-up at all);
-                    # .validateInputs has already emitted an explanatory error notice.
-                    if (isFALSE(inputs_valid)) {
-                        private$.rejectInputErrors()
-                    }
                 }
 
 
@@ -1671,15 +1773,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             self$results$calculatedmulticut$setRowNums(results$cleanData$row_names)
                             self$results$calculatedmulticut$setValues(multicut_results$risk_groups)
                         }
+                    } else if (private$.lowEventCount) {
+                        private$.footnoteNoMultipleCutoffs(
+                            .("Cut-off determination is suppressed with fewer than 10 events."))
                     } else {
-                        # No results this cycle: drop the previous cycle's rows
-                        # rather than leaving them under a failure message.
-                        .deleteTableRows(self$results$multipleCutTable)
-                        .deleteTableRows(self$results$multipleMedianTable)
-                        .deleteTableRows(self$results$multipleSurvTable)
-                    }
-                    if (is.null(multicut_results) && !private$.lowEventCount) {
                         reason <- private$.multicutFailReason
+                        private$.footnoteNoMultipleCutoffs(.rocLabel(paste0(
+                            .("The requested multiple cut-offs could not be estimated from these data"),
+                            if (!is.null(reason)) paste0(": ", reason), "."), note = TRUE))
                         private$.addHtmlMessage(
                             "warning",
                             .("Multiple cut-offs unavailable"),
@@ -1715,6 +1816,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 ## Run Cut-off calculation and further analysis ----
                 # Only the cut-off-specific block below depends on findcut; the
                 # completion notices and educational explanations further down always run.
+                if (self$options$findcut && private$.lowEventCount)
+                    private$.footnoteNoCutoff(.("Cut-off determination is suppressed with fewer than 10 events."))
                 if (self$options$findcut && !private$.lowEventCount) {
 
 
@@ -1729,6 +1832,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     )
                     # No cut-off groups: report the whole-cohort RMST and continuous residuals instead.
                     if (self$options$rmst_analysis) private$.calculateRMST(results)
+                    private$.footnoteNoCutoff(
+                        .("No optimal cut-off could be estimated, so there are no low and high groups."))
                     if (self$options$residual_diagnostics) private$.calculateResiduals(results)
                     private$.addExplanations()
                     return()
@@ -1836,8 +1941,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # not_continue_analysis = not_continue_analysis
                     )
 
-                # library-audit 2026-11-20 jsurvival [LOW] DONE: rows go only to the cut-off curves
-                #   that are switched on; a hidden image's state is saved into the .omv all the same
+                # Rows go only to the cut-off curves that are switched on; a hidden image's state is saved into
+                # the .omv all the same
                 shown <- c(plot5 = self$options$sc, plot2 = self$options$ce, plot3 = self$options$ch,
                            plot6 = self$options$kmunicate, plot7 = self$options$loglog)
                 for (name in names(shown)) {
@@ -1884,11 +1989,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # The rest are read off the tables (all emptied at the start of .run()),
                 # so an RMST horizon error or a failed residual/Cox fit is not announced
                 # as "Successfully completed".
-                filled <- function(nm) self$results[[nm]]$rowCount > 0
-                if (filled("rmstTable")) completed_analyses <- append(completed_analyses, .("RMST analysis"))
-                if (filled("residualsTable")) completed_analyses <- append(completed_analyses, .("residual diagnostics"))
-                if (filled("personTimeTable")) completed_analyses <- append(completed_analyses, .("person-time analysis"))
-                if (filled("coxTable")) completed_analyses <- append(completed_analyses, .("Cox regression"))
+                filled <- function(nm, col) .tableHasValues(self$results[[nm]], col)
+                if (filled("rmstTable", "rmst")) completed_analyses <- append(completed_analyses, .("RMST analysis"))
+                if (filled("residualsTable", "martingale")) completed_analyses <- append(completed_analyses, .("residual diagnostics"))
+                if (filled("personTimeTable", "events")) completed_analyses <- append(completed_analyses, .("person-time analysis"))
+                if (filled("coxTable", "all")) completed_analyses <- append(completed_analyses, .("Cox regression"))
 
                 if (length(completed_analyses) > 0) {
                     analyses_list <- paste(completed_analyses, collapse = ", ")
@@ -2029,6 +2134,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     self$results$tCoxtext2$setContent(private$.createInterpretationBox(
                         .("Analysis Error"), error_msg, warning = TRUE
                     ))
+                    .footnoteUnfilled(self$results$coxTable, character(), "all", .rocLabel(error_msg, note = TRUE))
                     return()
                 }
 
@@ -2141,12 +2247,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Continious Cox-Regression Table ----
 
                 coxTable <- self$results$coxTable
-                # .run() is re-invoked on every option change, including options
-                # in no clearWith list (showSummaries, showExplanations, ...). Without
-                # this reset addRow() appended a second copy of every row on each
-                # cycle: after three runs the survival table showed 18 rows instead of
-                # 6 and each cut-off group appeared three times.
-                .deleteTableRows(coxTable)
 
                 coxTable$setNote(
                     "scale",
@@ -2169,11 +2269,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "HR_multivariable"
                 )
 
-                for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-                    row_vals <- as.list(data_frame[i, ])
-                    row_vals$Explanatory <- .rocLabel(row_vals$Explanatory, note = FALSE)
-                    coxTable$addRow(rowKey = i, values = row_vals)
-                }
+                # One continuous predictor (cont_cut = 0), so one row.
+                row_vals <- as.list(data_frame[1, ])
+                row_vals$Explanatory <- .rocLabel(row_vals$Explanatory, note = FALSE)
+                .fillRow(coxTable, "predictor", row_vals)
 
 
                 # Continious coxTable explanation ----
@@ -2292,7 +2391,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 rescut_summary <- summary(res.cut)
 
                 rescutTable <- self$results$rescutTable
-                .deleteTableRows(rescutTable)
 
                 # Simple plain text title (table titles don't render HTML)
                 rescutTable$setTitle(
@@ -2320,9 +2418,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     nrow(res.cut$data),
                     findInterval(marker_stats$cuts, sort(res.cut$data[[private$.cutMarker]])),
                     res.cut$minprop)
-                for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-                    rescutTable$addRow(rowKey = i, values = c(data_frame[i, ]))
-                }
+                .fillRow(rescutTable, "cutoff", c(data_frame[1, ]))
             }
 
             # Selection-adjusted p ----
@@ -2421,14 +2517,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 results1table <- results1html
                 names(results1table)[1] <- "factor"
-                groups <- private$.cutGroupLabels(
-                    .stripPrefix(results1table$factor, paste0(mycontexpl, "=")))
+                cut_groups <- .stripPrefix(results1table$factor, paste0(mycontexpl, "="))
+                groups <- private$.cutGroupLabels(cut_groups)
                 results2table <- results1table
                 results2table$factor <- paste0(.rocLabel(self$options$contexpl, note = FALSE),
                                                 " = ", groups)
 
                 medianTable <- self$results$medianTable
-                .deleteTableRows(medianTable)
                 private$.landmarkNote(self$results$medianTable, results)
                 medianTable$setNote("cimethod", private$.medianCiNote())
                 max_obs_time <- max(mydata[[mytime]], na.rm = TRUE)
@@ -2444,8 +2539,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
                 data_frame <- results2table
                 for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-                    medianTable$addRow(rowKey = i, values = c(data_frame[i,]))
-                    .footnoteMissingCells(medianTable, i, c(data_frame[i,]),
+                    .fillRow(medianTable, cut_groups[i], c(data_frame[i,]))
+                    .footnoteMissingCells(medianTable, cut_groups[i], c(data_frame[i,]),
                         .("Not reached or not estimable within the observed follow-up."))
                 }
 
@@ -2499,10 +2594,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # survival table with flexible time points (preserving 1,3,5-yr default) ----
 
                 # Use enhanced parsing method with 1,3,5 year defaults
-                utimes <- private$.parseSurvivalTimePoints(
-                    self$options$cutp,
-                    default_points = private$.getDefaultCutpoints()
-                )
+                utimes <- private$.survivalTimes()
                 private$.factoryPointsNote(self$results$survTable, self$options$cutp)
 
                 # 'results' is passed in from .run() (already computed via .cleandata())
@@ -2553,8 +2645,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     max_observed <- Inf
                 dropped <- utimes[utimes > max_observed]
                 utimes <- utimes[utimes <= max_observed]
+                survTable <- self$results$survTable
+                .footnoteUnfilled(survTable, paste(rep(c("high", "low"), each = length(utimes)), utimes,
+                                                   sep = "|", recycle0 = TRUE),
+                    "surv", .("Beyond the observed follow-up of this group."))
                 if (length(dropped) > 0)
-                    self$results$survTable$setNote("horizon", .fmt(.("Time point(s) {dropped} omitted: they exceed the longest observed follow-up ({max} {unit}). Survival cannot be estimated beyond the data."), dropped = paste(dropped, collapse = ", "), max = round(max_observed, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
+                    self$results$survTable$setNote("horizon", .fmt(.("Time point(s) {dropped} have no estimate: they exceed the longest observed follow-up ({max} {unit}). Survival cannot be estimated beyond the data."), dropped = paste(dropped, collapse = ", "), max = round(max_observed, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
                 if (length(utimes) == 0) {
                     self$results$survTable$setNote("horizon", .fmt(.("No survival time point could be reported: every requested time exceeds the longest observed follow-up ({max} {unit}). Choose earlier time points."), max = round(max_observed, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
                     self$results$survTableSummary$setContent("")
@@ -2624,15 +2720,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 data_frame <- km_fit_df2
 
-                survTable <- self$results$survTable
-                .deleteTableRows(survTable)
+                surv_keys <- paste(stratum_levels, km_fit_df$time, sep = "|")
                 private$.landmarkNote(self$results$survTable, results)
 
 
                 for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-                    survTable$addRow(rowKey = i, values = c(data_frame[i, ]))
+                    .fillRow(survTable, surv_keys[i], c(data_frame[i, ]))
                     surv_cells <- c(data_frame[i, c("surv", "lower", "upper")])
-                    .footnoteMissingCells(survTable, i, surv_cells,
+                    .footnoteMissingCells(survTable, surv_keys[i], surv_cells,
                         if (is.na(surv_cells$surv)) .("Beyond the observed follow-up of this group.")
                         else if (km_boundary[i]) .("Not estimable at this time point; see the table note.")
                         else .("Confidence limits could not be estimated for this survival estimate."))
@@ -2733,9 +2828,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Add to personTimeTable - first the overall row
-                .deleteTableRows(self$results$personTimeTable)
+                raw_intervals <- private$.intervalsTyped()
+                # rows-in-run: personTimeTable the time intervals end at the longest observed follow-up
+                .layoutLabelledRows(self$results$personTimeTable,
+                    private$.personTimeRows(raw_intervals, max(mydata[[mytime]], na.rm = TRUE)))
                 private$.landmarkNote(self$results$personTimeTable, results)
-                self$results$personTimeTable$addRow(rowKey=1, values=list(
+                .fillRow(self$results$personTimeTable, "overall", list(
                     # Under a landmark, 0 is the landmark, not diagnosis.
                     interval=if (isTRUE(results$landmark_offset > 0)) .("Overall (from landmark)") else .("Overall (0-max)"),
                     events=total_events,
@@ -2751,17 +2849,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # NOT whitespace. "12 36 60" therefore parsed to NA and every
                 # boundary was silently dropped. Same class of bug as the one fixed
                 # in .parseSurvivalTimePoints; use the same unambiguous pattern.
-                # Blank or "default" select 1, 3 and 5 years in the selected unit, as for
-                # the survival time points; the factory "12, 36, 60" is used as typed.
                 private$.factoryPointsNote(self$results$personTimeTable, self$options$time_intervals,
                     .("Interval boundaries 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."))
-                raw_intervals <- if (tolower(gsub("[[:space:]]+", "", self$options$time_intervals)) %in%
-                                     c("", "default"))
-                    private$.getDefaultCutpoints()
-                else suppressWarnings(as.numeric(unlist(strsplit(
-                    trimws(self$options$time_intervals),
-                    "[,[:space:]]+"
-                ))))
                 time_intervals <- sort(unique(raw_intervals[
                     is.finite(raw_intervals) & raw_intervals > 0 &
                         raw_intervals < max(mydata[[mytime]], na.rm = TRUE)
@@ -2840,7 +2929,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             # longest observed time was 350.65). It is open-ended.
                             interval_label <- if (i == length(breaks) - 1)
                                 paste0(start_time, "+") else paste0(start_time, "-", end_time)
-                            self$results$personTimeTable$addRow(rowKey=i+1, values=list(
+                            .fillRow(self$results$personTimeTable, paste0("from:", start_time), list(
                                 interval=interval_label,
                                 events=events_in_interval,
                                 person_time=.roundFollowupTime(person_time_in_interval, 2),
@@ -3315,10 +3404,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
 
                     # Determine number of cutoffs
-                    num_cuts <- switch(self$options$num_cutoffs,
-                                       "two" = 2,
-                                       "three" = 3,
-                                       "four" = 4)
+                    num_cuts <- private$.requestedCutoffs()
 
                     # Calculate cutoffs based on method
                     cutoff_values <- switch(self$options$cutoff_method,
@@ -3923,31 +4009,26 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # Without this branch it fell through to the generic cut()
                     # fallback and relabelled the groups "Group 1"/"Group 2".
                     groups <- ifelse(cont_var <= cutoffs[1], "Low marker", "High marker")
-                    level_order <- c("Low marker", "High marker")
                 } else if (length(cutoffs) == 2) {
                     groups <- ifelse(cont_var <= cutoffs[1], "Low marker",
                                    ifelse(cont_var <= cutoffs[2], "Middle marker", "High marker"))
-                    level_order <- c("Low marker", "Middle marker", "High marker")
                 } else if (length(cutoffs) == 3) {
                     groups <- ifelse(cont_var <= cutoffs[1], "Lowest marker",
                                    ifelse(cont_var <= cutoffs[2], "Low-middle marker",
                                          ifelse(cont_var <= cutoffs[3], "High-middle marker", "Highest marker")))
-                    level_order <- c("Lowest marker", "Low-middle marker", "High-middle marker", "Highest marker")
                 } else if (length(cutoffs) == 4) {
                     groups <- ifelse(cont_var <= cutoffs[1], "Lowest marker",
                                    ifelse(cont_var <= cutoffs[2], "Low marker",
                                          ifelse(cont_var <= cutoffs[3], "Middle marker",
                                                ifelse(cont_var <= cutoffs[4], "High marker", "Highest marker"))))
-                    level_order <- c("Lowest marker", "Low marker", "Middle marker", "High marker", "Highest marker")
                 } else {
                     # Fallback for other numbers of cutoffs
                     groups <- cut(cont_var, breaks = c(-Inf, cutoffs, Inf),
                                 labels = paste("Group", 1:(length(cutoffs) + 1)))
-                    level_order <- paste("Group", 1:(length(cutoffs) + 1))
                 }
 
-                # Filter level_order to only include levels that actually exist in the data
-                existing_levels <- intersect(level_order, unique(groups))
+                # Keep only the levels that actually exist in the data
+                existing_levels <- intersect(private$.markerGroups(length(cutoffs)), unique(groups))
                 return(factor(groups, levels = existing_levels))
             }
 
@@ -4013,16 +4094,23 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
+                # rows-in-run: multipleCutTable, multipleMedianTable and multipleSurvTable: ties and the minimum
+                #   group size can leave fewer cut-offs than requested, and their groups have other names
+                time_points <- private$.survivalTimes()
+                rows <- private$.multipleCutoffRows(length(multicut_results$cutoff_values),
+                                                    names(multicut_results$group_stats), time_points)
+                for (table_name in names(rows))
+                    .layoutLabelledRows(self$results[[table_name]], rows[[table_name]])
+
                 # Populate cut-off points table (without statistical columns)
                 cutoff_table <- self$results$multipleCutTable
-                .deleteTableRows(cutoff_table)  # Clear existing rows
 
                 # Name the group this cut-off opens using the same vocabulary as
                 # every other table ("Low marker", "Middle marker", ...). It used to
                 # read "Group 2"/"Group 3", which matched nothing else on screen.
                 group_labels <- levels(multicut_results$risk_groups)
                 for (i in seq_along(multicut_results$cutoff_values)) {
-                    cutoff_table$addRow(rowKey = i, values = list(
+                    .fillRow(cutoff_table, as.character(i), list(
                         cutpoint_number = i,
                         cutpoint_value = signif(multicut_results$cutoff_values[i], 6),
                         group_created = if (length(group_labels) >= i + 1)
@@ -4089,7 +4177,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # Populate median survival table
                 median_table <- self$results$multipleMedianTable
-                .deleteTableRows(median_table)  # Clear existing rows
                 private$.landmarkNote(median_table, list(landmark_offset = multicut_results$landmark_offset))
                 median_table$setNote("cimethod", private$.medianCiNote())
 
@@ -4104,7 +4191,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             median_lower = stats$median_lower,
                             median_upper = stats$median_upper
                         )
-                        median_table$addRow(rowKey = group_name, values = row)
+                        .fillRow(median_table, group_name, row)
                         .footnoteMissingCells(median_table, group_name, row,
                             .("Not reached: the Kaplan-Meier curve (or its confidence limit) did not cross 50% in this group during observed follow-up."))
                     }
@@ -4112,14 +4199,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # Populate survival estimates table
                 survtable <- self$results$multipleSurvTable
-                .deleteTableRows(survtable)  # Clear existing rows
                 private$.landmarkNote(survtable, list(landmark_offset = multicut_results$landmark_offset))
 
-                # Calculate survival at flexible time points (defaults to 1, 3, 5 years)
-                time_points <- private$.parseSurvivalTimePoints(
-                    self$options$cutp,
-                    default_points = private$.getDefaultCutpoints()
-                )
                 private$.factoryPointsNote(survtable, self$options$cutp)
 
                 any_boundary <- FALSE
@@ -4170,7 +4251,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             })
                             row <- row_res$row
                             note <- row_res$note
-                            survtable$addRow(rowKey = row_key, values = row)
+                            .fillRow(survtable, row_key, row)
                             .footnoteMissingCells(survtable, row_key, row, note)
                         }
                     }
@@ -4345,16 +4426,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # Clear rows from any previous (pre-cutoff) invocation so the table is not
-                # double-populated when findcut is enabled (pre-cutoff + cutoff both call this).
-                #
-                # The narrative must be cleared with the table. With findcut on,
-                # .calculateRMST runs twice: once on the whole cohort, then again on
-                # the cut-off groups with tau bounded by the SMALLER group's support.
-                # A tau between the two limits let the first pass write a summary and
-                # the second pass return early -- leaving an empty table beside a
-                # 276-character interpretation of an RMST that is no longer shown.
-                .deleteTableRows(self$results$rmstTable)
+                # rows-in-run: rmstTable gets the row "Overall" when a requested cut-off search gives no groups
                 self$results$rmstSummary$setContent("")
                 private$.landmarkNote(self$results$rmstTable, results)
 
@@ -4494,6 +4566,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 title = .("Insufficient Data for RMST"),
                                 message = sprintf(.("RMST could not be estimated for group \"%s\"."), as.character(group))
                             )
+                            if (group %in% self$results$rmstTable$rowKeys)
+                                self$results$rmstTable$addFootnote(rowKey = group, col = "rmst", note = .rocLabel(
+                                    sprintf(.("RMST could not be estimated for group \"%s\"."), as.character(group)), note = TRUE))
                             next
                         }
 
@@ -4532,7 +4607,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 for (result in rmst_results) {
                     display <- result
                     display$group <- private$.cutGroupLabels(result$group)
-                    rmst_table$addRow(rowKey = result$group, values = display)
+                    .fillRow(rmst_table, result$group, display)
                     uncertainty_note <- if (result$group %in% groups_without_events_before_tau) {
                         .("No event was observed before the RMST horizon. The standard error and confidence interval are unavailable.")
                     } else {
@@ -4639,6 +4714,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     residuals_table <- self$results$residualsTable
                     n_shown <- min(100, n_obs)
+                    # rows-in-run: residualsTable one row per patient left after exclusions
                     for (i in 1:n_shown) {  # Limit to first 100 observations for display
                         observation_id <- suppressWarnings(as.integer(row_ids[i]))
                         if (length(observation_id) != 1L || is.na(observation_id))
@@ -4685,6 +4761,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         schoenfeld_table$setNote("truncated", sprintf(
                             .("Showing the first %d of %d event times."),
                             n_sch_shown, length(schoenfeld_values)))
+                    # rows-in-run: schoenfeldResidualsTable one row per observed event time
                     for (i in seq_len(n_sch_shown)) {
                         schoenfeld_table$addRow(
                             rowKey = i,
@@ -4739,7 +4816,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (!self$options$stratified_cox) return()
 
                 tbl <- self$results$stratifiedCoxTable
-                .deleteTableRows(tbl)
 
                 strata_var <- self$options$strata_variable
                 if (is.null(strata_var) || length(strata_var) == 0) {
@@ -4885,6 +4961,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             msg = conditionMessage(fit)
                         )
                     )
+                    tbl$setNote("not_calculated", .rocLabel(.fmt(.("Stratified Cox regression failed: {msg}"),
+                                                         msg = conditionMessage(fit)), note = TRUE))
                     return()
                 }
 
@@ -4907,6 +4985,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }, character(1))
                 has_nonfinite <- any(!is.finite(stats::coef(fit)))
                 for (i in seq_len(nrow(sm))) {
+                    key <- if (i == 1L) "predictor" else rownames(sm)[i]
                     row_vals <- list(
                         term     = .rocLabel(unname(term_labels[i]), note = FALSE),
                         hr       = unname(sm[i, "exp(coef)"]),
@@ -4914,9 +4993,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         ci_upper = unname(ci[i, "upper .95"]),
                         pvalue   = unname(sm[i, ncol(sm)])
                     )
-                    tbl$addRow(rowKey = i, values = row_vals)
+                    .fillRow(tbl, key, row_vals)
                     .footnoteMissingCells(
-                        tbl, i, row_vals[c("hr", "ci_lower", "ci_upper", "pvalue")],
+                        tbl, key, row_vals[c("hr", "ci_lower", "ci_upper", "pvalue")],
                         .("Not estimable: predictor has no within-stratum variation or is collinear with the stratification variable.")
                     )
                 }
@@ -5140,8 +5219,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             # Educational Explanations ----
             ,
-            # library-audit 2026-11-20 jsurvival [LOW] DONE: each paragraph, heading and cell below is one
-            #   .() string, and a sentence built around a value is one .pasteT() template (guide section 9)
+            # Each paragraph, heading and cell below is one .() string, and a sentence built around a value is
+            # one .pasteT() template
             .addExplanations = function() {
                 # Cox Regression Explanation
                 private$.setExplanationContent("coxRegressionExplanation", paste0(
@@ -5588,7 +5667,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             },
 
             # Enhanced survival time points parsing with flexible options
-            .parseSurvivalTimePoints = function(cutp_string, default_points = c(12, 36, 60)) {
+            .parseSurvivalTimePoints = function(cutp_string, default_points = c(12, 36, 60), quiet = FALSE) {
                 normalized <- if (is.null(cutp_string)) {
                     ""
                 } else {
@@ -5615,7 +5694,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # This parser runs for several tables; show each warning once.
                 warn_once <- function(title, message) {
-                    if (!isTRUE(grepl(htmltools::htmlEscape(title), self$results$warnings$content, fixed = TRUE)))
+                    if (!quiet && !isTRUE(grepl(htmltools::htmlEscape(title), self$results$warnings$content, fixed = TRUE)))
                         private$.addHtmlMessage("warning", title, message)
                 }
 

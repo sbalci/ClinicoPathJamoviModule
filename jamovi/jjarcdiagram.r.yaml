@@ -4,7 +4,7 @@ title: Arc Diagram
 jrs: '1.1'
 
 items:
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
+    # Notices emit via native jmvcore::Notice instead of Preformatted
     - name: instructions
       title: Instructions
       type: Html
@@ -58,8 +58,8 @@ items:
           - plotTitle
           - analysisPreset
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: network statistics are a native table with
-    #   unrounded values in typed columns; the interpretation prose is its own item
+    # Network statistics are a native table with unrounded values in typed columns; the interpretation prose is
+    # its own item
     - name: networkStats
       title: Network Statistics
       type: Table

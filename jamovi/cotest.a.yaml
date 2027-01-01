@@ -183,15 +183,15 @@ options:
             Requires a value between 0.001 and 0.999.
 
     # Display options
-    # library-audit 2026-10-23 meddecide [LOW] DONE: off by default - cotest has no empty state, so the
-    #   welcome panel sat above every result.
+    # Off by default - cotest has no empty state, so the welcome panel sat above every result.
     - name: showGuidance
       title: Guidance and explanations
       type: Bool
       default: false
       description:
           R: >
-            Show the introductory guidance panel and the explanation of conditional dependence.
+            Show the introductory guidance, the reading of the results with a copy-ready summary,
+            and the explanation of conditional dependence.
             Turn this off once you are familiar with the analysis to leave only the results.
 
     - name: fnote

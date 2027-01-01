@@ -10,8 +10,8 @@ items:
       clearWith:
         - var
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide what is shown,
-    #   here and not with setVisible() in .run(), so a refused run leaves every table in place.
+    # The options decide what is shown, here and not with setVisible() in .run(), so a refused run leaves every
+    # table in place.
     - name: qualityText
       title: Quality Assessment Summary
       type: Preformatted
@@ -45,10 +45,11 @@ items:
           title: "Interpretation"
           type: text
 
+    # Shown as the note of the empty outlier table; kept here for R scripts that read it.
     - name: noOutliers
-      title: "Outlier Detection (Consensus: >=2 methods)"
+      title: Outlier Detection
       type: Html
-      visible: (length(var) > 0 && showOutliers)
+      visible: false
       clearWith:
         - var
         - showOutliers

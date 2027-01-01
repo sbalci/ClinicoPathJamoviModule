@@ -84,8 +84,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .cappedIds = NULL,
 
         # Add a notice to the collection
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
-        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
+        # Native jmvcore::Notice banners for every message (decision of 2026-12-30); the drawn HTML panel is
+        # gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
           private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
@@ -2059,10 +2059,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
 
         ## Validate required inputs ----
-        # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: setting up an analysis is not an error.
-        #   Nothing assigned emits no notice - the todo panel below already says what to select. A
-        #   partial selection gets an INFO naming the box that is still empty. The red ERROR that
-        #   used to sit here fired on open, before the user had done anything (guide section 25).
+        # Setting up an analysis is not an error. Nothing assigned emits no notice - the todo panel below
+        # already says what to select. A partial selection gets an INFO naming the box that is still empty. The
+        # red ERROR that used to sit here fired on open, before the user had done anything.
         if (is.null(self$options$patientID) || is.null(self$options$responseVar)) {
           if (!is.null(self$options$patientID) || !is.null(self$options$responseVar)) {
             still_empty <- c(
@@ -2254,12 +2253,11 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # A processing error ends the run here, before the method disclaimers (they
         # describe results that were not produced). One ERROR notice; the guided
         # panel is updated so it no longer says results will appear.
-        # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: a processing failure is fatal, so it uses
-        #   jamovi's own presentation for one - jmvcore::reject() greys the results and shows an
-        #   analysis-level error - instead of an ERROR banner above a pane that still looks like a
-        #   normal, if empty, set of results. The guided panel is still updated, before the reject.
-        #   "{}" + msg= keeps the message out of the format template: it carries data-dependent text
-        #   and a literal brace in it would otherwise be read as a placeholder (guide section 25).
+        # A processing failure is fatal, so it uses jamovi's own presentation for one - jmvcore::reject() greys
+        # the results and shows an analysis-level error - instead of an ERROR banner above a pane that still
+        # looks like a normal, if empty, set of results. The guided panel is still updated, before the reject.
+        # "{}" + msg= keeps the message out of the format template: it carries data-dependent text and a literal
+        # brace in it would otherwise be read as a placeholder.
         if (!is.null(processed_data$error) && processed_data$error) {
           private$.rejectRun(as.character(processed_data$message))
         }
@@ -2456,8 +2454,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n = metrics$n_unknown,
             percent = NA_real_
           )
-          # This row is not part of the .init() skeleton; addRow() on a re-run
-          # would append a second copy.
+          # rows-in-run: summaryTable the "Unknown / not evaluable" row appears only when the data hold a
+          #   patient who cannot be classified; the four response categories are laid out in .init().
+          # addRow() on a re-run would append a second copy.
           if ("recist_Unknown" %in% self$results$summaryTable$rowKeys)
             self$results$summaryTable$setRow(rowKey = "recist_Unknown", values = private$.tableValues(unknown_values))
           else
@@ -2500,23 +2499,19 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
 
 
-        # Row counter held in an environment so the nested add_metric_row()
-        # helper can advance it without `<<-` into the enclosing method scope.
-        idx_env <- new.env(parent = emptyenv())
-        idx_env$metric_row_index <- 1
-        add_metric_row <- function(values) {
-          row_key <- sprintf("metric_%02d", idx_env$metric_row_index)
-          self$results$clinicalMetrics$addRow(rowKey = row_key, values = private$.tableValues(values))
-          idx_env$metric_row_index <- idx_env$metric_row_index + 1
-        }
+        # rows-in-run: clinicalMetrics the two all-patient rates appear only when the data hold a patient
+        #   who was excluded or not evaluable; every other row is laid out in .init().
+        n_supplied <- processed_data$n_supplied %||% metrics$n
+        metric_labels <- private$.layoutMetrics(if (!is.na(metrics$ORR) && n_supplied > metrics$n) n_supplied)
+        add_metric_row <- function(key, value) self$results$clinicalMetrics$setRow(rowKey = key,
+          values = list(metric = metric_labels[[key]], value = value))
+        blank_metric <- function(key, note) .blankRow(self$results$clinicalMetrics, key,
+          list(metric = metric_labels[[key]]), "metric", note)
 
         # Add Evaluable Patients (metrics$n excludes Unknown/NA-response patients,
         # so label it as evaluable-n to avoid confusion with the full cohort size
         # used elsewhere in CIs/summaries).
-        add_metric_row(list(
-          metric = .("Evaluable Patients"),
-          value = as.character(metrics$n)
-        ))
+        add_metric_row("evaluable", as.character(metrics$n))
 
         # Rates with their exact (Clopper-Pearson) 95% CI. The value cells used to
         # carry a verdict ("Excellent disease control", "Promising activity")
@@ -2530,36 +2525,18 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         n_resp <- sum(metrics$summary$n[metrics$summary$category %in% c("CR", "PR")])
         n_ctrl <- sum(metrics$summary$n[metrics$summary$category %in% c("CR", "PR", "SD")])
 
-        if (!is.na(metrics$ORR)) {
-          add_metric_row(list(
-            metric = .("Objective Response Rate (CR+PR)"),
-            value = rate_with_ci(n_resp, metrics$n, metrics$ORR)
-          ))
-        }
-
-        if (!is.na(metrics$DCR)) {
-          add_metric_row(list(
-            metric = .("Disease Control Rate (CR+PR+SD)"),
-            value = rate_with_ci(n_ctrl, metrics$n, metrics$DCR)
-          ))
-        }
+        no_evaluable <- .("Not estimated: no patient is evaluable for response.")
+        if (!is.na(metrics$ORR)) add_metric_row("orr", rate_with_ci(n_resp, metrics$n, metrics$ORR))
+        else blank_metric("orr", no_evaluable)
+        if (!is.na(metrics$DCR)) add_metric_row("dcr", rate_with_ci(n_ctrl, metrics$n, metrics$DCR))
+        else blank_metric("dcr", no_evaluable)
 
         # RECIST reporting puts every patient in the denominator and counts a patient
         # who could not be assessed as a non-responder; the rates above are over
         # evaluable patients only. Shown when the two differ.
-        n_supplied <- processed_data$n_supplied %||% metrics$n
         if (!is.na(metrics$ORR) && n_supplied > metrics$n) {
-          add_metric_row(list(
-            metric = sprintf(.("Objective Response Rate, all %d patients (not evaluable counted as non-responders)"),
-                             n_supplied),
-            value = rate_with_ci(n_resp, n_supplied, n_resp / n_supplied * 100)
-          ))
-          if (!is.na(metrics$DCR))
-            add_metric_row(list(
-              metric = sprintf(.("Disease Control Rate, all %d patients (not evaluable counted as without disease control)"),
-                               n_supplied),
-              value = rate_with_ci(n_ctrl, n_supplied, n_ctrl / n_supplied * 100)
-            ))
+          add_metric_row("orr_all", rate_with_ci(n_resp, n_supplied, n_resp / n_supplied * 100))
+          add_metric_row("dcr_all", rate_with_ci(n_ctrl, n_supplied, n_ctrl / n_supplied * 100))
         }
 
         # No post-hoc ("observed") power row here, deliberately. Power computed from
@@ -2586,6 +2563,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             processed_data$spider, safe_patientID, safe_timeVar, "response", final_categories)
         }
 
+        no_timing <- .("Time to response and duration of response could not be computed; the notices give the reason.")
+        if (is.null(tte_metrics)) for (key in intersect(c("ttr", "dor"), names(metric_labels)))
+          blank_metric(key, no_timing)
         if (!is.null(tte_metrics)) {
           s <- tte_metrics$summary
           unit <- switch(self$options$timeUnitLabel %||% "generic",
@@ -2615,21 +2595,19 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     s$n_duration_events, s$n_responders)
           } else NULL
 
+          no_responder <- if (s$n_responders_without_time > 0L)
+            .("Not estimated: no responder has a known response onset.")
+            else .("No patient reached a response (PR or better, <= -30%) after baseline, so time to response and duration of response are not estimable.")
           if (s$n_responders > 0 && !is.na(s$median_time_to_response)) {
-            add_metric_row(list(
-              metric = .("Median Time to First Response"),
-              value = sprintf(.("%s %s (n=%d responders)"),
-                              private$.timeText(s$median_time_to_response), unit, s$n_responders)
-            ))
-          }
+            add_metric_row("ttr", sprintf(.("%s %s (n=%d responders)"),
+                                          private$.timeText(s$median_time_to_response), unit, s$n_responders))
+          } else blank_metric("ttr", no_responder)
           # The headline duration of response is the Kaplan-Meier median: the crude
           # median ignores responders still in response and understates DoR.
           if (!is.null(km_text)) {
-            add_metric_row(list(
-              metric = .("Median duration of response (Kaplan-Meier)"),
-              value = km_text
-            ))
-          }
+            add_metric_row("dor", km_text)
+          } else blank_metric("dor", if (s$n_responders == 0) no_responder
+                                     else .("Not estimable with fewer than 2 responders"))
 
           # Dedicated TTR / DoR table
           if (isTRUE(self$options$showResponseDuration) &&
@@ -2696,7 +2674,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           rdt <- self$results$responseDurationTable
           # With a time variable the computation itself failed (its notice says why).
           rdt$setNote("needs_time", if (!is.null(self$options$timeVar) && nzchar(self$options$timeVar))
-            .("Time to response and duration of response could not be computed; the notices give the reason.")
+            no_timing
           else
             .("A Time Variable is required to compute time to response and duration of response."))
           rdt$setNote("none", NULL)
@@ -2723,7 +2701,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               type = "WARNING",
               title = .("Person-time analysis failed"),
               content = sprintf(
-                .("Person-time metrics could not be computed (%s). The Person-Time Analysis table is omitted."),
+                .("Person-time metrics could not be computed (%s). The rows of the Person-Time Analysis table are left blank."),
                 e$message)
             )
             return(NULL)
@@ -2738,10 +2716,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               .("A supplied category identifies %d responder(s) without a known response onset. They count toward ORR. Time in response per 100 person-time units cannot be estimated for the cohort. Timing summaries use only responders with a known onset."),
               n_untimed))
           }
-          add_metric_row(list(
-            metric = .("Time in response per 100 person-time units (DoR-based, exploratory)"),
-            value = if (!is.na(response_rate_value)) sprintf("%.2f", response_rate_value) else .("Not estimable")
-          ))
+          add_metric_row("time_in_response",
+                         if (!is.na(response_rate_value)) sprintf("%.2f", response_rate_value) else .("Not estimable"))
 
           if (!is.null(self$results$personTimeTable)) {
             private$.checkpoint()  # Checkpoint before person-time table population
@@ -2752,10 +2728,10 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               # "Median time to best response" and the DoR are meaningless for
               # SD/PD rows; leave those blank.
               is_responder_cat <- cat_i %in% c("CR", "PR")
-              pt$addRow(rowKey = i, values = private$.tableValues(list(
+              pt$setRow(rowKey = i, values = private$.tableValues(list(
                 category = cat_i,
                 patients = by_cat$patients[i],
-                # library-audit 2026-12-29 OncoPath [LOW] DONE: numbers in `format: pc` columns, not text
+                # Numbers in `format: pc` columns, not text
                 patient_pct = by_cat$pct_patients[i],
                 person_time = private$.timeText(by_cat$person_time[i]),
                 time_pct = by_cat$pct_time[i],
@@ -2768,7 +2744,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else ""
               )))
             }
-            pt$addRow(rowKey = nrow(by_cat) + 1, values = private$.tableValues(list(
+            pt$setRow(rowKey = 5L, values = private$.tableValues(list(
               category = .("Total"),
               patients = person_time_metrics$summary$total_patients,
               patient_pct = if (person_time_metrics$summary$total_patients > 0) 1 else 0,
@@ -2785,6 +2761,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         person_time_metrics$summary$n_excluded))
             }
           }
+        } else if (personTimeVisible) {
+          no_person_time <- .("Not computed: no evaluable patient has the times that person-time needs.")
+          blank_metric("time_in_response", no_person_time)
+          pt_labels <- c("CR", "PR", "SD", "PD", .("Total"))
+          for (i in 1:5)
+            .blankRow(self$results$personTimeTable, i, list(category = pt_labels[i]), "category", no_person_time)
         }
 
         # Generate clinical summary ----
@@ -3048,7 +3030,61 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             rowKey = "dor_km",
             values = private$.tableValues(list(metric = .("Median duration of response (Kaplan-Meier)"))))
         }
+        private$.layoutOptionRows()
       },
+
+      # Labels of the clinical-metric rows, in row order. `n_all` adds the two all-patient rates.
+      .metricLabels = function(n_all = NULL) {
+        o <- self$options
+        if (is.null(o$patientID) || is.null(o$responseVar)) return(character(0))
+        c(evaluable = .("Evaluable Patients"),
+          orr = .("Objective Response Rate (CR+PR)"),
+          dcr = .("Disease Control Rate (CR+PR+SD)"),
+          if (!is.null(n_all)) c(
+            orr_all = sprintf(.("Objective Response Rate, all %d patients (not evaluable counted as non-responders)"), n_all),
+            dcr_all = sprintf(.("Disease Control Rate, all %d patients (not evaluable counted as without disease control)"), n_all)),
+          if (!is.null(o$timeVar)) c(
+            ttr = .("Median Time to First Response"),
+            dor = .("Median duration of response (Kaplan-Meier)")),
+          if (!is.null(o$timeVar) && o$inputType == "raw") c(
+            time_in_response = .("Time in response per 100 person-time units (DoR-based, exploratory)")))
+      },
+
+      .layoutMetrics = function(n_all = NULL) {
+        labels <- private$.metricLabels(n_all)
+        .layoutRows(self$results$clinicalMetrics, names(labels),
+                    lapply(unname(labels), function(x) list(metric = x)))
+        labels
+      },
+
+      # Rows that follow from the options or the levels of the group variable are laid out by .init() and filled
+      # by .run(). A text group variable has no levels before the data are read, so .run() adds its groups.
+      .layoutOptionRows = function() {
+        o <- self$options
+        private$.layoutMetrics()
+        if (is.null(o$patientID) || is.null(o$responseVar)) return()
+        if (!is.null(o$timeVar) && o$inputType == "raw")
+          .layoutRows(self$results$personTimeTable, 1:5,
+                      lapply(c("CR", "PR", "SD", "PD", .("Total")), function(x) list(category = x)))
+        if (is.null(o$groupVar)) return()
+        groups <- levels(self$data[[o$groupVar]])
+        groups <- groups[trimws(groups) != ""]
+        if (length(groups) <= 200)
+          .layoutRows(self$results$groupComparisonTable, groups,
+                      lapply(.rocLabel(groups, note = FALSE), function(x) list(group = x)))
+        .layoutRows(self$results$groupComparisonTest, 1:2, lapply(private$.testLabels(), function(x) list(comparison = x)))
+      },
+
+      .testLabels = function() c(.("Objective Response Rate (ORR)"), .("Disease Control Rate (DCR)")),
+
+      # Rows of the group comparison that have nothing to report, with the reason.
+      .blankGroupRows = function(filled, note) {
+        table <- self$results$groupComparisonTable
+        for (k in setdiff(unlist(table$rowKeys), filled))
+          .blankRow(table, k, list(group = .rocLabel(k, note = FALSE)), "group", note)
+      },
+      .blankTestRow = function(k, note)
+        .blankRow(self$results$groupComparisonTest, k, list(comparison = private$.testLabels()[k]), "comparison", note),
 
       # Refactored run method ----
       .run = function() {
@@ -3068,9 +3104,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         private$.initializeAnalysis()
 
         # Steps 2 and 3: Validate inputs and data, process and analyze data
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-        #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-        #   A refusal writes only to the setup panels (guided mode, welcome text).
+        # Every reject() comes before the first write, so a refused run leaves the previous results for jamovi
+        # to grey. A refusal writes only to the setup panels (guided mode, welcome text).
         configured <- private$.validateInputsAndData()
         if (configured) processed_data <- private$.processAndAnalyzeData()
 
@@ -3087,6 +3122,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                       "groupComparisonTable", "groupComparisonTest")) {
           .deleteTableRows(self$results[[tbl]])
         }
+        private$.layoutOptionRows()
 
         if (!configured || is.null(processed_data)) {
           return()
@@ -3341,8 +3377,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           tryCatch({
             # REPRODUCIBILITY: user-configurable seed for reproducible bootstrap
             # results (defaults to 123 when unset).
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): local_seed() restores the
-            #   session's RNG stream when this renderer returns; set.seed() left it fixed for the next analysis
+            # local_seed() restores the session's RNG stream when this renderer returns; set.seed() left it
+            # fixed for the next analysis
             seed_val <- plotData$options$seed
             if (is.null(seed_val)) seed_val <- 123
             withr::local_seed(seed_val)
@@ -4131,9 +4167,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
       .generateGroupComparison = function(processed_data) {
-        for (key in c("fisher_error_ORR", "fisher_error_DCR", "skipped", "missing_group"))
+        for (key in c("fisher_error_ORR", "fisher_error_DCR", "skipped", "multiplicity", "missing_group"))
           self$results$groupComparisonTest$setNote(key, NULL)
-        self$results$groupComparisonTable$setNote("missing_group", NULL)
+        for (key in c("missing_group", "denom")) self$results$groupComparisonTable$setNote(key, NULL)
         if (is.null(self$options$groupVar) || !"patient_group" %in% names(processed_data$waterfall)) {
           return()
         }
@@ -4149,7 +4185,11 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # "NA" group row while fisher.test() silently dropped them.
         n_missing_group <- sum(is.na(df$patient_group))
         df <- df[!is.na(df$patient_group), , drop = FALSE]
+        no_group_patient <- .("Not estimated: no patient in this group is evaluable for response.")
+        too_few_groups <- .("Group comparison tests need at least two groups, each with at least one evaluable patient.")
         if (nrow(df) == 0) {
+          private$.blankGroupRows(character(0), no_group_patient)
+          for (k in 1:2) private$.blankTestRow(k, too_few_groups)
           # Both tables are visible; empty with nothing said was the old result (R82).
           if (n_missing_group > 0) {
             msg <- sprintf(.("All %d evaluable patients have a missing value for the group variable, so no group comparison is possible."),
@@ -4189,7 +4229,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         for (i in seq_len(nrow(group_stats))) {
           orr_ci <- exact_ci(group_stats$n_responders[i], group_stats$n_patients[i])
           dcr_ci <- exact_ci(group_stats$n_dcr[i], group_stats$n_patients[i])
-          self$results$groupComparisonTable$addRow(rowKey = i, values = private$.tableValues(list(
+          .fillRow(self$results$groupComparisonTable, as.character(group_stats$patient_group[i]), private$.tableValues(list(
             group = .rocLabel(group_stats$patient_group[i], note = FALSE),
             n_patients = group_stats$n_patients[i],
             orr = group_stats$orr[i],
@@ -4200,6 +4240,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             dcr_ci_upper = dcr_ci[2]
           )))
         }
+        # A level that no evaluable patient has keeps its row.
+        private$.blankGroupRows(as.character(group_stats$patient_group), no_group_patient)
         self$results$groupComparisonTable$setNote("denom",
           .("N and all rates count evaluable patients only (CR/PR/SD/PD), the same denominator as the overall ORR/DCR; patients with an unknown category are excluded."))
 
@@ -4249,8 +4291,13 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     test$conf.int[1], test$conf.int[2])
           }
 
-          # Add test results to table
-          row_count <- 1
+          # Both tests keep their row; one that was not run says why.
+          for (k in 1:2) {
+            test <- list(orr_test, dcr_test)[[k]]
+            if (!inherits(test, "htest")) private$.blankTestRow(k, if (is.null(test))
+              .("A Fisher's exact test was not run where every patient fell into the same class (e.g. no responders in any group), so there is no contrast to test.")
+              else .("Fisher's exact test could not be computed; the notes and notices give the reason."))
+          }
 
           if (inherits(orr_test, "htest")) {
             orr_interpretation <- if (orr_test$p.value < 0.05) {
@@ -4259,7 +4306,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               .("No statistically significant difference in response rates was detected; this does not establish that the rates are equal")
             }
 
-            self$results$groupComparisonTest$addRow(rowKey = row_count, values = private$.tableValues(list(
+            self$results$groupComparisonTest$setRow(rowKey = 1L, values = private$.tableValues(list(
               comparison = .("Objective Response Rate (ORR)"),
               # fisher.test() returns an odds ratio only for a 2x2 table; with
               # 3+ groups this printed "OR = NA".
@@ -4267,7 +4314,6 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               p_value = orr_test$p.value,
               interpretation = orr_interpretation
             )))
-            row_count <- row_count + 1
           }
 
           if (inherits(dcr_test, "htest")) {
@@ -4277,7 +4323,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               .("No statistically significant difference in disease control rates was detected; this does not establish that the rates are equal")
             }
 
-            self$results$groupComparisonTest$addRow(rowKey = row_count, values = private$.tableValues(list(
+            self$results$groupComparisonTest$setRow(rowKey = 2L, values = private$.tableValues(list(
               comparison = .("Disease Control Rate (DCR)"),
               test_statistic = or_label(dcr_test),
               p_value = dcr_test$p.value,
@@ -4285,7 +4331,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )))
           }
 
-          if (self$results$groupComparisonTest$rowCount > 1) {
+          if (inherits(orr_test, "htest") && inherits(dcr_test, "htest")) {
             self$results$groupComparisonTest$setNote("multiplicity",
               .("Two Fisher's exact tests (ORR and DCR) are reported with unadjusted p-values; interpret them jointly rather than as independent evidence."))
           }
@@ -4296,8 +4342,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               .("A Fisher's exact test was not run where every patient fell into the same class (e.g. no responders in any group), so there is no contrast to test."))
           }
         } else {
-          self$results$groupComparisonTest$setNote("skipped",
-            .("Group comparison tests need at least two groups, each with at least one evaluable patient."))
+          self$results$groupComparisonTest$setNote("skipped", too_few_groups)
+          for (k in 1:2) private$.blankTestRow(k, too_few_groups)
         }
       }
 

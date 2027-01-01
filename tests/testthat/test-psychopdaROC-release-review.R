@@ -1007,7 +1007,7 @@ test_that("no usable cut-point although some separate: the note names the method
     # J = 0.5 at the best cut-points of ps_d1(); a tolerance of 0.55 counts calling everyone negative (+Inf) as tied
     rt <- run_ps(data = ps_d1(), dependentVars = "marker", classVar = "status", positiveClass = "Malignant", negativeClass = "Benign",
                  tol_metric = 0.55)$resultsTable$get(key = "marker")
-    expect_equal(rt$rowCount, 0)
+    expect_no_values(rt)
     n <- tnote(rt, "no_usable_cutpoint")
     expect_match(n, "so every patient would be classified negative, although some cutoffs do separate the groups better than chance", fixed = TRUE)
     expect_match(n, "If a cutoff is needed, lower Metric Tolerance or choose another Cutoff Method or Optimization Metric.", fixed = TRUE)

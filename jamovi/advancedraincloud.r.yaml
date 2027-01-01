@@ -57,14 +57,13 @@ items:
       type: Html
       visible: (length(y_var) == 0 || length(x_var) == 0)
 
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: analysis notes emit via native jmvcore::Notice instead of Html analysisNotes
     - name: plot
       title: Advanced Raincloud Plot
       type: Image
       width: 800
       height: 600
       renderFun: .plot
-      # library-audit 2026-09-16 jjstatsplot [LOW] DONE: data-driven render route; .plot() reads self$data instead of storing raw rows in image$state
+      # Data-driven render route; .plot() reads self$data instead of storing raw rows in image$state
       requiresData: true
 
     - name: summaryTable

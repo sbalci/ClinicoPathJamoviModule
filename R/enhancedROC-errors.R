@@ -29,7 +29,7 @@ clinicopath_init <- function(function_name, context = "") {
     .clinicopath_errors$error_log <- list()
     .clinicopath_errors$warning_log <- list()
     
-    # library-audit 2026-09-16 meddecide [LOW] DONE: SET the stack, do not append to it.
+    # SET the stack, do not append to it.
     # This runs on every panel open, clinicopath_cleanup() -- the only thing that pops --
     # is never called anywhere, so the vector grew by one entry for the life of the engine
     # process. The readers (clinicopath_error_handler, generate_user_friendly_error) only

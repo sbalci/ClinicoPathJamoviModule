@@ -137,7 +137,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       .init = function() {
           if (!private$.validateInputs()$continue_analysis)
             .clearIncompleteHtml(self$results)
-          .initEventRecodeTable(self$results$eventRecodeTable, self$options)
+          .initEventRecodeTable(self$results$eventRecodeTable, self$options, self$data)
           # R6 field defaults are shallow-copied. An environment declared in
           # `private = list()` is therefore shared by every instance unless it
           # is replaced here. A shared cache retained cleaned data and survfit
@@ -167,9 +167,46 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               self$results$dataQualityTable$addRow(rowKey = key,
                 values = list(metric = unname(dq_labels[[key]])))
           }
+          private$.layoutTables()
       },
 
-      # library-audit 2026-09-16 meddecide [LOW] DONE (same class): dataQualityTable has a fixed
+      # The rows that follow from the options, laid out by .init() and again by .startResults(), so
+      # that no table grows under the reader. .run() fills them by key.
+      .layoutTables = function() {
+        if (!private$.validateInputs()$continue_analysis) return(invisible(NULL))
+        # .run() reports what .resolveCutpoints() has to say about the entries; here it is silent.
+        said <- list(private$.warningMessages, private$.infoMessages)
+        on.exit({
+          private$.warningMessages <- said[[1]]
+          private$.infoMessages <- said[[2]]
+        })
+        .layoutRows(self$results$medianTable, 1L, list(list()))
+        cutp <- private$.resolveCutpoints(self$options$cutp)
+        if (length(cutp) <= 200L)
+          .layoutRows(self$results$survTable, seq_along(cutp), lapply(cutp, function(t) list(time = t)))
+        if (isTRUE(self$options$cif_all_causes) && .competingDeclared(self$options, self$data))
+          .layoutObservedCif(self$results$cifTable, "Overall", cutp)
+        if (isTRUE(self$options$person_time)) {
+          cuts <- private$.resolveCutpoints(self$options$time_intervals, allow_zero = FALSE)
+          labels <- c(private$.overallIntervalLabel(isTRUE(self$options$uselandmark && self$options$landmark > 0)),
+                      private$.intervalLabels(cuts))
+          if (length(labels) <= 200L)
+            .layoutRows(self$results$personTimeTable, seq_along(labels),
+                        lapply(labels, function(x) list(interval = x)))
+        }
+        invisible(NULL)
+      },
+
+      .overallIntervalLabel = function(landmark)
+        if (landmark) .("Overall (from landmark)") else .("Overall (0-max)"),
+
+      # "0-12", "12-36", "36+" for the boundaries 12 and 36.
+      .intervalLabels = function(cuts) {
+        text <- vapply(c(0, cuts), base::format, character(1), trim = TRUE)
+        c(paste0(utils::head(text, -1L), "-", text[-1L]), paste0(utils::tail(text, 1L), "+"))
+      },
+
+      # dataQualityTable has a fixed
       # row set, so .init() scaffolds the rows and .run() fills them with setRow()
       .dataQualityLabels = function() {
         c(n_total = .("Sample Size"),
@@ -217,8 +254,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         private$.infoMessages <- character(0)
       },
 
-      # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): results are emptied here only,
-      #   after the last input check, so a refused run keeps the earlier tables and plots.
+      # Results are emptied here only, after the last input check, so a refused run keeps the earlier tables and
+      # plots.
       .startResults = function() {
         # Tables, Html contents, notes and image states can all outlive a call
         # to .run(). `clearWith` remains the normal jamovi invalidation layer,
@@ -232,6 +269,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                      "baselineHazardTable")) {
           try(.deleteTableRows(self$results[[nm]]), silent = TRUE)
         }
+        private$.layoutTables()
         # dataQualityTable keeps the metric rows scaffolded in .init(); only
         # their contents are reset (the median row's label varies per run).
         if (isTRUE(self$options$advancedDiagnostics)) {
@@ -583,6 +621,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .('Requested time point(s) %s are beyond the longest follow-up in the data (%s %s) and were omitted: the longest observation is censored, so subjects were still event-free when observation stopped and the estimate is undefined past that point.'),
           paste(utimes[beyond], collapse = ", "),
           base::format(round(max_followup, 1)), .timeUnitWord(self$options$timetypeoutput)))
+        .blankOpenRows(self$results$survTable, "surv", .("Beyond the observed follow-up."),
+                       intersect(which(beyond), unlist(self$results$survTable$rowKeys)))
         utimes[!beyond]
       },
 
@@ -1635,9 +1675,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       # Rows for the renderers ----
       ,
       .setPlotStates = function(plotData) {
-        # library-audit 2026-11-20 jsurvival [LOW] DONE: the rows go to the images that are switched
-        #   on, and to one of the two survival curves - the one .run() makes visible from the
-        #   recode. .startResults() has already emptied every image state.
+        # The rows go to the images that are switched on, and to one of the two survival curves - the one .run()
+        # makes visible from the recode. .startResults() has already emptied every image state.
         cif_shown <- isTRUE(plotData$has_competing)
         shown <- c(plot = isTRUE(self$options$sc) && !cif_shown,
                    plot_cif = isTRUE(self$options$sc) && cif_shown,
@@ -1921,6 +1960,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .finishSingleArmRun = function(data_quality) {
+        # A step that stopped early left its rows open; the message says why.
+        no_result <- .("Not calculated. The messages above the tables give the reason.")
+        .blankOpenRows(self$results$medianTable, "median", no_result)
+        .blankOpenRows(self$results$survTable, "surv", no_result)
+        .blankOpenRows(self$results$cifTable, "estimate", no_result)
+        .blankOpenRows(self$results$personTimeTable, "rate", no_result)
         analysis_type <- if(private$.isCompetingRisk()) .('Competing risk') else .('Standard')
         method_used <- if(private$.isCompetingRisk())
           .('cumulative-incidence (Aalen-Johansen/cmprsk)') else 'Kaplan-Meier'
@@ -2020,7 +2065,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # NOTHING occurred at all. Both used to end here with an error notice
           # and an early return, which left this section empty AND the median
           # table unpopulated -- and .generateClinicalSummary() returns as soon
-          # as medianTable$rowCount is 0, so the copy-ready clinical summary came
+          # as the median table is empty, so the copy-ready clinical summary came
           # out blank as well, while the cumulative-incidence table below
           # correctly reported 0. A cohort with no event of interest is a
           # reportable result, not a failure.
@@ -2250,7 +2295,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         else
           .("Not reached or not estimable within the observed follow-up.")
         for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-          medianTable$addRow(rowKey = i, values = c(data_frame[i,]))
+          .fillRow(medianTable, i, c(data_frame[i,]))
           .footnoteMissingCells(medianTable, i, c(data_frame[i,]), na_note)
         }
 
@@ -2394,8 +2439,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       }
 
       ,
-      # library-audit 2026-11-20 jsurvival [LOW] DONE: each paragraph, heading and cell below is one
-      #   .() string, and a sentence built around a value is one .pasteT() template (guide section 9)
+      # Each paragraph, heading and cell below is one .() string, and a sentence built around a value is one
+      # .pasteT() template
       .medianSurvivalExplanation = function() {
             paste0(
                 '<div class="explanation-box" style="background-color: rgba(33, 152, 255, 0.07); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;"><h3 style="color: inherit; margin-top: 0;">',
@@ -2523,7 +2568,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (private$.isCompetingRisk()) {
           raw_cutp <- private$.resolveCutpoints(self$options$cutp)
           if (isTRUE(self$options$cif_all_causes)) {
-            try(.deleteTableRows(self$results$cifTable), silent = TRUE)
             .populateObservedCif(self$results$cifTable, mydata[[mytime]],
                                 mydata[[myoutcome]],
                                 raw_cutp,
@@ -2660,7 +2704,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # std.err stays in km_fit_df for the narrative; it is not a column of
           # the table and Table$setRow would drop it silently.
           for (i in seq_along(km_fit_df[, 1, drop = TRUE])) {
-            survTable$addRow(rowKey = i, values = c(km_fit_df[i, names(km_fit_df) != "std.err"]))
+            .fillRow(survTable, i, c(km_fit_df[i, names(km_fit_df) != "std.err"]))
             .footnoteMissingCells(survTable, i, c(km_fit_df[i, names(km_fit_df) != "std.err"]),
                                   .("Not estimable at this time point; see the table note."))
           }
@@ -2791,7 +2835,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
         data_frame <- km_fit_df[, names(km_fit_df) != "std.err", drop = FALSE]
         for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-          survTable$addRow(rowKey = i, values = c(data_frame[i,]))
+          .fillRow(survTable, i, c(data_frame[i,]))
           .footnoteMissingCells(survTable, i, c(data_frame[i,]),
                                 .("Not estimable at this time point; see the table note."))
         }
@@ -3036,8 +3080,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .("Garwood Poisson 95% CI, conditional on a Poisson count model and the observed person-time. Rows with 0 events give a one-sided 97.5% upper bound; intervals with very little accrued person-time yield correspondingly wide bounds. The interval does not address informative censoring, competing-risk absolute incidence, time-varying rates within an interval, or between-patient heterogeneity."))
 
         # Add to personTimeTable - first the overall row
-        person_table$addRow(rowKey=1, values=list(
-          interval=if (is.null(private$.landmarkInfo)) .("Overall (0-max)") else .("Overall (from landmark)"),
+        .fillRow(person_table, 1L, list(
+          interval=private$.overallIntervalLabel(!is.null(private$.landmarkInfo)),
           events=total_events,
           person_time=.roundFollowupTime(total_time, 2),
           # Unrounded: round(x, 2) printed a real rate per person-day as 0 (0 to 0).
@@ -3152,12 +3196,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               }
 
               # Add to personTimeTable
-              interval_label <- if (i == length(breaks) - 1L)
-                paste0(base::format(start_time, trim = TRUE), "+") else
-                paste0(base::format(start_time, trim = TRUE), "-",
-                       base::format(end_time, trim = TRUE))
-              person_table$addRow(rowKey=i+1, values=list(
-                interval=interval_label,
+              .fillRow(person_table, i + 1L, list(
+                interval=private$.intervalLabels(time_intervals)[i],
                 events=events_in_interval,
                 person_time=.roundFollowupTime(person_time_in_interval, 2),
                 rate=interval_rate,
@@ -3167,6 +3207,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
           }
         }
+
+        .blankOpenRows(person_table, "rate",
+                       .("Not calculated: the observed follow-up does not cover this interval."))
 
         # Calculate additional statistics
         mean_follow_up <- .roundFollowupTime(total_time / nrow(mydata), 2)
@@ -3387,6 +3430,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         self$results$baselineHazardTable$setNote(
           "method",
           .("Each row is a piecewise occurrence/exposure rate for (previous endpoint, Time], with the first interval including time zero. Equal-width intervals span the observed follow-up; their number is limited to about one interval per 10 total events (maximum 10) to reduce sparsity. Person-time is calculated exactly from individual follow-up. Limits are Garwood Poisson 95% intervals conditional on the observed exposure. These are interval rates, not pointwise instantaneous hazards or Cox-model coefficients."))
+        # rows-in-run: baselineHazardTable the number of intervals follows from the number of events
         for (i in seq_len(nrow(hz))) {
           self$results$baselineHazardTable$addRow(rowKey = i, values = list(
             time = round(hz$end[i], 2),
@@ -4499,13 +4543,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
       # Clinical Summary Generation ----
       .generateClinicalSummary = function(results) {
-        if (self$results$medianTable$rowCount == 0) {
-          return()  # Exit if median table hasn't been populated yet
-        }
+        # The row is laid out before the run: it counts once it holds a value.
+        records <- if (self$results$medianTable$rowCount > 0)
+          self$results$medianTable$getCell(rowNo = 1, col = "records")$value
+        if (!length(records) || is.na(records) || identical(records, "")) return()
 
         # Extract key survival metrics directly from the median table data
         tryCatch({
-          # Get data from the median table - we know this has been populated since rowCount > 0
+          # Get data from the median table - it holds a value (checked above)
           # The table structure is: records, events, rmean, se_rmean, median, x0_95lcl, x0_95ucl
 
           # Access the first (and only) row of data directly from the table

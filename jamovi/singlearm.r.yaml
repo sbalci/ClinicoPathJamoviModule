@@ -88,7 +88,7 @@ items:
           visible: (show_followup_support)
 
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: recode counts are a Table (rows from .init());
+    # Recode counts are a Table (rows from .init());
     # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
     - name: eventRecodeTable
       title: 'Outcome Recode'

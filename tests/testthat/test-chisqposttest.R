@@ -312,7 +312,7 @@ test_that("chisqposttest with different data types", {
     results_2x2 <- ClinicoPath::chisqposttest(
         data = test_data, rows = "var3", cols = "var4", posthoc = "bonferroni"
     )
-    testthat::expect_equal(results_2x2$contingencyTable$asDF$observed, rep(25, 4))
+    testthat::expect_equal(as.vector(chisq_wide(results_2x2$contingencyTable, "observed")), rep(25, 4))
     testthat::expect_equal(results_2x2$chisqTable$asDF$value[1], 0)
 
     # Test 3x3 table

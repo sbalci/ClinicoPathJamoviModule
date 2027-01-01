@@ -228,7 +228,7 @@ test_that("notices survive every early return in .run()", {
     res <- run_dcomb_error(d, goldPositive = "NotALevel")
     expect_match(notices_of(res), "Missing Level")
     expect_match(notices_of(res), "NotALevel")
-    expect_equal(res$combinationTable$rowCount, 0L)
+    expect_no_values(res$combinationTable)
 
     d2 <- dcomb_fixture(); d2$gold <- NA
     res2 <- run_dcomb_error(d2)
@@ -246,7 +246,7 @@ test_that("invalid positive levels stop before individual statistics are populat
 
     expect_match(notices_of(res), "Missing Level")
     expect_match(notices_of(res), "NotALevel")
-    expect_equal(res$combinationTable$rowCount, 0L)
+    expect_no_values(res$combinationTable)
     expect_true(all(is.na(res$individualTest2$test2Stats$asDF$estimate)))
 })
 
@@ -273,7 +273,7 @@ test_that("fewer than four joint complete cases stop the analysis", {
 
     expect_match(notices_of(res), "Insufficient Complete Cases")
     expect_match(notices_of(res), "only 3 of 6 cases remain")
-    expect_equal(res$combinationTable$rowCount, 0L)
+    expect_no_values(res$combinationTable)
     expect_true(all(is.na(res$individualTest1$test1Stats$asDF$estimate)))
 })
 

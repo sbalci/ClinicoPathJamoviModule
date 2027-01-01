@@ -286,10 +286,25 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             )
         },
 
-        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows for exclusion_summary in .init() (guide Section 6, Section 26)
         .init = function() {
             rows <- private$.exclusionRows()
             .layoutRows(self$results$exclusion_summary, names(rows), rows)
+            private$.layoutMethodComparison()
+        },
+
+        # One row per method the category combines, in the order of the flag columns. A single
+        # variable leaves out the multivariate methods.
+        .layoutMethodComparison = function() {
+            n_vars <- length(unique(self$options$vars))
+            methods <- if (n_vars > 0L) switch(self$options$method_category,
+                composite = c("zscore_robust", "iqr", "mahalanobis"),
+                all = private$.allMethodSet()$methods)
+            if (n_vars == 1L) methods <- intersect(methods, c("zscore_robust", "iqr", "ci"))
+            all_columns <- private$.methodColumns()
+            order <- c("zscore_robust", "iqr", "ci", "mahalanobis", "mcd", "ics", "optics", "lof", "mahalanobis_robust")
+            columns <- names(all_columns)[match(intersect(order, methods), all_columns)]
+            .layoutRows(self$results$method_comparison, columns,
+                        lapply(columns, function(x) list(method = private$.methodTitle(x))))
         },
 
         # Rows of the exclusion summary. The rate expected by chance has one only when the method has such a rate.
@@ -741,8 +756,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checkMethods()
             cohort <- private$.screeningCohort()
             n_input <- cohort$n_input
@@ -793,7 +808,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 self$results$interpretation$setContent(interpretation_html)
             }
 
-            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE (outlierdetection site): the
+            # The
             # plot draws one point per analysed row from its composite score and original row index,
             # so state holds two compact numeric vectors only. The image reads no dataset: requiresData: false.
             proportion_outlier <- if (!is.null(outlier_results)) {
@@ -2270,8 +2285,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }
 
             # Create the summary HTML
-            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: one whole sentence per case; the
-            #   caveat is its own sentence, joined in code
+            # One whole sentence per case; the caveat is its own sentence, joined in code
             found_text <- if (subsampled) {
                 .pasteT(if (n_vars == 1L && n_outliers == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else if (n_vars == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}.") else if (n_outliers == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variables, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variables, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}."), nTotal = n_total, originalN = original_n, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
             } else {
@@ -2343,7 +2357,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             return(paste0(summary_html, report_html))
         },
 
-        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for flagged observations instead of HTML <table> (guide Section 26)
         .populateOutlierTable = function(outlier_results, data, original_n = NULL, seed_text = NULL) {
             tbl <- self$results$outlier_table
             .deleteTableRows(tbl)
@@ -2514,6 +2527,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                             vals[[ck]] <- .descriptivesCellText(v)
                         }
                     }
+                    # rows-in-run: outlier_table the flagged observations are the result
                     tbl$addRow(rowKey = as.character(ri), values = vals)
                 }
 
@@ -2544,10 +2558,10 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             invisible(NULL)
         },
 
-        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for Method Comparison instead of HTML <table> (guide Section 26)
         .populateMethodComparison = function(outlier_results, seed_text = NULL) {
             tbl <- self$results$method_comparison
             .deleteTableRows(tbl)
+            private$.layoutMethodComparison()
             for (k in names(tbl$notes)) tbl$setNote(k, NULL)
 
             if (!(self$options$method_category %in% c("composite", "all"))) {
@@ -2566,7 +2580,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         vals <- detailed_data[[col]]
                         if (all(is.na(vals))) {
                             failed_cols <- c(failed_cols, col)
-                            tbl$addRow(rowKey = col, values = list(
+                            .fillRow(tbl, col, list(
                                 method = private$.methodTitle(col),
                                 outliers = "",
                                 pct_flagged = ""
@@ -2574,13 +2588,17 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         } else {
                             n_flagged <- as.integer(sum(as.logical(vals), na.rm = TRUE))
                             prop <- if (n_total > 0L) n_flagged / n_total else ""
-                            tbl$addRow(rowKey = col, values = list(
+                            .fillRow(tbl, col, list(
                                 method = private$.methodTitle(col),
                                 outliers = n_flagged,
                                 pct_flagged = prop
                             ))
                         }
                     }
+
+                    for (col in setdiff(unlist(tbl$rowKeys), valid_cols))
+                        .blankRow(tbl, col, list(method = private$.methodTitle(col)), "method",
+                                  .("This method was left out of the run; a notice above the results says why."))
 
                     active_cols <- setdiff(valid_cols, failed_cols)
                     if (length(failed_cols) > 0L) {
@@ -2604,9 +2622,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             invisible(NULL)
         },
 
-        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for Exclusion Summary + prose recommendations without HTML <table> (guide Section 26)
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the counts, rates and benchmark are
-        #   rows of the native Table, and the sampling note is its footnote; this Html is prose only.
+        # The counts, rates and benchmark are rows of the native Table, and the sampling note is its footnote;
+        # this Html is prose only.
         .populateExclusionSummary = function(outlier_results, data, original_n = NULL, seed_text = NULL) {
             proportion_outlier <- private$.compute_outlier_proportion(outlier_results)
             threshold <- self$options$composite_threshold

@@ -7,6 +7,7 @@ items:
   - name: todo
     title: "Instructions"
     type: Html
+    visible: (length(vars) == 0)
     clearWith:
       - vars
       - excl
@@ -16,17 +17,19 @@ items:
   - name: assumptions
     title: "Data Quality"
     type: Html
-    visible: (vars)
+    visible: (length(vars) > 0 && showDataQuality)
     clearWith:
       - vars
       - excl
       - sty
       - nonnormal
-    # Surface case-loss and missingness guidance before tables and report text.
+      - showDataQuality
+    # General advice. Whatever changes how the table must be read is a notice, with or without this panel.
 
-  - name: tablestyle1
+  - name: standardTable
     title: "Table One (Standard medical format)"
-    type: Preformatted
+    type: Table
+    rows: 0
     clearWith:
       - vars
       - excl
@@ -34,25 +37,118 @@ items:
       - nonnormal
     visible: (length(vars) > 0 && sty:t1)
     refs: tableone
+    columns:
+      - name: variable
+        title: "Variable"
+        type: text
+        combineBelow: true
+      - name: level
+        title: ""
+        type: text
+      - name: overall
+        title: "Overall"
+        type: text
+      - name: missing
+        title: "N"
+        superTitle: "Missing"
+        type: integer
+      - name: missingPercent
+        title: "Percent"
+        superTitle: "Missing"
+        type: number
+        format: pc
 
-  - name: tablestyle2
+  - name: tablestyle1
+    title: "Table One (Standard medical format, styled)"
+    type: Preformatted
+    clearWith:
+      - vars
+      - excl
+      - sty
+      - nonnormal
+    visible: (length(vars) > 0 && sty:t1 && styledTable)
+    refs: tableone
+
+  - name: publicationTable
     title: "Summary Table (Publication-ready)"
-    type: Html
+    type: Table
+    rows: 0
     clearWith:
       - vars
       - excl
       - sty
     visible: (length(vars) > 0 && sty:t2)
     refs: gtsummary
+    columns:
+      - name: variable
+        title: "Variable"
+        type: text
+        combineBelow: true
+      - name: level
+        title: ""
+        type: text
+      - name: overall
+        title: "Overall"
+        type: text
+      - name: missing
+        title: "N"
+        superTitle: "Missing"
+        type: integer
+      - name: missingPercent
+        title: "Percent"
+        superTitle: "Missing"
+        type: number
+        format: pc
 
-  - name: tablestyle3
-    title: "Descriptive Table (Comprehensive)"
+  - name: tablestyle2
+    title: "Summary Table (Publication-ready, styled)"
     type: Html
     clearWith:
       - vars
       - excl
       - sty
+    visible: (length(vars) > 0 && sty:t2 && styledTable)
+    refs: gtsummary
+
+  - name: comprehensiveTable
+    title: "Descriptive Table (Comprehensive)"
+    type: Table
+    rows: 0
+    clearWith:
+      - vars
+      - excl
+      - sty
     visible: (length(vars) > 0 && sty:t3)
+    refs: arsenal
+    columns:
+      - name: variable
+        title: "Variable"
+        type: text
+        combineBelow: true
+      - name: level
+        title: ""
+        type: text
+      - name: overall
+        title: "Overall"
+        type: text
+      - name: missing
+        title: "N"
+        superTitle: "Missing"
+        type: integer
+      - name: missingPercent
+        title: "Percent"
+        superTitle: "Missing"
+        type: number
+        format: pc
+
+  - name: tablestyle3
+    title: "Descriptive Table (Comprehensive, styled)"
+    type: Html
+    clearWith:
+      - vars
+      - excl
+      - sty
+    visible: (length(vars) > 0 && sty:t3 && styledTable)
     refs: arsenal
 
   - name: frequencyTable
@@ -85,7 +181,16 @@ items:
         type: number
         format: pc
 
-
+  # The styled items stay available behind `styledTable`; the table above each holds the same values.
+  - name: tablestyle4
+    title: "Frequency Tables (styled)"
+    type: Html
+    clearWith:
+      - vars
+      - excl
+      - sty
+    visible: (length(vars) > 0 && sty:t4 && styledTable)
+    refs: janitor
 
   - name: reportSentence
     title: "Copy to Manuscript"

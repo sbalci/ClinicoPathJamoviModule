@@ -93,7 +93,14 @@ decisionClass <- if (requireNamespace("jmvcore"))
             .clearComparatorOutputs = function() {
                 for (nm in c("comparatorCounts", "comparatorMetrics", "comparatorPopulation", "comparatorCases"))
                     .deleteTableRows(self$results[[nm]])
+                private$.layoutComparator()
                 self$results$comparatorReport$setContent("")
+            },
+
+            # The comparator tables have one test, so their rows are known once it is selected.
+            .layoutComparator = function() {
+                if (.diagReferenceMode(self$options$referenceType)$comparator && length(self$options$newtest) > 0)
+                    .diagLayoutComparator(self$results, self$options$newtest, private$.diagText())
             },
 
             # A choice is still missing: a previous run's numbers must not sit beside the notice.
@@ -292,6 +299,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                                 total = sprintf("%d", length(discordant)))
                         )
                     }
+                    # rows-in-run: comparatorCases one row per discordant case, found by comparing the two calls
                     for (i in utils::head(discordant, self$options$maxCasesShow)) {
                         self$results$comparatorCases$addRow(rowKey = i, values = list(
                             row = mydata$original_row_index[match(i, idx)],
@@ -503,7 +511,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 exp(log(est) + c(-1, 1) * z * se)
             },
 
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): rawContingency has a fixed row set, so .init()
+            # rawContingency has a fixed row set, so .init()
             # scaffolds the rows and .run() fills them with setRow()
             # One row for the positive test level, one for the (single or pooled) negative test level and
             # a Total row. The labels are level names: the positive level and an explicit negative level
@@ -517,7 +525,40 @@ decisionClass <- if (requireNamespace("jmvcore"))
                   total = .("Total"))
             },
 
+            # The four test x reference combinations of the analyzed levels, in alphabetical order, with
+            # their counts when the analyzed rows are given.
+            .rawCountRows = function(test_levels, gold_levels, test = character(0), gold = character(0)) {
+                rows <- expand.grid(gold = sort(gold_levels, method = "radix"),
+                                    test = sort(test_levels, method = "radix"), stringsAsFactors = FALSE)
+                lapply(seq_len(nrow(rows)), function(i) list(
+                    test_level = private$.richText(rows$test[i]), gold_level = private$.richText(rows$gold[i]),
+                    count = if (length(test)) sum(test == rows$test[i] & gold == rows$gold[i]) else ""))
+            },
+
+            # The two analyzed levels of a variable before the run: the selected ones, or the only other
+            # level of a two-level factor. NULL when only the data can tell.
+            .knownLevels = function(variable, positive, negative) {
+                if (length(variable) == 0 || private$.levelUnset(positive)) return(NULL)
+                if (!private$.levelUnset(negative)) return(c(positive, negative))
+                known <- levels(self$data[[variable]])
+                if (length(known) == 2L && positive %in% known) known
+            },
+
             .init = function() {
+                private$.fillReferenceDefinition()
+                .dvProvenance(self$results$validationContext, self$options, private$.dvText())
+                private$.layoutComparator()
+                if (isTRUE(self$results$rawCounts$visible)) {
+                    test_levels <- private$.knownLevels(self$options$newtest, self$options$testPositive,
+                                                        self$options$testNegative)
+                    gold_levels <- private$.knownLevels(self$options$gold, self$options$goldPositive,
+                                                        self$options$goldNegative)
+                    if (!is.null(test_levels) && !is.null(gold_levels)) {
+                        rows <- private$.rawCountRows(test_levels, gold_levels)
+                        .layoutRows(self$results$rawCounts, paste0("row_", seq_along(rows)), rows)
+                    }
+                }
+
                 labels <- private$.epirStatLabels()
                 for (key in private$.epirRatioStats())
                     self$results$epirTable_ratio$addRow(rowKey = key,
@@ -1913,7 +1954,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
             ,
             .run = function() {
-                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
+                # One method per step
                 # Reset accumulated notices at the start of every run cycle.
                 # The R6 instance is reused across runs, so the `.noticeList = list()`
                 # field default (evaluated once at instantiation) is not enough: without
@@ -1957,7 +1998,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                 # A refusal leaves the previous results alone: jamovi greys them under the message.
                 # Only the saved column is blanked first, because the data sheet is never greyed.
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+                # Validate first, clear after
                 if (!private$.validateCategoricalInputs())
                     private$.refuse()
 
@@ -2057,11 +2098,6 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         private$.analyzeMissingData(original_data, mydata))
 
                     results1 <- table(mydata[[test_col]], mydata[[gold_col]])
-
-                    # Level-combination counts for the rawCounts table
-                    combination_counts <- mydata %>%
-                        dplyr::count(.data[[test_col]], .data[[gold_col]]) %>%
-                        dplyr::ungroup()
 
                     # Populate raw contingency jamovi table (using user's selected levels, not lexicographic order)
                     raw_contingency <- self$results$rawContingency
@@ -2188,8 +2224,6 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                     # Populate raw combination count jamovi table
                     raw_counts_table <- self$results$rawCounts
-                    # Clear existing rows - jamovi tables use deleteRows(), not clear()
-                    try(.deleteTableRows(raw_counts_table), silent = TRUE)
 
                     if (!is.null(raw_counts_table$getColumn("test_level"))) {
                         raw_counts_table$getColumn("test_level")$setTitle(private$.richText(testVariable))
@@ -2200,35 +2234,17 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         raw_counts_table$getColumn("gold_level")$setSuperTitle("")
                     }
 
-                    combo_for_table <- combination_counts %>%
-                        dplyr::mutate(
-                            test_level = as.character(.data[[test_col]]),
-                            gold_level = as.character(.data[[gold_col]]),
-                            count = as.integer(.data$n)
-                        ) %>%
-                        dplyr::select(test_level, gold_level, count) %>%
-                        dplyr::arrange(test_level, gold_level)
-
-                    if (nrow(combo_for_table) > 0) {
-                        # addRow is O(n^2) in jmvcore; a high-cardinality pair can produce
-                        # thousands of combinations and lock the UI. Cap and disclose.
-                        combo_cap <- min(nrow(combo_for_table), 200L)
-                        if (nrow(combo_for_table) > combo_cap)
-                            raw_counts_table$setNote("truncated", .fmt(
-                                .("Showing the first {shown} of {total} level combinations."),
-                                shown = sprintf("%d", combo_cap), total = sprintf("%d", nrow(combo_for_table))))
-                        for (i in seq_len(combo_cap)) {
-                            private$.checkpoint(flush = FALSE)
-                            raw_counts_table$addRow(
-                                rowKey = paste0("row_", i),
-                                values = list(
-                                    test_level = private$.richText(combo_for_table$test_level[i]),
-                                    gold_level = private$.richText(combo_for_table$gold_level[i]),
-                                    count = combo_for_table$count[i]
-                                )
-                            )
-                        }
-                    }
+                    # Exactly two levels of each variable are analyzed, so there are always four
+                    # combinations; one that no case has shows 0.
+                    # rows-in-run: rawCounts laid in .init() too, unless only the data tell which second level is used
+                    rows <- private$.rawCountRows(
+                        c(self$options$testPositive, test_negative_label),
+                        c(self$options$goldPositive, gold_negative_label),
+                        as.character(mydata[[test_col]]), as.character(mydata[[gold_col]]))
+                    keys <- paste0("row_", seq_along(rows))
+                    .layoutRows(raw_counts_table, keys, rows)
+                    for (i in seq_along(rows))
+                        raw_counts_table$setRow(rowKey = keys[i], values = rows[[i]])
                 }
 
                 list(gold_negative_label = gold_negative_label, test_negative_label =
@@ -3332,6 +3348,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                     max_show <- min(self$options$maxCasesShow, nrow(fp_cases))
 
+                    # rows-in-run: falsePositiveTable one row per false positive case found
                     for (i in seq_len(max_show)) {
                         # flush = FALSE: the default re-serialises the whole results tree
                         # on every row (up to 500 per table) only to poll for a restart.
@@ -3362,6 +3379,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
 
                     max_show <- min(self$options$maxCasesShow, nrow(fn_cases))
 
+                    # rows-in-run: falseNegativeTable one row per false negative case found
                     for (i in seq_len(max_show)) {
                         private$.checkpoint(flush = FALSE)
                         fn_table$addRow(rowKey = i, values = list(

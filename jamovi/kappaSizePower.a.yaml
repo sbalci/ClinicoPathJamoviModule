@@ -152,4 +152,16 @@ options:
           R: >
             If TRUE, shows the kappaSize package's own printed result and summary.
 
+    - name: showExplanations
+      title: Explanations
+      type: Bool
+      default: false
+      description:
+          ui: >
+            Adds the methodology (models, how the sample size is computed, analysis advice) and
+            the step-by-step Study Explanation. The sample size and the warnings are always
+            shown.
+          R: >
+            If TRUE, shows the Methodology and Study Explanation panels.
+
 ...

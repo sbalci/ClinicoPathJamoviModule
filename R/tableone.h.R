@@ -12,7 +12,9 @@ tableoneOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             showSummary = FALSE,
             showAbout = FALSE,
             showReportSentence = FALSE,
-            nonnormal = FALSE, ...) {
+            nonnormal = FALSE,
+            showDataQuality = FALSE,
+            styledTable = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -53,6 +55,14 @@ tableoneOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "nonnormal",
                 nonnormal,
                 default=FALSE)
+            private$..showDataQuality <- jmvcore::OptionBool$new(
+                "showDataQuality",
+                showDataQuality,
+                default=FALSE)
+            private$..styledTable <- jmvcore::OptionBool$new(
+                "styledTable",
+                styledTable,
+                default=FALSE)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..sty)
@@ -61,6 +71,8 @@ tableoneOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..showAbout)
             self$.addOption(private$..showReportSentence)
             self$.addOption(private$..nonnormal)
+            self$.addOption(private$..showDataQuality)
+            self$.addOption(private$..styledTable)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -69,7 +81,9 @@ tableoneOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         showSummary = function() private$..showSummary$value,
         showAbout = function() private$..showAbout$value,
         showReportSentence = function() private$..showReportSentence$value,
-        nonnormal = function() private$..nonnormal$value),
+        nonnormal = function() private$..nonnormal$value,
+        showDataQuality = function() private$..showDataQuality$value,
+        styledTable = function() private$..styledTable$value),
     private = list(
         ..vars = NA,
         ..sty = NA,
@@ -77,7 +91,9 @@ tableoneOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..showSummary = NA,
         ..showAbout = NA,
         ..showReportSentence = NA,
-        ..nonnormal = NA)
+        ..nonnormal = NA,
+        ..showDataQuality = NA,
+        ..styledTable = NA)
 )
 
 tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -86,10 +102,14 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         todo = function() private$.items[["todo"]],
         assumptions = function() private$.items[["assumptions"]],
+        standardTable = function() private$.items[["standardTable"]],
         tablestyle1 = function() private$.items[["tablestyle1"]],
+        publicationTable = function() private$.items[["publicationTable"]],
         tablestyle2 = function() private$.items[["tablestyle2"]],
+        comprehensiveTable = function() private$.items[["comprehensiveTable"]],
         tablestyle3 = function() private$.items[["tablestyle3"]],
         frequencyTable = function() private$.items[["frequencyTable"]],
+        tablestyle4 = function() private$.items[["tablestyle4"]],
         reportSentence = function() private$.items[["reportSentence"]],
         summary = function() private$.items[["summary"]],
         about = function() private$.items[["about"]]),
@@ -112,6 +132,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo",
                 title="Instructions",
+                visible="(length(vars) == 0)",
                 clearWith=list(
                     "vars",
                     "excl",
@@ -120,42 +141,152 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="assumptions",
                 title="Data Quality",
-                visible="(vars)",
+                visible="(length(vars) > 0 && showDataQuality)",
                 clearWith=list(
                     "vars",
                     "excl",
                     "sty",
-                    "nonnormal")))
-            self$add(jmvcore::Preformatted$new(
+                    "nonnormal",
+                    "showDataQuality")))
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="tablestyle1",
+                name="standardTable",
                 title="Table One (Standard medical format)",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "excl",
                     "sty",
                     "nonnormal"),
                 visible="(length(vars) > 0 && sty:t1)",
-                refs="tableone"))
-            self$add(jmvcore::Html$new(
+                refs="tableone",
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="level", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="overall", 
+                        `title`="Overall", 
+                        `type`="text"),
+                    list(
+                        `name`="missing", 
+                        `title`="N", 
+                        `superTitle`="Missing", 
+                        `type`="integer"),
+                    list(
+                        `name`="missingPercent", 
+                        `title`="Percent", 
+                        `superTitle`="Missing", 
+                        `type`="number", 
+                        `format`="pc"))))
+            self$add(jmvcore::Preformatted$new(
                 options=options,
-                name="tablestyle2",
+                name="tablestyle1",
+                title="Table One (Standard medical format, styled)",
+                clearWith=list(
+                    "vars",
+                    "excl",
+                    "sty",
+                    "nonnormal"),
+                visible="(length(vars) > 0 && sty:t1 && styledTable)",
+                refs="tableone"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="publicationTable",
                 title="Summary Table (Publication-ready)",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "excl",
                     "sty"),
                 visible="(length(vars) > 0 && sty:t2)",
-                refs="gtsummary"))
+                refs="gtsummary",
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="level", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="overall", 
+                        `title`="Overall", 
+                        `type`="text"),
+                    list(
+                        `name`="missing", 
+                        `title`="N", 
+                        `superTitle`="Missing", 
+                        `type`="integer"),
+                    list(
+                        `name`="missingPercent", 
+                        `title`="Percent", 
+                        `superTitle`="Missing", 
+                        `type`="number", 
+                        `format`="pc"))))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="tablestyle3",
+                name="tablestyle2",
+                title="Summary Table (Publication-ready, styled)",
+                clearWith=list(
+                    "vars",
+                    "excl",
+                    "sty"),
+                visible="(length(vars) > 0 && sty:t2 && styledTable)",
+                refs="gtsummary"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="comprehensiveTable",
                 title="Descriptive Table (Comprehensive)",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "excl",
                     "sty"),
                 visible="(length(vars) > 0 && sty:t3)",
+                refs="arsenal",
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="level", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="overall", 
+                        `title`="Overall", 
+                        `type`="text"),
+                    list(
+                        `name`="missing", 
+                        `title`="N", 
+                        `superTitle`="Missing", 
+                        `type`="integer"),
+                    list(
+                        `name`="missingPercent", 
+                        `title`="Percent", 
+                        `superTitle`="Missing", 
+                        `type`="number", 
+                        `format`="pc"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="tablestyle3",
+                title="Descriptive Table (Comprehensive, styled)",
+                clearWith=list(
+                    "vars",
+                    "excl",
+                    "sty"),
+                visible="(length(vars) > 0 && sty:t3 && styledTable)",
                 refs="arsenal"))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -192,6 +323,16 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="Valid Percent", 
                         `type`="number", 
                         `format`="pc"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="tablestyle4",
+                title="Frequency Tables (styled)",
+                clearWith=list(
+                    "vars",
+                    "excl",
+                    "sty"),
+                visible="(length(vars) > 0 && sty:t4 && styledTable)",
+                refs="janitor"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentence",
@@ -246,10 +387,11 @@ tableoneBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Table One
 #'
 #' Generate an overall-cohort descriptive Table One for clinicopathological 
-#' research. Four output styles are available. This analysis does not stratify 
-#' by group or compute p-values, confidence intervals or standardized mean 
-#' differences. Each row is treated as one case; check for repeated records 
-#' before interpreting counts as patients.
+#' research. Four output styles are available. Each fills a table; Styled 
+#' table adds the journal-style version of the same table below it. This 
+#' analysis does not stratify by group or compute p-values, confidence 
+#' intervals or standardized mean differences. Each row is treated as one 
+#' case; check for repeated records before interpreting counts as patients.
 #' 
 #'
 #' @examples
@@ -285,18 +427,22 @@ tableoneBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and tabulation; literal text categories such as NA or Unknown remain
 #'   unchanged.
 #' @param sty Specify the descriptive table style using "t1", "t2", "t3", or
-#'   "t4". "t1" (Standard medical format; tableone) reports mean (SD), or median
-#'   (Q1, Q3) when nonnormal is TRUE, and categorical N (percent); only the
-#'   second level of binary factors is displayed. "t2" (Publication-ready
-#'   descriptives; gtsummary) reports median (Q1, Q3) for continuous variables
-#'   and may treat numeric variables with fewer than 10 distinct values as
-#'   categorical. "t3" (Comprehensive descriptive table; arsenal) reports mean
-#'   (SD) and range. "t4" (Simple frequency tables; janitor) tabulates factors,
-#'   characters and logicals with at most 20 recorded categories; numeric
-#'   measurements are skipped. Convert numeric category codes with factor()
-#'   before using "t4". Omitted variables do not enter listwise exclusion or
-#'   supplementary summaries. Dichotomous "t2" rows explicitly name the counted
-#'   level. "t4" does not display unused factor levels.
+#'   "t4". "t1" (Standard medical format) reports mean (SD), or median (Q1, Q3)
+#'   when nonnormal is TRUE, and categorical N (percent); only the second level
+#'   of binary factors is displayed. "t2" (Publication-ready descriptives)
+#'   reports median (Q1, Q3) for continuous variables and may treat numeric
+#'   variables with fewer than 10 distinct values as categorical. "t3"
+#'   (Comprehensive descriptive table) reports mean (SD) and range. "t4" (Simple
+#'   frequency tables) tabulates factors, characters and logicals with at most
+#'   20 recorded categories; numeric measurements are skipped. Convert numeric
+#'   category codes with factor() before using "t4". Omitted variables do not
+#'   enter listwise exclusion or supplementary summaries. Dichotomous "t2" rows
+#'   explicitly name the counted level. "t4" lists a factor level without
+#'   observations with a count of 0. The results are the tables standardTable
+#'   (t1), publicationTable (t2), comprehensiveTable (t3) and frequencyTable
+#'   (t4); "t1" to "t3" give the number and proportion of missing values of each
+#'   variable in columns of their own. The styled versions in tablestyle1 to
+#'   tablestyle4 are empty unless styledTable is TRUE.
 #' @param excl Exclude every case missing any variable included in the
 #'   selected table style (listwise deletion). All retained variables then use
 #'   the same complete-case denominator. All-missing and otherwise omitted
@@ -307,19 +453,32 @@ tableoneBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   it, and how to interpret results.
 #' @param showReportSentence Generate a copy-ready sentence summarizing the
 #'   table for manuscript reporting.
-#' @param nonnormal Applies only to the 'tableone' style. When TRUE,
-#'   continuous variables are summarized as median (Q1, Q3) instead of mean
-#'   (SD), which is the appropriate summary for right-skewed measurements such
-#'   as Ki-67 index, tumor size or marker concentrations. Categorical variables
-#'   are unaffected.
+#' @param nonnormal Applies only to the Standard medical format ("t1"). When
+#'   TRUE, continuous variables are summarized as median (Q1, Q3) instead of
+#'   mean (SD), which is the appropriate summary for right-skewed measurements
+#'   such as Ki-67 index, tumor size or marker concentrations. Categorical
+#'   variables are unaffected.
+#' @param showDataQuality Show the data quality panel (result
+#'   \code{assumptions}): the all-clear for sample size, missing data and case
+#'   loss, or advice on how variables are stored. Warnings that change how the
+#'   table must be read are notices and appear whether or not the panel is
+#'   shown.
+#' @param styledTable When TRUE, the journal-style version of the table is
+#'   added below it: printed text in tablestyle1 for "t1", HTML in tablestyle2
+#'   to tablestyle4 for "t2" to "t4". It holds the same values as the table
+#'   above it. When FALSE these results are empty and are not computed.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$standardTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle1} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$publicationTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$comprehensiveTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$frequencyTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
@@ -327,9 +486,9 @@ tableoneBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 #'
-#' \code{results$frequencyTable$asDF}
+#' \code{results$standardTable$asDF}
 #'
-#' \code{as.data.frame(results$frequencyTable)}
+#' \code{as.data.frame(results$standardTable)}
 #'
 #' @export
 tableone <- function(
@@ -340,7 +499,9 @@ tableone <- function(
     showSummary = FALSE,
     showAbout = FALSE,
     showReportSentence = FALSE,
-    nonnormal = FALSE) {
+    nonnormal = FALSE,
+    showDataQuality = FALSE,
+    styledTable = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("tableone requires jmvcore to be installed (restart may be required)")
@@ -359,7 +520,9 @@ tableone <- function(
         showSummary = showSummary,
         showAbout = showAbout,
         showReportSentence = showReportSentence,
-        nonnormal = nonnormal)
+        nonnormal = nonnormal,
+        showDataQuality = showDataQuality,
+        styledTable = styledTable)
 
     analysis <- tableoneClass$new(
         options = options,

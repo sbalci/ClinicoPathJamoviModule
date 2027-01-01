@@ -44,7 +44,7 @@ test_that("extra observed levels stop every mode until exclusion is explicitly s
     expect_error(blocked$run(), "ND \\(n=34\\)")
     # library-audit 2026-10-23 meddecide [MEDIUM] DONE: rows come from .init(); nothing is computed
     expect_true(all(is.na(blocked$results$comparisonTable$asDF$Sens)))
-    expect_equal(blocked$results$comparatorMetrics$rowCount, 0)
+    expect_no_values(blocked$results$comparatorMetrics)
     a <- dc_explicit_analysis(referenceType = mode, excludeIndeterminate = TRUE)
     expect_no_error(a$run())
     if (mode %in% c("consensus", "method")) {
@@ -139,7 +139,7 @@ test_that("paired comparison cannot reward abstention by turning it into a negat
   for (mode in c("consensus", "method")) {
     a <- dc_explicit_analysis(data, referenceType = mode, statComp = TRUE)
     expect_error(a$run(), "b:.*ND")
-    expect_equal(a$results$comparatorDifferences$rowCount, 0)
+    expect_no_values(a$results$comparatorDifferences)
     a <- dc_explicit_analysis(data, referenceType = mode, statComp = TRUE,
       excludeIndeterminate = TRUE)
     expect_no_error(a$run())

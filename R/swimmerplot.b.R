@@ -66,8 +66,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # comparison is skipped (with a note) rather than failing the run.
         .groupConflicts = 0L,
 
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
-        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
+        # Native jmvcore::Notice banners for every message (decision of 2026-12-30); the drawn HTML panel is
+        # gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
             private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
@@ -487,8 +487,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             ))
         },
         
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: time conversion and the exclusion
-        #   notice moved out of .validateAndProcessData().
+        # Time conversion and the exclusion notice moved out of .validateAndProcessData().
         # Parses or converts start_time/end_time and re-bases them for relative
         # display. Returns the data frame, or a list describing why it stopped.
         .convertTimes = function(patient_data) {
@@ -1030,47 +1029,19 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # a blank name skipped the slot even though a variable was chosen;
             # and two slots sharing a name collapsed into one table row, so two
             # different columns of 10 events read as one "Surgery" of 20.
-            n_slots <- 5
-            assigned <- vapply(seq_len(n_slots), function(i) {
-                !is.null(self$options[[paste0("milestone", i, "Date")]])
-            }, TRUE)
-            slot_names <- vapply(seq_len(n_slots), function(i) {
-                nm <- self$options[[paste0("milestone", i, "Name")]]
-                if (is.null(nm)) "" else trimws(as.character(nm))
-            }, "")
-            slot_vars <- vapply(seq_len(n_slots), function(i) {
-                v <- self$options[[paste0("milestone", i, "Date")]]
-                if (is.null(v)) "" else as.character(v)
-            }, "")
-
-            # A blank name - the default - falls back to the variable's own
-            # name. The defaults used to be clinical names (Surgery, Treatment
-            # Start, ...), so whatever column went into slot 1 was published
-            # as "Surgery".
-            blank <- assigned & !nzchar(slot_names)
-            slot_names[blank] <- slot_vars[blank]
-
-            # Colliding names and duplicate variables are checked only among
-            # active slots (<= maxMilestones).
+            slots <- private$.milestoneSlots()
+            labels <- slots$labels
+            dup <- slots$dup
+            dup_var <- slots$dup_var
+            ignored <- slots$ignored
             max_ms <- self$options$maxMilestones
-            active <- assigned & seq_len(n_slots) <= max_ms
-            ignored <- which(assigned & seq_len(n_slots) > max_ms)
-            labels <- slot_names
-            dup <- active & nzchar(slot_names) &
-                   slot_names %in% slot_names[active][duplicated(slot_names[active])]
-            labels[dup] <- paste0(slot_names[dup], " (", slot_vars[dup], ")")
-            # Guard against assigning the exact same column to multiple active slots.
-            dup_var <- active & nzchar(slot_vars) & duplicated(slot_vars)
-            if (any(dup_var)) {
-                dup_idx <- which(dup_var)
+            if (any(dup_var))
                 private$.addNotice(
                     "WARNING",
                     .("Duplicate milestone variable ignored"),
                     sprintf(
                         .("Milestone slot(s) %s use a variable already assigned to an earlier milestone slot and were skipped to avoid double-counting."),
-                        paste(dup_idx, collapse = ", ")))
-                labels[dup_var] <- paste0(slot_names[dup_var], " (slot ", dup_idx, ")")
-            }
+                        paste(which(dup_var), collapse = ", ")))
             if (length(ignored) > 0) {
                 private$.addNotice(
                     "INFO",
@@ -2550,7 +2521,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             }
         },
 
-        # library-audit 2026-09-16 meddecide [LOW] DONE (same class): advancedMetrics has a fixed row set, so .init()
+        # advancedMetrics has a fixed row set, so .init()
         # scaffolds the rows and .run() fills them with setRow()
         # Four follow-up rows whenever person-time analysis is on, plus ORR and DCR
         # when a response variable is analysed (left blank when the data cannot
@@ -2711,6 +2682,73 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             c(known[known %in% lab], sort(setdiff(lab, known)))
         },
 
+        # One label per milestone slot, from the options alone.
+        .milestoneSlots = function() {
+            n_slots <- 5
+            assigned <- vapply(seq_len(n_slots), function(i) {
+                !is.null(self$options[[paste0("milestone", i, "Date")]])
+            }, TRUE)
+            slot_names <- vapply(seq_len(n_slots), function(i) {
+                nm <- self$options[[paste0("milestone", i, "Name")]]
+                if (is.null(nm)) "" else trimws(as.character(nm))
+            }, "")
+            slot_vars <- vapply(seq_len(n_slots), function(i) {
+                v <- self$options[[paste0("milestone", i, "Date")]]
+                if (is.null(v)) "" else as.character(v)
+            }, "")
+
+            # A blank name - the default - falls back to the variable's own
+            # name. The defaults used to be clinical names (Surgery, Treatment
+            # Start, ...), so whatever column went into slot 1 was published
+            # as "Surgery".
+            blank <- assigned & !nzchar(slot_names)
+            slot_names[blank] <- slot_vars[blank]
+
+            # Colliding names and duplicate variables are checked only among
+            # active slots (<= maxMilestones).
+            max_ms <- self$options$maxMilestones
+            active <- assigned & seq_len(n_slots) <= max_ms
+            ignored <- which(assigned & seq_len(n_slots) > max_ms)
+            labels <- slot_names
+            dup <- active & nzchar(slot_names) &
+                   slot_names %in% slot_names[active][duplicated(slot_names[active])]
+            labels[dup] <- paste0(slot_names[dup], " (", slot_vars[dup], ")")
+            # Guard against assigning the exact same column to multiple active slots.
+            dup_var <- active & nzchar(slot_vars) & duplicated(slot_vars)
+            labels[dup_var] <- paste0(slot_names[dup_var], " (slot ", which(dup_var), ")")
+            list(labels = labels, dup = dup, dup_var = dup_var, ignored = ignored,
+                 shown = labels[active & !dup_var & nzchar(labels)])
+        },
+
+        # One row per response category, milestone slot, event type and group test. The options and the levels
+        # give them, so .init() lays them out and .run() fills them. A text variable has no levels before the
+        # data are read, so its rows appear with the run.
+        .layoutOptionRows = function() {
+            o <- self$options
+            if (is.null(o$patientID) || is.null(o$startTime) || is.null(o$endTime)) return()
+            lay <- function(table, keys, column, labels = .rocLabel(keys, note = FALSE)) if (length(keys) <= 200)
+                .layoutRows(self$results[[table]], keys, lapply(labels, function(x) stats::setNames(list(x), column)))
+            if (o$personTimeAnalysis) lay("personTimeTable", private$.responseCategories(), "response_type")
+            # Milestones and events are listed alphabetically, as group_by() sorts them.
+            lay("milestoneTable", sort(unique(private$.milestoneSlots()$shown), method = "radix"), "milestone_name")
+            if (o$showEventMarkers && !is.null(o$eventVar)) {
+                events <- levels(as.factor(self$data[[o$eventVar]]))
+                lay("eventMarkerTable", sort(events[nzchar(trimws(events))], method = "radix"), "event_type")
+            }
+            if (o$responseAnalysis && !is.null(o$groupVar) && !is.null(o$responseVar))
+                lay("groupComparisonTest", 1:2, "comparison", private$.testLabels())
+        },
+
+        .testLabels = function() c(.("Objective Response Rate (ORR)"), .("Disease Control Rate (DCR)")),
+
+        # The laid-out rows of `table` that this run did not fill: blank, with the reason.
+        .blankOtherRows = function(table, filled, column, note) {
+            for (k in setdiff(unlist(table$rowKeys), filled))
+                .blankRow(table, k, stats::setNames(list(.rocLabel(k, note = FALSE)), column), column, note)
+        },
+        .blankTestRow = function(k, note)
+            .blankRow(self$results$groupComparisonTest, k, list(comparison = private$.testLabels()[k]), "comparison", note),
+
         # Patients per category of .responseCategories(), 0 for one that is nobody's best response.
         .responseCategoryCounts = function(stats) {
             categories <- private$.responseCategories()
@@ -2720,8 +2758,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             stats::setNames(as.numeric(counts), categories)
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the metrics and one row (in the export two)
-        #   per response category follow from the options and the levels, so .init() lays them out and .run() fills them.
+        # The metrics and one row (in the export two) per response category follow from the options and the
+        # levels, so .init() lays them out and .run() fills them.
         # rows-in-run: summaryData the no-recorded-response pair (one row in summary): only the data show whether
         #   any patient lacks a response.
         .layoutSummaryRows = function() {
@@ -2741,7 +2779,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .resetSummaryTable = function() {
             .deleteTableRows(self$results$summary)
             .deleteTableRows(self$results$summaryData)
-            private$.clearTableNotes(self$results$summary, c("response_denominator"))
+            private$.clearTableNotes(self$results$summary, c("units", "response_denominator"))
             private$.layoutSummaryRows()
         },
 
@@ -2752,6 +2790,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # .run() after .init(), so that copy could never reach the user.)
 
             private$.layoutSummaryRows()
+            private$.layoutOptionRows()
 
             # Unlike the summary block above, this row set is NOT fixed:
             # .advancedMetricLabels() returns 0, 2, 4 or 6 keys depending on
@@ -2801,6 +2840,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
                           "groupComparisonTest", "timelineData"))
                 .deleteTableRows(self$results[[tbl]])
+            private$.layoutOptionRows()
             private$.clearTableNotes(self$results$personTimeTable, c("empty", "excluded", "density", "guarantee_time"))
             private$.clearTableNotes(self$results$milestoneTable, c("empty"))
             private$.clearTableNotes(self$results$eventMarkerTable, c("empty", "denominator"))
@@ -2913,9 +2953,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 list(self$options$patientID, self$options$startTime, self$options$endTime),
                 is.null, logical(1)))
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-            #   Guidance written beside an error goes to the setup panel only.
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey. Guidance written beside an error goes to the setup panel only.
             private$.checking <- TRUE
             if (n_required == 3L) validation_result <- private$.checkTimeline()
             private$.checking <- FALSE
@@ -3122,6 +3161,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
                               "groupComparisonTest", "timelineData"))
                     try(.deleteTableRows(self$results[[tbl]]), silent = TRUE)
+                try(private$.layoutOptionRows(), silent = TRUE)
                 try(self$results$interpretation$setContent('<div></div>'), silent = TRUE)
                 try(self$results$copyReadyReport$setContent('<div></div>'), silent = TRUE)
                 try(self$results$exportInfo$setContent('<div></div>'), silent = TRUE)
@@ -3220,9 +3260,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         
         # Person-time analysis table population
         .updatePersonTimeTable = function(patient_data, stats) {
-            # Clear FIRST: the early returns below used to precede deleteRows(),
-            # so a run whose data no longer supports the table kept stale rows.
-            .deleteTableRows(self$results$personTimeTable)
+            # (.clearRunResults() has just laid the rows out again, without values.)
             private$.clearTableNotes(self$results$personTimeTable, c("empty", "excluded", "density", "guarantee_time"))
 
             # This table is person-time BY BEST RESPONSE, so it needs both
@@ -3243,8 +3281,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             patient_summary <- patient_summary[!is.na(patient_summary$response), , drop = FALSE]
             n_excl_pt <- n_all_pt - nrow(patient_summary)
             if (nrow(patient_summary) == 0) {
-                self$results$personTimeTable$setNote("empty",
-                    .("No person-time by response to show: no patient in the analysis has a recorded response."))
+                msg <- .("No person-time by response to show: no patient in the analysis has a recorded response.")
+                self$results$personTimeTable$setNote("empty", msg)
+                private$.blankOtherRows(self$results$personTimeTable, character(0), "response_type", msg)
                 return()
             }
 
@@ -3269,7 +3308,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 )
 
             for (i in seq_len(nrow(person_time_data))) {
-                self$results$personTimeTable$addRow(rowKey = i, values = private$.tableValues(list(
+                .fillRow(self$results$personTimeTable, as.character(person_time_data$response[i]), values = private$.tableValues(list(
                     response_type = .rocLabel(as.character(person_time_data$response[i]), note = FALSE),
                     n_patients = person_time_data$n_patients[i],
                     total_time = private$.timeValue(person_time_data$total_time[i]),
@@ -3277,6 +3316,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     incidence_rate = round(person_time_data$followup_density[i], 3)
                 )))
             }
+            private$.blankOtherRows(self$results$personTimeTable, as.character(person_time_data$response), "response_type",
+                .("No patient in the analysis has this category as best response."))
             # The rows sum to less than Total Person-Time whenever a patient has no
             # recorded response, and nothing said so: a 6-patient fixture summed
             # to 50 against a reported 60. The summary table was given a
@@ -3307,8 +3348,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         
         # Milestone table population
         .updateMilestoneTable = function(patient_data, milestone_data) {
-            # Clear FIRST so an empty-input run does not keep stale rows
-            .deleteTableRows(self$results$milestoneTable)
+            table <- self$results$milestoneTable
+            unused <- .("This milestone has no usable time for any patient in the analysis.")
             private$.clearTableNotes(self$results$milestoneTable, c("empty"))
 
             # The table is visible as soon as a milestone variable is chosen, so
@@ -3316,6 +3357,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             if (nrow(milestone_data) == 0) {
                 self$results$milestoneTable$setNote("empty",
                     .("No milestones to summarize. The milestone variable has no usable value for any patient in the analysis, or every milestone slot was skipped - see the notices above."))
+                private$.blankOtherRows(table, character(0), "milestone_name", unused)
                 return()
             }
 
@@ -3332,6 +3374,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             if (nrow(milestone_stats_data) == 0) {
                 self$results$milestoneTable$setNote("empty",
                     .("No milestones to summarize: none of the milestone values could be converted to a time on this timeline."))
+                private$.blankOtherRows(table, character(0), "milestone_name", unused)
                 return()
             }
 
@@ -3355,25 +3398,27 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             
             # Populate the table
             for (i in seq_len(nrow(milestone_stats))) {
-                self$results$milestoneTable$addRow(rowKey = i, values = private$.tableValues(list(
+                .fillRow(table, as.character(milestone_stats$label[i]), values = private$.tableValues(list(
                     milestone_name = .rocLabel(as.character(milestone_stats$label[i]), note = FALSE),
                     n_events = milestone_stats$n_events[i],
                     median_time = private$.timeValue(milestone_stats$median_time[i]),
                     time_range = milestone_stats$time_range[i]
                 )))
             }
+            private$.blankOtherRows(table, as.character(milestone_stats$label), "milestone_name", unused)
         },
         
         # Event marker table population
         .updateEventMarkerTable = function(patient_data, event_data) {
-            # Clear FIRST so an empty-input run does not keep stale rows
-            .deleteTableRows(self$results$eventMarkerTable)
+            table <- self$results$eventMarkerTable
+            unused <- .("No event of this type falls inside a patient's timeline.")
             private$.clearTableNotes(self$results$eventMarkerTable, c("empty", "denominator"))
 
             if (!self$options$showEventMarkers) return()
             if (is.null(event_data) || nrow(event_data) == 0) {
                 self$results$eventMarkerTable$setNote("empty",
                     .("No event markers to summarize. Either no event type/time variable is selected, or none of the events falls inside a patient's timeline - see the notices above."))
+                private$.blankOtherRows(table, character(0), "event_type", unused)
                 return()
             }
 
@@ -3390,6 +3435,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             if (nrow(event_stats_data) == 0) {
                 self$results$eventMarkerTable$setNote("empty",
                     .("No event markers to summarize: none of the event times could be converted to a time on this timeline."))
+                private$.blankOtherRows(table, character(0), "event_type", unused)
                 return()
             }
 
@@ -3410,13 +3456,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             
             # Populate the table
             for (i in seq_len(nrow(event_stats))) {
-                self$results$eventMarkerTable$addRow(rowKey = i, values = private$.tableValues(list(
+                .fillRow(table, as.character(event_stats$label[i]), values = private$.tableValues(list(
                     event_type = .rocLabel(as.character(event_stats$label[i]), note = FALSE),
                     n_events = event_stats$n_events[i],
                     percent = event_stats$percent[i],
                     median_time = private$.timeValue(event_stats$median_time[i])
                 )))
             }
+            private$.blankOtherRows(table, as.character(event_stats$label), "event_type", unused)
 
             # The percentage divides by event RECORDS, not patients, so one
             # patient contributing three markers dominates it: a 3-patient
@@ -3675,8 +3722,6 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         },
 
         .updateGroupComparisonTests = function(patient_data, stats) {
-            # Clear FIRST so a run without a group variable does not keep stale rows
-            .deleteTableRows(self$results$groupComparisonTest)
             for (key in c("fisher_error_ORR", "fisher_error_DCR", "not_testable",
                           "orr_not_testable", "dcr_not_testable", "skipped",
                           "not_run", "denominator", "multiplicity"))
@@ -3689,11 +3734,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # switched off.
             if (!isTRUE(self$options$responseAnalysis)) return()
 
-            # Every abandonment below says why. The table is visible whenever a
-            # group variable is chosen, so a bare return() left an empty table
-            # on the page with nothing to explain it.
+            # Every abandonment below says why: both rows stay, blank.
             explain <- function(msg) {
                 self$results$groupComparisonTest$setNote("not_run", msg)
+                for (k in unlist(self$results$groupComparisonTest$rowKeys)) private$.blankTestRow(k, msg)
                 invisible(NULL)
             }
 
@@ -3837,7 +3881,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         .("No statistically significant difference in response rates was detected; this does not establish that the rates are equal, as the test may lack power")
                     }
 
-                    self$results$groupComparisonTest$addRow(rowKey = 1, values = private$.tableValues(list(
+                    self$results$groupComparisonTest$setRow(rowKey = 1L, values = private$.tableValues(list(
                         comparison = .("Objective Response Rate (ORR)"),
                         # fisher.test() returns an odds ratio only for a 2x2 table;
                         # with 3+ groups this printed "OR = NA".
@@ -3867,7 +3911,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         .("No statistically significant difference in disease control rates was detected; this does not establish that the rates are equal, as the test may lack power")
                     }
 
-                    self$results$groupComparisonTest$addRow(rowKey = 2, values = private$.tableValues(list(
+                    self$results$groupComparisonTest$setRow(rowKey = 2L, values = private$.tableValues(list(
                         comparison = .("Disease Control Rate (DCR)"),
                         test_statistic = private$.groupTestStatistic(dcr_contingency, dcr_test),
                         p_value = dcr_test$p.value,
@@ -3877,23 +3921,29 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 }
             }
 
-            if (self$results$groupComparisonTest$rowCount > 1) {
+            if (orr_ran && dcr_ran) {
                 self$results$groupComparisonTest$setNote("multiplicity",
                     .("Two Fisher's exact tests (ORR and DCR) are reported with unadjusted p-values; interpret them jointly rather than as independent evidence."))
             }
 
-            # S34: a table that is visible and empty, or missing one of its two
-            # rows, must say why rather than leaving the reader to guess.
+            # S34: a test that was not run keeps its row, blank, and says why.
+            skipped <- function(key, rows, msg) {
+                self$results$groupComparisonTest$setNote(key, msg)
+                for (k in rows) private$.blankTestRow(k, msg)
+            }
             if (is.null(orr_test) && is.null(dcr_test)) {
-                self$results$groupComparisonTest$setNote("not_testable",
+                skipped("not_testable", 1:2,
                     .("No group comparison could be run. Fisher's exact test needs at least two groups and both outcomes present: here every patient in the comparison had the same outcome (all responders or none, and likewise for disease control), so there is nothing to compare. The per-group counts are in the note above."))
             } else if (is.null(orr_test)) {
-                self$results$groupComparisonTest$setNote("orr_not_testable",
-                    .("The objective-response row is absent because every patient in the comparison had the same response status - all responders or none - so Fisher's exact test has nothing to compare on that outcome."))
+                skipped("orr_not_testable", 1L,
+                    .("The objective-response row is blank because every patient in the comparison had the same response status - all responders or none - so Fisher's exact test has nothing to compare on that outcome."))
             } else if (is.null(dcr_test)) {
-                self$results$groupComparisonTest$setNote("dcr_not_testable",
-                    .("The disease-control row is absent because every patient in the comparison had the same disease-control status, so Fisher's exact test has nothing to compare on that outcome."))
+                skipped("dcr_not_testable", 2L,
+                    .("The disease-control row is blank because every patient in the comparison had the same disease-control status, so Fisher's exact test has nothing to compare on that outcome."))
             }
+            failed <- which(c(inherits(orr_test, "error"), inherits(dcr_test, "error")))
+            for (k in failed) private$.blankTestRow(k,
+                .("Fisher's exact test could not be computed; the notes and notices give the reason."))
 
             # S24: only warn about the cells of a test that was actually
             # reported. This used to read min() off any contingency table that
@@ -3974,6 +4024,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     export_cap <- 500L
                     n_export <- min(nrow(per_patient), export_cap)
                     for (i in seq_len(n_export)) {
+                        # rows-in-run: timelineData one row per patient, in plot order: the patients are
+                        #   known only when the data are read.
                         tbl$addRow(rowKey = i, values = private$.tableValues(list(
                             patient_id = .rocLabel(.patientIDLabels(per_patient$patient_id[i]), note = FALSE),
                             start_time = st_exp[i],

@@ -23,3 +23,11 @@
 # The sentence jamovi shows over a refused analysis; the result panels keep the previous run.
 refusal_message <- function(results) results$.__enclos_env__$private$.error
 run_singlearm_failed <- function(...) .audit_failed_result("singlearm", ...)
+
+# The rows known from the options are laid out before the run. When there is no result they stay
+# and only their label columns have text: the values that a table shows, without those columns.
+shown_values <- function(table, labels = character()) {
+    values <- unlist(lapply(table$columns[setdiff(names(table$columns), labels)],
+                            function(column) lapply(column$cells, function(cell) cell$value)))
+    as.character(values[!is.na(values) & nzchar(values)])
+}

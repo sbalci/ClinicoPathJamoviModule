@@ -87,10 +87,10 @@ test_that("variable trees preserve caller decimal conventions and numeric percen
   expect_warning(a$run(), NA)
   expect_identical(getOption("OutDec"), ",")
   expect_match(a$results$text1$content, "<svg", fixed = TRUE)
-  expect_equal(a$results$text2$asDF$pct, c(66.7, 33.3))
+  expect_equal(a$results$text2$asDF$pct, c(2, 1) / 3)
   p <- a$.__enclos_env__$private
   t <- p$.buildPatternTable(d, names(d), c(x = "x", y = "y"), pctdigits = 1)
-  expect_equal(t$pct, c(66.7, 33.3))
+  expect_equal(t$pct, c(2, 1) / 3)
 })
 
 test_that("variable tree node and table SD tolerate large and small units", {

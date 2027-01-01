@@ -34,6 +34,9 @@ bf_private <- function() {
   obj$.__enclos_env__$private
 }
 
+# The panels are optional; these tests read all of them.
+benford_all <- function(...) benford(..., showReport = TRUE, showDetails = TRUE, showAbout = TRUE, showGuidelines = TRUE)
+
 test_that("clean Benford data is never accused of manipulation", {
   # With the default 2-digit setting, Nigrini's MAD cut-offs sit BELOW the
   # sampling-noise floor until n > 1301, so exactly-Benford data was labelled
@@ -54,7 +57,7 @@ test_that("clean Benford data is never accused of manipulation", {
 
   for (cell in cells) {
     lbl <- paste0("n = ", cell$n, ", digits = ", cell$d)
-    res <- benford(data = data.frame(v = benford_data(cell$n, cell$s)),
+    res <- benford_all(data = data.frame(v = benford_data(cell$n, cell$s)),
                    var = "v", digits = cell$d)
     txt <- paste(bf_txt(res$reportSentence$content), bf_assessment(res))
 
@@ -81,7 +84,7 @@ test_that("a genuine departure from Benford's Law is still detected", {
   skip_if_not_installed("benford.analysis")
 
   set.seed(7)
-  res <- benford(data = data.frame(v = runif(500, 1, 10) * 10^sample(0:3, 500, TRUE)),
+  res <- benford_all(data = data.frame(v = runif(500, 1, 10) * 10^sample(0:3, 500, TRUE)),
                  var = "v", digits = 2)
   expect_identical(bf_finding(res), "Departure detected")
   expect_match(bf_assessment(res), "departs from Benford|departure from Benford")
@@ -103,7 +106,7 @@ test_that("the finding never attributes a cause or grades concern", {
     data.frame(v = benford_data(60, 22)))                           # tiny sample
 
   for (i in seq_along(cases)) {
-    res <- benford(data = cases[[i]], var = "v", digits = 1)
+    res <- benford_all(data = cases[[i]], var = "v", digits = 1)
     all_text <- paste(bf_txt(res$reportSentence$content), bf_assessment(res),
                       bf_txt(res$explanation$content), bf_txt(res$todo$content),
                       as.character(.native_notice_text(res)))
@@ -131,14 +134,14 @@ test_that("a variable spanning less than two decades is not assessed", {
                  pmax(10, round(rnorm(400, 250, 90))),       # ~1.1, platelet-like
                  pmax(1, pmin(100, round(rbeta(400, 2, 3) * 100))))  # ~1.6, Ki67-like
   for (i in seq_along(narrow)) for (dg in 1:2) {
-    res <- benford(data = data.frame(v = narrow[[i]]), var = "v", digits = dg)
+    res <- benford_all(data = data.frame(v = narrow[[i]]), var = "v", digits = dg)
     expect_identical(bf_finding(res), "Not assessable",
                      info = paste("narrow case", i, "digits", dg))
     expect_match(bf_assessment(res), "orders of magnitude", info = paste("case", i))
   }
 
   # ... and a wide-range variable is still assessed
-  res <- benford(data = data.frame(v = benford_data(600, 31)), var = "v", digits = 1)
+  res <- benford_all(data = data.frame(v = benford_data(600, 31)), var = "v", digits = 1)
   expect_identical(bf_finding(res), "No departure detected")
 })
 
@@ -213,7 +216,7 @@ test_that("the suspicious-values panel lists the flagged rows, not the first row
   skip_if_not_installed("benford.analysis")
 
   x <- benford_data(2000, 11)
-  res <- benford(data = data.frame(v = x), var = "v", digits = 2)
+  res <- benford_all(data = data.frame(v = x), var = "v", digits = 2)
   pairs <- res$binMembership$asDF
 
   b <- benford.analysis::benford(x, number.of.digits = 2)
@@ -250,7 +253,7 @@ test_that("the welcome panel is hidden once a variable is selected", {
   # on screen for every run.
   skip_if_not_installed("benford.analysis")
 
-  res <- benford(data = data.frame(v = benford_data(300, 1)), var = "v", digits = 2)
+  res <- benford_all(data = data.frame(v = benford_data(300, 1)), var = "v", digits = 2)
   expect_false(res$welcome$visible)
 })
 
@@ -266,7 +269,7 @@ test_that("no Html panel is truncated by a raw '<'", {
   cases <- list(list(v = benford_data(60, 41),  d = 1, tail = "does not establish"),
                 list(v = benford_data(600, 42), d = 1, tail = "observations using"))
   for (i in seq_along(cases)) {
-    res <- benford(data = data.frame(v = cases[[i]]$v), var = "v", digits = cases[[i]]$d)
+    res <- benford_all(data = data.frame(v = cases[[i]]$v), var = "v", digits = cases[[i]]$d)
     for (item in c("reportSentence", "explanation", "todo"))
       expect_false(grepl("<[0-9 =]", as.character(res[[item]]$content)),
                    info = paste("case", i, item, "has a raw comparison '<'"))
@@ -286,7 +289,7 @@ test_that("the bin listing shows the user's own variable name, unescaped", {
 
   nm <- 'Serum Na+ (mmol/L) <lab> & "co"'
   d <- data.frame(benford_data(400, 51)); names(d) <- nm
-  res <- do.call(benford, list(data = d, var = nm, digits = 1))
+  res <- do.call(benford_all, list(data = d, var = nm, digits = 1))
 
   expect_match(as.character(res$text2$content), nm, fixed = TRUE)
   expect_false(grepl("Serum_Na_mmol_L", as.character(res$text2$content), fixed = TRUE))
@@ -299,13 +302,13 @@ test_that("Benford shows a non-finite warning on an accepted run and none beside
                           data = data.frame(v = c(benford_data(20, 61), Inf, -Inf, NaN)))
   expect_error(a$run(), "too few valid observations")
   expect_length(.native_notice_types(a$results), 0L)
-  accepted <- benford(data = data.frame(v = c(benford_data(400, 61), Inf, -Inf, NaN)), var = "v", digits = 1)
+  accepted <- benford_all(data = data.frame(v = c(benford_data(400, 61), Inf, -Inf, NaN)), var = "v", digits = 1)
   expect_true("WARNING" %in% .native_notice_types(accepted))
   expect_match(.native_notice_text(accepted), "3 values", fixed = TRUE)
   expect_false(grepl("STRONG_WARNING", .native_notice_text(accepted), fixed = TRUE))
 
   # INFO renders as a native INFO notice, not as a warning
-  ok <- benford(data = data.frame(v = benford_data(400, 62)), var = "v", digits = 2)
+  ok <- benford_all(data = data.frame(v = benford_data(400, 62)), var = "v", digits = 2)
   expect_true("INFO" %in% .native_notice_types(ok))
 })
 
@@ -316,7 +319,7 @@ test_that("the plot state carries no per-observation table", {
   # reader is the mantissa panel, excluded by the `except` pinned in .plot().
   skip_if_not_installed("benford.analysis")
 
-  res <- benford(data = data.frame(v = benford_data(2000, 71)), var = "v", digits = 2)
+  res <- benford_all(data = data.frame(v = benford_data(2000, 71)), var = "v", digits = 2)
   st <- res$plot$state
   expect_s3_class(st, "Benford")          # class must survive the trim
   expect_null(st$data)
@@ -391,7 +394,7 @@ test_that("the bin listing caps at 100 rows and says how many it withheld", {
   # itself a translated template, so exercise it rather than trusting the count.
   skip_if_not_installed("benford.analysis")
 
-  res <- benford(data = data.frame(v = benford_data(6000, 83)), var = "v", digits = 1)
+  res <- benford_all(data = data.frame(v = benford_data(6000, 83)), var = "v", digits = 1)
   panel <- as.character(res$text2$content)
 
   n_flagged <- as.integer(sub(".*bins: ([0-9]+) /.*", "\\1",

@@ -441,8 +441,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
         # caveats are always shown and the method detail waits for showExplanations (F2); a sentence
         # about the Summary panel appears only while that panel is shown. The builder defaults show
         # everything; .run() passes the two options.
-        # library-audit 2026-12-29 meddecide [LOW] DONE: the caveats are native INFO notices, not a blue "Note:" box
-        #   beside the native warnings. Returns list(notices, html); html is "" while showExplanations is off.
+        # The caveats are native INFO notices, not a blue "Note:" box beside the native warnings. Returns
+        # list(notices, html); html is "" while showExplanations is off.
         .buildMethodology = function(outcome, raters, alpha, rml = "na", sparse_cells = FALSE,
                                      engine_sparse = FALSE, show_details = TRUE, show_summary = TRUE,
                                      engine_ok = TRUE) {
@@ -672,8 +672,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             show_rml <- rml_governs && !identical(private$.fmtBound(fixed), private$.fmtBound(bound))
 
             # --- Populate outputs ---------------------------------------------
-            # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
-            #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
+            # Panels are cleared on the success path only; under reject() the greyed previous result is jamovi's
+            # failure presentation.
             # The limit is rounded down as in the sentence below, so 0.3996 never reads as 0.400.
             self$results$resultTable$setRow(rowNo = 1, values = list(
                 outcome = outcome, raters = raters,

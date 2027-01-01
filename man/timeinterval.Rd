@@ -20,7 +20,8 @@ timeinterval(
   confidence_level = 95,
   show_summary = FALSE,
   show_glossary = FALSE,
-  timezone = "system"
+  timezone = "system",
+  show_explanations = FALSE
 )
 }
 \arguments{
@@ -115,6 +116,9 @@ parsing: a zone with daylight saving gains or loses an hour at each
 transition, so an interval spanning one comes out an hour short under
 'System Default' and exact under 'UTC'. Choose UTC if you need durations
 unaffected by daylight saving.}
+
+\item{show_explanations}{If TRUE, explain what the analysis does, when to
+use it, and what person-time means.}
 }
 \value{
 A results object containing:

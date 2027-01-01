@@ -137,14 +137,14 @@ test_that("C05: meansd breaks match exact sample mean +/- k*sd and drop out-of-r
   expect_equal(r1$freqTable$asDF$n[1:4], c(2L, 4L, 2L, 2L))
 
   r2 <- .val_quiet(categorize_fn(data = d_tiny, var = "x", method = "meansd", sdmult = 2, showplot = FALSE))
-  expect_equal(r2$breakpointsTable$asDF$value, c(10, 28, 60), tolerance = 1e-12)
+  expect_equal(as.numeric(stats::na.omit(r2$breakpointsTable$asDF$value)), c(10, 28, 60), tolerance = 1e-12)
   expect_equal(r2$freqTable$asDF$n[1:2], c(6L, 4L))
 
   r3 <- .val_quiet(categorize_fn(data = ClinicoPath::categorize_test, var = "crp",
                                  method = "meansd", sdmult = 1, showplot = FALSE))
-  expect_equal(r3$breakpointsTable$asDF$value,
+  expect_equal(as.numeric(stats::na.omit(r3$breakpointsTable$asDF$value)),
                c(0.1, 13.702, 42.024498399291851, 200), tolerance = 1e-10)
-  expect_equal(r3$freqTable$asDF$n, c(160L, 22L, 18L))
+  expect_equal(as.integer(stats::na.omit(r3$freqTable$asDF$n)), c(160L, 22L, 18L))
 })
 
 test_that("C06: median split matches exact min/median/max and refuses tied extremes", {
@@ -604,7 +604,7 @@ test_that("F04: validateBreaks and safeMean handle 1e308 ranges without crash or
 
   r_q <- .val_quiet(categorize_fn(data = data.frame(x = c(1.4e308, -1.4e308, -1.4e308)),
                                   var = "x", method = "quantile", nbins = 2, showplot = FALSE))
-  expect_equal(nrow(r_q$freqTable$asDF), 1L)
+  expect_equal(sum(!is.na(r_q$freqTable$asDF$n)), 1L)
 
   r_eq <- .val_quiet(categorize_fn(data = data.frame(x = c(-1e308, 1e308)),
                                    var = "x", method = "equal", nbins = 4, showplot = FALSE))

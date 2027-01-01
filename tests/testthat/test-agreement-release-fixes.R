@@ -24,9 +24,10 @@ test_that("AR-03: a subgroup rated by 2 of 3 readers is estimated, not dropped",
     expect_equal(row$n_cases, 40)
     expect_false("skipped" %in% names(agreement_notes(tab)))
 
-    # Gate still applies, and the note names what it counts.
+    # Gate still applies: the row stays without a value, and its footnote names what it counts.
     tab <- .ar_sub(d, subgroupMinCases = 41)
-    note <- agreement_notes(tab)[["skipped"]]
+    expect_true(all(is.na(tab$asDF$agreement_stat)))
+    note <- unlist(tab$getCell(rowKey = "partial", "subgroup")$footnotes)
     expect_true(grepl("cases rated by at least two raters", note, fixed = TRUE))
     expect_false(grepl("complete cases", note, fixed = TRUE))
 })

@@ -11,12 +11,13 @@ description:
     main: >
         Generate publication-ready cross tables comparing continuous and categorical
         variables across groups in six styles (Comprehensive comparison, Clinical
-        summary, Publication-ready, NEJM, Lancet, and Hmisc) with style-appropriate
+        summary, Publication-ready, NEJM, Lancet, and Quartile summary) with style-appropriate
         hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis,
         Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction
         in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg,
         Benjamini-Yekutieli), unweighted two-group standardized mean differences,
-        plain-language summaries, and data-quality warnings. Runs unweighted per
+        plain-language summaries, and data-quality warnings. The result is a jamovi table;
+        a styled version of the same table can be added below it. Runs unweighted per
         row assuming independent observations (dataset weights are not applied;
         clustered multi-core or repeated-measure data require patient-level
         aggregation or mixed-effects models).
@@ -64,20 +65,24 @@ options:
           name: nejm
         - title: Lancet
           name: lancet
-        - title: Hmisc
+        - title: Quartile summary
           name: hmisc
       default: gtsummary
       description:
           R: >
             Table style. "arsenal", "finalfit" and "gtsummary" honour the test and
-            statistic options below; "nejm", "lancet" and "hmisc" are tangram layouts
-            that apply their own built-in tests. P-value adjustment is available in
-            "gtsummary" only.
+            statistic options below. "nejm", "lancet" and "hmisc" apply their own built-in
+            tests and hold the same values: the lower quartile, median and upper quartile
+            of continuous variables, the proportion and count of categorical ones, and the
+            test statistic. They differ in the look of the styled table only (see
+            styledTable). P-value adjustment is available in "gtsummary" only.
           jamovi: >
             Layout of the table. Comprehensive comparison, Clinical summary and
-            Publication-ready apply the test and statistic settings below; NEJM, Lancet
-            and Hmisc use their own built-in tests. P-value adjustment is available with
-            Publication-ready only.
+            Publication-ready apply the test and statistic settings below. NEJM, Lancet
+            and Quartile summary use their own built-in tests and hold the same values:
+            quartiles for continuous variables, proportions for categorical ones, and the
+            test statistic. They differ in the look of the styled table only. P-value
+            adjustment is available with Publication-ready only.
     - name: excl
       title: Missing-value exclusion (NA)
       type: Bool
@@ -148,7 +153,8 @@ options:
       default: none
       description: >
             Method for adjusting p-values for multiple comparisons across variables.
-            Only available with the Publication-ready (gtsummary) table style.
+            Only available with the Publication-ready table style, which then shows the
+            adjusted values in a column of their own.
 
     - name: showSMD
       title: Standardized mean differences (balance)
@@ -180,5 +186,18 @@ options:
           jamovi: >
             A copy-ready paragraph below the table: sample size, groups, the tests the
             chosen style applied, and which variables differed at p < 0.05.
+
+    # Declared last on purpose: the argument order of the R function follows this list.
+    - name: styledTable
+      title: Styled table
+      type: Bool
+      default: false
+      description:
+          R: >
+            Add the styled version of the table below the jamovi table, in the layout of
+            the chosen style. It holds the same values with a fixed number format.
+          jamovi: >
+            Add the styled version of the table below the jamovi table, in the layout of
+            the chosen style. It holds the same values with a fixed number format.
 
 ...

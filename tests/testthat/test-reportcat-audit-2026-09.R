@@ -16,7 +16,9 @@ test_that("variable names and levels are escaped in the gtExtras summary table",
   # named <img src=x onerror=alert(1)> was emitted verbatim (verified live).
   d <- data.frame(check.names = FALSE,
                   `<img src=x onerror=alert(1)>` = factor(c("<b>lvl</b>", "a", "a")))
-  res <- ClinicoPath::reportcat(data = d, vars = "<img src=x onerror=alert(1)>")
+  res <- ClinicoPath::reportcat(data = d, vars = "<img src=x onerror=alert(1)>",
+                                showSummaries = TRUE, showInterpretation = TRUE,
+                                showReportSentences = TRUE, showAssumptions = TRUE, styledTable = TRUE)
 
   for (item in c("text1", "text", "clinicalSummary", "reportSentences", "assumptions")) {
     html <- as.character(res[[item]]$content)
@@ -35,7 +37,8 @@ test_that("the summary table keeps the original variable name", {
   d <- data.frame(check.names = FALSE,
                   `Tumor Grade` = factor(c("G1", "G2", "G3", "G2")),
                   `ER & PR` = c("pos", "neg", "pos", "pos"))
-  res <- ClinicoPath::reportcat(data = d, vars = c("Tumor Grade", "ER & PR"))
+  res <- ClinicoPath::reportcat(data = d, vars = c("Tumor Grade", "ER & PR"),
+                                showSummaries = TRUE, styledTable = TRUE)
   html <- as.character(res$text1$content)
 
   expect_true(grepl("Tumor Grade", html, fixed = TRUE))
@@ -51,21 +54,28 @@ test_that("the gt fallback table escapes names and level labels exactly once", {
   d <- data.frame(check.names = FALSE,
                   `<b>v</b> & w` = factor(c("<i>x</i>", "<i>x</i>", "y")))
   p <- rc_private(d, "<b>v</b> & w")
-  html <- as.character(p$.gtExtras_style_fallback_cat(d, "<b>v</b> & w", "boom"))
+  html <- as.character(p$.gtExtras_style_fallback_cat(d, "<b>v</b> & w"))
 
   expect_false(grepl("<b>v</b>", html, fixed = TRUE))
   expect_false(grepl("<i>x</i>", html, fixed = TRUE))
   expect_true(grepl("&lt;b&gt;v&lt;/b&gt; &amp; w", html, fixed = TRUE))
   expect_true(grepl("&lt;i&gt;x&lt;/i&gt;", html, fixed = TRUE))
   expect_false(grepl("&amp;lt;", html, fixed = TRUE))
-  # the reason the visual summary was replaced is now shown
-  expect_match(html, "could not be produced")
-  expect_match(html, "Reason: boom")
-
-  html2 <- as.character(p$.create_simple_cat_summary_table(d, "<b>v</b> & w", "<script>"))
+  html2 <- as.character(p$.create_simple_cat_summary_table(d, "<b>v</b> & w"))
   expect_false(grepl("<b>v</b>", html2, fixed = TRUE))
-  expect_false(grepl("<script>", html2, fixed = TRUE))
-  expect_match(html2, "Reason: &lt;script&gt;")
+  expect_match(html2, "&lt;b&gt;v&lt;/b&gt;", fixed = TRUE)
+})
+
+test_that("a warning gives the reason when the styled table had to be simplified", {
+  testthat::local_mocked_bindings(gt_theme_espn = function(...) stop("boom <b>"), .package = "gtExtras")
+  d <- data.frame(g = factor(c("a", "a", "b")))
+  res <- ClinicoPath::reportcat(data = d, vars = "g", styledTable = TRUE)
+  expect_true(.native_notice_has(res, "WARNING", "could not be drawn in full (boom"))
+  expect_match(as.character(res$text1$content), "Valid N", fixed = TRUE)
+  # the table itself carries no warning text, and without it there is nothing to warn about
+  expect_no_match(as.character(res$text1$content), "boom", fixed = TRUE)
+  plain <- ClinicoPath::reportcat(data = d, vars = "g")
+  expect_false(.native_notice_has(plain, "WARNING", "boom"))
 })
 
 test_that("fatal validation rejects instead of hiding the results", {
@@ -78,7 +88,7 @@ test_that("fatal validation rejects instead of hiding the results", {
   expect_error(ClinicoPath::reportcat(data = d, vars = "allna"), "allna")
 
   # not fatal: one usable variable remains, the empty one is named
-  res <- ClinicoPath::reportcat(data = d, vars = c("allna", "g"))
+  res <- ClinicoPath::reportcat(data = d, vars = c("allna", "g"), styledTable = TRUE)
   expect_true(.native_notice_has(res, "STRONG_WARNING", "allna"))
   expect_true(res$text1$visible)
 })

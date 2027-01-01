@@ -5,52 +5,13 @@ jrs:   '1.1'
 
 items:
 
-# Html panel visibility is managed procedurally in .b.R: .resetOutputs() hides every
-# panel (welcome state, and once fatal validation has passed), and each populate
-# path pairs setContent() with setVisible(TRUE). `visible: false` here is only
-# the initial state. This replaces setContent("") clearing (stray empty
-# headings) and cannot be done declaratively: `visible: (!vars)` fails jmvcore's
-# routing regex and is silently ALWAYS visible. Fatal validation uses
-# jmvcore::reject(), so there is no error panel.
     - name:  todo
       title: To Do
       type:  Html
-      visible: false
+      visible: (length(vars) == 0)
       clearWith:
           - vars
 
-    # Data warnings are native jmvcore::Notice banners (.buildNotices() in
-    # R/reportcat.b.R); the Html item dataWarnings repeated three of them and
-    # was removed on 2026-12-19.
-
-    - name:  clinicalSummary
-      title: 'Clinical Interpretation'
-      type:  Html
-      visible: false
-      clearWith:
-          - vars
-
-    - name:  aboutAnalysis
-      title: 'About This Analysis'
-      type:  Html
-      visible: true
-      
-    - name:  assumptions
-      title: 'Data Quality & Assumptions'
-      type:  Html
-      visible: false
-      clearWith:
-          - vars
-
-    - name:  text
-      title: 'Variable Summaries'
-      type:  Html
-      visible: false
-      clearWith:
-          - vars
-
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the selection decides whether the table
-    #   is shown, here and not with setVisible() in .run(), so a refused run leaves it in place.
     - name: frequencies
       title: Category Frequencies
       type: Table
@@ -79,20 +40,45 @@ items:
           type: number
           format: pc
 
-    - name:  text1
-      title: 'Summary Table'
+    - name:  text
+      title: 'Variable Summaries'
       type:  Html
-      visible: false
+      visible: (length(vars) > 0 && showSummaries)
+      clearWith:
+          - vars
+
+    - name:  clinicalSummary
+      title: 'Clinical Interpretation'
+      type:  Html
+      visible: (length(vars) > 0 && showInterpretation)
       clearWith:
           - vars
 
     - name:  reportSentences
-      title: 'Copy-Ready Clinical Summary'
+      title: 'Report Sentences'
       type:  Html
-      visible: false
+      visible: (length(vars) > 0 && showReportSentences)
       clearWith:
           - vars
 
+    - name:  assumptions
+      title: 'Data Quality & Assumptions'
+      type:  Html
+      visible: (length(vars) > 0 && showAssumptions)
+      clearWith:
+          - vars
+
+    - name:  text1
+      title: 'Styled Table'
+      type:  Html
+      visible: (length(vars) > 0 && styledTable)
+      clearWith:
+          - vars
+
+    - name:  aboutAnalysis
+      title: 'About This Analysis'
+      type:  Html
+      visible: (showAbout)
 
 refs:
     - ClinicoPathJamoviModule

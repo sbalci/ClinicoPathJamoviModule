@@ -75,12 +75,15 @@ benford_with_nas <- data.frame(
 # ==============================================================================
 # TEST 1: Benford-Compliant Data → "No departure detected"
 # ==============================================================================
+# The panels are optional; these tests read all of them.
+benford_all <- function(...) benford(..., showReport = TRUE, showDetails = TRUE, showAbout = TRUE, showGuidelines = TRUE)
+
 test_that("benfordClass reports no departure for Benford-compliant data", {
   skip_if_not_installed('jmvReadWrite')
     skip_if_not_installed("benford.analysis")
 
     # Run the actual benford function
-    result <- benford(
+    result <- benford_all(
         data = benford_compliant_data,
         var = invoices,
         digits = 1
@@ -135,7 +138,7 @@ test_that("benfordClass reports a departure for uniform leading digits", {
     skip_if_not_installed("benford.analysis")
 
     # Run the actual benford function
-    result <- benford(
+    result <- benford_all(
         data = benford_manipulated_data,
         var = amounts,
         digits = 1
@@ -179,7 +182,7 @@ test_that("benfordClass displays all required statistical evidence", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis
-    result <- benford(
+    result <- benford_all(
         data = benford_compliant_data,
         var = invoices,
         digits = 1
@@ -221,7 +224,7 @@ test_that("benfordClass uses evidence-based MAD conformity levels from Nigrini (
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on compliant data
-    result <- benford(
+    result <- benford_all(
         data = benford_compliant_data,
         var = invoices,
         digits = 1
@@ -258,13 +261,13 @@ test_that("benfordClass warns about small sample sizes", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on very small dataset (< 30) -> validation halts with guidance
-    expect_error(benford(data = benford_small_data, var = values, digits = 1),
+    expect_error(benford_all(data = benford_small_data, var = values, digits = 1),
                  "too few valid observations")
 
     # Run analysis on small dataset (30 <= N < 100) -> runs with Unreliable concern level
     set.seed(42)
     small_30_100 <- data.frame(values = 10^runif(50, 1, 4))
-    result_small <- benford(
+    result_small <- benford_all(
         data = small_30_100,
         var = values,
         digits = 1
@@ -286,7 +289,7 @@ test_that("benfordClass correctly rejects zeros", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on dataset with zero values -> validation flags non-positive values
-    expect_error(benford(data = benford_with_zeros, var = values, digits = 1),
+    expect_error(benford_all(data = benford_with_zeros, var = values, digits = 1),
                  "non-positive values present.*[1-9][0-9]* zero and 0 negative values")
 })
 
@@ -298,7 +301,7 @@ test_that("benfordClass correctly rejects negative numbers", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis on dataset with negative values -> validation flags non-positive values
-    expect_error(benford(data = benford_with_negatives, var = values, digits = 1),
+    expect_error(benford_all(data = benford_with_negatives, var = values, digits = 1),
                  "non-positive values present.*0 zero and [1-9][0-9]* negative values")
 })
 
@@ -315,7 +318,7 @@ test_that("benfordClass correctly handles NA values (should be excluded)", {
     vals[c(5, 10, 15, 20, 25)] <- NA
     data_with_nas <- data.frame(values = vals)
 
-    result <- benford(
+    result <- benford_all(
         data = data_with_nas,
         var = values,
         digits = 1
@@ -339,7 +342,7 @@ test_that("benfordClass findings correctly map to MAD thresholds", {
     skip_if_not_installed("benford.analysis")
 
     # Test 1: Compliant data → no departure
-    result_low <- benford(benford_compliant_data, var = invoices, digits = 1)
+    result_low <- benford_all(benford_compliant_data, var = invoices, digits = 1)
     summary_low <- result_low$summary$asDF
     mad_low <- as.numeric(summary_low[grepl("MAD", summary_low$statistic), "value"][1])
     concern_low <- as.character(summary_low[summary_low$statistic == "Assessment", "value"][1])
@@ -351,7 +354,7 @@ test_that("benfordClass findings correctly map to MAD thresholds", {
     }
 
     # Test 2: Uniform leading digits → departure detected
-    result_high <- benford(benford_manipulated_data, var = amounts, digits = 1)
+    result_high <- benford_all(benford_manipulated_data, var = amounts, digits = 1)
     summary_high <- result_high$summary$asDF
     mad_high <- as.numeric(summary_high[grepl("MAD", summary_high$statistic), "value"][1])
     concern_high <- as.character(summary_high[summary_high$statistic == "Assessment", "value"][1])
@@ -371,7 +374,7 @@ test_that("benfordClass summary table structure remains stable", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis
-    result <- benford(
+    result <- benford_all(
         data = benford_compliant_data,
         var = invoices,
         digits = 1
@@ -406,7 +409,7 @@ test_that("benfordClass does NOT use arbitrary suspect-count thresholds", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis
-    result <- benford(
+    result <- benford_all(
         data = benford_manipulated_data,
         var = amounts,
         digits = 1
@@ -436,7 +439,7 @@ test_that("benfordClass provides clinically appropriate interpretations", {
     skip_if_not_installed("benford.analysis")
 
     # Run analysis
-    result <- benford(
+    result <- benford_all(
         data = benford_compliant_data,
         var = invoices,
         digits = 1
@@ -472,7 +475,7 @@ test_that("benfordClass correctly handles variable names with special characters
     )
 
     # Run analysis with variable containing spaces and special chars
-    result <- benford(
+    result <- benford_all(
         data = test_data_special,
         var = "Invoice Amount ($)",
         digits = 1

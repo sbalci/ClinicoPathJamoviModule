@@ -21,6 +21,9 @@ children:
       - type: ComboBox
         name: sty
         label: "Table style"
+      - type: CheckBox
+        name: styledTable
+        label: "Styled table"
   - type: LayoutBox
     margin: large
     children:
@@ -42,6 +45,9 @@ children:
       - type: CheckBox
         name: showSummary
         label: "Analysis summary (sample size, missing data report)"
+      - type: CheckBox
+        name: showDataQuality
+        label: "Data quality check"
       - type: CheckBox
         name: showAbout
         label: "About this analysis (educational content)"

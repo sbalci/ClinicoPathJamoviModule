@@ -4,7 +4,7 @@
 \alias{reportcatClass}
 \title{Summary of Categorical Variables}
 \value{
-Category frequencies, visual summaries and explanatory text.
+Category frequencies, and optional summaries and explanatory text.
 }
 \description{
 Summary of Categorical Variables

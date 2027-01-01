@@ -7,7 +7,11 @@ benfordOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     public = list(
         initialize = function(
             var = NULL,
-            digits = 2, ...) {
+            digits = 2,
+            showReport = FALSE,
+            showDetails = FALSE,
+            showAbout = FALSE,
+            showGuidelines = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -29,16 +33,44 @@ benfordOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 default=2,
                 min=1,
                 max=3)
+            private$..showReport <- jmvcore::OptionBool$new(
+                "showReport",
+                showReport,
+                default=FALSE)
+            private$..showDetails <- jmvcore::OptionBool$new(
+                "showDetails",
+                showDetails,
+                default=FALSE)
+            private$..showAbout <- jmvcore::OptionBool$new(
+                "showAbout",
+                showAbout,
+                default=FALSE)
+            private$..showGuidelines <- jmvcore::OptionBool$new(
+                "showGuidelines",
+                showGuidelines,
+                default=FALSE)
 
             self$.addOption(private$..var)
             self$.addOption(private$..digits)
+            self$.addOption(private$..showReport)
+            self$.addOption(private$..showDetails)
+            self$.addOption(private$..showAbout)
+            self$.addOption(private$..showGuidelines)
         }),
     active = list(
         var = function() private$..var$value,
-        digits = function() private$..digits$value),
+        digits = function() private$..digits$value,
+        showReport = function() private$..showReport$value,
+        showDetails = function() private$..showDetails$value,
+        showAbout = function() private$..showAbout$value,
+        showGuidelines = function() private$..showGuidelines$value),
     private = list(
         ..var = NA,
-        ..digits = NA)
+        ..digits = NA,
+        ..showReport = NA,
+        ..showDetails = NA,
+        ..showAbout = NA,
+        ..showGuidelines = NA)
 )
 
 benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -46,15 +78,15 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         welcome = function() private$.items[["welcome"]],
-        explanation = function() private$.items[["explanation"]],
         summary = function() private$.items[["summary"]],
-        todo = function() private$.items[["todo"]],
-        text = function() private$.items[["text"]],
         digitDistribution = function() private$.items[["digitDistribution"]],
-        text2 = function() private$.items[["text2"]],
         binMembership = function() private$.items[["binMembership"]],
+        plot = function() private$.items[["plot"]],
         reportSentence = function() private$.items[["reportSentence"]],
-        plot = function() private$.items[["plot"]]),
+        text = function() private$.items[["text"]],
+        text2 = function() private$.items[["text2"]],
+        explanation = function() private$.items[["explanation"]],
+        todo = function() private$.items[["todo"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -72,19 +104,13 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="welcome",
                 title="Getting Started",
-                visible=FALSE,
+                visible="(length(var) == 0)",
                 clearWith=list()))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="explanation",
-                title="About Benford's Law in Clinical Data",
-                clearWith=list(
-                    "var",
-                    "digits")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="summary",
                 title="Analysis Summary",
+                visible="(var)",
                 rows=0,
                 clearWith=list(
                     "var",
@@ -102,24 +128,11 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="interpretation", 
                         `title`="Clinical Interpretation", 
                         `type`="text"))))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="todo",
-                title="Guidelines",
-                clearWith=list(
-                    "var",
-                    "digits")))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="text",
-                title="Detailed Analysis Results",
-                clearWith=list(
-                    "var",
-                    "digits")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="digitDistribution",
                 title="Leading-Digit Distribution",
+                visible="(var)",
                 rows=0,
                 clearWith=list(
                     "var",
@@ -144,17 +157,11 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="Difference", 
                         `type`="number", 
                         `format`="pc"))))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="text2",
-                title="Leading-Digit Bin Membership",
-                clearWith=list(
-                    "var",
-                    "digits")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="binMembership",
                 title="Observations in the Two Selected Bins",
+                visible="(var)",
                 rows=0,
                 clearWith=list(
                     "var",
@@ -172,21 +179,55 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="leadingDigits", 
                         `title`="Leading digits", 
                         `type`="integer"))))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="reportSentence",
-                title="Clinical Report",
-                clearWith=list(
-                    "var",
-                    "digits")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
                 title="Digit Distribution Analysis",
+                visible="(var)",
                 width=700,
                 height=500,
                 renderFun=".plot",
                 requiresData=FALSE,
+                clearWith=list(
+                    "var",
+                    "digits")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="reportSentence",
+                title="Report Sentence",
+                visible="(length(var) > 0 && showReport)",
+                clearWith=list(
+                    "var",
+                    "digits")))
+            self$add(jmvcore::Preformatted$new(
+                options=options,
+                name="text",
+                title="Detailed Analysis Results",
+                visible="(length(var) > 0 && showDetails)",
+                clearWith=list(
+                    "var",
+                    "digits")))
+            self$add(jmvcore::Preformatted$new(
+                options=options,
+                name="text2",
+                title="Leading-Digit Bin Membership",
+                visible="(length(var) > 0 && showDetails)",
+                clearWith=list(
+                    "var",
+                    "digits")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="explanation",
+                title="About Benford's Law in Clinical Data",
+                visible="(showAbout)",
+                clearWith=list(
+                    "var",
+                    "digits")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="todo",
+                title="Guidelines",
+                visible="(showGuidelines)",
                 clearWith=list(
                     "var",
                     "digits")))}))
@@ -237,18 +278,26 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param digits Number of first digits to analyze (default: 2). Limited to
 #'   1-3 digits; Nigrini (2012, Table 7.1) defines MAD conformity cut-offs for
 #'   1, 2, and 3 leading digits.
+#' @param showReport If TRUE, write the result in one sentence, with what to
+#'   consider next.
+#' @param showDetails If TRUE, also show the results as plain text. It repeats
+#'   the values of the tables.
+#' @param showAbout If TRUE, explain Benford's Law, the tests and the wording
+#'   of the assessment.
+#' @param showGuidelines If TRUE, list what the data should fulfil and how to
+#'   choose the number of digits.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$explanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$text} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$digitDistribution} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$binMembership} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$text} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$explanation} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -261,7 +310,11 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 benford <- function(
     data,
     var = NULL,
-    digits = 2) {
+    digits = 2,
+    showReport = FALSE,
+    showDetails = FALSE,
+    showAbout = FALSE,
+    showGuidelines = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("benford requires jmvcore to be installed (restart may be required)")
@@ -275,7 +328,11 @@ benford <- function(
 
     options <- benfordOptions$new(
         var = var,
-        digits = digits)
+        digits = digits,
+        showReport = showReport,
+        showDetails = showDetails,
+        showAbout = showAbout,
+        showGuidelines = showGuidelines)
 
     analysis <- benfordClass$new(
         options = options,

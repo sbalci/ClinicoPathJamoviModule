@@ -52,7 +52,7 @@
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
 | `notices` | `Preformatted` | `Important Information` |  |
-| `about` | `Html` | `About This Analysis` |  |
+| `about` | `Html` | `About This Analysis` | `(showexplanations && length(dep) > 0 && length(group) > 0)` |
 | `summary` | `Html` | `Analysis Summary` |  |
 | `assumptions` | `Html` | `Statistical Assumptions & Warnings` |  |
 | `interpretation` | `Html` | `Results Interpretation` |  |

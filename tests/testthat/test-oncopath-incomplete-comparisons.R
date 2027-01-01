@@ -82,8 +82,8 @@ local({
 
   test_that("IHC reports when no all-region mean comparison is possible", {
     x <- compare(split_panel, wholesection = "wholesection")
-    expect_equal(x$samplingbiastable$rowCount, 4)
-    expect_true(all(x$samplingbiastable$asDF$n == 25))
+    # The comparison that could not be made keeps its row, blank.
+    expect_equal(x$samplingbiastable$asDF$n, c(25, 25, 25, 25, NA))
     for (text in c(x$report_sentences$content, x$assumptions$content)) {
       expect_match(text, "4 of 5")
       expect_match(text, "skipped 1")
@@ -97,7 +97,8 @@ local({
 
   test_that("IHC reports tested and skipped pairs consistently", {
     x <- compare(split_panel)
-    expect_equal(x$samplingbiastable$rowCount, 2)
+    expect_equal(sum(!is.na(x$samplingbiastable$asDF$n)), 2)
+    expect_equal(x$samplingbiastable$rowCount, 6)
     expect_match(x$samplingbiastable$notes$multiplicity$note, "99.2%", fixed = TRUE)
     for (text in c(x$report_sentences$content, x$assumptions$content,
                    x$samplingbiastable$notes$pairwise$note)) {

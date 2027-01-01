@@ -918,7 +918,7 @@ options:
         title: 'Wide: one column per reader'
       - name: long
         title: 'Long: case, reader and modality'
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): all variable roles sit in single top VariableSupplier, greyed with enable: (guide §12)
+    # All variable roles sit in single top VariableSupplier, greyed with enable:
     - name: readerID
       title: Reader ID
       type: Variable

@@ -93,7 +93,8 @@ test_that("a stratified continuous model cannot condition on its outcome", {
     d, "survivalcont", stratified_cox = TRUE, strata_variable = v
   )
   res <- fit("s")
-  expect_equal(nrow(res$stratifiedCoxTable$asDF), 0L)
+  # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+  expect_true(all(is.na(res$stratifiedCoxTable$asDF$hr)))
   expect_true("duplicate_role" %in% names(res$stratifiedCoxTable$notes))
   expect_equal(nrow(res$coxTable$asDF), 1L)
   strata <- survival::strata
@@ -107,7 +108,7 @@ test_that("a default RMST horizon of zero is disclosed and a supported custom ho
   stopifnot(unname(stats::quantile(d$t, .75)) == 0)
   for (analysis in c("survival", "survivalcont")) {
     res <- dec25_km_run(d, analysis, rmst_analysis = TRUE)
-    expect_equal(nrow(res$rmstTable$asDF), 0L)
+    expect_true(all(is.na(res$rmstTable$asDF$rmst)))
     expect_true("support" %in% names(res$rmstTable$notes))
     expect_false(nzchar(paste(res$rmstSummary$content, collapse = "")))
     custom <- dec25_km_run(d, analysis, rmst_analysis = TRUE, rmst_tau = 4)
@@ -169,7 +170,7 @@ test_that("a divergent calibration model cannot grade apparent performance", {
 
 test_that("a negative RMST horizon cannot silently select the automatic default", {
   res <- dec25_km_run(dec25_km_data(), rmst_analysis = TRUE, rmst_tau = -1)
-  expect_equal(nrow(res$rmstTable$asDF), 0L)
+  expect_true(all(is.na(res$rmstTable$asDF$rmst)))
   expect_true("support" %in% names(res$rmstTable$notes))
   expect_false("tau_default" %in% names(res$rmstTable$notes))
 })

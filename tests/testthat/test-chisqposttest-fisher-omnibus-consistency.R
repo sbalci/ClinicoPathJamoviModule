@@ -1,5 +1,5 @@
 # 'Always Fisher's exact' replaced the p-value in the omnibus row, but the post-hoc
-# gate, the clinical summary, the copy-ready sentences, the export and the analysis
+# gate, the clinical summary, the copy-ready sentences and the analysis
 # summary still read the Pearson p-value. The two fixtures below put Pearson and
 # Fisher on opposite sides of alpha = 0.05 (3 x 2 tables, n = 20), so every panel
 # must follow the p-value the table shows.
@@ -40,10 +40,10 @@ test_that("Fisher not significant, Pearson significant: the gate stays closed ev
   expect_match(sentences, "Fisher(&#39;|')s exact test was performed")
   expect_false(grepl("A chi-square test of independence", sentences, fixed = TRUE))
 
-  export <- res$exportTable$asDF
-  p_row <- export[export$measure == "P-value (Fisher's exact test)", ]
-  expect_equal(nrow(p_row), 1L)
-  expect_match(p_row$interpretation, "No statistically significant association", fixed = TRUE)
+  # The effect size stays beside the exact p-value and says where it comes from.
+  pearson <- suppressWarnings(chisq.test(tab, correct = FALSE))
+  expect_equal(res$chisqTable$asDF$cramersV, unname(sqrt(pearson$statistic / sum(tab))), tolerance = 1e-12)
+  expect_match(res$chisqTable$notes$effect$note, "Pearson chi-square statistic", fixed = TRUE)
 
   notices <- .native_notice_text(res)
   expect_match(notices, "Fisher's exact test, p = 0.076 at alpha = 0.05; no pairwise comparisons (overall test not significant)", fixed = TRUE)

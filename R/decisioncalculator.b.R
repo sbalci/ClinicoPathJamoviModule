@@ -245,8 +245,8 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     values = list(cutoffName = .("Current (reference)"))
                 )
 
-                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the workload rows (observed + one per
-                #   target prevalence) follow from the options, so they are laid down here and .run() fills them.
+                # The workload rows (observed + one per target prevalence) follow from the options, so they are
+                # laid down here and .run() fills them.
                 if (isTRUE(self$options$showWorkload)) {
                     workload <- self$results$screeningWorkload
                     .deleteTableRows(workload)
@@ -267,7 +267,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 list(targets = targets, error = parsed$error, empty = is.null(parsed$values))
             },
             .run = function() {
-                # library-audit 2026-12-29 meddecide [LOW] DONE: one method per step (was over 1,000 lines)
+                # One method per step
                 private$.noticeList <- list()
                 on.exit(private$.renderNotices(), add = TRUE)
 
@@ -293,8 +293,8 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 # Restored Html can retain old content despite clearWith, so the narrative panels
                 # are cleared once validation has passed; invalid counts reject() above, and under
                 # the error jamovi greys the previous run's panels in place.
-                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule and no blank
-                #   before reject(); visible: decides. "<div></div>" clears: the client skips "" (guide section 5).
+                # No on.exit() visibility rule and no blank before reject(); visible: decides. "<div></div>"
+                # clears: the client skips "".
                 for (name in c("summary", "faganSummary", "assumptions", "about", "glossary"))
                     self$results[[name]]$setContent("<div></div>")
 
@@ -1782,8 +1782,8 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</h3></div><div style='font-size: 14px;'>",
                     "<p style='margin: 10px 0;'><strong>", .("Descriptive results:"),
                     "</strong> ", descriptive_result, "</p>",
-                    # library-audit 2026-10-23 meddecide [HIGH] DONE: no bordered grid here; sensitivity,
-                    #   specificity, PPV and NPV are in ratioTable, a native Table (guide section 26).
+                    # No bordered grid here; sensitivity, specificity, PPV and NPV are in ratioTable, a native
+                    # Table.
                     "<p style='margin: 10px 0;'><strong>", .("Likelihood-ratio update:"),
                     "</strong></p><ul style='margin: 10px 0; padding-left: 25px;'><li>",
                     positive_update, "</li><li>", negative_update, "</li></ul>",
@@ -1843,9 +1843,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</p></div></div>"
                 )
             },
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): data warnings are native notices, not an
-            #   amber box in the assumptions panel. The zero-cell rules are told once, by the zero-cell
-            #   notice in .computeMeasures() and the table footnotes; only what they leave out is here.
+            # Data warnings are native notices, not an amber box in the assumptions panel. The zero-cell rules
+            # are told once, by the zero-cell notice in .computeMeasures() and the table footnotes; only what
+            # they leave out is here.
             .sparseCellText = function(TP, TN, FP, FN) {
                 c(
                     if (TP == 0 || TN == 0 || FP == 0 || FN == 0)

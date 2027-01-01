@@ -17,7 +17,8 @@ test_that("an ordered event sequence cannot produce a copy-ready continuous Cox 
     expect_warning(survival::coxph(survival::Surv(time, event) ~ marker, d),
                    "did not converge|coefficient may be infinite")
     r <- .reliableCoxAnalysis("survivalcont", d, residual_diagnostics = TRUE)
-    expect_equal(r$coxTable$rowCount, 0L)
+    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+    expect_true(all(r$coxTable$asDF$HR_univariable %in% c("", NA)))
     expect_equal(r$residualsTable$rowCount, 0L)
     expect_match(r$strongWarnings$content, "Cox model did not converge")
     expect_false(grepl("is multiplied by", r$coxSummary$content, fixed = TRUE))
@@ -26,8 +27,8 @@ test_that("an ordered event sequence cannot produce a copy-ready continuous Cox 
 test_that("a nonconvergent multivariable model cannot imply a null association", {
     d <- data.frame(time = 1:60, event = 1L, marker = 1:60)
     r <- .reliableCoxAnalysis("multisurvival", d, show_survmetrics = TRUE)
-    expect_equal(r$fittedTable$rowCount, 0L)
-    expect_equal(r$survMetricsTable$rowCount, 0L)
+    expect_length(shown_values(r$fittedTable, c("column1", "column2")), 0)
+    expect_length(shown_values(r$survMetricsTable, "metric"), 0)
     expect_match(r$strongWarnings$content, "estimates are withheld")
     expect_false(grepl("No statistically significant associations",
                        r$multivariableCoxSummary$content, fixed = TRUE))
@@ -59,19 +60,19 @@ test_that("Cox outputs clear after a failed refit and return after recovery", {
     analysis <- get("multisurvivalClass", ns, inherits = FALSE)$new(options = options, data = stable)
     capture_values <- function() analysis$results$addRiskScore$.__enclos_env__$private$.values[[1]]
     suppressWarnings(analysis$run())
-    expect_gt(analysis$results$survMetricsTable$rowCount, 0)
+    expect_gt(length(shown_values(analysis$results$survMetricsTable, "metric")), 0)
     expect_false(is.null(analysis$results$plot$state))
     expect_true(any(is.finite(capture_values())))
 
     analysis$.__enclos_env__$private$.data <- unstable
     suppressWarnings(analysis$run())
-    expect_equal(analysis$results$survMetricsTable$rowCount, 0L)
+    expect_length(shown_values(analysis$results$survMetricsTable, "metric"), 0)
     expect_null(analysis$results$plot$state)
     expect_true(all(is.na(capture_values())))
 
     analysis$.__enclos_env__$private$.data <- stable
     suppressWarnings(analysis$run())
-    expect_gt(analysis$results$survMetricsTable$rowCount, 0)
+    expect_gt(length(shown_values(analysis$results$survMetricsTable, "metric")), 0)
     expect_false(is.null(analysis$results$plot$state))
     expect_true(any(is.finite(capture_values())))
 })

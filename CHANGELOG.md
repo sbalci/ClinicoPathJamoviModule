@@ -5,6 +5,62 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2027-01-01 — ClinicoPathDescriptives review (round 14) and seven older bugs
+
+### An open design question went into a submission
+
+- **Failure mode.** Cross Tables and Table One showed the HTML of gtsummary, arsenal and tangram as their main result. The
+  review guide said so and called it "a design decision that has not been taken". The library refused the update.
+- **Detection signal.** The reviewer. The check looks for HTML in our source, and there the package writes it.
+- **Prevention rule.** The native table is the default for every style and the styled one a checkbox, off. Ask about open
+  decisions before a submission (review guide, sections 18 and 26).
+
+### The same explanation panels stood in three other modules
+
+- **Failure mode.** ClinicoPathDescriptives was fixed while twelve such panels in jsurvival, meddecide and jjstatsplot were
+  only listed. Another one was not on the list, because the check reads titles and did not know "Understanding ...".
+- **Detection signal.** Listing every text panel without a checkbox by hand, instead of reading the check's own list.
+- **Prevention rule.** Before hiding a panel, move any caution in it to a notice. `check_always_panels` blocks a release now.
+
+### Old options stayed in the panel as controls that do nothing
+
+- **Failure mode.** Options kept for saved files (`excl`, `orient`, `decimal_places`) still had a control.
+- **Detection signal.** The reviewer ticked one and got a warning that it has no effect.
+- **Prevention rule.** `hidden: true` in the `.a.yaml`, no control in the `.u.yaml`. `check_dead_controls`.
+
+### Clearing after validation lost the reason for a refusal
+
+- **Failure mode.** After Survival Analysis for Continuous Explanatory Variable was changed to keep the previous results on
+  an input error, the message about unreadable dates was gone: it stood in a panel that a refused run no longer fills.
+- **Detection signal.** An older umbrella test.
+- **Prevention rule.** The error text carries every warning held so far. Compare the suites before and after such a change.
+
+### An ordered factor was fitted as trends under the names of its levels
+
+- **Failure mode.** Interrater Reliability compared conditions in a mixed model. With an ordered condition variable, R fitted
+  linear and quadratic trends, and the table printed them in the rows of the conditions.
+- **Detection signal.** Found while matching model terms to laid-out rows.
+- **Prevention rule.** `factor(x, ordered = FALSE)` before a model whose rows are named after levels.
+
+---
+
+## 2026-12-31 — rows laid out before the run, in all five modules
+
+### A review rule applied without asking removed a feature
+
+- **Failure mode.** On 2026-12-18 the finalfit style of Cross Tables and the janitor style of Table One became native tables, and
+  their styled HTML was deleted. The styled tables are the reason those analyses exist.
+- **Detection signal.** The author noticed. No test or check looked for the styled table.
+- **Prevention rule.** Add the native table and keep the styled one (review guide, section 26). `# styled-html:` marks it for the gate.
+
+### Laying out every possible row replaced one fault with another
+
+- **Failure mode.** Chi-Square Post-Hoc laid out all pairwise rows. When the overall test was not significant, 24 + 168 blank rows
+  stayed on screen. Interrater Reliability showed ticked tables before any rater was chosen.
+- **Detection signal.** Looking at the result for a refused, an empty and a not-significant run, not only for a complete one.
+- **Prevention rule.** Lay out a row only if the run always reaches it. Show no table before the variables it needs are chosen
+  (review guide, section 6).
+
 ## 2026-12-31 — two crashes on ordinary input (Cross Tables, Outlier Detection)
 
 - **Failure mode.** Cross Tables renamed a fixed list of variable names that break finalfit. `n`, `value`, `prop` and `col_total`

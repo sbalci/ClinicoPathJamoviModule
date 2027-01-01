@@ -296,8 +296,7 @@ test_that("Error handling works correctly", {
   # Test with invalid outcome variable (more than 2 levels for binary)
   test_data$bad_outcome <- sample(0:3, nrow(test_data), replace = TRUE)
   
-  # Refused with jmvcore::reject() now; the instance is run directly so the error panel filled
-  # before the rejection can still be read.
+  # A refused run writes nothing: the reason is in the error, and jamovi keeps the previous results greyed.
   bad_outcome_analysis <- run_survivalcont_jamovi(
     data = test_data,
     elapsedtime = "time",
@@ -305,8 +304,7 @@ test_that("Error handling works correctly", {
     contexpl = "age"
   )
   expect_error(bad_outcome_analysis$run(), "is numeric but not coded 0/1", fixed = TRUE)
-  expect_match(bad_outcome_analysis$results$errors$content, "Outcome variable problem")
-  expect_equal(bad_outcome_analysis$results$coxTable$rowCount, 0)
+  expect_no_values(bad_outcome_analysis$results$coxTable)
   
   # Test with missing required variables
   expect_error(

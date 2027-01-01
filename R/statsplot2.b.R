@@ -36,7 +36,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 grouped_manual = list(width = 1200, height_per_row = 450, max_height = 1400)
             ),
 
-            # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+            # Emit notices via shared native jmvcore::Notice helper
             .noticeList = list(),
             .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
@@ -425,7 +425,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Add notes about option applicability
                 notes_html <- ""
 
-                # library-audit 2026-12-05 jjstatsplot [LOW] DONE: wrap explanation notes in .() and spell Cramér's V with \u00e9
+                # Wrap explanation notes in .() and spell Cramér's V with \u00e9
                 # Note about statistical approach
                 if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
                     notes_html <- paste0(notes_html,
@@ -1707,12 +1707,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
             },
 
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE: .run() only orders the steps. The checks that
-            #   can refuse the run come before .startRun(), everything that writes a result after it.
+            # .run() only orders the steps. The checks that can refuse the run come before .startRun(),
+            # everything that writes a result after it.
             .run = function() {
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey.
                 private$.noticeList <- list()
                 private$.checking <- TRUE
 

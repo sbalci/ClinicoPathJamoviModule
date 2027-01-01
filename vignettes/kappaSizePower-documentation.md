@@ -38,8 +38,8 @@
 | `notices` | `Html` | `Notes` |  |
 | `text1` | `Preformatted` | `Analysis result` |  |
 | `text_summary` | `Preformatted` | `Summary by the published formula (kappaSize)` | visible with `showSummary` |
-| `text2` | `Preformatted` | `Study Explanation` | visible with `showExplanations` |
-| `methodology` | `Html` | `Methodology` | caveats always; method detail with `showExplanations` |
+| `text2` | `Preformatted` | `Study Explanation` | `(showExplanations)` |
+| `methodology` | `Html` | `Methodology` | `(showExplanations)` |
 
 ## 4. Architecture & Data Flow Diagram
 

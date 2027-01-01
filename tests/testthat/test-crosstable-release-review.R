@@ -36,9 +36,9 @@ test_that("gtsummary honours an explicit Fisher request", {
   d <- sparse_2x2()
 
   chi <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                           sty = "gtsummary", pcat = "chisq"), "gtsummary")
+                           sty = "gtsummary", pcat = "chisq", styledTable = TRUE), "gtsummary")
   fis <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                           sty = "gtsummary", pcat = "fisher"), "gtsummary")
+                           sty = "gtsummary", pcat = "fisher", styledTable = TRUE), "gtsummary")
 
   expect_false(identical(chi, fis))
   expect_match(fis, sprintf("%.3f", round(fisher.test(table(d$cat, d$grp))$p.value, 3)))
@@ -49,9 +49,9 @@ test_that("arsenal and finalfit still honour the test choice", {
   d <- sparse_2x2()
   for (sty in c("arsenal", "finalfit")) {
     chi <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                             sty = sty, pcat = "chisq"), sty)
+                             sty = sty, pcat = "chisq", styledTable = TRUE), sty)
     fis <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                             sty = sty, pcat = "fisher"), sty)
+                             sty = sty, pcat = "fisher", styledTable = TRUE), sty)
     expect_false(identical(chi, fis), info = sty)
   }
 })
@@ -108,9 +108,9 @@ test_that("arsenal p-values match the tests it claims to run", {
   tab <- table(d$cat, d$grp)
 
   chi <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                           sty = "arsenal", pcat = "chisq"), "arsenal")
+                           sty = "arsenal", pcat = "chisq", styledTable = TRUE), "arsenal")
   fis <- ct_tab(crosstable(data = d, vars = "cat", group = "grp",
-                           sty = "arsenal", pcat = "fisher"), "arsenal")
+                           sty = "arsenal", pcat = "fisher", styledTable = TRUE), "arsenal")
 
   expect_match(chi, sprintf("%.3f", round(chisq.test(tab, correct = FALSE)$p.value, 3)))
   expect_match(fis, sprintf("%.3f", round(fisher.test(tab)$p.value, 3)))
@@ -165,7 +165,7 @@ f3 <- function(p) sprintf("%.3f", round(p, 3))
 
 test_that("finalfit p-values match base R: Yates on 2x2, Pearson otherwise, aov", {
   d <- ct_ref()
-  t <- ct_tab(crosstable(data = d, vars = c("bin", "cat3", "age"), group = "grp2", sty = "finalfit"), "finalfit")
+  t <- ct_tab(crosstable(data = d, vars = c("bin", "cat3", "age"), group = "grp2", sty = "finalfit", styledTable = TRUE), "finalfit")
   expect_match(t, f3(chisq.test(table(d$bin, d$grp2), correct = TRUE)$p.value), fixed = TRUE)
   expect_match(t, f3(chisq.test(table(d$cat3, d$grp2))$p.value), fixed = TRUE)
   expect_match(t, f3(anova(lm(age ~ grp2, d))$`Pr(>F)`[1]), fixed = TRUE)
@@ -174,18 +174,18 @@ test_that("finalfit p-values match base R: Yates on 2x2, Pearson otherwise, aov"
 test_that("gtsummary p- and q-values match base R: Pearson, Wilcoxon/Kruskal-Wallis, BH", {
   d <- ct_ref()
   t <- ct_tab(crosstable(data = d, vars = c("bin", "cat3", "age"), group = "grp2",
-                         sty = "gtsummary", p_adjust = "BH"), "gtsummary")
+                         sty = "gtsummary", p_adjust = "BH", styledTable = TRUE), "gtsummary")
   p <- c(chisq.test(table(d$bin, d$grp2), correct = FALSE)$p.value,
          chisq.test(table(d$cat3, d$grp2))$p.value,
          wilcox.test(age ~ grp2, d)$p.value)
   for (v in c(f3(p), f3(p.adjust(p, "BH")))) expect_match(t, v, fixed = TRUE)
-  t3 <- ct_tab(crosstable(data = d, vars = "age", group = "grp3", sty = "gtsummary"), "gtsummary")
+  t3 <- ct_tab(crosstable(data = d, vars = "age", group = "grp3", sty = "gtsummary", styledTable = TRUE), "gtsummary")
   expect_match(t3, f3(kruskal.test(age ~ grp3, d)$p.value), fixed = TRUE)
 })
 
 test_that("tangram layouts print Pearson and the rank-based F test, and the summary reproduces them", {
   d <- ct_ref()
-  res <- crosstable(data = d, vars = c("bin", "age"), group = "grp2", sty = "nejm", showSummary = TRUE)
+  res <- crosstable(data = d, vars = c("bin", "age"), group = "grp2", sty = "nejm", showSummary = TRUE, styledTable = TRUE)
   t <- ct_tab(res, "nejm")
   expect_match(t, sprintf("=%.2f", chisq.test(table(d$bin, d$grp2), correct = FALSE)$statistic), fixed = TRUE)
   a <- anova(lm(rank(age) ~ grp2, d))

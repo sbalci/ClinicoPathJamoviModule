@@ -129,7 +129,7 @@ test_that("a positive level absent from test2 halts with an explanatory notice",
 
   expect_match(dc_notices(res), "Missing Level")
   expect_match(dc_notices(res), "rater2")
-  expect_equal(res$combinationTable$rowCount, 0L)
+  expect_no_values(res$combinationTable)
 })
 
 test_that("decisioncombine handles very small sample size", {
@@ -223,7 +223,7 @@ test_that("decisioncombine explains a positive level that is not in the data", {
   # discarded, because .renderNotices() sat after the early return.
   expect_match(dc_notices(res), "Missing Level")
   expect_match(dc_notices(res), "InvalidLevel")
-  expect_equal(res$combinationTable$rowCount, 0L)
+  expect_no_values(res$combinationTable)
 })
 
 test_that("decisioncombine handles duplicate observations", {

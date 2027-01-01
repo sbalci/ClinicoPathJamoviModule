@@ -4,7 +4,7 @@ title: Advanced Ridge Plot
 jrs:   '1.1'
 
 items:
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices and preset overrides emit via native jmvcore::Notice
+    # Notices and preset overrides emit via native jmvcore::Notice
     - name: instructions
       title: Instructions
       type: Html
@@ -61,7 +61,8 @@ items:
         - effsize_type
         - clinicalPreset
 
-    # library-audit 2026-09-16 jjstatsplot [LOW] DONE: data-driven route (requiresData: true); rebuild plot in .plot() instead of storing a ggplot object in image$state (guide §17)
+    # Data-driven route (requiresData: true); rebuild plot in .plot() instead of storing a ggplot object in
+    # image$state
     - name: plot
       title: Ridge Plot
       type: Image

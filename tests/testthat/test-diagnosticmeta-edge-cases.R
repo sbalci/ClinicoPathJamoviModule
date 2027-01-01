@@ -224,7 +224,7 @@ test_that("a constant covariate is refused with an explanation, not a warning", 
     covariate = "constant_cov", meta_regression = TRUE)
 
   expect_s3_class(res, "diagnosticmetaResults")
-  expect_equal(res$metaregression$rowCount, 0)
+  expect_true(all(is.na(res$metaregression$asDF$estimate)))
 })
 
 test_that("diagnosticmeta handles covariate with missing values", {

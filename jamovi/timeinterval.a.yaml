@@ -288,5 +288,12 @@ options:
             spanning one comes out an hour short under 'System Default' and exact under 'UTC'.
             Choose UTC if you need durations unaffected by daylight saving.
 
+    - name: show_explanations
+      title: Explanations
+      type: Bool
+      default: false
+      description:
+          R: >
+            If TRUE, explain what the analysis does, when to use it, and what person-time means.
 
 ...

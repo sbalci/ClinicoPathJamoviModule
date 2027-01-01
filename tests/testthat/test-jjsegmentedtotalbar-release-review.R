@@ -160,7 +160,9 @@ test_that("affirmed non-integer case frequencies are rejected before statistical
                                            y_is_count = TRUE, show_statistical_tests = TRUE)
     an <- jjsegmentedtotalbarClass$new(options = opts, data = d)
     expect_error(an$run(), "Case frequencies must be whole numbers")
-    expect_equal(an$results$statistical_tests$rowCount, 0L)
+    # .init() lays out the row of the test; a refused run puts nothing in it
+    expect_true(all(is.na(an$results$statistical_tests$asDF$p_value)))
+    expect_true(all(an$results$statistical_tests$asDF$interpretation %in% c("", NA)))
 })
 
 test_that("sparse tables get an expected-count warning", {

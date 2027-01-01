@@ -72,7 +72,7 @@ test_that("low event notices use the intended severity and explain suppression",
   )
   expect_true(very_low$strongWarnings$visible)
   expect_match(strip_survival_html(very_low$strongWarnings$content), "Only 5 event")
-  expect_equal(very_low$coxTable$rowCount, 0L)
+  expect_no_values(very_low$coxTable)
   expect_match(
     very_low$calibrationTable$notes$lowevents$note,
     "fewer than 10 events",

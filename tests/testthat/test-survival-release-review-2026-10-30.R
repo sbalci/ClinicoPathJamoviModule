@@ -77,7 +77,8 @@ test_that("a level emptied by exclusions is dropped and the new reference is nam
     d$time[d$grp == "A"] <- NA
     r <- .rr_ss(d, showSummaries = TRUE)
     ct <- r$coxTable$asDF
-    expect_false("A" %in% ct$Levels)
+    # A keeps its row, without an estimate
+    expect_true(is.na(ct$all[ct$Levels == "A"]) || ct$all[ct$Levels == "A"] == "")
     expect_false(any(grepl("NA (NA", ct$HR_univariable, fixed = TRUE)))
     expect_match(.rr_notes(r$coxTable), "relative to B")
     expect_false(grepl("reference group (A)", paste(r$coxSummary$content, collapse = " "), fixed = TRUE))
@@ -400,7 +401,7 @@ test_that("no stale Cox text survives an unfitted model; plots clear with their 
     src <- paste(vapply(ClinicoPath:::survivalClass$private_methods, function(f) paste(deparse(f), collapse = " "), character(1)), collapse = " ")
     expect_true(grepl("self$results$coxSummary$setContent(\"\")", src, fixed = TRUE))
     r <- .rr_ss(.rr_data(), stratified_cox = TRUE)
-    expect_equal(r$coxTable$rowCount, 0)
+    expect_no_values(r$coxTable)
     expect_false(nzchar(paste(r$coxSummary$content, collapse = "")))
     y <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "survival.r.yaml"))
     for (nm in c("plot2", "plot3")) {

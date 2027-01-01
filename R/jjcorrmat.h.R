@@ -293,7 +293,8 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="Analysis Guide"))
+                title="Analysis Guide",
+                visible="(length(dep) < 2)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",

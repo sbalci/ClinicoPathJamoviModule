@@ -69,10 +69,11 @@ test_that("benford: a small chi-square departure at large n is not attributed to
   expect_lte(mad, 0.012)
   expect_lt(stats::pchisq(chi, 8, lower.tail = FALSE), 0.05)
 
-  r <- benford(data = data.frame(v = x), var = "v", digits = 1)
+  r <- benford(data = data.frame(v = x), var = "v", digits = 1, showReport = TRUE)
   expect_identical(.aud_bf_row(r, "Assessment")$value, "Departure detected")
   rep_txt <- .aud_strip(r$reportSentence$content)
   expect_match(rep_txt, "only approximately follows Benford's Law", fixed = TRUE)
+  expect_match(r$summary$notes$reading$note, "only approximately follows Benford's Law", fixed = TRUE)
   expect_false(grepl("localized cause", rep_txt, fixed = TRUE))
 })
 
@@ -86,7 +87,7 @@ test_that("benford: values with two significant digits are sent to 2-digit, not 
   n_short2 <- sum(!grepl("[1-9]", later2))
   expect_lte(n_short2, stats::qbinom(0.999, length(x), sum(log10(1 + 1 / (10 * (1:9))))))
 
-  r3 <- benford(data = data.frame(v = x), var = "v", digits = 3)
+  r3 <- benford(data = data.frame(v = x), var = "v", digits = 3, showReport = TRUE)
   expect_identical(.aud_bf_row(r3, "Assessment")$value, "Not assessable at this digit count")
   txt <- .aud_txt(r3)
   expect_match(txt, "Use 2-digit analysis for this variable.", fixed = TRUE)
@@ -109,7 +110,7 @@ test_that("benford: an unexpected error is reported as R gave it, not guessed fr
 test_that("benford: the About panel does not call MAD the primary measure, and the zero-row notice names a possible cause", {
   benford <- .rel_get("benford")
   set.seed(304)
-  r <- benford(data = data.frame(v = 10^runif(200, 0, 3)), var = "v", digits = 1)
+  r <- benford(data = data.frame(v = 10^runif(200, 0, 3)), var = "v", digits = 1, showAbout = TRUE)
   expl <- .aud_strip(r$explanation$content)
   expect_false(grepl("Primary measure of conformity", expl, fixed = TRUE))
   expect_match(expl, "enters the Assessment only at the sample sizes given below", fixed = TRUE)

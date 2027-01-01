@@ -17,9 +17,9 @@ Features:
 \item Multiple variable alluvial plots with configurable maximum variables
 \item Condensation plots for detailed variable analysis
 \item Marginal histograms for additional context
-\item Flexible orientation (horizontal/vertical)
+\item Four flow directions
 \item Fill options and an optional flow table (one row per path, commonest first)
-\item Multiple plot engines (easyalluvial and ggalluvial)
+\item An automatic layout and a custom one with weights, curves and node labels
 \item Color palettes and theme styling
 \item Sankey diagram styling with curve types
 \item Comprehensive data validation for optimal results

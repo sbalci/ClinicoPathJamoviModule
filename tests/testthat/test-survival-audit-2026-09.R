@@ -38,6 +38,8 @@ library(testthat)
     setTitle   = function(x) { rec$titles[[nm]] <- x; invisible(NULL) },
     setContent = function(x) { rec$content[[nm]] <- paste(x, collapse = " "); invisible(NULL) },
     setNote    = function(key, note) { rec$notes[[key]] <- note; invisible(NULL) },
+    # no rows laid out before the run, so .fillRow() adds them
+    rowKeys    = list(), rowCount = 0,
     addRow     = function(rowKey, values) { rec$rows[[length(rec$rows) + 1L]] <- values; invisible(NULL) },
     # .footnoteMissingCells() blanks a missing cell and footnotes it.
     setCell     = function(...) invisible(NULL),
@@ -64,6 +66,7 @@ library(testthat)
     .originalRowIndex    = bind(pm$.originalRowIndex),
     .landmarkSuffix      = function() "",
     .medianSurv          = bind(pm$.medianSurv),
+    .footnoteUnfilled    = function(...) invisible(NULL),
     .populateExplanations = bind(pm$.populateExplanations),
     .populateMedianExplanation = bind(pm$.populateMedianExplanation),
     .populateCoxExplanation = bind(pm$.populateCoxExplanation),

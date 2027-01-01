@@ -212,7 +212,7 @@ test_that("reportcat: a checkpoint restart inside the per-variable summaries esc
 
 test_that("reportcat: an identifier-like variable lists 100 levels and says how many were left out", {
     lv <- sprintf("ID%03d", 1:150)
-    r <- .rel_get("reportcat")(data = data.frame(id = factor(lv, levels = lv)), vars = "id")
+    r <- .rel_get("reportcat")(data = data.frame(id = factor(lv, levels = lv)), vars = "id", showSummaries = TRUE)
     expect_equal(nrow(r$frequencies$asDF), 100L)
     notes <- vapply(r$frequencies$notes, function(n) as.character(n$note), "")
     expect_true(any(grepl("id: only the first 100 of 150 categories are listed.", notes, fixed = TRUE)))
@@ -224,8 +224,9 @@ test_that("reportcat: an identifier-like variable lists 100 levels and says how 
 test_that("reportcat: weighted data are not described as one independent case per row", {
     d <- data.frame(g = factor(c("a", "b", "a")))
     attr(d, "jmv-weights") <- c(1, 2, 3)
-    r <- .rel_get("reportcat")(data = d, vars = "g")
+    r <- .rel_get("reportcat")(data = d, vars = "g", showAssumptions = TRUE, showInterpretation = TRUE)
     a <- .q_strip(r$assumptions$content)
+    expect_true(nzchar(trimws(.q_strip(r$clinicalSummary$content))))
     expect_match(a, "counted by its weight", fixed = TRUE)
     expect_no_match(a, "counted as one independent case", fixed = TRUE)
     expect_no_match(.q_strip(r$clinicalSummary$content), "summaries are suitable for baseline", fixed = TRUE)
@@ -256,8 +257,13 @@ test_that("summarydata: a Nominal-typed whole-number column is summarised from i
 test_that("summarydata: a sentinel value does not produce thousands of histogram bars", {
     set.seed(1)
     x <- c(stats::rnorm(500, 1, 0.15), 999)
-    r <- .rel_get("summarydata")(data = data.frame(creat = x), vars = "creat")
+    # the warning does not depend on the styled table
+    plain <- .q_notices(.rel_get("summarydata")(data = data.frame(creat = x), vars = "creat"))
+    expect_match(plain, "creat has values far from the bulk", fixed = TRUE)
+    expect_match(plain, "sentinel codes such as 999", fixed = TRUE)
+    r <- .rel_get("summarydata")(data = data.frame(creat = x), vars = "creat", styledTable = TRUE)
     h <- as.character(r$text1$content)
+    expect_match(h, "<table", fixed = TRUE)
     bars <- (max(x) - min(x)) / (2 * stats::IQR(x) / length(x)^(1 / 3))
     expect_gt(bars, 200)
     expect_lt(nchar(h), 100000)
@@ -268,12 +274,12 @@ test_that("summarydata: a sentinel value does not produce thousands of histogram
 
 test_that("summarydata: the variable that forces the plain table is named", {
     d <- data.frame(good = seq(1, 30), sparse = c(5, rep(NA, 29)))
-    r <- .rel_get("summarydata")(data = d, vars = c("good", "sparse"))
+    r <- .rel_get("summarydata")(data = d, vars = c("good", "sparse"), styledTable = TRUE)
     expect_match(.q_notices(r), "sparse has only one observed value", fixed = TRUE)
 })
 
 test_that("summarydata: rewritten axis labels lose the stretched textLength", {
-    r <- .rel_get("summarydata")(data = data.frame(x = c(0.1, 0.2, 0.25, 0.3)), vars = "x")
+    r <- .rel_get("summarydata")(data = data.frame(x = c(0.1, 0.2, 0.25, 0.3)), vars = "x", styledTable = TRUE)
     h <- as.character(r$text1$content)
     labels <- regmatches(h, gregexpr("<text[^>]*>[^<]*</text>", h))[[1]]
     expect_length(labels, 2L)
@@ -281,7 +287,7 @@ test_that("summarydata: rewritten axis labels lose the stretched textLength", {
 })
 
 test_that("summarydata: a checkpoint restart is not swallowed by the visual-summary handler", {
-    o <- .rel_get("summarydataOptions")$new(vars = "x")
+    o <- .rel_get("summarydataOptions")$new(vars = "x", styledTable = TRUE)
     # Call 1 is the per-variable summary, call 2 sits inside the gt tryCatch.
     res <- .q_restart_run("summarydata", o, data.frame(x = c(1, 2, 3, 5, 8)), at = 2L)
     expect_s3_class(res$error, "error")
@@ -291,7 +297,7 @@ test_that("summarydata: a checkpoint restart is not swallowed by the visual-summ
 })
 
 test_that("summarydata: the visual table has translated headers and no thousands separator", {
-    o <- .rel_get("summarydataOptions")$new(vars = "x")
+    o <- .rel_get("summarydataOptions")$new(vars = "x", styledTable = TRUE)
     tr <- list(translate = function(s, n = 1) ifelse(s %in% c("Plot Overview", "Column"), paste0("<<", s, ">>"), s))
     o$.__enclos_env__$private$.translator <- tr
     a <- .rel_get("summarydataClass")$new(options = o, data = data.frame(x = c(1200, 1300, 1500, 1800)))
@@ -299,12 +305,12 @@ test_that("summarydata: the visual table has translated headers and no thousands
     h <- as.character(a$results$text1$content)
     expect_match(h, "&lt;&lt;Plot Overview&gt;&gt;|<<Plot Overview>>")
     expect_no_match(h, "rows x", fixed = TRUE)
-    expect_no_match(h, "1,450.00", fixed = TRUE)
-    expect_match(h, "1450.00", fixed = TRUE)
+    expect_no_match(h, "1,450", fixed = TRUE)
+    expect_match(h, "1450.0", fixed = TRUE)
 })
 
 test_that("summarydata: the inline plots draw in the theme text colour, not fixed black", {
-    r <- .rel_get("summarydata")(data = data.frame(x = c(1, 2, 3, 5, 8, 13)), vars = "x")
+    r <- .rel_get("summarydata")(data = data.frame(x = c(1, 2, 3, 5, 8, 13)), vars = "x", styledTable = TRUE)
     h <- as.character(r$text1$content)
     expect_no_match(h, "stroke: #000000", fixed = TRUE)
     labels <- regmatches(h, gregexpr("<text[^>]*>", h))[[1]]

@@ -50,8 +50,8 @@ otherwise.}
 95 percent interval (capped at 0.20). Two-sided intervals use qchisq(1 -
 alpha, 1); a one-sided lower bound uses qchisq(1 - 2*alpha, 1).}
 
-\item{showExplanations}{If TRUE, adds the Methodology panel to the Notes
-and shows the Study Explanation.}
+\item{showExplanations}{If TRUE, shows the Methodology and Study
+Explanation panels.}
 
 \item{showSummary}{If TRUE, shows the kappaSize package's own summary
 output.}

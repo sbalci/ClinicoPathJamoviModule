@@ -57,7 +57,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 private$.layoutGroupRows()
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: scaffold fixed single-row comparison table in .init()
+        # Scaffold fixed single-row comparison table in .init()
         .initNativeTables = function() {
             comp_tbl <- self$results$comparison
             if (!is.null(comp_tbl) && inherits(comp_tbl, "Table") && comp_tbl$rowCount == 0L) {
@@ -91,9 +91,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                        key = if (length(later) > 0L) paste0(second, " vs ", first) else character())
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the rows follow from the grouping
-        #   levels: .init() lays them out, .run() fills them with setRow(), and a level without
-        #   usable cases keeps a blank row with a footnote.
+        # The rows follow from the grouping levels: .init() lays them out, .run() fills them with setRow(), and
+        # a level without usable cases keeps a blank row with a footnote.
         # `used` holds the groups that have data; NULL in .init(), where that is not known yet.
         .layoutGroupRows = function(used = NULL) {
             groups <- private$.listedGroups(used)
@@ -146,9 +145,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             if (!is.finite(v)) NA_real_ else v
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): a number for a Table
-        #   cell. An untestable statistic becomes "" (blank; $asDF reads it as NA): jamovi prints a
-        #   double NA as "NaN" (protobuf d: nan). Keep .safeNum() for arithmetic and checks.
+        # A number for a Table cell. An untestable statistic becomes "" (blank; $asDF reads it as NA): jamovi
+        # prints a double NA as "NaN" (protobuf d: nan). Keep .safeNum() for arithmetic and checks.
         .cellNum = function(x) {
             v <- private$.safeNum(x)
             if (is.na(v)) "" else v
@@ -338,8 +336,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
         },
 
         .run = function() {
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             configured <- !is.null(self$options$dep_var) && !is.null(self$options$group_var)
             if (configured) {
                 # Validate dataset
@@ -435,7 +433,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             group_counts <- table(analysis_data[[group_var]])
             min_group <- min(group_counts)
             max_group <- max(group_counts)
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: cautions are native notices, not red text in the summary
+            # Cautions are native notices, not red text in the summary
             cautions <- c(
                 if (max_group / min_group > 5)
                     .("The largest group is more than five times the size of the smallest; interpret the comparisons cautiously."),
@@ -457,7 +455,15 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 if (isTRUE(self$options$log_transform) && !private$.logScaleAllowed(plot_data, dep_var))
                     .("Log transform was requested but the dependent variable contains non-positive values; the log scale was skipped.")
             )
-            .renderNativeNotices(self, lapply(cautions, function(x) list(type = "WARNING", content = x)), prefix = ".dataNotice")
+            # Stays visible with the interpretation guide off: it is about this plot and these tables
+            log_note <- if (!private$.logScaleAllowed(plot_data, dep_var)) NULL
+                else if (identical(self$options$orientation, "horizontal"))
+                    .("The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
+                else
+                    .("The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
+            .renderNativeNotices(self, c(
+                lapply(cautions, function(x) list(type = "WARNING", content = x)),
+                lapply(log_note, function(x) list(type = "INFO", content = x))), prefix = ".dataNotice")
 
             missing_counts <- sapply(required_vars, function(v) sum(is.na(raw_subset[[v]])))
             missing_msg <- paste0(htmltools::htmlEscape(required_vars), " (", missing_counts, ")", collapse = ", ")
@@ -518,22 +524,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             interpretation_html <- private$.generate_interpretation_guide(
                 analysis_data, dep_var, group_var, n_plotted = nrow(plot_data)
             )
-            if (private$.logScaleAllowed(plot_data, dep_var)) {
-                log_note <- if (identical(self$options$orientation, "horizontal")) {
-                    .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
-                } else {
-                    .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
-                }
-                interpretation_html <- paste0(
-                    interpretation_html,
-                    "<div style='margin-top:12px;font-size:12px;'>",
-                    log_note,
-                    "</div>"
-                )
-            }
             self$results$interpretation$setContent(interpretation_html)
 
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a compact readiness flag in image$state;
+            # Store only a compact readiness flag in image$state;
             # .plot() rebuilds plot_data from self$data under requiresData: true (visual options are in plot clearWith).
             self$results$plot$setState(list(ready = TRUE))
 
@@ -848,7 +841,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native statistics Table with unrounded numbers
+        # Populate native statistics Table with unrounded numbers
         .generate_statistics = function(data, dep_var, group_var) {
             # Calculate skewness and kurtosis with consistent guards for n and zero variance
             # before calling moments:: (otherwise moments:: emits NaN for constant groups
@@ -953,8 +946,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             rep(FALSE, length(group_data))
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: per-group counts are a native Table; the
-        #   method, the total and the caveats are its notes.
+        # Per-group counts are a native Table; the method, the total and the caveats are its notes.
         .generate_outlier_analysis = function(data, dep_var, group_var) {
             outlier_method <- self$options$outlier_method
             table <- self$results$outliers
@@ -998,7 +990,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             invisible(table)
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native normality Table with unrounded W and zto,pvalue p
+        # Populate native normality Table with unrounded W and zto,pvalue p
         .generate_normality_tests = function(data, dep_var, group_var) {
             table <- if (!is.null(self$results)) self$results$normality else NULL
             if (is.null(table)) return(invisible(NULL))
@@ -1083,8 +1075,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
         },
 
         # The comparison is one row; the pairwise table the user asked for stays, blank, and a note says why.
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: never hide the pairwise table here; only the
-        #   .r.yaml decides its visibility.
+        # Never hide the pairwise table here; only the .r.yaml decides its visibility.
         .writeUntestable = function(status_label, notice_msg) {
             comp_tbl <- self$results$comparison
             comp_tbl$getColumn("statistic")$setTitle(.("Statistic"))
@@ -1332,9 +1323,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                                chisq = round(private$.safeNum(kw_result$statistic), 4), df = kw_result$parameter))
         },
 
-        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native comparison and pairwise Tables with unrounded numbers
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: one helper per test family; this function only
-        #   picks the test and passes its result on.
+        # Populate native comparison and pairwise Tables with unrounded numbers
+        # One helper per test family; this function only picks the test and passes its result on.
         .generate_group_comparisons = function(data, dep_var, group_var) {
             n_groups <- nlevels(data[[group_var]])
             problem <- private$.comparisonProblem(data, dep_var, group_var)
@@ -1627,8 +1617,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
     ), # End of private list
     public = list(
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: the list dividers are no longer choices. Files
-        #   and scripts that saved one still open: it becomes what it drew before the options are checked.
+        # The list dividers are no longer choices. Files and scripts that saved one still open: it becomes what
+        # it drew before the options are checked.
         initialize = function(...) {
             super$initialize(...)
             for (retired in list(c("color_palette", "separator_prism", "default"),

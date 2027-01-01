@@ -14,7 +14,8 @@ test_that("pooled reference differences compare the same set of regions in every
 
     d$b[3:4] <- NA
     table <- run(d)$samplingbiastable
-    expect_false(any(grepl("Mean of all regions", table$asDF$comparison, fixed = TRUE)))
+    # The planned comparison keeps its row, blank, when it cannot be made.
+    expect_true(is.na(table$asDF$n[grepl("Mean of all regions", table$asDF$comparison, fixed = TRUE)]))
     notes <- vapply(table$notes, function(note) note$note, "")
     expect_true(any(grepl("at least 3", notes, fixed = TRUE)))
 })

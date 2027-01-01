@@ -23,7 +23,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             .data_hash = NULL,
             .validation_passed = FALSE,
 
-            # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+            # Emit notices via shared native jmvcore::Notice helper
             .noticeList = list(),
             .gofWarnings = NULL,
             .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
@@ -1713,8 +1713,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 private$.noticeList <- list()
                 configured <- !is.null(self$options$dep) && !is.null(self$options$group)
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey.
                 if (configured) {
                     private$.checking <- TRUE
                     # Basic data check

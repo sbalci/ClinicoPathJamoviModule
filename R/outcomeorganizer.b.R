@@ -125,22 +125,65 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .init = function() {
             # Multistate coding has four states and its own panel, not an event/censored recode.
             if (!identical(self$options$analysistype, "multistate"))
-                .initEventRecodeTable(self$results$eventRecodeTable, self$options)
-            # Initialize table structures
-            if (self$options$outputTable) {
-                table <- self$results$outputTable
-                if (is.null(table$rowKeys) || length(table$rowKeys) == 0) {
-                    # Table will be populated in the .run() method
-                }
-            }
+                .initEventRecodeTable(self$results$eventRecodeTable, self$options,
+                                      if (!private$.statusFromRecurrence()) self$data)
+            if (!private$.readyForRows()) return()
+            # The rows follow from the options and the outcome's levels, so they are laid out here
+            # and .publishOutcomeTables() fills them.
+            if (self$options$outputTable)
+                private$.layoutOutcomeCodes(private$.expectedCodes())
+            if (self$options$diagnostics)
+                private$.layoutDiagnostics(private$.expectedDiagnostics())
+        },
 
-            # Initialize diagnostics table if enabled
-            if (self$options$diagnostics) {
-                table <- self$results$diagnosticsTable
-                if (is.null(table$rowKeys) || length(table$rowKeys) == 0) {
-                    # Will be populated with validation checks
-                }
-            }
+        # Does the selection name an event? Without one .run() refuses it or shows the welcome text.
+        .readyForRows = function() {
+            o <- self$options
+            chosen <- function(x) length(x) == 1L && nzchar(as.character(x))
+            if (!chosen(o$outcome) || !o$outcome %in% names(self$data)) return(FALSE)
+            if (o$analysistype == "ttp") return(chosen(o$recurrence))
+            if (isTRUE(o$multievent))
+                return(any(vapply(list(o$dod, o$dooc, o$awd, o$awod), chosen, logical(1))))
+            o$analysistype != "multistate" &&
+                (chosen(o$outcomeLevel) || !is.factor(self$data[[o$outcome]]))
+        },
+
+        # TTP with a recurrence variable never reads the outcome column.
+        .statusFromRecurrence = function()
+            identical(self$options$analysistype, "ttp") && !is.null(self$options$recurrence),
+
+        # The outcome codes this selection can produce.
+        .expectedCodes = function() {
+            if (isTRUE(self$options$multievent) && identical(self$options$analysistype, "multistate"))
+                return(c("0", "1", "2", "3"))
+            competing <- !private$.statusFromRecurrence() && .competingDeclared(self$options, self$data)
+            c("0", "1", if (competing) "2")
+        },
+
+        .layoutOutcomeCodes = function(codes) {
+            .layoutRows(self$results$outputTable, codes, lapply(codes, function(code) list(
+                outcome = code,
+                label = private$.getOutcomeLabel(code, self$options$analysistype,
+                                                 self$options$multievent, codes))))
+        },
+
+        # The checks .organizeOutcomes() reports for this selection, in its order.
+        .expectedDiagnostics = function() {
+            type <- self$options$analysistype
+            composite <- type %in% c("rfs", "pfs", "dfs")
+            several <- isTRUE(self$options$multievent) && !composite && type != "ttp"
+            c(if (several) { if (type == "multistate") "multistate_coding" else "multievent_coding" }
+              else if (!private$.statusFromRecurrence()) "binary_check",
+              if (composite && !is.null(self$options$recurrence)) paste0(type, "_handling"),
+              if (private$.statusFromRecurrence()) "ttp_handling",
+              if (several && isTRUE(self$options$useHierarchy)) "hierarchy",
+              if (isTRUE(self$options$intervalCensoring)) "interval_censoring",
+              if (isTRUE(self$options$adminCensoring)) "admin_censoring")
+        },
+
+        .layoutDiagnostics = function(keys) {
+            .layoutRows(self$results$diagnosticsTable, keys,
+                        lapply(keys, function(key) list(check = private$.diagnosticLabel(key))))
         },
 
         # getData function to properly handle the data labels with robust mapping
@@ -422,8 +465,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         # Main function to organize outcomes with enhanced functionality
-        # library-audit 2026-09-15 jsurvival [LOW] DONE: endpoint coding, hierarchy,
-        #   interval preparation and administrative censoring have separate phases.
+        # Endpoint coding, hierarchy, interval preparation and administrative censoring have separate phases.
         .organizeOutcomes = function(labelled_data = NULL) {
             # Get data and variables. Reuse the labelled data already computed in
             # .run() when supplied, so janitor::clean_names + labelled::set_variable_labels
@@ -1858,8 +1900,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .prepareOutcomeRun = function() {
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             private$.heldMessages <- list()
 
@@ -2298,14 +2340,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Add data table if requested
             if (self$options$outputTable) {
                 outcome_table <- self$results$outputTable
-                # Both of these tables are `rows: 0` and are filled with addRow()
-                # in .run(). addRow() does NOT check for a duplicate rowKey, so a
-                # re-run that clearWith did not clear appends a second set and the
-                # table dies with "duplicate 'row.names' are not allowed". A complete
-                # clearWith (now in the .r.yaml) is the primary fix; clearing here
-                # is the belt-and-braces half, because the row set depends on the
-                # DATA (one row per distinct outcome code), not only on options.
+                # Cleared first, so a code of an earlier run cannot keep its count.
                 .deleteTableRows(outcome_table)
+                private$.layoutOutcomeCodes(private$.expectedCodes())
 
                 # Add rows for each unique outcome value
                 for (i in seq_along(outcome_counts)) {
@@ -2313,30 +2350,29 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     count <- outcome_counts[i]
                     label <- private$.getOutcomeLabel(value, analysistype, self$options$multievent, codes_present)
 
-                    outcome_table$addRow(rowKey = i, values = list(
+                    .fillRow(outcome_table, value, list(
                         outcome = value,
                         label = label,
                         count = count,
                         percentage = as.numeric(count) / sum(outcome_counts)
                     ))
                 }
+                .blankOpenRows(outcome_table, "count", .("No record has this outcome code."))
             }
 
             # Add diagnostics table if requested
             if (self$options$diagnostics && length(diagnostics) > 0) {
                 diagnostics_table <- self$results$diagnosticsTable
-                .deleteTableRows(diagnostics_table)   # see the note on outputTable above
-
-                # Add each diagnostic as a row
-                i <- 1
+                # rows-in-run: diagnosticsTable the recoding warning appears only when most outcome
+                # values are missing; the other checks follow from the options.
+                private$.layoutDiagnostics(names(diagnostics))
                 for (key in names(diagnostics)) {
-                    diagnostics_table$addRow(rowKey = i, values = list(
+                    diagnostics_table$setRow(rowKey = key, values = list(
                         # A readable name for the internal key ("pfs_handling"), and no tag
                         # opened by a level such as "<LOD" (the client parses a cell as HTML).
                         check = private$.diagnosticLabel(key),
                         result = .rocLabel(diagnostics[[key]], note = FALSE)
                     ))
-                    i <- i + 1
                 }
             }
 

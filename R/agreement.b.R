@@ -19,9 +19,9 @@
 agreementClass <- if (requireNamespace("jmvcore")) {
     R6::R6Class("agreementClass",
         inherit = agreementBase, private = list(
-            # library-audit 2026-10-23 meddecide [LOW] DONE: an optional sub-analysis that cannot run raises a
-            #   WARNING notice that names it, instead of a footnote on a table whose cells stay empty; one
-            #   notice per table, reused across runs. reject() stays for the analysis-wide input checks.
+            # An optional sub-analysis that cannot run raises a WARNING notice that names it, instead of a
+            # footnote on a table whose cells stay empty; one notice per table, reused across runs. reject()
+            # stays for the analysis-wide input checks.
             .subAnalysisFailed = function(table, message) {
                 name <- paste0("agreement_", table$name)
                 notice <- self$results$items[[name]]
@@ -29,15 +29,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     notice <- jmvcore::Notice$new(self$options, name = name, type = jmvcore::NoticeType$WARNING)
                     self$results$insert(1, notice)
                 }
-                # library-audit 2026-10-23 meddecide [LOW] DONE: reuse .noticeText() so category labels
-                #   like "<1%, >50%" survive while real HTML tags are stripped safely.
+                # Reuse .noticeText() so category labels like "<1%, >50%" survive while real HTML tags are
+                # stripped safely.
                 text <- trimws(.noticeText(gsub("[\r\n]+", " ", message)))
                 notice$set(jmvcore::NoticeType$WARNING, sprintf(.("%1$s: %2$s"), table$title, text))
                 notice$setVisible(TRUE)
+                private$.emptyReasons[[table$name]] <- text
                 invisible(NULL)
             },
-            # library-audit 2026-10-23 meddecide [LOW] DONE: the section headings are result Groups, so a
-            #   table may sit one level down. Look results up by name through the groups.
+            # The section headings are result Groups, so a table may sit one level down. Look results up by name
+            # through the groups.
             .resultItem = function(name) {
                 for (item in self$results$items) {
                     if (identical(item$name, name)) return(item)
@@ -50,7 +51,54 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     if (inherits(item, "Group")) item$items else list(item)), recursive = FALSE)
                 Filter(function(item) inherits(item, "Table"), items)
             },
+            # Reason for each table that could not be calculated in this run, by table name.
+            .emptyReasons = list(),
+            # User decision 2026-12-31: a ticked table that cannot be calculated stays, and says why
+            #   underneath, because the notice that gives the reason can be many screens above it. A table
+            #   that belongs to another one (the second name) takes its reason.
+            .explainEmptyTables = function() {
+                source_of <- c(
+                    clusterSpecificTable = "hierarchicalOverallTable",
+                    varianceDecompositionTable = "hierarchicalOverallTable",
+                    hierarchicalICCTable = "hierarchicalOverallTable",
+                    homogeneityTestTable = "hierarchicalOverallTable",
+                    mixedEffectsVarianceTable = "mixedEffectsTable",
+                    concordanceF1PerClassTable = "concordanceF1Table",
+                    perClassMetricsTable = "confusionMatrixTable",
+                    interIntraRaterInterTable = "interIntraRaterIntraTable")
+                tables <- private$.allTables()
+                names(tables) <- vapply(tables, function(tbl) tbl$name, "")
+                notes_of <- function(tbl) unlist(lapply(tbl$notes, function(note) note$note), use.names = FALSE)
+                for (name in names(tables)) {
+                    tbl <- tables[[name]]
+                    if (!isTRUE(tbl$visible) || length(notes_of(tbl)) ||
+                        private$.tableHasResult(tbl)) next
+                    from <- if (name %in% names(source_of)) source_of[[name]] else name
+                    reason <- c(private$.emptyReasons[[name]], private$.emptyReasons[[from]],
+                                notes_of(tables[[from]]))
+                    if (length(reason)) tbl$setNote("not_calculated", .rocLabel(reason[1]))
+                }
+            },
+            # A value in any column after the first, which holds the row label.
+            .tableHasResult = function(tbl) {
+                for (col in names(tbl$columns)[-1]) for (i in seq_len(tbl$rowCount)) {
+                    value <- tbl$getCell(rowNo = i, col)$value
+                    if (length(value) == 1L && !is.na(value) && nzchar(value)) return(TRUE)
+                }
+                FALSE
+            },
+            # User decision 2026-12-31: no empty table or plot under the welcome text. They appear once
+            #   two raters are selected, and then only the ones that are ticked.
+            .hideUntilRaters = function() {
+                hide <- function(item) {
+                    if (inherits(item, "Group")) for (child in item$items) hide(child)
+                    else if (inherits(item, "Table") || inherits(item, "Image")) item$setVisible(FALSE)
+                }
+                if (length(self$options$vars) < 2) hide(self$results)
+            },
             .resetSubAnalysisNotices = function() {
+                private$.emptyReasons <- list()
+                for (tbl in private$.allTables()) tbl$setNote("not_calculated", NULL)
                 for (notice in self$results$items)
                     if (inherits(notice, "Notice") && startsWith(notice$name, "agreement_")) {
                         notice$setContent("")
@@ -125,12 +173,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 private$.layFixedRows()
                 # Row labels hold variable names: show "<LOD" as text here too, as .run() does.
                 .safeResultLabels(self$results)
+                private$.hideUntilRaters()
             },
             # Lays every row the options determine, labels filled and the other cells blank. .run()
             # lays them again (.resetResults), so a cell this run cannot compute is blank and never
             # last run's number.
             .layFixedRows = function() {
-                fixed <- private$.fixedRowTables()
+                private$.layFrequencyTables()
+                fixed <- c(private$.fixedRowTables(), private$.levelRowTables())
                 for (nm in names(fixed)) {
                     spec <- fixed[[nm]]
                     if (!isTRUE(spec$show)) next
@@ -138,22 +188,22 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(tbl)
                     cols <- vapply(tbl$columns, function(cl) cl$name, character(1))
                     blank <- stats::setNames(as.list(rep("", length(cols))), cols)
-                    for (key in names(spec$rows)) {
+                    for (i in seq_along(spec$rows)) {
                         values <- blank
-                        values[spec$column] <- as.list(unname(spec$rows[[key]]))
-                        tbl$addRow(rowKey = key, values = values)
+                        values[spec$column] <- as.list(unname(spec$rows[[i]]))
+                        tbl$addRow(rowKey = names(spec$rows)[i], values = values)
                     }
                 }
             },
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): varianceDecompositionTable,
+            # varianceDecompositionTable,
             # hierarchicalICCTable, mixedEffectsVarianceTable, concordanceF1Table and
             # agreementSampleSizeTable have a fixed row set, so .init() scaffolds the rows and .run()
             # fills them with setRow()
             # Each entry: `show` = the options that make the table visible (the same options that
             # guard its fill code in .run()), `column` = the label column(s), `rows` = rowKey -> label(s).
-            # Rows a run cannot compute stay blank. Reads options only: .init() has no data.
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: one row per rater, rater pair or agreement
-            #   level is known from the options, so those tables are laid here too instead of being added by .run().
+            # Rows a run cannot compute stay blank. Reads options and factor levels only: .init() has no rows.
+            # One row per rater, rater pair or agreement level is known from the options, so those tables are
+            # laid here too instead of being added by .run().
             .fixedRowTables = function() {
                 o <- self$options
                 ss_metric <- private$.ssMetricLabel()
@@ -180,6 +230,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 intra_raters <- names(private$.intraRaterReads(vars)$repeated)
                 cond_b <- as.character(o$conditionBVars)
                 paired_two <- length(vars) == 2L
+                # The institution variance needs three institutions; a factor's levels say so before the run.
+                site <- private$.columnLevels(o$clusterVariable)
+                has_site <- !is.null(o$clusterVariable) && !(is.factor(site) && nlevels(site) < 3L)
 
                 list(
                     linCCCTable = list(show = isTRUE(o$linCCC), column = "comparison", rows = pair_rows),
@@ -188,7 +241,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         show = isTRUE(o$allPairsKappa) && length(vars) >= 3,
                         column = c("rater_a", "rater_b"),
                         rows = lapply(pairs, function(p) vars[p])),
-                    # Ranked rows are ordered by kappa, so only .run() can lay them.
+                    # rows-in-run: pairwiseKappaTable ranked rows are ordered by the kappa of this run
                     pairwiseKappaTable = list(
                         show = isTRUE(o$pairwiseKappa) && !isTRUE(o$rankRaters) && !is.null(o$referenceRater),
                         column = "rater",
@@ -265,12 +318,112 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         column = "quantity",
                         rows = c(case_var = .("Case variance"),
                                  rater_var = .("Pathologist variance"),
-                                 if (!is.null(o$clusterVariable)) c(cluster_var = .("Institution variance")),
+                                 if (has_site) c(cluster_var = .("Institution variance")),
                                  residual = .("Residual (fixed at 1 by the probit link)"),
-                                 rho = if (!is.null(o$clusterVariable)) .("Latent ICC(2,1), across institutions")
+                                 rho = if (has_site) .("Latent ICC(2,1), across institutions")
                                        else .("Latent ICC(2,1)"),
                                  kappa_m = .("Model-based kappa (Nelson & Edwards)"))))
             },
+            # Rows that follow from factor levels.
+            # Same entries as .fixedRowTables(), for the tables with one row per category, subgroup,
+            # institution or condition: jamovi gives .init() no rows, but the full levels. Text and
+            # numbers have no levels, so .run() adds those rows, and so it does above 200 rows. A row
+            # .run() has no value for stays blank, with the reason in a footnote.
+            .levelRowTables = function() {
+                o <- self$options
+                out <- list()
+                same <- function(x) stats::setNames(x, x)
+                cols <- private$.raterFactors()
+                if (!is.null(cols)) {
+                    n <- length(cols)
+                    lv <- private$.orderedLevelsInfo(cols)
+                    if (isTRUE(o$sft) && n == 2L)
+                        out$contingencyTable <- list(column = "rater1", rows = stats::setNames(
+                            c(levels(cols[[1]]), .("Total")), c(seq_along(levels(cols[[1]])), "total")))
+                    if (isTRUE(o$itemModalCategoryAgreement) && n >= 3L)
+                        out$itemModalAgreementTable <- list(column = "category", rows = same(lv$levels))
+                    if (isTRUE(o$consensusVar))
+                        out$consensusTable <- list(column = "category", rows = same(sort(lv$levels)))
+                    if (isTRUE(o$specificAgreement)) {
+                        spec <- private$.specificCategories(unique(unlist(lapply(cols, levels))))
+                        out$specificAgreementTable <- list(column = c("category", "rater_pair"),
+                            rows = if (choose(n, 2) * length(spec$categories) <= 200)
+                                private$.specificRows(names(cols), spec))
+                    }
+                    if (isTRUE(o$perPathologist)) {
+                        sc <- private$.gradingScale(cols)
+                        out$boundaryTable <- list(column = c("pathologist", "boundary"),
+                            rows = private$.boundaryRows(names(cols), sc))
+                    }
+                    if (isTRUE(o$confusionMatrix)) {
+                        classes <- private$.orderedLevelsInfo(cols[1:2])$levels
+                        out$confusionMatrixTable <- list(column = c("reference_class", "predicted_class"),
+                            rows = if (length(classes) <= 14L) private$.confusionRows(classes))
+                        out$perClassMetricsTable <- list(column = "class_label",
+                            rows = c(same(classes), macro_avg = .("Macro Average")))
+                    }
+                    if (isTRUE(o$bootstrapCI))
+                        out$bootstrapCITable <- list(column = "metric", rows = c(
+                            pct_agreement = .("Proportion of exact agreement"),
+                            kappa = private$.kappaLabel(n,
+                                if (isTRUE(lv$ambiguous)) "unweighted" else private$.wghtEffective(),
+                                isTRUE(o$exct)),
+                            kripp_alpha = private$.krippMethodLabel()))
+                    if (isTRUE(o$multiAnnotatorConcordance) && n >= 3L && isTRUE(o$predictionRater %in% names(cols)))
+                        out$concordanceF1PerClassTable <- list(column = "class_label",
+                            rows = same(private$.orderedLevelsInfo(
+                                cols[union(o$predictionRater, names(cols))])$levels))
+                }
+                if (length(o$vars) >= 2L) {
+                    if (isTRUE(o$agreementBySubgroup) && !is.null(o$subgroupVariable))
+                        out$subgroupAgreementTable <- list(column = "subgroup",
+                            rows = same(levels(private$.columnLevels(o$subgroupVariable))))
+                    site <- levels(private$.columnLevels(o$clusterVariable))
+                    if (isTRUE(o$hierarchicalKappa) && isTRUE(o$clusterSpecificKappa) && length(site) >= 2L)
+                        out$clusterSpecificTable <- list(column = "cluster", rows = same(site))
+                    # Categorical ratings are refused there, so only numeric ones get rows.
+                    condition <- private$.columnLevels(o$conditionVariable)
+                    if (isTRUE(o$mixedEffectsComparison) && nlevels(condition) >= 2L &&
+                        all(vapply(o$vars, function(v) is.numeric(private$.columnLevels(v)), logical(1))))
+                        out$mixedEffectsTable <- list(column = "term", rows = private$.mixedEffectsRows(condition))
+                }
+                lapply(Filter(function(spec) length(spec$rows) > 0L && length(spec$rows) <= 200L, out),
+                       function(spec) c(spec, show = TRUE))
+            },
+            # One selected column without its rows: class and levels only. An NA level counts as
+            # missing, as in .prepareRatings(). NULL when no variable is selected.
+            .columnLevels = function(name) {
+                if (is.null(name) || !(name %in% names(self$data))) return(NULL)
+                x <- self$data[[name]][0]
+                if (is.factor(x) && anyNA(levels(x))) levels(x) <- levels(x)
+                x
+            },
+            # The rater columns by name when every one is a factor, otherwise NULL.
+            .raterFactors = function() {
+                vars <- unique(as.character(self$options$vars))
+                cols <- lapply(stats::setNames(vars, vars), private$.columnLevels)
+                if (length(cols) >= 2L && all(vapply(cols, is.factor, logical(1)))) cols
+            },
+            .confusionRows = function(classes) {
+                k <- seq_along(classes)
+                cell <- expand.grid(j = k, i = k)
+                stats::setNames(Map(function(i, j) classes[c(i, j)], cell$i, cell$j),
+                                paste(cell$i, cell$j, sep = "_"))
+            },
+            # Rows are the terms of the fixed effects, named as lme4 names them. `ref` is the first
+            # condition with ratings.
+            .mixedEffectsRows = function(condition, ref = levels(condition)[1]) {
+                others <- setdiff(levels(condition), ref)
+                stats::setNames(c(sprintf(.("Intercept (ref: %s)"), ref), sprintf(.("Condition: %s"), others)),
+                                c("(Intercept)", paste0("condition", others)))
+            },
+            # Rows laid before the run that this run has no value for: the reason goes on the label.
+            .footnoteUnfilledRows = function(table, filled, note, col = table$columns[[1]]$name) {
+                for (key in setdiff(unlist(table$rowKeys), filled))
+                    table$addFootnote(rowKey = key, col = col, note = note)
+            },
+            .unusedCategoryNote = function() .("No rater used this category in the analyzed cases."),
+            .noObservationsNote = function() .("Not computed: no analyzed observations for this row."),
             .loaCategories = function() {
                 if (identical(self$options$detailLevel, "simple")) c("All Agreed", "Majority Agreed", "No Agreement")
                 else c("Absolute", "High", "Moderate", "Low", "Poor")
@@ -755,8 +908,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # so they claimed weights on a run where .kappa2Ordered() had dropped them
                 # for an ambiguous category order.
 
-                # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): no Raw agreement / Kappa card
-                #   grid here; both numbers are in irrtable, a native Table (guide section 26).
+                # No Raw agreement / Kappa card grid here; both numbers are in irrtable, a native Table.
                 html_output <- paste0(
                     "
             <div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>
@@ -4557,6 +4709,63 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 self$results$specificAgreementGroup$specificAgreementExplanation$setContent(html)
             },
+            # Which categories the table reports and how their rows are labelled; no `categories` when the
+            # typed positive category matches none. Decided from the category names alone, so .init() lays
+            # the same rows.
+            .specificCategories = function(all_levels) {
+                collapse_negative <- FALSE
+                negative_label <- ""
+                # Typed, because a LevelSelector draws on one variable and these categories come
+                # from every rater (see the option in agreement.a.yaml): a stray space or other
+                # capitalisation still names the category; an exact match wins. Matched here,
+                # before the branch: under "All-category estimates" (the default) the raw text
+                # used to reach the "(Positive)" label, so "pos" left both rows "(Negative)".
+                positive_category <- trimws(self$options$specificPositiveCategory)
+                if (nzchar(positive_category)) {
+                    hit <- if (positive_category %in% all_levels) positive_category
+                           else all_levels[tolower(all_levels) == tolower(positive_category)]
+                    if (length(hit) == 1L) positive_category <- hit
+                    if (!(positive_category %in% all_levels)) return(list(positive = positive_category))
+                }
+                categories <- all_levels
+                if (!self$options$specificAllCategories && nzchar(positive_category)) {
+                    # NSA has to be reachable in the mode that advertises it: a binary split
+                    # yields PSA and NSA from the same 2x2, so everything that is not the
+                    # positive category is collapsed into one negative category and both are
+                    # reported (the positive category alone used to leave out the NSA).
+                    if (length(all_levels) == 2) {
+                        categories <- c(positive_category, setdiff(all_levels, positive_category))
+                    } else {
+                        collapse_negative <- TRUE
+                        negative_label <- sprintf(.("Not %s"), positive_category)
+                        if (negative_label %in% all_levels) {
+                            negative_label <- sprintf(.("Not %s (all other categories)"), positive_category)
+                        }
+                        categories <- c(positive_category, negative_label)
+                    }
+                }
+                # PSA/NSA exist only for a binary split. On a 3+ category scale
+                # with a positive category named, the other rows are per-category
+                # specific agreements; they were labelled "(Negative)" and called NSA.
+                binary_split <- nzchar(positive_category) && length(categories) == 2
+                labels <- vapply(categories, function(category) {
+                    if (nzchar(positive_category) && category == positive_category) sprintf(.("%s (Positive)"), category)
+                    else if (binary_split) sprintf(.("%s (Negative)"), category)
+                    else category
+                }, character(1), USE.NAMES = FALSE)
+                list(positive = positive_category, categories = categories, labels = labels,
+                     collapse_negative = collapse_negative, negative_label = negative_label,
+                     binary_split = binary_split)
+            },
+            # One row per rater pair and category, keyed "i_j_category".
+            .specificRows = function(raters, spec) {
+                rows <- list()
+                for (p in utils::combn(length(raters), 2, simplify = FALSE))
+                    for (k in seq_along(spec$categories))
+                        rows[[paste(p[1], p[2], k, sep = "_")]] <-
+                            c(spec$labels[k], paste(raters[p[1]], "vs", raters[p[2]]))
+                rows
+            },
             .calculateSpecificAgreement = function(ratings) {
                 # Calculate category-specific agreement indices
 
@@ -4571,8 +4780,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 tryCatch(
                     {
                         # Get user options
-                        positive_category <- self$options$specificPositiveCategory
-                        all_categories <- self$options$specificAllCategories
                         include_ci <- self$options$specificConfidenceIntervals
 
                         n_raters <- ncol(ratings)
@@ -4620,6 +4827,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             private$.subAnalysisFailed(self$results$specificAgreementGroup$specificAgreementTable,
                                 sprintf(.("Specific agreement requires at least 10 complete observations. Found %d."), max_pair_n)
                             )
+                            private$.footnoteUnfilledRows(self$results$specificAgreementGroup$specificAgreementTable,
+                                character(0), private$.fewPairsNote(), "rater_pair")
                             return()
                         }
 
@@ -4641,66 +4850,24 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (is.factor(x)) levels(x) else unique(as.character(x[!is.na(x)]))
                         })))
 
-                        # Determine which categories to analyze
-                        collapse_negative <- FALSE
-                        negative_label <- ""
-                        # Typed, because a LevelSelector draws on one variable and these categories come
-                        # from every rater (see the option in agreement.a.yaml): a stray space or other
-                        # capitalisation still names the category; an exact match wins. Matched here,
-                        # before the branch: under "All-category estimates" (the default) the raw text
-                        # used to reach the "(Positive)" label, so "pos" left both rows "(Negative)".
-                        positive_category <- trimws(positive_category)
-                        if (nzchar(positive_category)) {
-                            hit <- if (positive_category %in% all_levels) positive_category
-                                   else all_levels[tolower(all_levels) == tolower(positive_category)]
-                            if (length(hit) == 1L) positive_category <- hit
-                            if (!(positive_category %in% all_levels)) {
-                                private$.subAnalysisFailed(self$results$specificAgreementGroup$specificAgreementTable,
-                                    sprintf(.("Specified positive category '%1$s' not found in data. Available: %2$s"), private$.noteSafe(positive_category), paste(private$.noteSafe(all_levels), collapse = ", "))
-                                )
-                                return()
-                            }
+                        spec <- private$.specificCategories(all_levels)
+                        positive_category <- spec$positive
+                        if (is.null(spec$categories)) {
+                            private$.subAnalysisFailed(self$results$specificAgreementGroup$specificAgreementTable,
+                                sprintf(.("Specified positive category '%1$s' not found in data. Available: %2$s"), private$.noteSafe(positive_category), paste(private$.noteSafe(all_levels), collapse = ", "))
+                            )
+                            return()
                         }
-                        if (all_categories) {
-                            categories_to_analyze <- all_levels
-                        } else if (nzchar(positive_category)) {
-                            # NSA has to be reachable in the mode that advertises it.
-                            #
-                            # This used to be categories_to_analyze <- positive_category
-                            # alone, so only PSA was ever produced and the PSA/NSA note
-                            # below - gated on length(categories_to_analyze) >= 2 -
-                            # could never fire: negative specific agreement was silently
-                            # unavailable in exactly the mode that promises it. A binary
-                            # split yields PSA and NSA from the same 2x2, so collapse
-                            # everything that is not the positive category into one
-                            # negative category and report both.
-                            if (length(all_levels) == 2) {
-                                categories_to_analyze <- c(positive_category,
-                                    setdiff(all_levels, positive_category))
-                            } else {
-                                collapse_negative <- TRUE
-                                negative_label <- sprintf(.("Not %s"), positive_category)
-                                if (negative_label %in% all_levels) {
-                                    negative_label <- sprintf(.("Not %s (all other categories)"), positive_category)
-                                }
-                                categories_to_analyze <- c(positive_category, negative_label)
-                            }
-                        } else {
-                            # Default: analyze all categories
-                            categories_to_analyze <- all_levels
-                        }
-
-                        # PSA/NSA exist only for a binary split. On a 3+ category scale
-                        # with a positive category named, the other rows are per-category
-                        # specific agreements; they were labelled "(Negative)" and called NSA.
-                        binary_split <- nzchar(positive_category) &&
-                            length(categories_to_analyze) == 2
+                        categories_to_analyze <- spec$categories
+                        collapse_negative <- spec$collapse_negative
+                        negative_label <- spec$negative_label
+                        binary_split <- spec$binary_split
 
                         # Calculate for all pairwise combinations
                         saTable <- self$results$specificAgreementGroup$specificAgreementTable
                         if (length(omitted)) {
                             saTable$setNote("omitted_pairs", .fmt(
-                                .("These pairs were omitted because they had fewer than 10 jointly rated cases ({pairs})."),
+                                .("These pairs have no estimate because they had fewer than 10 jointly rated cases ({pairs})."),
                                 pairs = paste(omitted, collapse = ", ")))
                         }
                         rater_names <- colnames(ratings)
@@ -4710,6 +4877,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 pair_ok <- !is.na(ratings[[i]]) & !is.na(ratings[[j]])
                                 n_cases <- sum(pair_ok)
                                 if (n_cases < 10) {
+                                    for (key in intersect(paste(i, j, seq_along(categories_to_analyze), sep = "_"),
+                                                          unlist(saTable$rowKeys)))
+                                        saTable$addFootnote(rowKey = key, col = "rater_pair", note = private$.fewPairsNote())
                                     next
                                 }
                                 rater1 <- as.character(ratings[[i]][pair_ok])
@@ -4727,6 +4897,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                                 # Calculate for each category
                                 for (category in categories_to_analyze) {
+                                    row_key <- paste(i, j, match(category, categories_to_analyze), sep = "_")
                                     # Count cases where both raters chose this category
                                     both_positive <- sum(rater1 == category & rater2 == category)
 
@@ -4738,7 +4909,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     # Keep an explicitly requested category and its binary
                                     # complement visible even when their denominator is zero.
                                     if (total_positive == 0 && !binary_split &&
-                                        !identical(category, positive_category)) next
+                                        !identical(category, positive_category)) {
+                                        if (row_key %in% saTable$rowKeys)
+                                            saTable$addFootnote(rowKey = row_key, col = "category",
+                                                note = .("Neither rater used this category on the paired cases. Specific agreement is undefined."))
+                                        next
+                                    }
                                     specific_agreement <- if (total_positive > 0)
                                         (2 * both_positive) / total_positive else NA_real_
 
@@ -4800,17 +4976,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         interp <- .("Poor agreement for this category")
                                     }
 
-                                    # Add note for binary PSA/NSA interpretation
-                                    if (nzchar(positive_category) && category == positive_category) {
-                                        type_label <- sprintf(.("%s (Positive)"), category)
-                                    } else if (binary_split) {
-                                        type_label <- sprintf(.("%s (Negative)"), category)
-                                    } else {
-                                        type_label <- category
-                                    }
-
-                                    saTable$addRow(rowKey = paste(i, j, match(category, categories_to_analyze), sep = "_"), list(
-                                        category = type_label,
+                                    .fillRow(saTable, row_key, list(
+                                        category = spec$labels[match(category, categories_to_analyze)],
                                         rater_pair = pair_name,
                                         n_both_positive = both_positive,
                                         n_total_positive = total_positive,
@@ -4870,8 +5037,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
                 )
             },
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): one helper per section of the guide,
-            #   each returning its HTML; .populateAgreementHeatmapExplanation() joins them
+            # One helper per section of the guide, each returning its HTML;
+            # .populateAgreementHeatmapExplanation() joins them
             .heatmapGuideFeatures = function() {
                 html <- ""
 
@@ -5780,8 +5947,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             decl <- private$.orderedLevelsInfo(ratings)$levels
                             seen <- unique(plot_data$Category)
                             category_levels <- c(decl[decl %in% seen], sort(setdiff(seen, decl)))
-                            # library-audit 2026-10-23 meddecide [LOW] DONE: the bars need only the counts per
-                            #   rater and category, so state holds those, not every rating (constant size).
+                            # The bars need only the counts per rater and category, so state holds those, not
+                            # every rating (constant size).
                             counts <- as.data.frame(table(Rater = plot_data$Rater,
                                 Category = factor(plot_data$Category, levels = category_levels)),
                                 stringsAsFactors = FALSE, responseName = "n")
@@ -6192,9 +6359,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         # Populate table
                         table <- self$results$subgroupAgreementTable
-                        for (row in result_rows) {
-                            table$addRow(rowKey = row$subgroup, values = row)
-                        }
+                        for (row in result_rows) .fillRow(table, row$subgroup, row)
+                        # Laid before the run, a subgroup that is too small keeps a blank row.
+                        laid <- unlist(table$rowKeys)
+                        for (key in intersect(skipped_levels, laid))
+                            table$addFootnote(rowKey = key, col = "subgroup", note = .fmt(
+                                if (fleiss_path)
+                                    .("Not computed: this subgroup has fewer than {n} cases rated by at least two raters.")
+                                else
+                                    .("Not computed: this subgroup has fewer than {n} complete cases."),
+                                n = as.integer(min_cases)))
+                        private$.footnoteUnfilledRows(table, subgroup_levels, private$.noObservationsNote())
+                        skipped_levels <- setdiff(skipped_levels, laid)
                         table$setNote("scale", private$.bandScaleNote())
                         private$.noteScaleAmbiguity(table, scale_ambiguous)
                         # With three or more raters each subgroup gets Fleiss' kappa, which
@@ -6254,10 +6430,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (n_ci >= 2) {
                                 run_txt <- if (max(lo[has_ci]) <= min(hi[has_ci])) {
                                     sprintf(.("In this run every confidence interval overlaps every other one (%1$d of %2$d rows carry an interval). Overlapping intervals are consistent with a single underlying level of agreement, but they do not establish one."),
-                                        n_ci, length(result_rows))
+                                        n_ci, table$rowCount)
                                 } else {
                                     sprintf(.("In this run at least one pair of confidence intervals does not overlap (%1$d of %2$d rows carry an interval). Non-overlap is not a test of difference: the comparison was not planned, the number of subgroups is not adjusted for, and a gap can be produced by differing case mix alone."),
-                                        n_ci, length(result_rows))
+                                        n_ci, table$rowCount)
                                 }
                                 # Two newlines: setNote collapses a single one.
                                 cmp_note <- paste0(cmp_note, "\n\n", run_txt)
@@ -7194,6 +7370,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             table$setNote("info", sprintf(.("Showing first 1000 of %d cases"), n_cases))
                         }
 
+                        # rows-in-run: caseClusterTable one row per case, and .init() has no cases
                         for (i in 1:max_rows) {
                             table$addRow(rowKey = i, values = list(
                                 case_id = case_ids[i],
@@ -10361,7 +10538,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         degenerate_se <- TRUE
                         ci <- c(NA_real_, NA_real_)
                     }
-                    tbl$addRow(rowKey = cat, values = list(
+                    .fillRow(tbl, cat, list(
                         category       = as.character(cat),
                         n_cases        = length(idx),
                         mean_agreement = m,
@@ -10369,6 +10546,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ci_upper       = ci[2]
                     ))
                 }
+                private$.footnoteUnfilledRows(tbl, cats,
+                    .("No case has this category as its single most frequent rating."))
 
                 if (degenerate_se) {
                     tbl$setNote(
@@ -12067,9 +12246,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Populate consensus summary table
                 consensus_no_na <- consensus[!is.na(consensus)]
+                consensus_table <- self$results$consensusTable
+                private$.footnoteUnfilledRows(consensus_table, consensus_no_na,
+                    .("No case has this category as its consensus rating."))
                 if (length(consensus_no_na) > 0) {
                     freq_table <- table(consensus_no_na)
-                    consensus_table <- self$results$consensusTable
 
                     # Calculate average agreement for each consensus category
                     for (category in names(freq_table)) {
@@ -12089,7 +12270,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             return(max_freq / length(row_ratings))
                         }), na.rm = TRUE)
 
-                        consensus_table$addRow(rowKey = category, values = list(
+                        .fillRow(consensus_table, category, list(
                             category = category,
                             consensus_count = as.integer(freq_table[category]),
                             percentage = as.integer(freq_table[category]) / n_cases,
@@ -12150,8 +12331,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 if (self$options$consensusVar) {
                     var_name <- self$options$consensusName
-                    # library-audit 2026-10-23 meddecide [LOW] DONE: every line is one translatable sentence;
-                    #   these were English fragments spliced around the variable name.
+                    # Every line is one translatable sentence; these were English fragments spliced around the
+                    # variable name.
                     rule_text <- switch(self$options$consensusRule,
                         "majority" = .("simple majority, more than 50%"),
                         "supermajority" = .("supermajority, at least 75%"),
@@ -12499,6 +12680,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     show_idx <- seq_len(n_cases)
                 }
+                # rows-in-run: loaDetailTable one row per case (above 200, the least agreed), and .init() has no cases
                 for (i in show_idx) {
                     detail_table$addRow(rowKey = case_labels[i], values = list(
                         case_id = case_labels[i],
@@ -12544,7 +12726,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # An early return from either feature below leaves EVERY table that feature
             # owns empty, not just the one the message landed on. The fixed-row tables
             # still show the rows .init() scaffolded (private$.fixedRowTables()) with
-            # all-NA cells, and clusterSpecificTable shows no rows at all - a blank
+            # blank cells, and clusterSpecificTable blank rows or none - a blank
             # table carrying no note is indistinguishable from a computation that ran
             # and found nothing. So the reason goes on every owned table, from one
             # place. Table lists come from jamovi/agreement.r.yaml: the items guarded by
@@ -12754,7 +12936,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     ranks <- rank(-kap, na.last = "keep", ties.method = "min")
                     for (j in seq_along(cluster_labels)) {
                         r <- res[[j]]
-                        cl_tbl$addRow(rowKey = j, values = list(
+                        .fillRow(cl_tbl, cluster_labels[j], list(
                             cluster = cluster_labels[j],
                             n_cases = as.integer(r$n),
                             n_raters = n_raters,
@@ -12765,9 +12947,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ))
                         # No non-null SE: blank the interval ("" - a double NA shows "NaN").
                         if (identical(r$method, "irr-fallback"))
-                            .footnoteMissingCells(cl_tbl, j, list(ci_lower = r$ci[1], ci_upper = r$ci[2]),
+                            .footnoteMissingCells(cl_tbl, cluster_labels[j], list(ci_lower = r$ci[1], ci_upper = r$ci[2]),
                                 .("No interval: no finite non-null standard error for this institution's table."))
                     }
+                    private$.footnoteUnfilledRows(cl_tbl, cluster_labels, private$.noObservationsNote())
                     cl_tbl$setNote("ci",
                         if (n_raters >= 3 && !weights_blocked)
                             .("For three or more raters each institution's kappa uses every observed rating, as in the headline table, with the same standard error and t interval (Gwet 2014).")
@@ -13199,7 +13382,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     for (j in seq_along(cluster_labels)) {
                         cl <- cluster_labels[j]
                         ck <- cluster_kappas[[cl]]
-                        cluster_table$addRow(rowKey = j, values = list(
+                        .fillRow(cluster_table, cl, list(
                             cluster = cl,
                             n_cases = ck$n,
                             n_raters = n_raters,
@@ -13209,6 +13392,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             rank = if (self$options$clusterRankings && !is.na(ranks[j])) as.integer(ranks[j]) else NA
                         ))
                     }
+                    private$.footnoteUnfilledRows(cluster_table, cluster_labels, private$.noObservationsNote())
 
                     if (!is.null(icc_guard_msg))
                         cluster_table$setNote("numeric", icc_guard_msg)
@@ -13386,7 +13570,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 long_df <- long_df[complete.cases(long_df), ]
                 long_df$case_id <- factor(long_df$case_id)
                 long_df$rater <- factor(long_df$rater)
-                long_df$condition <- factor(long_df$condition)
+                # Unordered: an ordered factor would be fitted as trends (.L, .Q), not as differences
+                # from the reference condition, which is what the table reports.
+                long_df$condition <- factor(long_df$condition, ordered = FALSE)
 
                 if (nrow(long_df) < 10) {
                     private$.mixedEffectsBlankNote(.("Insufficient complete observations for mixed-effects analysis."))
@@ -13522,16 +13708,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 term_names <- rownames(coefs)
                 raw_p <- numeric(nrow(coefs))
+                # Conditions without ratings keep a blank row.
+                # rows-in-run: mixedEffectsTable the reference moves when the first condition has no ratings
+                declared <- if (is.factor(condition_vec)) condition_vec else long_df$condition
+                me_rows <- private$.mixedEffectsRows(declared, levels(long_df$condition)[1])
+                if (me_table$rowCount > 0L) {
+                    .layoutRows(me_table, names(me_rows), lapply(unname(me_rows), function(x) list(term = x)))
+                    for (key in setdiff(names(me_rows), term_names))
+                        .blankRow(me_table, key, list(term = me_rows[[key]]), "term", private$.noObservationsNote())
+                }
 
                 for (i in seq_len(nrow(coefs))) {
                     term <- term_names[i]
-                    display_term <- if (startsWith(term, "condition")) {
-                        sprintf(.("Condition: %s"), substring(term, nchar("condition") + 1L))
-                    } else {
-                        term
-                    }
-                    if (term == "(Intercept)") display_term <- sprintf(.("Intercept (ref: %s)"), levels(long_df$condition)[1])
-
                     ci_lo <- if (!is.null(ci_vals) && i <= nrow(ci_vals)) ci_vals[i, 1] else NA
                     ci_hi <- if (!is.null(ci_vals) && i <= nrow(ci_vals)) ci_vals[i, 2] else NA
 
@@ -13543,8 +13731,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
                     raw_p[i] <- p_val
 
-                    me_table$addRow(rowKey = i, values = list(
-                        term = display_term,
+                    .fillRow(me_table, term, list(
+                        term = me_rows[[term]],
                         estimate = coefs[i, "Estimate"],
                         se = coefs[i, "Std. Error"],
                         ci_lower = ci_lo,
@@ -13573,7 +13761,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         adj_p <- stats::p.adjust(raw_p[adjust_idx], method = corr_me$method)
                         # Update table with adjusted p-values (contrasts only)
                         for (k in seq_along(adjust_idx)) {
-                            me_table$setCell(rowKey = adjust_idx[k], col = "p_value", value = adj_p[k])
+                            me_table$setCell(rowKey = term_names[adjust_idx[k]], col = "p_value", value = adj_p[k])
                         }
                         me_table$setNote(
                             "correction",
@@ -13773,6 +13961,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         norm_type <- self$options$confusionNormalize
 
                         table <- self$results$advancedGroup$confusionMatrixTable
+                        # Row keys count the declared classes; a class neither rater used keeps blank rows.
+                        classes <- union(decl, all_levels)
+                        unused <- setdiff(classes, all_levels)
+                        class_rows <- private$.confusionRows(classes)
+                        for (key in intersect(names(class_rows), unlist(table$rowKeys))) {
+                            hit <- class_rows[[key]] %in% unused
+                            if (any(hit)) table$addFootnote(rowKey = key,
+                                col = c("reference_class", "predicted_class")[which(hit)[1]],
+                                note = private$.unusedCategoryNote())
+                        }
                         for (i in seq_along(all_levels)) {
                             for (j in seq_along(all_levels)) {
                                 count_val <- as.integer(cm[i, j])
@@ -13786,7 +13984,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     tot_sum <- sum(cm)
                                     if (tot_sum > 0) cm[i, j] / tot_sum else NA_real_
                                 }
-                                table$addRow(rowKey = paste0(i, "_", j), values = list(
+                                key <- paste(match(all_levels[c(i, j)], classes), collapse = "_")
+                                # rows-in-run: confusionMatrixTable more than 14 classes give over 200 cells
+                                .fillRow(table, key, list(
                                     reference_class = all_levels[i],
                                     predicted_class = all_levels[j],
                                     count = count_val,
@@ -13819,7 +14019,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             prec <- if ((tp + fp) > 0) tp / (tp + fp) else NA_real_
                             rec <- if ((tp + fn) > 0) tp / (tp + fn) else NA_real_
                             f1 <- private$.f1Score(tp, fp, fn)
-                            metrics_table$addRow(rowKey = cls, values = list(
+                            .fillRow(metrics_table, cls, list(
                                 class_label = cls, n = as.integer(tp), precision = prec,
                                 recall = rec, f1 = f1, support = support
                             ))
@@ -13844,7 +14044,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             private$.f1Score(tp, sum(cm[, cls]) - tp, sum(cm[cls, ]) - tp)
                         })
                         mean_defined <- function(x) if (any(!is.na(x))) mean(x, na.rm = TRUE) else NA_real_
-                        metrics_table$addRow(rowKey = "macro_avg", values = list(
+                        private$.footnoteUnfilledRows(metrics_table, c(all_levels, "macro_avg"), private$.unusedCategoryNote())
+                        .fillRow(metrics_table, "macro_avg", list(
                             class_label = .("Macro Average"), n = as.integer(sum(diag(cm))),
                             precision = mean_defined(all_prec), recall = mean_defined(all_rec),
                             f1 = mean_defined(all_f1),
@@ -14315,6 +14516,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         if (!is.null(boot_icc)) {
                             ci_icc <- tryCatch(bca_ci(obs$icc, boot_icc, "icc"), error = function(e) pct_ci(obs$icc, boot_icc))
+                            # rows-in-run: bootstrapCITable the values of numeric raters decide between kappa and ICC
                             .fillRow(table, "icc", list(
                                 metric = lbl_icc, estimate = obs$icc,
                                 boot_se = ci_icc$se, ci_lower = ci_icc$lower, ci_upper = ci_icc$upper,
@@ -14418,8 +14620,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             return()
                         }
 
-                        # library-audit 2026-10-23 meddecide [LOW] DONE: the prediction column is named, not
-                        #   counted. It is one of the raters; the others are the reference annotators.
+                        # The prediction column is named, not counted. It is one of the raters; the others are
+                        # the reference annotators.
                         pred_name <- self$options$predictionRater
                         pred_col <- if (is.null(pred_name)) NA_integer_ else match(pred_name, colnames(ratings))
                         if (is.na(pred_col)) {
@@ -14605,7 +14807,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # relative change here. Retitled at runtime through
                         # Column$setTitle so jamovi/agreement.r.yaml - and with it every
                         # generated .h.R - stays untouched. The column NAME is unchanged,
-                        # so the addRow() key below still resolves.
+                        # so the row filled below still resolves.
                         per_class_table$getColumn("improvement")$setTitle(.("Relative F1 Change"))
                         for (cls in all_classes) {
                             conc_tp <- sum(as.character(predictions) == cls & concordance_match)
@@ -14634,11 +14836,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # empty and the note below says why.
                             improvement <- if (comparable && isTRUE(strict_f1 > 0)) (conc_f1 - strict_f1) / strict_f1 else NA_real_
 
-                            per_class_table$addRow(rowKey = cls, values = list(
+                            .fillRow(per_class_table, cls, list(
                                 class_label = cls, concordance_f1 = conc_f1, strict_f1 = strict_f1,
                                 improvement = improvement, n_cases = as.integer(sum(any_annotator_cls))
                             ))
                         }
+                        private$.footnoteUnfilledRows(per_class_table, all_classes, private$.unusedCategoryNote())
 
                         per_class_table$setNote("undefined", .("An empty cell means the quantity is undefined for that class, not zero: F1 is 2TP / (2TP + FP + FN), so it is undefined only when the class was neither predicted nor present in the references; otherwise its strict F1 is 0 so the relative change has no base, or the two F1 columns rest on different case sets - concordance F1 uses every valid case, strict F1 only the cases with a resolved reference consensus - which leaves their ratio meaningless. Relative F1 Change is (concordance F1 - strict F1) / strict F1, a relative change; the accuracy rows above report an absolute gap in percentage points instead."))
 
@@ -15144,9 +15347,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         # Keys and labels were scaffolded in .init() (private$.fixedRowTables());
                         # the n_cat row exists only when the metric is not ICC.
-                        # library-audit 2026-10-23 meddecide [LOW] DONE: raw numbers into a number column, so
-                        #   the user's number format applies; the metric's name goes in its parameter cell
-                        #   ("" is the empty cell; NULL would render as the missing-value dot).
+                        # Raw numbers into a number column, so the user's number format applies; the metric's
+                        # name goes in its parameter cell ("" is the empty cell; NULL would render as the
+                        # missing-value dot).
                         table$setRow(rowKey = "metric", values = list(
                             parameter = .fmt(.("Agreement metric: {metric}"), metric = metric_label), value = ""))
                         table$setRow(rowKey = "n_required", values = list(value = n_required))
@@ -15606,6 +15809,52 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 txt
             },
 
+            # An undetermined category order has no boundaries: one row per category.
+            .byBoundary = function(sc) identical(sc$scale, "ordinal") && !isTRUE(sc$ambiguous),
+            # Rows of the boundary table, keyed "rater_category": the pathologist and the boundary text of
+            # agreement_boundary_table().
+            .boundaryRows = function(raters, sc) {
+                by_boundary <- private$.byBoundary(sc)
+                cuts <- if (length(sc$levels) < 2L) integer(0) else seq_along(sc$levels)
+                if (by_boundary) cuts <- cuts[-1]
+                cell <- expand.grid(k = cuts, j = seq_along(raters))
+                stats::setNames(Map(function(j, k)
+                    c(raters[j], paste0(if (by_boundary) ">= " else "= ", sc$levels[k])), cell$j, cell$k),
+                    paste(cell$j, cell$k, sep = "_", recycle0 = TRUE))
+            },
+            # Writes the boundary table; `empty_note` names the raters without ratings (NULL when none).
+            .fillBoundaryTable = function(long, raters, sc, unused, empty_note) {
+                bnd_tbl <- self$results$gradingGroup$boundaryTable
+                by_boundary <- private$.byBoundary(sc)
+                bnd <- agreement_boundary_table(long, ordinal = by_boundary, conf = self$options$confLevel)
+                rows <- private$.boundaryRows(raters, sc)
+                row_id <- function(rater, boundary) paste(match(rater, raters), boundary)
+                keys <- names(rows)[match(row_id(bnd$rater, bnd$boundary),
+                    vapply(rows, function(r) row_id(r[1], r[2]), character(1)))]
+                # No spread (or one case) gives no t interval: blank, not 0.000 to 0.000.
+                no_ci <- !(is.finite(bnd$se) & bnd$se > 1e-10)
+                for (i in seq_len(nrow(bnd)))
+                    .fillRow(bnd_tbl, keys[i], list(
+                        pathologist = bnd$rater[i], boundary = bnd$boundary[i],
+                        n = as.integer(bnd$n[i]), excess = bnd$excess[i],
+                        ci_lower = if (no_ci[i]) "" else bnd$lower[i],
+                        ci_upper = if (no_ci[i]) "" else bnd$upper[i]))
+                for (key in setdiff(unlist(bnd_tbl$rowKeys), keys)) {
+                    no_ratings <- !(rows[[key]][1] %in% as.character(long$rater))
+                    level <- sc$levels[as.integer(sub("^.*_", "", key))]
+                    bnd_tbl$addFootnote(rowKey = key, col = if (no_ratings) "pathologist" else "boundary",
+                        note = if (no_ratings) empty_note
+                            else if (level %in% unused) private$.unusedCategoryNote()
+                            else .("Not computed: every rating is in this category or a higher one, so there is nothing to compare at this boundary."))
+                }
+                bnd_tbl$setNote("no_ci", if (any(no_ci))
+                    .("An interval is left blank where every case gave the same difference from the colleagues, or only one case was read: there is no spread to estimate it from."))
+                bnd_tbl$setNote("excess", if (by_boundary)
+                    .("Excess over colleagues: how much more often this pathologist calls a case at or above the boundary grade than the colleagues who read the same cases, as a difference in proportions (0.10 = 10 percentage points more often). Negative values mean less often.")
+                else
+                    .("Excess over colleagues: how much more often this pathologist assigns the category than the colleagues who read the same cases, as a difference in proportions (0.10 = 10 percentage points more often). The categories are unordered, or their order is not determined, so each row is one category rather than a boundary."))
+                bnd_tbl$setNote("per_cell", .("Each interval is a t interval for that row alone, not a simultaneous interval over the table; with many rows, some will exclude 0 by chance."))
+            },
             .calculatePathologistGrading = function(ratings, cluster_data) {
                 o <- self$options
                 des_tbl <- self$results$gradingGroup$designSummaryTable
@@ -15633,7 +15882,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 }
                 design <- agreement_design_summary(long)
                 max_share <- max(as.vector(table(long$y))) / nrow(long)
-                ordinal_scale <- identical(sc$scale, "ordinal")
                 # Design-only gate call (no fits supplied): a reason of NA means "may fit".
                 latent_scale <- private$.gradingLatentScale(sc, design)
                 gate0 <- agreement_latent_gate(design, latent_scale, max_share)
@@ -15726,6 +15974,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # A selected rater column with no ratings: the headline counts it as a rater,
                 # this section has nothing from it, and its row stayed blank with no reason.
+                empty_note <- NULL
                 empty_raters <- setdiff(names(ratings), unique(as.character(long$rater)))
                 if (length(empty_raters)) {
                     empty_note <- sprintf(.("No ratings from %s: this section does not count them as pathologists and their rows are empty, while the headline tables count every selected rater variable."),
@@ -15747,24 +15996,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         path_tbl$setNote("classical", .("Exact agreement pools every pair of readings this pathologist shares with a colleague on the same case. Mean pairwise kappa averages unweighted Cohen's kappa over the colleagues who read at least 2 of the same cases, leaving out a colleague for whom kappa is undefined (every shared case in one category). Neither is adjusted for how difficult each pathologist's cases were."))
                     }
 
-                    # An undetermined category order has no boundaries: one row per category.
-                    by_boundary <- ordinal_scale && !isTRUE(sc$ambiguous)
-                    bnd <- agreement_boundary_table(long, ordinal = by_boundary, conf = conf)
-                    # No spread (or one case) gives no t interval: blank, not 0.000 to 0.000.
-                    no_ci <- !(is.finite(bnd$se) & bnd$se > 1e-10)
-                    for (i in seq_len(nrow(bnd)))
-                        bnd_tbl$addRow(rowKey = paste0("b", i), values = list(
-                            pathologist = bnd$rater[i], boundary = bnd$boundary[i],
-                            n = as.integer(bnd$n[i]), excess = bnd$excess[i],
-                            ci_lower = if (no_ci[i]) "" else bnd$lower[i],
-                            ci_upper = if (no_ci[i]) "" else bnd$upper[i]))
-                    bnd_tbl$setNote("no_ci", if (any(no_ci))
-                        .("An interval is left blank where every case gave the same difference from the colleagues, or only one case was read: there is no spread to estimate it from."))
-                    bnd_tbl$setNote("excess", if (by_boundary)
-                        .("Excess over colleagues: how much more often this pathologist calls a case at or above the boundary grade than the colleagues who read the same cases, as a difference in proportions (0.10 = 10 percentage points more often). Negative values mean less often.")
-                    else
-                        .("Excess over colleagues: how much more often this pathologist assigns the category than the colleagues who read the same cases, as a difference in proportions (0.10 = 10 percentage points more often). The categories are unordered, or their order is not determined, so each row is one category rather than a boundary."))
-                    bnd_tbl$setNote("per_cell", .("Each interval is a t interval for that row alone, not a simultaneous interval over the table; with many rows, some will exclude 0 by chance."))
+                    private$.fillBoundaryTable(long, names(ratings), sc, design$categories_unused, empty_note)
                 }
 
                 # Grading tendency (fixed pathologist effects, random case) ----
@@ -15852,35 +16084,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
                     }
 
-                    # Keep latentModelTable's rows aligned with the fitted model: if
-                    # clusterVariable was supplied (.init() scaffolded cluster_var and
-                    # "across institutions") but dropped here, rebuild without cluster_var
-                    # and label rho "Latent ICC(2,1)" instead of "across institutions".
+                    # The institution row was laid before the run; without that term it stays blank,
+                    # and the latent ICC is not one across institutions.
                     if (!use_cluster && "cluster_var" %in% lat_tbl$rowKeys) {
-                        .deleteTableRows(lat_tbl)
-                        non_cluster_rows <- c(
-                            case_var  = .("Case variance"),
-                            rater_var = .("Pathologist variance"),
-                            residual  = .("Residual (fixed at 1 by the probit link)"),
-                            rho       = .("Latent ICC(2,1)"),
-                            kappa_m   = .("Model-based kappa (Nelson & Edwards)")
-                        )
-                        for (rk in names(non_cluster_rows)) {
-                            lat_tbl$addRow(rowKey = rk, values = list(quantity = non_cluster_rows[[rk]]))
-                        }
-                    } else if (use_cluster && !("cluster_var" %in% lat_tbl$rowKeys)) {
-                        .deleteTableRows(lat_tbl)
-                        cluster_rows <- c(
-                            case_var    = .("Case variance"),
-                            rater_var   = .("Pathologist variance"),
-                            cluster_var = .("Institution variance"),
-                            residual    = .("Residual (fixed at 1 by the probit link)"),
-                            rho         = .("Latent ICC(2,1), across institutions"),
-                            kappa_m     = .("Model-based kappa (Nelson & Edwards)")
-                        )
-                        for (rk in names(cluster_rows)) {
-                            lat_tbl$addRow(rowKey = rk, values = list(quantity = cluster_rows[[rk]]))
-                        }
+                        lat_tbl$addFootnote(rowKey = "cluster_var", col = "quantity",
+                            note = .("Not computed: the model was fitted without the institution variance."))
+                        lat_tbl$setCell(rowKey = "rho", col = "quantity", value = .("Latent ICC(2,1)"))
                     }
 
                     private$.checkpoint()
@@ -16135,10 +16344,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 invisible(NULL)
             },
 
-            # library-audit 2026-12-29 meddecide [LOW] DONE: .run() was about 1,670 lines; it is now a sequence of
-            #   validate, reset, prepare, compute and populate methods, each under 300 lines.
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every analysis-wide reject() is here and runs
-            #   before anything is emptied, so a refused run leaves the last results alone (clearWith covers them).
+            # Every analysis-wide reject() is here and runs before anything is emptied, so a refused run leaves
+            # the last results alone (clearWith covers them).
             .validateInputs = function() {
                 # Coverage controls the limits themselves; reject rather than clamp.
                 coverage <- self$options$baConfidenceLevel
@@ -16502,8 +16709,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Cohen's/Fleiss' kappa was not computed: at least one selected variable is a continuous measurement, so there is no category for the raters to agree on. Use ICC, Lin's CCC, Bland-Altman limits of agreement, TDI or Krippendorff's alpha instead. If these numbers are category codes rather than measurements, change the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and kappa will be computed.")
                 )
 
-                # library-audit 2026-10-23 meddecide [LOW] DONE: the note above is the one place that says
-                #   kappa was skipped and what to use instead; the welcome panel no longer repeats it.
+                # The note above is the one place that says kappa was skipped and what to use instead; the
+                # welcome panel no longer repeats it.
             },
 
             # Cohen (2 raters) or Fleiss/Conger (3+). Returns list(result2, wght); wght falls back to
@@ -16883,12 +17090,6 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$showAbout) {
                     private$.populateContingencyTableExplanation()
                 }
-                # Show contingency table only for 2 raters
-                self$results$contingencyTableGroup$contingencyTable$setVisible(num_raters == 2)
-
-                # Show rating combinations table only for 3+ raters
-                self$results$contingencyTableGroup$ratingCombinationsTable$setVisible(num_raters >= 3)
-
                 # A cross-tabulation of MEASUREMENTS has one row per distinct value
                 # (120 rows for 120 cases) and is noise; say why it is empty instead.
                 freq_tbl <- if (num_raters == 2) self$results$contingencyTableGroup$contingencyTable
@@ -16903,14 +17104,19 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 invisible(NULL)
             },
 
-            .populateContingencyTable = function(ratings) {
-                # Create contingency table
-                cont_table <- table(ratings[[1]], ratings[[2]])
+            # Two raters get the cross-table, three or more the combinations. The categories of a factor
+            # are known before the run, so the cross-table has its columns then.
+            .layFrequencyTables = function() {
+                n <- length(self$options$vars)
+                if (!isTRUE(self$options$sft) || n < 2L) return(invisible(NULL))
+                self$results$contingencyTableGroup$contingencyTable$setVisible(n == 2L)
+                self$results$contingencyTableGroup$ratingCombinationsTable$setVisible(n >= 3L)
+                cols <- private$.raterFactors()
+                if (n == 2L && length(cols) == 2L)
+                    private$.layContingencyColumns(names(cols)[1], levels(cols[[2]]))
+            },
 
-                # Get row and column names
-                row_names <- rownames(cont_table)
-                col_names <- colnames(cont_table)
-
+            .layContingencyColumns = function(rater1, col_names) {
                 # Create jamovi table with dynamic columns
                 contTable <- self$results$contingencyTableGroup$contingencyTable
 
@@ -16925,8 +17131,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # run because the column survives a rerun on the same analysis
                 # object, and columns beyond this run's categories are hidden.
                 private$.addColumnOnce(contTable, name = "rater1",
-                    title = names(ratings)[1], type = "text")
-                contTable$getColumn("rater1")$setTitle(names(ratings)[1])
+                    title = rater1, type = "text")
+                contTable$getColumn("rater1")$setTitle(rater1)
                 for (j in seq_along(col_names)) {
                     col_id <- paste0("c", j)
                     private$.addColumnOnce(contTable, name = col_id,
@@ -16945,6 +17151,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     title = .("Total"),
                     type = "integer"
                 )
+            },
+
+            .populateContingencyTable = function(ratings) {
+                # Create contingency table
+                cont_table <- table(ratings[[1]], ratings[[2]])
+
+                # Get row and column names
+                row_names <- rownames(cont_table)
+                col_names <- colnames(cont_table)
+
+                contTable <- self$results$contingencyTableGroup$contingencyTable
+                private$.layContingencyColumns(names(ratings)[1], col_names)
 
                 # Populate data rows
                 for (i in seq_along(row_names)) {
@@ -16955,7 +17173,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     row_data$row_total <- sum(cont_table[i, ])
-                    contTable$addRow(rowKey = i, values = row_data)
+                    .fillRow(contTable, as.character(i), row_data)
                 }
 
                 # Add total row
@@ -16964,7 +17182,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     total_row[[paste0("c", j)]] <- sum(cont_table[, j])
                 }
                 total_row$row_total <- sum(cont_table)
-                contTable$addRow(rowKey = "total", values = total_row)
+                .fillRow(contTable, "total", total_row)
 
                 # Add note about percentages
                 contTable$setNote(
@@ -17014,6 +17232,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # Populate rows (limit to 100 most frequent combinations)
                 max_display <- min(100, nrow(freq_table))
 
+                # rows-in-run: ratingCombinationsTable the combinations found in the cases, most frequent first
                 for (i in 1:max_display) {
                     row_data <- list()
 
@@ -17884,6 +18103,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 private$.resetResults()
                 if (length(self$options$vars) < 2) {
+                    private$.hideUntilRaters()   # .resetResults() set the visibility of some tables again
                     private$.showWelcome()
                     return()
                 }
@@ -17923,6 +18143,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 private$.checkpoint()
                 private$.runModelsAndBootstrap(prep)
                 private$.checkpoint()
+                private$.explainEmptyTables()
                 # Sample Size for Agreement Studies (if requested) ----
                 if (self$options$showSampleSizeGuide) {
                     private$.populateAgreementSampleSizeExplanation()

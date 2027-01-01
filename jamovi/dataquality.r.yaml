@@ -14,7 +14,7 @@ items:
     # variables and the enabled checks, so all of them must be discarded when any
     # of those change - otherwise a stale report (stale counts, stale variable
     # names, stale verdict) stays on screen under the new welcome/error panel.
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for Variable Quality Summary and Visual Overview (guide §26)
+    # Native Tables for Variable Quality Summary and Visual Overview
     - name: qualitySummary
       title: Variable Quality Summary
       type: Table
@@ -81,7 +81,7 @@ items:
           - plot_missing_patterns
           - plot_data_types
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): counts belong in a native Table
+    # Counts belong in a native Table
     - name: visualCounts
       title: Visual Analysis Counts
       type: Table

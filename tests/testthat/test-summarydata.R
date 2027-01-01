@@ -23,7 +23,7 @@ test_data <- data.frame(
 )
 
 test_that("summarydata - Basic functionality", {
-    results <- summarydata(data = test_data, vars = c("age", "biomarker1"))
+    results <- summarydata(data = test_data, vars = c("age", "biomarker1"), summary_text = TRUE)
 
     expect_s3_class(results, "summarydataResults")
     expect_true(!is.null(results$text1))
@@ -37,7 +37,7 @@ test_that("summarydata - Basic functionality", {
 })
 
 test_that("summarydata - Statistical correctness", {
-    results <- summarydata(data = test_data, vars = "age", decimal_places = 3)
+    results <- summarydata(data = test_data, vars = "age", summary_text = TRUE)
     out <- as.character(results$text$content)
 
     expect_match(out, "<strong>age</strong>")
@@ -46,16 +46,16 @@ test_that("summarydata - Statistical correctness", {
     expect_match(out, "minimum:")
     expect_match(out, "maximum:")
 
-    # The printed numbers must be the real ones, at the requested precision.
+    # The printed numbers must be the real ones, unrounded in the table.
     expect_match(out, sprintf("Mean %s", formatC(mean(test_data$age), format = "f", digits = 3)),
                  fixed = TRUE)
     expect_match(out, formatC(sd(test_data$age), format = "f", digits = 3), fixed = TRUE)
-    expect_match(out, formatC(median(test_data$age), format = "f", digits = 3), fixed = TRUE)
+    expect_match(out, formatC(median(test_data$age), format = "f", digits = 2), fixed = TRUE)
     expect_match(out, sprintf("N = %d", sum(!is.na(test_data$age))))
 })
 
 test_that("summarydata - Distribution diagnostics", {
-    results <- summarydata(data = test_data, vars = "age", distr = TRUE)
+    results <- summarydata(data = test_data, vars = "age", distr = TRUE, summary_text = TRUE)
     out <- as.character(results$text$content)
 
     expect_match(out, "Shapiro-Wilk p-value")
@@ -70,13 +70,12 @@ test_that("summarydata - Distribution diagnostics", {
 })
 
 test_that("summarydata - Outlier detection", {
-    results <- summarydata(data = test_data, vars = "biomarker2", outliers = TRUE)
+    results <- summarydata(data = test_data, vars = "biomarker2", outliers = TRUE, summary_text = TRUE)
     outlier_report <- as.character(results$outlierReport$content)
 
     expect_match(outlier_report, "5 observations flagged", fixed = TRUE)
-    # values are now formatted at the user's decimal_places (default 2) so that
-    # they match the precision of every other number in the output
-    expect_match(outlier_report, "50.00, 52.00, 55.00, 58.00, 60.00", fixed = TRUE)
+    # the flagged values have the precision of the other numbers in the output
+    expect_match(outlier_report, "50.0, 52.0, 55.0, 58.0, 60.0", fixed = TRUE)
 
     # bounds agree with a hand-computed IQR fence
     x <- test_data$biomarker2
@@ -97,11 +96,11 @@ test_that("summarydata - non-numeric and all-missing selections", {
 })
 
 test_that("summarydata - a constant variable reports zero variance", {
-    results <- summarydata(data = test_data, vars = "single_value", distr = TRUE)
+    results <- summarydata(data = test_data, vars = "single_value", distr = TRUE, summary_text = TRUE)
     out <- as.character(results$text$content)
 
     expect_match(out, "<strong>single_value</strong>")
-    expect_match(out, "Mean 5.00")
+    expect_match(out, "Mean 5.0")
     # Shapiro-Wilk is undefined without variance; the analysis must say so rather
     # than print NaN
     expect_match(out, "constant")

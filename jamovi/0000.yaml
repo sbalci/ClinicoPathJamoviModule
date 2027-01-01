@@ -23,12 +23,11 @@ analyses:
     menuTitle: Table One
     description: >
       Generate an overall-cohort descriptive Table One for clinicopathological
-      research. Four output styles are available. This analysis does not
-      stratify by group or compute p-values, confidence intervals or
-      standardized mean differences. Each row is treated as one case; check for
-      repeated records before interpreting counts as patients.
-    ribbon: analyses
-    category: analyses
+      research. Four output styles are available. Each fills a table; Styled
+      table adds the journal-style version of the same table below it. This
+      analysis does not stratify by group or compute p-values, confidence
+      intervals or standardized mean differences. Each row is treated as one
+      case; check for repeated records before interpreting counts as patients.
   - title: Summary of Continuous Variables
     name: summarydata
     ns: ClinicoPath
@@ -38,11 +37,9 @@ analyses:
     description: >
       Generate unweighted per-row descriptive statistics (mean, standard
       deviation, median, interquartile range, and observed minimum/maximum) and
-      a visual summary table for continuous variables, with optional Type-1
+      distribution plots for continuous variables, with optional Type-1
       distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x
       IQR outlier screening, and draft statistical summary sentences.
-    ribbon: analyses
-    category: analyses
   - title: Summary of Categorical Variables
     name: reportcat
     ns: ClinicoPath
@@ -51,11 +48,10 @@ analyses:
     menuTitle: Summary of Categorical Variables
     description: >
       Summarizes categorical variables with counts, percentages of valid and of
-      all cases, and missing-value information. Results are given as
-      plain-language sentences for each variable, a category frequency table and
-      a compact summary table. Dataset weights are applied when present.
-    ribbon: analyses
-    category: analyses
+      all cases, and missing-value information in a category frequency table.
+      Sentences for each variable, a clinical interpretation, report sentences,
+      guidance and a styled table are optional. Dataset weights are applied when
+      present.
   - title: Benford Analysis
     name: benford
     ns: ClinicoPath
@@ -99,10 +95,10 @@ analyses:
     description: >
       Draws an alluvial diagram: a flow picture of how cases move between the
       categories of several categorical variables. Ribbon width is the number of
-      cases taking that path; with the GG Alluvial engine and a weight variable
-      it is the total of that weight over those cases, while the Easy Alluvial
-      engine always counts cases. Every axis variable is drawn with its own
-      recorded values as the strata.
+      cases taking that path; with the custom layout and a weight variable it is
+      the total of that weight over those cases, while the automatic layout
+      always counts cases. Every axis variable is drawn with its own recorded
+      values as the strata.
   - title: Venn Diagram
     name: venn
     ns: ClinicoPath
@@ -162,17 +158,17 @@ analyses:
     description: >
       Generate publication-ready cross tables comparing continuous and
       categorical variables across groups in six styles (Comprehensive
-      comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc)
-      with style-appropriate hypothesis tests (chi-square, Fisher's exact,
-      ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional
-      multiple-testing correction in Publication-ready style (Bonferroni, Holm,
-      Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group
-      standardized mean differences, plain-language summaries, and data-quality
-      warnings. Runs unweighted per row assuming independent observations
-      (dataset weights are not applied; clustered multi-core or repeated-measure
-      data require patient-level aggregation or mixed-effects models).
-    ribbon: analyses
-    category: analyses
+      comparison, Clinical summary, Publication-ready, NEJM, Lancet, and
+      Quartile summary) with style-appropriate hypothesis tests (chi-square,
+      Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based
+      F), optional multiple-testing correction in Publication-ready style
+      (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted
+      two-group standardized mean differences, plain-language summaries, and
+      data-quality warnings. The result is a jamovi table; a styled version of
+      the same table can be added below it. Runs unweighted per row assuming
+      independent observations (dataset weights are not applied; clustered
+      multi-core or repeated-measure data require patient-level aggregation or
+      mixed-effects models).
   - title: 'Treatment Response: Patient-Level Burden'
     name: waterfall
     ns: ClinicoPath

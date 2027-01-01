@@ -142,7 +142,7 @@ test_that("ambiguous comparator levels request an explicit binary mapping", {
   r <- ClinicoPath::decision(data = d, gold = "gold", goldPositive = "+",
     goldNegative = NULL, newtest = "test", testPositive = "+", testNegative = "-",
     referenceType = "consensus")
-  expect_equal(r$comparatorMetrics$rowCount, 0)
+  expect_no_values(r$comparatorMetrics)
   expect_match(.native_notice_text(r), "reference-negative level", ignore.case = TRUE)
   expect_false(grepl("disease-absent|estimate specificity", .native_notice_text(r)))
 })

@@ -21,9 +21,9 @@
 #' - Multiple variable alluvial plots with configurable maximum variables
 #' - Condensation plots for detailed variable analysis
 #' - Marginal histograms for additional context
-#' - Flexible orientation (horizontal/vertical)
+#' - Four flow directions
 #' - Fill options and an optional flow table (one row per path, commonest first)
-#' - Multiple plot engines (easyalluvial and ggalluvial)
+#' - An automatic layout and a custom one with weights, curves and node labels
 #' - Color palettes and theme styling
 #' - Sankey diagram styling with curve types
 #' - Comprehensive data validation for optimal results
@@ -37,7 +37,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
             # jmvcore expands dataset weights before .run() in auto mode.
-            # GG Alluvial sums its own weights over the original source rows.
+            # The custom layout sums its own weights over the original source rows.
             private$.weightsSupport <- if (private$.usesWeight()) "full" else "auto"
             if (identical(self$status, "none"))
                 private$.data <- .descriptivesInput(private$.data, self$options)
@@ -89,6 +89,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (identical(option$name, "data"))
                 return("data = data")
             if (!option$name %in% names(formals(alluvial)))
+                return("")
+            # The syntax must draw what jamovi draws.
+            if (identical(option$name, "orient") && !isTRUE(private$.dataProvided))
                 return("")
             value <- option$value
             if (is.list(value))
@@ -554,9 +557,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # the render-phase fallback, where results elements cannot be set.
             if (!requireNamespace("ggalluvial", quietly = TRUE)) {
                 return(private$.messagePlot(paste(
-                    private$.wrapText(.("The GG Alluvial engine needs the R package 'ggalluvial', which is not installed, so this plot cannot be drawn.")),
+                    private$.wrapText(.("The custom layout is not available because a required R package is missing.")),
                     "",
-                    private$.wrapText(.("Switch the 'Plot engine' option to 'Easy Alluvial', or run install.packages(\"ggalluvial\") in R and restart jamovi.")),
+                    private$.wrapText(.("Set 'Layout' to 'Automatic layout', or install the module again.")),
                     sep = "\n")))
             }
 
@@ -844,12 +847,17 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(plot)
         },
 
-        # Resolve the orientation and flow-direction options into whether the
-        # axis order is reversed and whether the axes are flipped. right_left =
+        # `orient` has no control in jamovi any more, so there it must not stand in the way of a Left to Right
+        # flow. An R script that sets it keeps its picture. jmvcore clears .dataProvided when jamovi hands over
+        # the data.
+        .legacyOrient = function() {
+            if (isTRUE(private$.dataProvided)) self$options$orient else "vert"
+        },
+
+        # Whether the axis order is reversed and whether the axes are flipped. right_left =
         # reversed x; top_bottom = reversed x + coord_flip; bottom_top = coord_flip.
         .resolveFlowDirection = function(orient, flow_direction) {
-            # Preserve the legacy orientation shortcut only when the newer,
-            # explicit flow-direction option remains at its default.
+            # The legacy orientation counts only while the flow direction is at its default.
             if (identical(flow_direction, "left_right") &&
                     identical(orient, "horr")) {
                 flow_direction <- "top_bottom"
@@ -861,11 +869,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .applyFlowDirection = function(plot, direction, engine, label_map = NULL) {
-            # Easy Alluvial draws a long frame whose x is a factor of variable
+            # The automatic layout draws a long frame whose x is a factor of variable
             # names, so reversing its discrete limits reverses the axes. Combine
             # limits and aliased labels in a single scale_x_discrete() call so a
             # second discrete x scale never wipes out restored variable labels.
-            # GG Alluvial fixes axis i at position x = i, so its axes are laid
+            # The custom layout fixes axis i at position x = i, so its axes are laid
             # out in reversed order at creation (.plot passes rev(vars)).
             if (!identical(engine, "ggalluvial")) {
                 if (direction$reverse && !is.null(label_map)) {
@@ -916,8 +924,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # results elements).
             if (engine == "ggalluvial" && !requireNamespace("ggalluvial", quietly = TRUE)) {
                 private$.reject(
-                    .("GG Alluvial Engine Not Available"),
-                    .("The 'GG Alluvial' plot engine needs the R package 'ggalluvial', which is not installed on this computer, so no alluvial plot can be drawn. What to do next: switch the 'Plot engine' option to 'Easy Alluvial' - it is already installed and shows the same category flows (weighted flows and a separate fill variable are only available in GG Alluvial); or install the package by running install.packages(\"ggalluvial\") in R, then restart jamovi and run the analysis again.")
+                    .("Custom Layout Not Available"),
+                    .("The custom layout is not available because a required R package is missing, so no alluvial plot can be drawn. What to do next: set 'Layout' to 'Automatic layout', which shows the same category flows without weights and without a separate fill variable, or install the module again.")
                 )
             }
 
@@ -933,22 +941,21 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "WARNING",
                     .("Styling options not applied"),
                     paste(
-                        .("Marginal plots are switched on, so the diagram and its histograms are assembled into a fixed grid that cannot take further styling. These settings were left out of this plot: color palette, theme style, translucent flow shading, plot orientation, flow direction, plot subtitle and custom title."),
+                        .("Marginal plots are switched on, so the diagram and its histograms are assembled into a fixed grid that cannot take further styling. These settings were left out of this plot: color palette, theme style, translucent flow shading, flow direction, plot subtitle and custom title."),
                         .("Why this matters: changing any of them will not alter the picture on screen while marginal plots are on."),
                         .("What to do next: switch 'Marginal plots' off if you need any of those settings."),
                         sep = "\n")
                 )
             }
 
-            # .resolveFlowDirection(): the superseded 'Plot orientation' = Horizontal turns a
-            # Left to Right flow into Top to Bottom, which the Flow direction control does not show.
-            if (!marg_suppresses_styling &&
-                    identical(self$options$flowDirection, "left_right") &&
-                    identical(self$options$orient, "horr")) {
-                private$.addNotice(
-                    "INFO",
-                    .("Plot orientation overrides Flow direction"),
-                    .("'Plot orientation' is set to Horizontal, so the diagram is drawn from top to bottom although 'Flow direction' shows Left to Right. Set 'Plot orientation' to Vertical and choose the direction under 'Flow direction'."))
+            if (!marg_suppresses_styling && identical(self$options$orient, "horr") &&
+                    identical(self$options$flowDirection, "left_right")) {
+                if (private$.legacyOrient() == "horr")
+                    private$.addNotice("INFO", .("Drawn from top to bottom"),
+                        .("The argument orient = \"horr\" still draws the diagram from top to bottom. Use flowDirection = \"top_bottom\" instead."))
+                else
+                    private$.addNotice("INFO", .("Flow direction decides"),
+                        .("This analysis was saved with the former setting 'Plot orientation' at Horizontal. 'Flow direction' alone now decides. Set it to 'Top to Bottom' to draw the diagram as before."))
             }
             marg_suppresses_styling
         },
@@ -1008,7 +1015,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .fmt(
                             .("These variables hold numbers and are drawn with their own recorded values as categories: {variables}."),
                             variables = paste(coerced_numeric, collapse = ", ")),
-                        # Only Easy Alluvial bins numeric columns; GG Alluvial draws them as factors anyway.
+                        # Only the automatic layout bins numeric columns.
                         if (engine == "easyalluvial")
                             .("Why this matters: the drawing engine would otherwise rescale each numeric variable and cut it into equal-width bins, so values coded 1/2/3 would appear on the diagram as bin labels such as LL/M/HH."),
                         .("What to do next: nothing is needed. To combine values into wider groups, recode the variable with Data > Transform before plotting."),
@@ -1181,24 +1188,16 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .fillFlowTable = function(flows, weighted, missing_drawn) {
             tbl <- self$results$flowTable
-            # Weight columns belong to the engine that uses the weight,
-            # not to the mere presence of a weight selection. Under weights
-            # (including aggregated frequency tables), label row counts as
-            # "Rows" rather than "Cases" so cell rows are not conflated with
-            # patient counts.
-            tbl$getColumn("n")$setTitle(if (weighted) .("Rows") else .("Cases"))
-            tbl$getColumn("pct")$setTitle(if (weighted) .("Percent of rows") else .("Percent of cases"))
-            tbl$getColumn("w")$setVisible(weighted)
-            tbl$getColumn("wpct")$setVisible(weighted)
-            # Data-shaped rows: not an .init() row set, so clear before adding
-            # (addRow() never checks for an existing rowKey).
+            # Clear before adding: addRow() never checks for an existing rowKey.
+            # rows-in-run: flowTable which paths occur, and their order, come from the data.
             .deleteTableRows(tbl)
             for (i in seq_len(nrow(flows))) {
                 if (i %% 100L == 0L)
                     private$.checkpoint()
                 tbl$addRow(rowKey = i, values = list(
                     path = .descriptivesCellText(flows$path[i]), n = flows$n[i],
-                    pct = flows$pct[i], w = flows$w[i], wpct = flows$wpct[i]))
+                    pct = flows$pct[i], w = if (weighted) flows$w[i] else "",
+                    wpct = if (weighted) flows$wpct[i] else ""))
             }
             base_note <- if (weighted) {
                 .("One row per drawn path through the plotted variables, largest weight first. Rows and Percent of rows count positive-weight rows; Weight total and Percent of weight summarize the weight variable, which sets ribbon width.")
@@ -1292,7 +1291,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     )
                 }
             } else {
-                # Easy Alluvial draws one row per case. Keep one row per path with its
+                # The automatic layout draws one row per case. Keep one row per path with its
                 # row count in plot$state (it is saved in the .omv); .plot() expands it.
                 count_var <- ".__alluvial_rows__"
                 while (count_var %in% names(mydata)) {
@@ -1305,8 +1304,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .prepareMainPlotState = function() {
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this method only orders the phases;
-            #   each one is a method of its own, with what it needs as arguments.
             vars_name <- self$options$vars
             max_vars <- self$options$maxvars
             plot_vars <- utils::head(vars_name, max_vars)
@@ -1346,8 +1343,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "STRONG_WARNING",
                     .("Weight Variable Ignored"),
                     paste(
-                        .("The weight variable is only supported by the GG Alluvial engine."),
-                        .("Switch to the GG Alluvial engine to use weighted flows."),
+                        .("The automatic layout counts rows and cannot use a weight variable."),
+                        .("Set 'Layout' to 'Custom layout' to draw weighted flows."),
                         sep = "\n")
                 )
             }
@@ -1531,18 +1528,18 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             !identical(self$options$curveType, "sigmoid"))
                         .("Curve type (overridden to Sigmoid by Sankey styling)"))
                 engine_text <- if (length(ignored)) .fmt(
-                    .("Ignored by the GG Alluvial engine: {options}."),
+                    .("Not used by the custom layout: {options}."),
                     options = paste(ignored, collapse = ", "))
             } else {
                 ignored <- c(
-                    if (!is.null(self$options$fillGgalluvial)) .("Fill Variable (GG Alluvial)"),
+                    if (!is.null(self$options$fillGgalluvial)) .("Fill Variable (Optional)"),
                     if (!is.null(self$options$weight)) .("Weight Variable (Optional)"),
                     if (isTRUE(self$options$labelNodes)) .("Node labels"),
                     if (isTRUE(self$options$showCounts)) .("Counts on nodes"),
                     if (isTRUE(self$options$sankeyStyle)) .("Sankey styling"),
                     if (!identical(self$options$curveType, "cubic")) .("Curve type"))
                 engine_text <- if (length(ignored)) .fmt(
-                    .("Ignored by the Easy Alluvial engine: {options}."),
+                    .("Not used by the automatic layout: {options}."),
                     options = paste(ignored, collapse = ", "))
             }
 
@@ -1605,8 +1602,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                paste(lines, collapse = "\n"))
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): `visible: (condensationvar)` alone shows the
-        #   panel. Data that cannot be condensed leave it without an image, with a notice that says why.
+        # Data that cannot be condensed leave the panel without an image, with a notice that says why.
         .prepareCondensationState = function() {
             cond_var <- self$options$condensationvar
             if (is.null(cond_var) || length(cond_var) == 0 || !nzchar(cond_var)) {
@@ -1730,6 +1726,14 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$plot2$setState(NULL)
         },
 
+        .init = function() {
+            # A row of an aggregated table is not a patient, so with weights the counts are named "Rows".
+            weighted <- private$.usesWeight()
+            tbl <- self$results$flowTable
+            tbl$getColumn("n")$setTitle(if (weighted) .("Rows") else .("Cases"))
+            tbl$getColumn("pct")$setTitle(if (weighted) .("Percent of rows") else .("Percent of cases"))
+        },
+
         .run = function() {
 
             private$.noticeList <- list()
@@ -1777,7 +1781,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Tips"), c(
                         li(.("Arrange variables in logical order (e.g., temporal sequence: Grade, Stage, Response)")),
                         li(.("Start with fewer variables and add more once you understand the patterns")),
-                        li(.("Use weighted flows (GG Alluvial engine) for aggregated data with frequency counts")),
+                        li(.("Use a weight variable with the custom layout for aggregated data with frequency counts")),
                         li(.("Switch on marginal histograms to see individual variable distributions")),
                         li(.("Switch on the flow table to list every path with its number of cases")))),
                     "<hr style='margin-top: 15px;'>",
@@ -1785,18 +1789,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     esc(.("Ready to begin? Select at least 2 categorical variables from the left panel.")),
                     "</p></div>")
 
-                html <- self$results$todo
-                html$setContent(todo)
-                html$setVisible(TRUE)
+                self$results$todo$setContent(todo)
 
             } else {
-                # Hide onboarding message once variables are selected (option state)
-                html <- self$results$todo
-                html$setContent(" ")
-                html$setVisible(FALSE)
-
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results in place.
                 private$.checking <- TRUE
                 if (!private$.validateAlluvialInputs()) {
                     private$.startRun()
@@ -1806,10 +1802,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (private$.usesWeight() && !is.null(attr(self$data, "jmv-weights", exact = TRUE))) {
                     if (!.descriptivesSameWeights(self$data, self$options$weight)) {
                         private$.reject(.("Conflicting Weights"),
-                            .("The dataset weights and GG Alluvial weight variable differ. Turn off dataset weighting or select the same frequency column in both places."))
+                            .("The dataset weights and the weight variable differ. Turn off dataset weighting or select the same frequency column in both places."))
                     }
                     private$.addNotice("INFO", .("Weight Applied Once"),
-                        .("The same frequency column is selected for the dataset and GG Alluvial. Each row contributes its weight once. The row counts and condensation panel use the original rows."))
+                        .("The same frequency column is selected as dataset weight and as weight variable. Each row contributes its weight once. The row counts and condensation panel use the original rows."))
                 }
 
                 main_state <- private$.prepareMainPlotState()
@@ -1860,7 +1856,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     identical(colorPalette, "default")
 
                 direction <- private$.resolveFlowDirection(
-                    orient = self$options$orient,
+                    orient = private$.legacyOrient(),
                     flow_direction = self$options$flowDirection
                 )
 
@@ -1994,9 +1990,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             }, error = function(e) {
                 next_step <- if (identical(state$engine, "ggalluvial")) {
-                    .("What to try next: switch 'Plot engine' to Easy Alluvial; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data.")
+                    .("What to try next: set 'Layout' to 'Automatic layout'; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data.")
                 } else {
-                    .("What to try next: switch 'Plot engine' to GG Alluvial; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data.")
+                    .("What to try next: set 'Layout' to 'Custom layout'; plot fewer variables; group categories with few cases (Data > Transform); check that every selected variable is still in the data.")
                 }
                 print(private$.messagePlot(paste(
                     private$.wrapText(.("The alluvial diagram could not be drawn.")),

@@ -12,7 +12,8 @@ kappaSizePower(
   raters = "2",
   alpha = 0.05,
   power = 0.8,
-  showSummary = FALSE
+  showSummary = FALSE,
+  showExplanations = FALSE
 )
 }
 \arguments{
@@ -45,6 +46,9 @@ exceed alpha.}
 
 \item{showSummary}{If TRUE, shows the kappaSize package's own printed
 result and summary.}
+
+\item{showExplanations}{If TRUE, shows the Methodology and Study
+Explanation panels.}
 }
 \value{
 A results object containing:

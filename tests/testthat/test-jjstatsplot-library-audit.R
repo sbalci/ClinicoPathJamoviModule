@@ -154,10 +154,10 @@ test_that("fixed-row jjstatsplot tables are scaffolded before .run()", {
                    c("categories", "segments", "total", "min_pct", "max_pct", "most_variable"))
   # release 1.2.1 review (2026-12-21): the Mean Percentage row (1/K by construction) was removed.
 
-  # library-audit 2026-09-16 jjstatsplot [LOW] DONE: linechart correlation table scaffolds its 4 fixed rows in .init()
+  # library-audit 2026-09-16 jjstatsplot [LOW] DONE: linechart correlation table scaffolds its 5 fixed rows in .init()
   if (exists("linechartClass")) {
     lc <- after_init("linechart", d, xvar = "x", yvar = "v", trendline = TRUE)
-    expect_identical(lc("correlation"), c("pearson", "r2", "slope", "copy"))
+    expect_identical(lc("correlation"), c("pearson", "r2", "slope", "copy", "spearman"))
   }
 })
 
@@ -2339,7 +2339,8 @@ test_that("tables with one row per group or pair have their rows before the run"
 # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: results are never hidden because of a failed run
 test_that("jjwithinstats keeps its plots visible when the run is refused", {
   d <- data.frame(a = c(1, 2, 3, 4, 5, 6), b = c(2, 4, 3, 6, 5, 9), t = rep("text", 6))
-  a <- jjwithinstatsClass$new(data = d, options = jjwithinstatsOptions$new(dep1 = "a", dep2 = "t", addGGPubrPlot = TRUE))
+  a <- jjwithinstatsClass$new(data = d, options = jjwithinstatsOptions$new(dep1 = "a", dep2 = "t", addGGPubrPlot = TRUE,
+                                                                       showExplanations = TRUE))
   a$init(noThrow = TRUE)
   expect_error(a$run(), "usable numbers")
   for (item in c("plot", "ggpubrPlot", "interpretation", "summary"))
@@ -2915,4 +2916,183 @@ test_that("Raincloud reports cautions about groups, facets and the log scale as 
   a$.__enclos_env__$private$.data <- data.frame(y = abs(stats::rnorm(40, 5)), g = factor(rep(c("A", "B"), 20)))
   quiet(a$run())
   expect_false(any(grepl("more than five times|fewer than 10|log scale was skipped", audit_notices(a))))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows that follow from the options and the factor
+#   levels are laid out in .init(). jamovi gives .init() the variables with their levels and no rows.
+audit_layout <- function(name, d, tables, ...) {
+  make <- function(data) get(paste0(name, "Class"))$new(
+    options = get(paste0(name, "Options"))$new(...), data = data)
+  keys <- function(a) lapply(stats::setNames(tables, tables), function(t) unlist(a$results[[t]]$rowKeys))
+  before <- make(d[0, , drop = FALSE])
+  before$init()
+  a <- make(d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  for (t in tables) {
+    testthat::expect_gt(length(keys(before)[[t]]), 0L, label = paste(name, t, "rows after .init()"))
+    testthat::expect_identical(keys(before)[[t]], keys(a)[[t]], info = paste(name, t))
+  }
+  a
+}
+# Every value cell of the row is "" (never NA) and one of its cells carries the footnote.
+audit_expect_blank <- function(table, key, labels, note) {
+  cells <- lapply(names(table$columns), function(col) table$getCell(rowKey = key, col))
+  names(cells) <- names(table$columns)
+  values <- lapply(cells[setdiff(names(cells), labels)], function(cell) cell$value)
+  testthat::expect_true(all(vapply(values, identical, NA, "")), info = paste(table$name, key))
+  testthat::expect_match(unlist(lapply(cells, function(cell) cell$footnotes)), note, fixed = TRUE, all = FALSE)
+}
+
+
+audit_rows_data <- function() {
+  set.seed(5)
+  n <- 180
+  d <- data.frame(y = stats::rnorm(n, 10, 2), x = stats::rnorm(n), n1 = 1L,
+                  g = factor(sample(c("A", "B", "C"), n, TRUE), levels = c("A", "Nobody", "B", "C")),
+                  s = factor(sample(c("s1", "s2"), n, TRUE)),
+                  p = factor(sample(c("p2", "p1"), n, TRUE), levels = c("p2", "none", "p1")))
+  d$gt <- as.character(d$g)
+  d
+}
+
+test_that("advancedraincloud lays out its group and effect size rows", {
+  skip_if_not(exists("advancedraincloudClass"))
+  d <- audit_rows_data()
+  for (type in c("cohens_d", "glass_delta")) {
+    a <- audit_layout("advancedraincloud", d, c("summaryTable", "effectSizeTable"), y_var = "y", x_var = "g",
+                      show_statistics = TRUE, show_effect_size = TRUE, effect_size_type = type)
+    expect_identical(a$results$summaryTable$asDF$group, levels(d$g))
+    audit_expect_blank(a$results$summaryTable, "2", "group", "This group has no usable values.")
+    effects <- a$results$effectSizeTable
+    expect_length(effects$rowKeys, if (type == "glass_delta") 12L else 6L)
+    audit_expect_blank(effects, "1", "comparison", "At least one of these two groups has no usable values.")
+  }
+  # B against C: the value stands in the row with that name
+  one <- audit_run("advancedraincloud", d, y_var = "y", x_var = "g", show_statistics = TRUE)
+  expect_equal(one$results$summaryTable$getCell(rowKey = "3", "mean")$value, mean(d$y[d$g == "B"]))
+  # a category whose name is blank is a category
+  odd <- transform(d, g = factor(ifelse(g == "B", "", as.character(g)), levels = c("A", "", "C")))
+  odd <- audit_layout("advancedraincloud", odd, c("summaryTable", "effectSizeTable"), y_var = "y", x_var = "g",
+                      show_statistics = TRUE, show_effect_size = TRUE)
+  expect_equal(odd$results$summaryTable$getCell(rowKey = "2", "mean")$value, mean(d$y[d$g == "B"]))
+  # a text variable has no categories before the run
+  text <- audit_run("advancedraincloud", d, y_var = "y", x_var = "gt", show_statistics = TRUE, show_effect_size = TRUE)
+  expect_setequal(text$results$summaryTable$asDF$group, c("A", "B", "C"))
+  expect_equal(text$results$effectSizeTable$rowCount, 3)
+})
+
+test_that("advancedraincloud lays out the change rows of every arm", {
+  skip_if_not(exists("advancedraincloudClass"))
+  set.seed(2)
+  d <- data.frame(id = factor(rep(1:30, each = 2)), time = factor(rep(c("Base", "End"), 30)), y = stats::rnorm(60, 10),
+                  arm = factor(rep(c("X", "Y"), each = 2, length.out = 60), levels = c("X", "Nobody", "Y")))
+  args <- list(y_var = "y", x_var = "time", id_var = "id", show_change_scores = TRUE, baseline_group = "Base")
+  a <- do.call(audit_layout, c(list("advancedraincloud", d, c("changeSummaryTable", "responseTable"), fill_var = "arm"), args))
+  expect_identical(unlist(a$results$changeSummaryTable$rowKeys), c("change", paste0("change:", levels(d$arm))))
+  audit_expect_blank(a$results$changeSummaryTable, "change:Nobody", "arm", "This group has no usable values.")
+  audit_expect_blank(a$results$responseTable, "responders:Nobody", c("arm", "category"), "This group has no usable values.")
+  # a variable that changes within subjects is not an arm
+  d$visit <- d$time; levels(d$visit) <- c("one", "two")
+  a <- do.call(audit_layout, c(list("advancedraincloud", d, "changeSummaryTable", fill_var = "visit"), args))
+  audit_expect_blank(a$results$changeSummaryTable, "change:one", "arm", "it changes within subjects")
+})
+
+test_that("jjridges lays out the pairwise comparisons", {
+  skip_if_not(exists("jjridgesClass"))
+  d <- audit_rows_data()
+  a <- audit_layout("jjridges", d, "tests", x_var = "y", y_var = "g", show_stats = TRUE, showClinicalSummary = TRUE)
+  tab <- a$results$tests
+  expect_length(tab$rowKeys, 6)
+  audit_expect_blank(tab, 1L, "comparison", "At least one of these two groups has no usable values.")
+  # A against B is the second pair; the adjusted p-values count the three comparisons that were made
+  p <- vapply(list(c("A", "B"), c("A", "C"), c("B", "C")), function(g)
+    stats::t.test(d$y[d$g == g[1]], d$y[d$g == g[2]])$p.value, 0)
+  expect_equal(tab$getCell(rowKey = 2L, "p_value")$value, p[1])
+  expect_equal(tab$getCell(rowKey = 2L, "p_adjusted")$value, stats::p.adjust(p, a$options$p_adjust_method)[1])
+  # strata: which groups are in each is found in the data
+  before <- jjridgesClass$new(options = jjridgesOptions$new(x_var = "y", y_var = "g", facet_var = "s", show_stats = TRUE), data = d[0, ])
+  before$init()
+  expect_equal(before$results$tests$rowCount, 0)
+})
+
+test_that("jjsegmentedtotalbar lays out the tests that will be run", {
+  skip_if_not(exists("jjsegmentedtotalbarClass"))
+  d <- audit_rows_data()
+  run <- function(data = d, ...) audit_layout("jjsegmentedtotalbar", data, "statistical_tests", x_var = "g", y_var = "n1",
+    y_is_count = TRUE, show_statistical_tests = TRUE, fisher_exact = TRUE, ...)$results$statistical_tests
+  tab <- run(fill_var = "s")
+  expect_identical(unlist(tab$rowKeys), c("chisq", "fisher"))
+  oracle <- table(droplevels(d[c("g", "s")]))
+  expect_equal(tab$getCell(rowKey = "chisq", "p_value")$value, stats::chisq.test(oracle, correct = FALSE)$p.value)
+  tab <- run(fill_var = "s", facet_var = "p")
+  expect_identical(unlist(tab$rowKeys), c("cmh", "chisq:p2", "fisher:p2", "chisq:none", "fisher:none", "chisq:p1", "fisher:p1"))
+  for (key in c("chisq:none", "fisher:none"))
+    audit_expect_blank(tab, key, "test_name", "Panel 'none' has fewer than two non-empty categories or segments.")
+  expect_equal(tab$getCell(rowKey = "chisq:p1", "p_value")$value,
+               stats::chisq.test(table(droplevels(d[d$p == "p1", c("g", "s")])), correct = FALSE)$p.value)
+  tab <- run(d[d$p == "p1", ], fill_var = "s", facet_var = "p")
+  audit_expect_blank(tab, "cmh", "test_name", "Only one panel has observations, so there is no stratified test.")
+})
+
+test_that("linechart lays out its correlation and group trend rows", {
+  skip_if_not(exists("linechartClass"))
+  d <- audit_rows_data()
+  tab <- audit_layout("linechart", d, "correlation", xvar = "x", yvar = "y", groupby = "g", trendline = TRUE)$results$correlation
+  expect_identical(unlist(tab$rowKeys), c("pearson", "r2", "slope", "copy", "spearman", paste0("group_", 1:4), "validity"))
+  audit_expect_blank(tab, "group_2", "measure", "This group has no usable values.")
+  expect_equal(tab$getCell(rowKey = "group_3", "value")$value, stats::cor(d$x[d$g == "B"], d$y[d$g == "B"]))
+  odd <- transform(d, g = factor(ifelse(g == "B", "", as.character(g)), levels = c("A", "", "C")))
+  tab <- audit_layout("linechart", odd, "correlation", xvar = "x", yvar = "y", groupby = "g", trendline = TRUE)$results$correlation
+  expect_equal(tab$getCell(rowKey = "group_2", "value")$value, stats::cor(d$x[d$g == "B"], d$y[d$g == "B"]))
+  tab <- audit_layout("linechart", d, "correlation", xvar = "g", yvar = "y", trendline = TRUE)$results$correlation
+  expect_identical(unlist(tab$rowKeys), c("anova", "validity"))
+  only <- d[d$g == "A", ]
+  tab <- audit_run("linechart", only, xvar = "x", yvar = "y", groupby = "g", trendline = TRUE)$results$correlation
+  audit_expect_blank(tab, "group_1", "measure", "Only this group has usable values")
+})
+
+test_that("jjsegmentedtotalbar tests a panel whose name is blank", {
+  skip_if_not(exists("jjsegmentedtotalbarClass"))
+  d <- audit_rows_data()
+  run <- function(data) audit_run("jjsegmentedtotalbar", data, x_var = "g", y_var = "n1", fill_var = "s", facet_var = "p",
+    y_is_count = TRUE, show_statistical_tests = TRUE, fisher_exact = TRUE)$results$statistical_tests
+  odd <- transform(d, p = factor(ifelse(p == "p2", "", as.character(p)), levels = c("", "none", "p1")))
+  tab <- run(odd)
+  expect_equal(tab$getCell(rowKey = "chisq:", "p_value")$value, run(d)$getCell(rowKey = "chisq:p2", "p_value")$value)
+  expect_match(tab$getCell(rowKey = "chisq:", "test_name")$value, "(blank)", fixed = TRUE)
+  expect_match(tab$notes$panel_holm$note, "blank: p", fixed = TRUE)
+})
+
+# 2026-12-29 ClinicoPathDescriptives [LOW], same class: explanation stood beside every result.
+test_that("explanations wait for their checkbox, start-up help leaves, and cautions stay", {
+  names <- c("jjbarstats", "jjbetweenstats", "jjcorrmat", "jjwithinstats", "raincloud")
+  skip_if_not(all(vapply(paste0(names, "Class"), exists, logical(1))))
+  set.seed(1)
+  d <- data.frame(y = exp(rnorm(90)), y2 = exp(rnorm(90)), y3 = exp(rnorm(90)), g = factor(rep(c("a", "b", "c"), 30)),
+                  k = factor(rep(c("p", "q"), 45)))
+  banners <- function(r) paste(vapply(Filter(function(i) inherits(i, "Notice") && i$visible, r$items),
+                                      function(i) i$content, character(1)), collapse = " ")
+  check <- function(name, item, switch_on, ...) {
+    off <- audit_run(name, d, ...)$results
+    on <- do.call(audit_run, c(list(name, d, ...), stats::setNames(list(TRUE), switch_on)))$results
+    expect_false(off[[item]]$visible, info = name)
+    expect_true(on[[item]]$visible, info = name)
+    expect_gt(nchar(on[[item]]$content), 100)
+    expect_identical(banners(off), banners(on), info = name)
+    off
+  }
+  check("jjbarstats", "about", "showexplanations", dep = "k", group = "g")
+  r <- check("jjbetweenstats", "clinicalSummary", "showexplanations", dep = "y", group = "g", varequal = TRUE,
+             pairwisecomparisons = TRUE)
+  expect_match(banners(r), "'Equal variances' applies to the overall test only", fixed = TRUE)
+  r <- audit_run("jjbetweenstats", d, dep = "y", group = "g", varequal = FALSE, pairwisecomparisons = TRUE)$results
+  expect_no_match(banners(r), "Equal variances", fixed = TRUE)
+  r <- check("raincloud", "interpretation", "show_interpretation", dep_var = "y", group_var = "g", log_transform = TRUE)
+  expect_match(banners(r), "log10 scale", fixed = TRUE)
+  expect_no_match(banners(audit_run("raincloud", d, dep_var = "y", group_var = "g")$results), "log10", fixed = TRUE)
+  r <- check("jjwithinstats", "interpretation", "showExplanations", dep1 = "y", dep2 = "y2")
+  expect_false(r$todo$visible)
+  expect_true(audit_run("jjwithinstats", d, dep1 = "y")$results$todo$visible)
+  expect_false(audit_run("jjcorrmat", d, dep = c("y", "y2", "y3"))$results$todo$visible)
+  expect_true(audit_run("jjcorrmat", d, dep = "y")$results$todo$visible)
 })

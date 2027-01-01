@@ -103,7 +103,7 @@ items:
           - goldNegative
           - testNegative
 
-    # library-audit 2026-12-29 meddecide [LOW] DONE: tables that had an empty title are named
+    # Tables that had an empty title are named
     - name:  nTable
       title: 'Counts'
       type: Table

@@ -57,7 +57,7 @@ test_that("survival keeps descriptive output with fewer than 10 events", {
   result <- do.call(survival, args)
   expect_s3_class(result, "survivalResults")
   expect_gt(result$medianTable$rowCount, 0)
-  expect_equal(result$coxTable$rowCount, 0)
+  expect_no_values(result$coxTable)
 })
 
 # ─── RMST with Default Tau ───────────────────────────────
@@ -104,7 +104,7 @@ test_that("survival RMST rejects a horizon beyond common group support", {
   )
   result <- do.call(survival, args)
 
-  expect_equal(result$rmstTable$rowCount, 0)
+  expect_no_values(result$rmstTable)
   expect_true(length(result$rmstTable$notes) > 0)
 })
 

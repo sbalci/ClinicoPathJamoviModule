@@ -241,12 +241,13 @@ test_that("dataquality says the value-level duplicate count is summed over the s
 test_that("summarydata text panels keep significant digits for small-magnitude variables", {
   set.seed(301)
   vaf <- stats::runif(40, 0.001, 0.004)
-  r <- .rel_get("summarydata")(data = data.frame(VAF = vaf), vars = "VAF", outliers = TRUE, report_sentences = TRUE)
+  r <- .rel_get("summarydata")(data = data.frame(VAF = vaf), vars = "VAF", outliers = TRUE, report_sentences = TRUE,
+                                     summary_text = TRUE)
   # text1 (the gt visual table) keeps its fixed-decimal columns and is not covered here.
   all_text <- paste(.q_txt(r$text$content), .q_txt(r$outlierReport$content), .q_txt(r$reportSentences$content))
   sig <- function(v) trimws(formatC(v, format = "g", digits = 2))
   expect_false(grepl("SD 0\\.00([^0-9]|$)", all_text))
-  expect_match(all_text, paste0("SD ", sig(stats::sd(vaf))), fixed = TRUE)
+  expect_match(all_text, sprintf("SD %.7f", stats::sd(vaf)), fixed = TRUE)
   expect_match(all_text, sig(mean(vaf)), fixed = TRUE)
   expect_match(all_text, sig(stats::median(vaf)), fixed = TRUE)
 
@@ -254,13 +255,13 @@ test_that("summarydata text panels keep significant digits for small-magnitude v
   # variable is 0 up to rounding error and must still print as 0.00.
   z <- rep(c(0.1, 0.2, -0.3), 10)
   expect_lt(abs(mean(z)), 1e-15)
-  r0 <- .rel_get("summarydata")(data = data.frame(z = z), vars = "z")
+  r0 <- .rel_get("summarydata")(data = data.frame(z = z), vars = "z", summary_text = TRUE)
   expect_false(grepl("e-1[0-9]", .q_txt(r0$text$content)))
 
   # Ordinary magnitudes are unchanged.
   set.seed(302)
   age <- stats::rnorm(50, 60, 10)
-  r1 <- .rel_get("summarydata")(data = data.frame(Age = age), vars = "Age")
+  r1 <- .rel_get("summarydata")(data = data.frame(Age = age), vars = "Age", summary_text = TRUE)
   expect_match(.q_txt(r1$text$content), sprintf("%.2f", mean(age)), fixed = TRUE)
 })
 
@@ -278,7 +279,8 @@ test_that("summarydata high-missingness notice is grammatical with one available
     attr(data, "jmv-weights") <- w
     attr(data, "jmv-weights-name") <- "wt"
   }
-  .q_run("reportcat", data, vars = vars)
+  .q_run("reportcat", data, vars = vars, showSummaries = TRUE, showInterpretation = TRUE,
+         showReportSentences = TRUE, showAssumptions = TRUE)
 }
 
 test_that("reportcat prints fractional weighted counts to four significant digits", {

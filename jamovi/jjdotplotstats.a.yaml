@@ -384,8 +384,8 @@ options:
             marking a clinical threshold or a normal reference limit. This is a
             visual annotation only.
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the 'Show central tendency' checkbox decides on
-    #   its own; this option is hidden and ignored, and stays only so old scripts and files still open
+    # The 'Show central tendency' checkbox decides on its own; this option is hidden and ignored, and stays only
+    # so old scripts and files still open
     - name: centralityparameter
       hidden: true
       title: 'Central tendency display (no longer used)'

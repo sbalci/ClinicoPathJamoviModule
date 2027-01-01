@@ -91,8 +91,8 @@ local({
       consensus = TRUE,
       agreementStabilityAnalysis = TRUE
     )
-    expect_equal(res$gwetACTable$rowCount, 0L)
-    expect_equal(res$consensusSummary$rowCount, 0L)
+    expect_true(all(is.na(res$gwetACTable$asDF$value)))  # rows stay, blank
+    expect_true(all(is.na(res$consensusSummary$asDF$value)))  # rows stay, blank
     expect_equal(res$kappaTable$rowCount, 3L)
     row13 <- res$kappaTable$getCell(rowKey = "cohens_1_3", "interpretation")$value
     expect_match(row13, "Not estimable", fixed = TRUE)

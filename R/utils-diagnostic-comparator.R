@@ -69,10 +69,10 @@
     list(key = "Analysis population", label = text$ref_population, value = population),
     list(key = "Sampling unit", label = text$ref_unit, value = text$ref_unit_value))
   table <- results$referenceDefinition
-  .deleteTableRows(table)
+  .layoutRows(table, lapply(rows, `[[`, "key"), rep(list(list()), length(rows)))
   for (row in rows) {
     value <- row$value
-    table$addRow(rowKey = row$key, values = list(setting = row$label,
+    table$setRow(rowKey = row$key, values = list(setting = row$label,
       value = if (is.null(value) || !nzchar(trimws(value))) text$not_specified
               else .diagCellText(value)))
   }
@@ -90,8 +90,7 @@
   denominator <- c(a + c, b + d, a + b + c + d, a + b, c + d,
                    2 * a + b + c, 2 * d + b + c)
   out <- data.frame(
-    metric = c(text$metric_ppa, text$metric_npa, text$metric_opa, text$metric_rpos,
-      text$metric_rneg, text$metric_psa, text$metric_nsa),
+    metric = .diagMetricLabels(text),
     numerator = numerator, denominator = denominator,
     estimate = ifelse(denominator > 0, numerator / denominator, NA_real_),
     lower = NA_real_, upper = NA_real_, method = text$method_not_requested)
@@ -143,23 +142,41 @@
   out
 }
 
+# The seven agreement measures, in the order .diagComparatorMetrics() computes them.
+.diagMetricLabels <- function(text = .diagText)
+  c(text$metric_ppa, text$metric_npa, text$metric_opa, text$metric_rpos,
+    text$metric_rneg, text$metric_psa, text$metric_nsa)
+
+# One row per selected test (times measure or call): known from the options, so .init() lays them out.
+.diagLayoutComparator <- function(results, tests, text = .diagText) {
+  metrics <- .diagMetricLabels(text)
+  row <- function(j, ...) list(test = .diagCellText(tests[j]), ...)
+  each <- function(f) unlist(lapply(seq_along(tests), f), recursive = FALSE)
+  .layoutRows(results$comparatorMetrics,
+    each(function(j) paste(j, seq_along(metrics))),
+    each(function(j) lapply(metrics, function(m) row(j, metric = m))))
+  .layoutRows(results$comparatorCounts,
+    each(function(j) paste(j, c("positive", "negative"))),
+    each(function(j) list(row(j, call = text$call_positive), row(j, call = text$call_negative))))
+  .layoutRows(results$comparatorPopulation, as.character(seq_along(tests)),
+    lapply(seq_along(tests), row))
+}
+
 .diagFillComparator <- function(results, comparisons, ci = TRUE, text = .diagText) {
-  .deleteTableRows(results$comparatorMetrics)
-  .deleteTableRows(results$comparatorCounts)
-  .deleteTableRows(results$comparatorPopulation)
+  .diagLayoutComparator(results, names(comparisons), text)
   summaries <- lapply(comparisons, function(z) .diagComparatorMetrics(z$call, z$reference, ci, text))
   for (test in names(summaries)) {
     s <- summaries[[test]]
     for (i in seq_len(nrow(s$metrics))) {
       values <- c(list(test = .diagCellText(test)), as.list(s$metrics[i, ]))
       values[vapply(values, function(x) length(x) == 1L && is.na(x), logical(1))] <- list(NULL)
-      results$comparatorMetrics$addRow(rowKey = paste(match(test, names(summaries)), i), values = values)
+      results$comparatorMetrics$setRow(rowKey = paste(match(test, names(summaries)), i), values = values)
     }
-    results$comparatorCounts$addRow(rowKey = paste(match(test, names(summaries)), "positive"), values = list(test = .diagCellText(test), call = text$call_positive,
+    results$comparatorCounts$setRow(rowKey = paste(match(test, names(summaries)), "positive"), values = list(test = .diagCellText(test), call = text$call_positive,
       refPositive = s$counts[["a"]], refNegative = s$counts[["b"]]))
-    results$comparatorCounts$addRow(rowKey = paste(match(test, names(summaries)), "negative"), values = list(test = .diagCellText(test), call = text$call_negative,
+    results$comparatorCounts$setRow(rowKey = paste(match(test, names(summaries)), "negative"), values = list(test = .diagCellText(test), call = text$call_negative,
       refPositive = s$counts[["c"]], refNegative = s$counts[["d"]]))
-    results$comparatorPopulation$addRow(rowKey = match(test, names(summaries)), values = list(test = .diagCellText(test),
+    results$comparatorPopulation$setRow(rowKey = as.character(match(test, names(summaries))), values = list(test = .diagCellText(test),
       selected = length(comparisons[[test]]$call), analyzed = s$n, excluded = s$excluded))
   }
   results$comparatorMetrics$setNote("denominators", text$note_denominators)

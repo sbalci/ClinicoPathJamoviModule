@@ -51,7 +51,8 @@ test_that("VAL-crosstable-01 genuine NA levels use the selected missing-data pol
 test_that("VAL-crosstable-02 normal returns and option changes clear old results", {
   d <- ct_daily_data()
   o <- crosstableOptions$new(vars = c("x", "cat"), group = "grp",
-                             showSMD = TRUE, showSummary = TRUE, p_adjust = "BH")
+                             showSMD = TRUE, showSummary = TRUE, p_adjust = "BH",
+                             styledTable = TRUE)
   a <- crosstableClass$new(options = o, data = d)
   p <- a$.__enclos_env__$private
   run <- function() { p$.init(); p$.run() }
@@ -67,7 +68,8 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_equal(a$results$finalfitTable$rowCount, 0)
   expect_equal(a$results$smdTable$rowCount, 0)
   expect_match(a$results$todo$content, "Welcome to Cross Table Analysis")
-  expect_false(a$results$qvalueExplanation$visible)
+  expect_equal(a$results$gtsummaryTable$rowCount, 0)
+  expect_false(crosstable(d, vars = NULL, group = "grp", p_adjust = "BH")$qvalueExplanation$visible)
   set("vars", c("x", "cat")); run()
   fresh <- ct_daily_run(d, p_adjust = "BH")
   expect_equal(a$results$smdTable$asDF, fresh$smdTable$asDF)
@@ -77,7 +79,8 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_equal(a$results$smdTable$rowCount, 0)
   set("showSummary", TRUE); set("showSMD", TRUE); run()
   # Rejecting a new selection keeps the old comparison for jamovi to grey.
-  shown <- function() list(a$results$summary$content, a$results$tablestyle3$content, a$results$smdTable$asDF)
+  shown <- function() list(a$results$summary$content, a$results$tablestyle3$content,
+                             a$results$gtsummaryTable$asDF, a$results$smdTable$asDF)
   before <- shown()
   expect_match(before[[1]], "[[:alnum:]]")
   p$.data$grp <- factor(rep("A", nrow(d)))

@@ -30,13 +30,18 @@ children:
             isTarget: true
             enable: (engine:ggalluvial)
       - type: TargetLayoutBox
-        label: Fill Variable (GG Alluvial)
+        label: Fill Variable (Optional)
         children:
           - type: VariablesListBox
             name: fillGgalluvial
             maxItemCount: 1
             isTarget: true
             enable: (engine:ggalluvial)
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: ComboBox
+        name: engine
   - type: CollapseBox
     label: Options
     stretchFactor: 1
@@ -63,9 +68,6 @@ children:
                   - type: CheckBox
                     name: marg
                     enable: (engine:easyalluvial)
-                  - type: ComboBox
-                    name: orient
-                    enable: (flowDirection:left_right && (engine:ggalluvial || !marg))
           - type: LayoutBox
             cell:
               column: 1
@@ -161,11 +163,9 @@ children:
             stretchFactor: 1
             children:
               - type: Label
-                label: Plot Engine
+                label: Flow Shape
                 fitToGrid: true
                 children:
-                  - type: ComboBox
-                    name: engine
                   - type: CheckBox
                     name: sankeyStyle
                     enable: (engine:ggalluvial)

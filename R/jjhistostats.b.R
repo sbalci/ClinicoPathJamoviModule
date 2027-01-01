@@ -1464,8 +1464,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 # .applyClinicalPreset() is idempotent.
                 private$.applyClinicalPreset()
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey.
                 if (length(self$options$dep) > 0) {
                     validation_result <- private$.validateInputs()
                     if (!validation_result$valid)

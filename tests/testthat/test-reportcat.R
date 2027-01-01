@@ -47,12 +47,12 @@ testthat::test_that("reportcat shows welcome message with no variables", {
     # reportcatClass$initialize handles empty/NULL vars with a non-empty data
     # frame so the R wrapper reaches the welcome branch cleanly instead of
     # failing inside jmvcore::select() with "invalid 'row.names' length".
-    res_null <- ClinicoPath::reportcat(data = test_data)
+    res_null <- ClinicoPath::reportcat(data = test_data, showAbout = TRUE)
     testthat::expect_true(res_null$todo$visible)
     testthat::expect_true(res_null$aboutAnalysis$visible)
     testthat::expect_false(res_null$text$visible)
 
-    res_empty <- ClinicoPath::reportcat(data = test_data, vars = character(0))
+    res_empty <- ClinicoPath::reportcat(data = test_data, vars = character(0), showAbout = TRUE)
     testthat::expect_true(res_empty$todo$visible)
     testthat::expect_true(res_empty$aboutAnalysis$visible)
     testthat::expect_false(res_empty$text$visible)

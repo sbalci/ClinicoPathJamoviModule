@@ -576,7 +576,7 @@ test_that("Regression: unusable date and stratification inputs are diagnosed, no
     data = continuous_strata, elapsedtime = "time", outcome = "status",
     contexpl = "marker", stratified_cox = TRUE, strata_variable = "site"
   )
-  expect_equal(res$stratifiedCoxTable$rowCount, 0L)
+  expect_no_values(res$stratifiedCoxTable)
   expect_match(res$stratifiedCoxTable$notes$toomany$note, "Not fitted", fixed = TRUE)
 
   # A small/event-poor stratum is allowed but explicitly disclosed.
@@ -609,7 +609,7 @@ test_that("Regression: labels and narratives stay consistent with the tables bes
     data = df, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE, rmst_analysis = TRUE, showSummaries = TRUE, rmst_tau = tau
   )
-  expect_equal(res$rmstTable$rowCount, 0L)
+  expect_no_values(res$rmstTable)
   expect_equal(nchar(strip_survivalcont_html(res$rmstSummary$content)), 0L)
 
   # The final person-time interval is open-ended; its end used to be printed as
@@ -676,7 +676,8 @@ test_that("Regression: survival is not reported beyond the observed follow-up", 
     data = capped, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE, cutp = "12, 36, 60", timetypeoutput = "months"
   )
-  reported <- unique(res$survTable$asDF$time)
+  at <- res$survTable$asDF
+  reported <- unique(at$time[!is.na(at$surv)])
   expect_true(all(reported <= 30))
   expect_false(any(c(36, 60) %in% reported))
   expect_match(res$survTable$notes$horizon$note, "exceed the longest observed follow-up",
@@ -721,16 +722,13 @@ test_that("Regression: a date-format mismatch is named rather than blamed on mis
     dxd = base::format(dx, "%d/%m/%Y"), fud = base::format(dx + 300, "%d/%m/%Y")
   )
   # Three of the pairs that mdy does read come out transposed with the follow-up before the
-  # diagnosis, and negative follow-up is a jmvcore::reject() now. The instance is run directly
-  # so the panels filled before the rejection can be read.
+  # diagnosis, and negative follow-up is a jmvcore::reject() now. The error has to carry the
+  # unreadable dates too: a refused run shows no panel.
   analysis <- run_survivalcont_jamovi(
     data = df, elapsedtime = NULL, outcome = "status", contexpl = "marker",
     tint = TRUE, dxdate = "dxd", fudate = "fud", timetypedata = "mdy"
   )
-  expect_error(analysis$run(), "3 of 30 record(s) have negative follow-up time", fixed = TRUE)
-  res <- analysis$results
-  combined <- paste(strip_survivalcont_html(res$errors$content),
-                    strip_survivalcont_html(res$warnings$content))
+  combined <- conditionMessage(expect_error(analysis$run(), "3 of 30 record(s) have negative follow-up time", fixed = TRUE))
   expect_match(combined, "dates could not be read, so those patients were excluded", fixed = TRUE)
   expect_match(combined, "day and month swapped", fixed = TRUE)
   # No 20% cut-off: the analysis runs on the dates that were read, as Survival Analysis does.
@@ -774,7 +772,7 @@ test_that("Regression: the completion notice reports what ran, not what was tick
     data = low_event, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE
   )
-  expect_equal(suppressed$rescutTable$rowCount, 0L)
+  expect_no_values(suppressed$rescutTable)
   expect_false(grepl("cut-off analysis",
                      strip_survivalcont_html(suppressed$infoMessages$content), fixed = TRUE))
 
@@ -833,7 +831,7 @@ test_that("Edge cases: small sample size and single/multiple cut-offs handled sa
     ))
   })
   # Fewer than 10 events: cut-off determination must stay suppressed and said so.
-  expect_equal(res$rescutTable$rowCount, 0L)
+  expect_no_values(res$rescutTable)
   # a strong warning, so it is written to the strongWarnings panel
   expect_match(strip_survivalcont_html(res$strongWarnings$content),
                "Cut-off determination is suppressed", fixed = TRUE)

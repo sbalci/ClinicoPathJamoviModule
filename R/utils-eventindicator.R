@@ -357,7 +357,7 @@
 
     if (is.null(res) || !is.null(res$error)) return("")
 
-    # library-audit 2026-11-20 jsurvival [LOW] DONE: each sentence below goes whole through the
+    # Each sentence below goes whole through the
     # caller's translator, values as {placeholders}; estimands stay English identifiers in the code
     . <- .callerTranslator(parent.frame())
     esc <- function(x) as.character(htmltools::htmlEscape(as.character(x)))
@@ -454,7 +454,7 @@
                 "</p>"))
     }
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: the recode counts are rows of the
+    # The recode counts are rows of the
     # eventRecodeTable Table (.fillEventRecodeTable below); the caveat paragraphs stay in this
     # panel and are decided with the same report's [LOW] notice finding
     paste0("<div>", warn, zero, dfs, "</div>")
@@ -473,13 +473,26 @@
     }
 }
 
+# Is this a competing-risk outcome, as far as the options and the levels of the outcome column tell?
+# A Censored/Event/Competing column is one without Multiple Event Levels (see the hand-off rule in
+# .defineEventIndicator()). `.init()` can ask: its data have no rows but keep their levels.
+.competingDeclared <- function(options, data = NULL) {
+    opt <- function(name) tryCatch(options[[name]], error = function(e) NULL)
+    if (isTRUE(opt("multievent"))) return(identical(opt("analysistype"), "compete"))
+    outcome <- opt("outcome")
+    if (length(outcome) != 1L || !outcome %in% names(data)) return(FALSE)
+    states <- c("Censored", "Event", "Competing")
+    level <- as.character(opt("outcomeLevel"))
+    setequal(stats::na.omit(levels(data[[outcome]])), states) &&
+        (!length(level) || !nzchar(level) || level %in% states)
+}
+
 # Scaffold the outcome recode table (`eventRecodeTable`) in `.init()`. The row set follows from
 # the options (a competing-event row only for a competing-risk analysis), so the rows exist
 # before `.run()` and the table never restructures.
-.initEventRecodeTable <- function(table, options) {
+.initEventRecodeTable <- function(table, options, data = NULL) {
     . <- .callerTranslator(parent.frame())
-    competing <- isTRUE(tryCatch(options$multievent, error = function(e) FALSE)) &&
-        identical(tryCatch(options$analysistype, error = function(e) NULL), "compete")
+    competing <- .competingDeclared(options, data)
     labels <- c(event = .("Event level"), censored = .("Censored"),
                 if (competing) c(competing = .("Competing event")),
                 excluded = .("Excluded (missing outcome)"))

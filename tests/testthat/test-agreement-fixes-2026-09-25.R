@@ -259,7 +259,7 @@ test_that("A8 a case with one rating gets no agreement level and no consensus la
     expect_match(agreement_notes(r$loaDetailTable)[["single_rating"]], "2 case(s)", fixed = TRUE)
     # Unanimous needs every rater: only rows 1, 2 and 6 qualify (was 1, 2, 4, 5, 6).
     cons <- r$consensusTable$asDF
-    expect_equal(sum(cons$consensus_count), 3)
+    expect_equal(sum(cons$consensus_count, na.rm = TRUE), 3)
     expect_true("too_few_ratings" %in% names(agreement_notes(r$consensusTable)))
 })
 

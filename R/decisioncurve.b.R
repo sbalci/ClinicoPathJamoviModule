@@ -103,7 +103,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # image state survive a data-only change (an edited cell, a row filter). Called when a
         # choice is still missing, and once every input check has passed. A refusal in between
         # leaves the previous results alone: jamovi greys them under the message.
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+        # Validate first, clear after
         .clearResults = function(clear_tables = FALSE) {
             # A pending selection returns normally: reused R analysis objects must not
             # retain the previous cohort's computed tables under the pending message.
@@ -785,7 +785,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                          min = min_pct, max = max_pct),
                     .('Please adjust the threshold range in Analysis Options.')
                 )
-                # library-audit 2026-12-29 meddecide [LOW] DONE: said once, by the error itself
+                # Said once, by the error itself
                 private$.fatal(.("Invalid Threshold Range"), msg)
             }
 
@@ -2096,8 +2096,8 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Main analysis function
         .run = function() {
 
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
-            #   analysis; each one is a method of its own, with what it needs as arguments.
+            # .run() only orders the phases of the analysis; each one is a method of its own, with what it needs
+            # as arguments.
             # jamovi reuses this R6 object across run cycles, so the notice list survives
             # from one run to the next. Without this reset every notice is re-appended on
             # each option change and the panel fills with duplicates.

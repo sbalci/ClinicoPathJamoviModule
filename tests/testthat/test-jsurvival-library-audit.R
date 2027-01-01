@@ -1330,7 +1330,7 @@ survival_audit_run <- function(a, data = NULL, ...) {
 }
 # What a reader sees of a result: visibility, cells, notes, text and plot state.
 survival_audit_seen <- function(a) lapply(a$results$items, function(x) {
-  if (inherits(x, "Table")) list(x$visible, x$rowKeys, lapply(x$notes, function(n) n$note),
+  if (inherits(x, "Table")) list(x$visible, x$rowKeys, if (length(x$notes)) lapply(x$notes, function(n) n$note),
     lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
   else if (inherits(x, "Image")) list(x$visible, x$state)
   else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
@@ -1484,7 +1484,7 @@ rerun_audit_run <- function(a, data, ...) {
 }
 # What a reader sees: visibility, cells, notes, text and plot state.
 rerun_audit_seen <- function(a) lapply(stats::setNames(a$results$items, vapply(a$results$items, function(x) x$name, "")), function(x) {
-  if (inherits(x, "Table")) list(x$visible, x$rowKeys, lapply(x$notes, function(n) n$note),
+  if (inherits(x, "Table")) list(x$visible, x$rowKeys, if (length(x$notes)) lapply(x$notes, function(n) n$note),
     lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
   else if (inherits(x, "Image")) list(x$visible, x$state)
   else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
@@ -1660,10 +1660,10 @@ test_that("the person-time table of the Cox model has its group rows before the 
   tbl <- a$results$personTimeTable
   labels <- function() vapply(tbl$rowKeys, function(k) rerun_audit_cell(tbl, k, "interval"), "")
   laid_out <- labels(); keys <- unlist(tbl$rowKeys)
-  expect_identical(laid_out[-1], c("arm: A", "arm: B", "site: S", "site: none", "site: N", "site: W"))
+  expect_identical(laid_out[-1], c("arm: A", "arm: B", "site: S", "site: none", "site: N", "site: W", "0-12", "12-24"))
   rerun_audit_run(a, d)
   expect_identical(labels()[seq_along(laid_out)], laid_out)
-  expect_identical(unlist(tbl$rowKeys), c(keys, "int_2", "int_3", "int_4"))
+  expect_identical(unlist(tbl$rowKeys), c(keys, "int_4"))   # only the last interval needs the longest follow-up
   for (key in c("grp_2", "grp_4", "grp_6")) {
     group <- strsplit(rerun_audit_cell(tbl, key, "interval"), ": ")[[1]]
     rows <- d[[group[1]]] == group[2]
@@ -1718,8 +1718,8 @@ test_that("adjusted tables stay, blank and explained, and come back filled", {
   rerun_audit_refused(a, "must be different variables", d, elapsedtime = "status")
   blank <- function(why) for (n in tables) {
     tbl <- a$results[[n]]
-    expect_true(tbl$visible, info = n); expect_equal(tbl$rowCount, 1, info = n)
-    expect_true(all(vapply(tbl$columns, function(k) identical(k$cells[[1]]$value, ""), NA)), info = n)
+    expect_true(tbl$visible, info = n); expect_gt(tbl$rowCount, 0)
+    expect_identical(shown_values(tbl, c("strata", "time", "factor", "Variable", "term")), character(), info = n)
     expect_match(tbl$notes[["unavailable"]]$note, why, info = n)
   }
   rerun_audit_run(a, d, adjexplanatory = "site")
@@ -1821,4 +1821,414 @@ test_that("no panel label repeats its only control", {
     visit(yaml::read_yaml(file))
   }
   succeed()
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per group, group and time point, pair of
+#   groups or model term is laid out in .init(); a level without patients keeps its row, blank with a footnote
+test_that("survival lays out its result rows before .run()", {
+  audit_skip_unloaded("survival")
+  set.seed(5)
+  n <- 160
+  arm <- factor(rep(c("A", "B", "C"), length.out = n), levels = c("A", "B", "None", "C"))
+  time <- stats::rexp(n, .03 * exp(.3 * as.integer(arm)))
+  d <- data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")),
+                  arm = arm, age = round(stats::runif(n, 35, 85)))
+  tables <- c("medianTable", "coxTable", "survTable", "rmstTable", "pairwiseTable", "cox_phTable", "ageAdjustedCoxTable",
+              "ageInteractionTable", "ageTimeScaleTable", "remarkItems", "eventRecodeTable")
+  args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = "arm",
+               cutp = "6, 12, 900", pw = TRUE, ph_cox = TRUE, rmst_analysis = TRUE, age_adjustment = TRUE,
+               age_variable = "age", age_interaction = TRUE, age_time_scale = TRUE, remark_checklist = TRUE)
+  make <- function(data, ...) do.call(rerun_audit_object, c(list("survival", data), utils::modifyList(args, list(...))))
+  keys <- function(a, which = tables) lapply(stats::setNames(which, which), function(t) a$results[[t]]$rowKeys)
+  cell <- function(a, t, key, col) a$results[[t]]$getCell(rowKey = key, col = col)
+
+  a <- make(d[0, ])                                        # jamovi: no rows in .init(), only levels
+  laid_out <- keys(a)
+  expect_identical(laid_out$medianTable, as.list(levels(arm)))
+  expect_length(laid_out$survTable, 4 * 3)
+  expect_length(laid_out$pairwiseTable, 6)
+  expect_length(laid_out$ageInteractionTable, 3 + 1 + 3)
+  expect_identical(cell(a, "coxTable", "A", "Explanatory")$value, "arm")
+  rerun_audit_run(a, d)
+  expect_identical(keys(a), laid_out)
+
+  # The values belong to the row they are in.
+  expect_equal(cell(a, "medianTable", "C", "records")$value, sum(d$arm == "C"))
+  fit <- survival::survfit(survival::Surv(time, status == "Dead") ~ 1, data = d[d$arm == "B", ])
+  expect_equal(cell(a, "survTable", "B|12", "surv")$value, summary(fit, times = 12)$surv)
+  pair <- droplevels(d[d$arm %in% c("A", "C"), ])
+  expect_equal(cell(a, "pairwiseTable", "C|A", "value")$value, stats::p.adjust(vapply(list(c("A", "B"), c("A", "C"), c("B", "C")),
+    function(g) survival::survdiff(survival::Surv(time, status == "Dead") ~ arm, data = droplevels(d[d$arm %in% g, ]))$pvalue, 0),
+    a$options$padjustmethod)[2])
+
+  # A level nobody has, and a time point nobody was followed to: blank cells, never NA, with the reason.
+  for (at in list(c("medianTable", "None", "records"), c("coxTable", "None", "all"), c("survTable", "None|12", "surv"),
+                  c("rmstTable", "None", "rmst"), c("pairwiseTable", "None|A", "value"),
+                  c("ageAdjustedCoxTable", "group:None", "hr_unadjusted"), c("ageTimeScaleTable", "group:None", "hr"),
+                  c("ageInteractionTable", "group:None:age", "coef"))) {
+    expect_identical(cell(a, at[1], at[2], at[3])$value, "", info = at[1])
+    expect_match(cell(a, at[1], at[2], at[3])$footnotes, "No patients remain", fixed = TRUE, info = at[1])
+  }
+  expect_identical(cell(a, "survTable", "B|900", "surv")$value, "")
+  expect_match(cell(a, "survTable", "B|900", "surv")$footnotes, "Beyond the observed follow-up", fixed = TRUE)
+
+  # The first level emptied: the next one is the reference, so its row says that.
+  no_a <- transform(d, arm = replace(arm, arm == "A", NA))
+  rerun_audit_run(a, no_a)
+  expect_identical(keys(a), laid_out)
+  expect_match(cell(a, "ageAdjustedCoxTable", "group:B", "hr_unadjusted")$footnotes, "reference after exclusions", fixed = TRUE)
+  fresh <- make(no_a)
+  rerun_audit_run(fresh, no_a)
+  expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])   # nothing left of the first run
+
+  # Too few events for a model: the blank rows are not reported as results.
+  few <- d
+  few$status[which(few$status == "Dead")[-(1:6)]] <- "Alive"
+  rerun_audit_run(a, few)
+  expect_identical(keys(a), laid_out)
+  expect_true(all(is.na(a$results$cox_phTable$asDF$p)))
+  expect_true("lowevents" %in% names(a$results$cox_phTable$notes))
+  note <- function(i) tail(vapply(a$results$remarkItems$columns, function(k) as.character(k$cells[[i]]$value), ""), 1)
+  expect_no_match(note(10), "Cox regression", fixed = TRUE)
+  expect_match(note(18), "No such investigation", fixed = TRUE)
+
+  # Competing risks: group x time point x event type.
+  cr <- transform(d, status = factor(ifelse(status == "Alive", "Censored", ifelse(seq_len(n) %% 3 == 0, "Competing", "Event")),
+                                     levels = c("Censored", "Event", "Competing")))
+  b <- make(cr[0, ], outcomeLevel = "Event", cif_all_causes = TRUE)
+  cif <- c("medianTable", "cifTable", "eventRecodeTable")
+  laid_out <- keys(b, cif)
+  expect_length(laid_out$cifTable, 4 * 3 * 3)
+  expect_equal(b$results$coxTable$rowCount, 0)
+  rerun_audit_run(b, cr)
+  expect_identical(keys(b, cif), laid_out)
+  expect_identical(cell(b, "cifTable", "None|12|Event-free", "estimate")$value, "")
+
+  # A text column has no levels, so its groups are known only from the values.
+  txt <- transform(d, arm = as.character(arm))
+  x <- make(txt[0, ])
+  expect_equal(x$results$medianTable$rowCount, 0)
+  rerun_audit_run(x, txt)
+  expect_identical(x$results$medianTable$rowKeys, list("A", "B", "C"))
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the low and high groups, the time points and the
+#   requested number of cut-offs are options, so their rows are laid out in .init()
+test_that("survivalcont lays out its result rows before .run()", {
+  audit_skip_unloaded("survivalcont")
+  set.seed(8)
+  n <- 180
+  marker <- round(stats::rgamma(n, 4, .2), 1)
+  time <- stats::rexp(n, .03 * exp(.05 * (marker - 20)))
+  d <- data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")),
+                  marker = marker, sex = factor(rep(c("F", "M"), length.out = n)))
+  args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", contexpl = "marker", cutp = "6, 12, 900",
+               findcut = TRUE, multiple_cutoffs = TRUE, num_cutoffs = "three", cutoff_method = "quantile",
+               person_time = TRUE, time_intervals = "10, 20", rmst_analysis = TRUE, stratified_cox = TRUE, strata_variable = "sex")
+  tables <- c("coxTable", "stratifiedCoxTable", "personTimeTable", "rmstTable", "rescutTable", "medianTable", "survTable",
+              "multipleCutTable", "multipleMedianTable", "multipleSurvTable")
+  make <- function(data, ...) do.call(rerun_audit_object, c(list("survivalcont", data), utils::modifyList(args, list(...))))
+  keys <- function(a) lapply(stats::setNames(tables, tables), function(t) a$results[[t]]$rowKeys)
+  cell <- function(a, t, key, col) a$results[[t]]$getCell(rowKey = key, col = col)
+
+  a <- make(d[0, ])
+  laid_out <- keys(a)
+  expect_equal(lengths(laid_out), c(coxTable = 1, stratifiedCoxTable = 1, personTimeTable = 4, rmstTable = 2, rescutTable = 1,
+    medianTable = 2, survTable = 6, multipleCutTable = 3, multipleMedianTable = 4, multipleSurvTable = 12))
+  rerun_audit_run(a, d)
+  expect_identical(keys(a), laid_out)
+  cut <- cell(a, "rescutTable", "cutoff", "cutpoint")$value
+  expect_equal(cell(a, "medianTable", "low", "records")$value, sum(d$marker <= cut))
+  expect_equal(cell(a, "medianTable", "high", "records")$value, sum(d$marker > cut))
+  expect_equal(cell(a, "multipleCutTable", "2", "cutpoint_value")$value, stats::median(d$marker))
+  expect_identical(cell(a, "survTable", "low|900", "surv")$value, "")
+  expect_match(cell(a, "survTable", "low|900", "surv")$footnotes, "Beyond the observed follow-up", fixed = TRUE)
+
+  # No cut-off is searched for with so few events: the rows stay blank and say so.
+  few <- d
+  few$status[which(few$status == "Dead")[-(1:6)]] <- "Alive"
+  rerun_audit_run(a, few)
+  for (at in list(c("rescutTable", "cutoff", "cutpoint"), c("medianTable", "high", "records"), c("survTable", "low|12", "surv"),
+                  c("rmstTable", "high", "rmst"), c("multipleCutTable", "1", "cutpoint_value"),
+                  c("multipleMedianTable", "Lowest marker", "n_patients"),
+                  c("multipleSurvTable", "Lowest marker_12", "survival_prob"))) {
+    expect_identical(cell(a, at[1], at[2], at[3])$value, "", info = at[1])
+    expect_match(cell(a, at[1], at[2], at[3])$footnotes, "fewer than 10 events", fixed = TRUE, info = at[1])
+  }
+  expect_true(cell(a, "rmstTable", "Overall", "rmst")$value > 0)        # the whole cohort instead
+
+  # A constant marker: a blank Cox row is not a completed Cox regression.
+  flat <- transform(d, marker = 5)
+  rerun_audit_run(a, flat)
+  expect_identical(cell(a, "coxTable", "predictor", "all")$value, "")
+  expect_match(cell(a, "coxTable", "predictor", "all")$footnotes, "constant", fixed = TRUE)
+  expect_no_match(a$results$infoMessages$content, "Cox regression\\b[^.]*\\. Results are displayed")
+
+  # The next run starts from the laid-out rows again.
+  rerun_audit_run(a, d)
+  fresh <- make(d)
+  rerun_audit_run(fresh, d)
+  expect_identical(keys(a), laid_out)
+  expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows that follow from the options, the variables and
+#   their levels are laid out in .init(); a level without patients or a time beyond follow-up keeps its row, blank with a footnote
+rows_audit_keys <- function(a, tables) lapply(stats::setNames(tables, tables), function(t) a$results[[t]]$rowKeys)
+rows_audit_cell <- function(a, t, key, col) a$results[[t]]$getCell(rowKey = key, col = col)
+rows_audit_blank <- function(a, t, key, col, reason) {
+  expect_identical(rows_audit_cell(a, t, key, col)$value, "", info = paste(t, key))
+  expect_match(rows_audit_cell(a, t, key, col)$footnotes, reason, fixed = TRUE, info = paste(t, key))
+}
+
+test_that("multisurvival lays out its result rows before .run()", {
+  audit_skip_unloaded("multisurvival")
+  set.seed(5)
+  n <- 180
+  arm <- factor(rep(c("A", "B", "C"), length.out = n), levels = c("A", "B", "None", "C"))
+  time <- stats::rexp(n, .03 * exp(.3 * as.integer(arm)))
+  d <- data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")),
+                  arm = arm, sex = factor(rep(c("F", "M", "M", "F"), length.out = n)), age = round(stats::runif(n, 35, 85)))
+  args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = c("sex", "arm"), contexpl = "age",
+               ph_cox = TRUE, calculateRiskScore = TRUE, ac = TRUE, ac_summary = TRUE, adjexplanatory = "arm", cutp = "6, 12, 900",
+               compare_models = TRUE, person_time = TRUE, time_intervals = "10, 20, 900", show_survmetrics = TRUE,
+               survmetrics_timepoints = "6, 12, 900")
+  tables <- c("fittedTable", "survMetricsTable", "personTimeTable", "cox_phTable", "riskScoreTable", "adjustedSurvTable",
+              "adjustedMedianTable", "adjustedCoxTable", "adjustedCoxPHTable", "modelContributionTable")
+  make <- function(data, ...) do.call(rerun_audit_object, c(list("multisurvival", data), utils::modifyList(args, list(...))))
+
+  a <- make(d[0, ])                                        # jamovi: no rows in .init(), only levels
+  laid_out <- rows_audit_keys(a, tables)
+  expect_equal(lengths(laid_out), c(fittedTable = 2 + 4 + 1, survMetricsTable = 1 + 3 * 2 + 1, personTimeTable = 1 + 6 + 3,
+    cox_phTable = 4, riskScoreTable = 4, adjustedSurvTable = 4 * 3, adjustedMedianTable = 4, adjustedCoxTable = 1 + 3 + 1,
+    adjustedCoxPHTable = 4, modelContributionTable = 3))
+  expect_identical(rows_audit_cell(a, "adjustedCoxTable", "armB", "Variable")$value, "arm: B (vs A)")
+  rerun_audit_run(a, d)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+
+  # The values belong to the row they are in.
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ sex + arm + age, data = droplevels(d))
+  expect_match(rows_audit_cell(a, "adjustedCoxTable", "armC", "HR")$value, sprintf("%.2f (", exp(stats::coef(fit)[["armC"]])), fixed = TRUE)
+  expect_match(rows_audit_cell(a, "fittedTable", "6", "column5")$value, sprintf("%.2f (", exp(stats::coef(fit)[["armC"]])), fixed = TRUE)
+  expect_equal(rows_audit_cell(a, "adjustedMedianTable", "C", "records")$value, sum(d$arm == "C"))
+  expect_equal(rows_audit_cell(a, "modelContributionTable", "arm", "aic")$value,
+               stats::AIC(survival::coxph(survival::Surv(time, status == "Dead") ~ sex + age, data = d)))
+  expect_equal(rows_audit_cell(a, "survMetricsTable", "c", "value")$value, unname(summary(fit)$concordance[1]))
+
+  # A level nobody has, and a time nobody was followed to: blank cells, never NA, with the reason.
+  rows_audit_blank(a, "fittedTable", "5", "column3", "No patients remain")
+  rows_audit_blank(a, "adjustedCoxTable", "armNone", "HR", "No patients remain")
+  rows_audit_blank(a, "adjustedMedianTable", "None", "records", "No patients remain")
+  rows_audit_blank(a, "adjustedSurvTable", "None|6", "surv", "No patients remain")
+  rows_audit_blank(a, "adjustedSurvTable", "B|900", "surv", "Beyond the observed follow-up")
+  rows_audit_blank(a, "survMetricsTable", "auc|900", "value", "Beyond the observed follow-up")
+
+  # The first level emptied: the next one is the reference, and nothing is left of the first run.
+  no_a <- transform(d, arm = replace(arm, arm == "A", NA))
+  rerun_audit_run(a, no_a)
+  expect_equal(lengths(rows_audit_keys(a, tables)), lengths(laid_out))
+  expect_identical(rows_audit_cell(a, "adjustedCoxTable", "armA", "Variable")$value, "arm: A (vs B)")
+  rows_audit_blank(a, "adjustedCoxTable", "armA", "HR", "No patients remain")
+  fresh <- make(no_a)
+  rerun_audit_run(fresh, no_a)
+  expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])
+
+  # No model at all: the rows stay, blank, and the table or the cell says why.
+  none <- transform(d, status = factor("Alive", levels = levels(d$status)))
+  rerun_audit_run(a, none)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+  expect_identical(rows_audit_cell(a, "adjustedSurvTable", "B|6", "surv")$value, "")
+  expect_true("unavailable" %in% names(a$results$adjustedSurvTable$notes))
+  rows_audit_blank(a, "cox_phTable", 1L, "chisq", "Not calculated")
+
+  # A text column has no levels, so its rows are known only from the fitted model.
+  txt <- transform(d, arm = as.character(arm))
+  x <- make(txt[0, ])
+  expect_equal(x$results$adjustedCoxTable$rowCount, 0)
+  rerun_audit_run(x, txt)
+  expect_identical(x$results$adjustedCoxTable$rowKeys, as.list(names(stats::coef(fit))))
+})
+
+test_that("multisurvival lays out interaction, Fine-Gray and nomogram rows before .run()", {
+  audit_skip_unloaded("multisurvival")
+  skip_if_not_installed("rms")
+  set.seed(6)
+  n <- 240
+  arm <- factor(rep(c("A", "B", "C"), length.out = n), levels = c("A", "B", "None", "C"))
+  time <- stats::rexp(n, .04 * exp(.2 * as.integer(arm)))
+  d <- data.frame(time = round(pmin(time, 50), 2) + .1, status = factor(ifelse(time < 50, "Dead", "Alive")),
+                  arm = arm, sex = factor(sample(c("F", "M"), n, TRUE)), age = round(stats::runif(n, 35, 85)))
+  args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = c("sex", "arm"), contexpl = "age")
+  make <- function(data, ...) do.call(rerun_audit_object, c(list("multisurvival", data), utils::modifyList(args, list(...))))
+
+  a <- make(d[0, ], interactions = list(c("sex", "arm")))
+  tables <- c("fittedTable", "interactionTest", "subgroupHR")
+  laid_out <- rows_audit_keys(a, tables)
+  expect_equal(lengths(laid_out), c(fittedTable = 7 + 3, interactionTest = 3, subgroupHR = 4))
+  rerun_audit_run(a, d)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+  rows_audit_blank(a, "interactionTest", "sexM:armNone", "hr", "No patients remain")
+  rows_audit_blank(a, "subgroupHR", "sex|arm|None|M", "hr", "No patients remain")
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ sex * arm + age, data = droplevels(d))
+  expect_equal(rows_audit_cell(a, "interactionTest", "sexM:armC", "hr")$value, exp(stats::coef(fit)[["sexM:armC"]]))
+  expect_equal(rows_audit_cell(a, "subgroupHR", "sex|arm|A|M", "hr")$value, exp(stats::coef(fit)[["sexM"]]))
+
+  cr <- transform(d, status = factor(ifelse(status == "Alive", "Censored", ifelse(seq_len(n) %% 4 == 0, "Competing", "Event")),
+                                     levels = c("Censored", "Event", "Competing")))
+  b <- make(cr[0, ], outcomeLevel = "Event", compare_models = TRUE)
+  tables <- c("fittedTable", "eventRecodeTable", "modelContributionTable")
+  laid_out <- rows_audit_keys(b, tables)
+  expect_equal(lengths(laid_out), c(fittedTable = 5, eventRecodeTable = 4, modelContributionTable = 0))
+  rerun_audit_run(b, cr)
+  expect_identical(rows_audit_keys(b, tables), laid_out)
+  rows_audit_blank(b, "fittedTable", "3", "column2", "No patients remain")
+
+  # The scale of a numeric variable is chosen by the fit; the levels of a factor are not.
+  m <- make(d[0, ], showNomogram = TRUE)
+  laid_out <- m$results$nomogramPoints$rowKeys
+  expect_length(laid_out, 2 + 4)
+  rerun_audit_run(m, d)
+  expect_identical(utils::head(m$results$nomogramPoints$rowKeys, 6), laid_out)
+  expect_gt(m$results$nomogramPoints$rowCount, 6)
+  rows_audit_blank(m, "nomogramPoints", "arm|None", "points", "No patients remain")
+})
+
+test_that("singlearm lays out its result rows before .run()", {
+  audit_skip_unloaded("singlearm")
+  set.seed(7)
+  time <- stats::rexp(120, .05)
+  d <- data.frame(time = round(pmin(time, 40), 2) + .1, status = factor(ifelse(time < 40, "Dead", "Alive")))
+  args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", cutp = "6, 12, 900",
+               person_time = TRUE, time_intervals = "10, 20, 900")
+  tables <- c("medianTable", "survTable", "personTimeTable")
+  make <- function(data, ...) do.call(rerun_audit_object, c(list("singlearm", data), utils::modifyList(args, list(...))))
+  a <- make(d[0, , drop = FALSE])
+  laid_out <- rows_audit_keys(a, tables)
+  expect_equal(lengths(laid_out), c(medianTable = 1, survTable = 3, personTimeTable = 1 + 4))
+  rerun_audit_run(a, d)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+  fit <- survival::survfit(survival::Surv(time, status == "Dead") ~ 1, data = d)
+  expect_equal(rows_audit_cell(a, "survTable", 2L, "surv")$value, summary(fit, times = 12)$surv)
+  rows_audit_blank(a, "survTable", 3L, "surv", "Beyond the observed follow-up")
+  rows_audit_blank(a, "personTimeTable", 5L, "rate", "does not cover this interval")
+
+  cr <- transform(d, status = factor(ifelse(status == "Alive", "Censored", ifelse(seq_len(120) %% 3 == 0, "Competing", "Event")),
+                                     levels = c("Censored", "Event", "Competing")))
+  b <- make(cr[0, ], outcomeLevel = "Event", cif_all_causes = TRUE)
+  laid_out <- rows_audit_keys(b, c("cifTable", "eventRecodeTable"))
+  expect_equal(lengths(laid_out), c(cifTable = 3 * 3, eventRecodeTable = 4))
+  rerun_audit_run(b, cr)
+  expect_identical(rows_audit_keys(b, c("cifTable", "eventRecodeTable")), laid_out)
+  rows_audit_blank(b, "cifTable", "Overall|900|Event-free", "estimate", "Beyond the observed follow-up")
+})
+
+test_that("outcomeorganizer lays out its codes and checks before .run()", {
+  audit_skip_unloaded("outcomeorganizer")
+  d <- data.frame(status = factor(rep(c("Censored", "Event"), 20), levels = c("Censored", "Event", "Competing")))
+  tables <- c("outputTable", "diagnosticsTable", "eventRecodeTable")
+  a <- rerun_audit_object("outcomeorganizer", d[0, , drop = FALSE], outcome = "status", outcomeLevel = "Event",
+                          outputTable = TRUE, diagnostics = TRUE)
+  laid_out <- rows_audit_keys(a, tables)
+  expect_identical(laid_out$outputTable, list("0", "1", "2"))
+  expect_length(laid_out$diagnosticsTable, 1)
+  rerun_audit_run(a, d)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+  expect_equal(unname(rows_audit_cell(a, "outputTable", "1", "count")$value), 20)
+  rows_audit_blank(a, "outputTable", "2", "count", "No record has this outcome code")
+})
+
+test_that("lassocox lays out its fixed rows before .run()", {
+  audit_skip_unloaded("lassocox")
+  skip_if_not_installed("glmnet")
+  set.seed(9)
+  n <- 160
+  d <- data.frame(arm = factor(rep(c("A", "B", "C"), length.out = n), levels = c("A", "B", "None", "C")),
+                  sex = factor(sample(c("F", "M"), n, TRUE)), age = round(stats::runif(n, 35, 85)), size = stats::rnorm(n))
+  time <- stats::rexp(n, .04 * exp(1.2 * (d$arm == "C") + .8 * d$size))
+  d$time <- pmin(time, 40) + .1
+  d$status <- factor(ifelse(time < 40, "Dead", "Alive"))
+  tables <- c("suitabilityChecks", "encoding", "reproducibility")
+  a <- rerun_audit_object("lassocox", d[0, ], elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", censorLevel = "Alive",
+    explanatory = c("arm", "sex", "age", "size"), nfolds = 5, suitabilityCheck = TRUE, showEncoding = TRUE, showReproducibility = TRUE)
+  laid_out <- rows_audit_keys(a, tables)
+  expect_equal(lengths(laid_out), c(suitabilityChecks = 7, encoding = 3 + 1 + 1 + 1, reproducibility = 13 + 5))
+  rerun_audit_run(a, d)
+  expect_identical(rows_audit_keys(a, tables), laid_out)
+  level <- vapply(laid_out$encoding, function(k) rows_audit_cell(a, "encoding", k, "level")$value, "")
+  rows_audit_blank(a, "encoding", laid_out$encoding[[which(level == "None")]], "selected", "no patients in the rows analyzed")
+  expect_true(rows_audit_cell(a, "encoding", laid_out$encoding[[which(level == "C")]], "selected")$value %in% c("Yes", "No"))
+})
+
+# finalfit splits its row names at ":" and stopped the whole analysis on a category such as "ratio 1:2".
+test_that("a category name with a colon gives the same regression table as any other name", {
+  skip_if_not_installed("finalfit")
+  d <- rerun_audit_data()
+  d$arm <- factor(ifelse(d$arm == "A", "ratio 1:2", "ratio 2:1"))
+  plain <- transform(d, arm = factor(sub(":", ";", arm)))
+  table_of <- function(name, data, ...) {
+    a <- rerun_audit_run(rerun_audit_object(name, data, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", ...), data)
+    items <- Filter(function(x) inherits(x, "Table") && x$rowCount > 0, a$results$items)
+    lapply(items[grepl("cox|fitted", names(items), ignore.case = TRUE)], function(x) unname(as.matrix(x$asDF)))
+  }
+  args <- list(multisurvival = list(explanatory = c("arm", "site")), survival = list(explanatory = "arm"))
+  for (name in intersect(names(args), audit_loaded(names(args)))) {
+    colon <- do.call(table_of, c(list(name, d), args[[name]]))
+    expect_true(any(grepl("ratio 2:1", unlist(colon), fixed = TRUE)), info = name)
+    expect_equal(lapply(colon, function(x) gsub(":", ";", x)),
+                 lapply(do.call(table_of, c(list(name, plain), args[[name]])), function(x) gsub(":", ";", x)), info = name)
+  }
+  audit_skip_unloaded(names(args))
+})
+
+test_that("multisurvival gives person-time when a group has a missing level", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  d$arm[1:20] <- NA
+  levels_kept <- levels(d$arm)
+  d$arm <- addNA(d$arm)
+  a <- rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+                          explanatory = c("arm", "site"), person_time = TRUE, time_intervals = "10, 20")
+  rerun_audit_run(a, d)
+  shown <- a$results$personTimeTable$asDF
+  expect_false(anyNA(shown$interval))
+  for (g in levels_kept) expect_equal(sum(grepl(paste0("\\b", g, "$"), shown$interval)), 1, info = g)
+})
+
+# The input checks used to run after the results had been emptied.
+test_that("a refused survivalcont run leaves the previous results in place", {
+  audit_skip_unloaded("survivalcont")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("survivalcont", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", contexpl = "age",
+                          findcut = TRUE, person_time = TRUE)
+  rerun_audit_run(a, d)
+  expect_gt(a$results$personTimeTable$rowCount, 0)
+  expect_match(rerun_audit_cell(a$results$coxTable, a$results$coxTable$rowKeys[[1]], "HR_univariable"), "[0-9]")
+  rerun_audit_refused(a, "zero|positive", transform(d, time = 0))
+  rerun_audit_refused(a, "infinite", transform(d, age = replace(age, 1, Inf)))
+})
+
+test_that("survival prints the last person-time interval rounded and forgets an old age adjustment", {
+  audit_skip_unloaded("survival")
+  d <- rerun_audit_data()
+  d$time[1] <- 60.7562548974409
+  a <- rerun_audit_object("survival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = "arm",
+                          person_time = TRUE, time_intervals = "10, 20")
+  a$results$ageAdjustedExplanation$setContent("from an earlier run")
+  rerun_audit_run(a, d)
+  expect_true("20-60.8" %in% a$results$personTimeTable$asDF$interval)
+  expect_false(identical(a$results$ageAdjustedExplanation$content, "from an earlier run"))
+})
+
+# 2026-12-29 ClinicoPathDescriptives [LOW], same class: explanation stood above every result.
+test_that("timeinterval explains itself only when asked, and its start-up help leaves with the first result", {
+  audit_skip_unloaded("timeinterval")
+  d <- data.frame(from = rep("2020-01-01", 30), to = format(as.Date("2020-06-01") + 20 * 1:30))
+  shown <- function(...) {
+    a <- timeintervalClass$new(options = timeintervalOptions$new(...), data = d)
+    suppressWarnings(suppressMessages(a$run()))
+    vapply(c("todo", "aboutPanel", "personTimeInfo", "summary"), function(i) a$results[[i]]$visible, logical(1), USE.NAMES = FALSE)
+  }
+  expect_identical(shown(dx_date = "from", fu_date = "to"), c(FALSE, FALSE, FALSE, TRUE))
+  expect_identical(shown(dx_date = "from", fu_date = "to", show_explanations = TRUE), c(FALSE, TRUE, TRUE, TRUE))
+  expect_identical(shown(show_explanations = TRUE)[1:3], c(TRUE, FALSE, FALSE))
 })

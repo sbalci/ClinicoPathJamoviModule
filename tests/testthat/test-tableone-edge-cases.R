@@ -22,8 +22,6 @@ library(testthat)
 # compute it calls jmvcore::reject(), which raises an ERROR - and testthat's
 # expect_condition() does not capture errors, so those assertions never held
 # either. Both shapes are corrected below.
-t1_txt <- function(res) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ",
-  as.character(res$tablestyle1$content)))
 
 # Load test data
 data(tableone_test, package = "ClinicoPath")
@@ -130,9 +128,11 @@ test_that("tableone handles minimal dataset (n=5)", {
 test_that("tableone handles single row dataset", {
   single_row <- tableone_test[1, ]
 
-  # n = 1 summarises without error; the SD is NA, which is what one row gives.
-  expect_match(t1_txt(tableone(data = single_row,
-                               vars = c("Age", "Sex", "TumorStage"))), "n 1")
+  # n = 1 summarises without error; there is no SD, and a footnote says so.
+  table <- tableone(data = single_row, vars = c("Age", "Sex", "TumorStage"))$standardTable
+  expect_identical(table$asDF$overall[1], "1")
+  expect_identical(table$getCell(rowNo = 2, col = "overall")$value, sprintf("%.2f", single_row$Age))
+  expect_match(table$getCell(rowNo = 2, col = "overall")$footnotes, "standard deviation")
 })
 
 test_that("tableone handles empty dataset after exclusions", {
@@ -284,8 +284,8 @@ test_that("tableone handles character that should be numeric", {
   # not as a continuous variable. That follows the column type, but assert it so a
   # future silent coercion is caught. (The old block also called expect_no_error()
   # on an object named `result` that was never assigned.)
-  expect_match(t1_txt(tableone(data = test_data, vars = c("Age", "Sex"))),
-               "Age \\(%\\)")
+  table <- tableone(data = test_data, vars = c("Age", "Sex"))$standardTable$asDF
+  expect_setequal(table$level[table$variable == "Age"], stats::na.omit(unique(test_data$Age)))
 })
 
 test_that("tableone handles factor vs character differences", {
@@ -417,8 +417,9 @@ test_that("tableone handles NaN values", {
   test_data$Hemoglobin[1:3] <- NaN
 
   # NaN is counted as missing and shown in the Missing column.
-  expect_match(t1_txt(tableone(data = test_data, vars = c("Hemoglobin", "WBC"))),
-               "Missing")
+  table <- tableone(data = test_data, vars = c("Hemoglobin", "WBC"))$standardTable$asDF
+  expect_equal(table$missing[2], sum(is.na(test_data$Hemoglobin)))
+  expect_gte(table$missing[2], 3)
 })
 
 # ═══════════════════════════════════════════════════════════

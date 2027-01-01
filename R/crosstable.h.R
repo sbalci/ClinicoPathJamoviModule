@@ -14,7 +14,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             pcat = "chisq",
             p_adjust = "none",
             showSMD = FALSE,
-            showSummary = FALSE, ...) {
+            showSummary = FALSE,
+            styledTable = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -82,6 +83,10 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "showSummary",
                 showSummary,
                 default=FALSE)
+            private$..styledTable <- jmvcore::OptionBool$new(
+                "styledTable",
+                styledTable,
+                default=FALSE)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..group)
@@ -92,6 +97,7 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..p_adjust)
             self$.addOption(private$..showSMD)
             self$.addOption(private$..showSummary)
+            self$.addOption(private$..styledTable)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -102,7 +108,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         pcat = function() private$..pcat$value,
         p_adjust = function() private$..p_adjust$value,
         showSMD = function() private$..showSMD$value,
-        showSummary = function() private$..showSummary$value),
+        showSummary = function() private$..showSummary$value,
+        styledTable = function() private$..styledTable$value),
     private = list(
         ..vars = NA,
         ..group = NA,
@@ -112,7 +119,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..pcat = NA,
         ..p_adjust = NA,
         ..showSMD = NA,
-        ..showSummary = NA)
+        ..showSummary = NA,
+        ..styledTable = NA)
 )
 
 crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -121,9 +129,13 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         todo = function() private$.items[["todo"]],
         todo2 = function() private$.items[["todo2"]],
+        arsenalTable = function() private$.items[["arsenalTable"]],
         tablestyle1 = function() private$.items[["tablestyle1"]],
         finalfitTable = function() private$.items[["finalfitTable"]],
+        tablestyle2 = function() private$.items[["tablestyle2"]],
+        gtsummaryTable = function() private$.items[["gtsummaryTable"]],
         tablestyle3 = function() private$.items[["tablestyle3"]],
+        tangramTable = function() private$.items[["tangramTable"]],
         tablestyle4 = function() private$.items[["tablestyle4"]],
         summary = function() private$.items[["summary"]],
         qvalueExplanation = function() private$.items[["qvalueExplanation"]],
@@ -158,7 +170,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo",
                 title="To Do",
-                visible=TRUE,
+                visible="(length(vars) == 0 || length(group) == 0)",
                 clearWith=list(
                     "vars",
                     "group",
@@ -168,16 +180,17 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo2",
                 title="Method Note (Clinical summary)",
-                visible="(length(vars) > 0 && length(group) > 0 && sty:finalfit)",
+                visible=FALSE,
                 clearWith=list(
                     "vars",
                     "group",
                     "sty",
                     "excl")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="tablestyle1",
-                title="`Cross Table - ${group}`",
+                name="arsenalTable",
+                title="`Cross Table - ${group} (Comprehensive comparison)`",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "group",
@@ -186,18 +199,49 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "pcat",
                     "excl"),
                 visible="(length(vars) > 0 && length(group) > 0 && sty:arsenal)",
+                refs="arsenal",
+                columns=list(
+                    list(
+                        `name`="label", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="levels", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="total", 
+                        `title`="Total", 
+                        `type`="text"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="tablestyle1",
+                title="`Cross Table - ${group} (Comprehensive comparison, styled)`",
+                clearWith=list(
+                    "vars",
+                    "group",
+                    "sty",
+                    "cont",
+                    "pcat",
+                    "excl"),
+                visible="(length(vars) > 0 && length(group) > 0 && sty:arsenal && styledTable)",
                 refs="arsenal"))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="finalfitTable",
-                title="`Cross Table - ${group}`",
+                title="`Cross Table - ${group} (Clinical summary)`",
                 rows=0,
                 clearWith=list(
                     "vars",
                     "group",
+                    "sty",
                     "cont",
                     "pcat",
-                    "sty",
                     "excl"),
                 visible="(length(vars) > 0 && length(group) > 0 && sty:finalfit)",
                 refs="finalfit",
@@ -221,28 +265,122 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `format`="zto,pvalue"))))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="tablestyle3",
-                title="`Cross Table - ${group}`",
+                name="tablestyle2",
+                title="`Cross Table - ${group} (Clinical summary, styled)`",
                 clearWith=list(
                     "vars",
                     "group",
                     "sty",
                     "cont",
                     "pcat",
-                    "p_adjust",
                     "excl"),
+                visible="(length(vars) > 0 && length(group) > 0 && sty:finalfit && styledTable)",
+                refs="finalfit"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="gtsummaryTable",
+                title="`Cross Table - ${group} (Publication-ready)`",
+                rows=0,
+                clearWith=list(
+                    "vars",
+                    "group",
+                    "sty",
+                    "cont",
+                    "pcat",
+                    "excl",
+                    "p_adjust"),
                 visible="(length(vars) > 0 && length(group) > 0 && sty:gtsummary)",
-                refs="gtsummary"))
+                refs="gtsummary",
+                columns=list(
+                    list(
+                        `name`="label", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="levels", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="total", 
+                        `title`="Total", 
+                        `type`="text"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="q", 
+                        `title`="q", 
+                        `type`="number", 
+                        `format`="zto,pvalue", 
+                        `visible`="(p_adjust:bonferroni || p_adjust:holm || p_adjust:BH || p_adjust:BY)"))))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="tablestyle4",
+                name="tablestyle3",
+                title="`Cross Table - ${group} (Publication-ready, styled)`",
+                clearWith=list(
+                    "vars",
+                    "group",
+                    "sty",
+                    "cont",
+                    "pcat",
+                    "excl",
+                    "p_adjust"),
+                visible="(length(vars) > 0 && length(group) > 0 && sty:gtsummary && styledTable)",
+                refs="gtsummary"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="tangramTable",
                 title="`Cross Table - ${group}`",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "group",
                     "sty",
                     "excl"),
                 visible="(length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc))",
+                refs="tangram",
+                columns=list(
+                    list(
+                        `name`="label", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="levels", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="statistic", 
+                        `title`="Statistic", 
+                        `type`="number"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="text"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="tablestyle4",
+                title="`Cross Table - ${group} (styled)`",
+                clearWith=list(
+                    "vars",
+                    "group",
+                    "sty",
+                    "excl"),
+                visible="(length(vars) > 0 && length(group) > 0 && (sty:nejm || sty:lancet || sty:hmisc) && styledTable)",
                 refs="tangram"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -262,7 +400,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="qvalueExplanation",
                 title="Multiple Testing Adjustment Explanation",
-                visible=FALSE,
+                visible="(length(vars) > 0 && length(group) > 0 && sty:gtsummary && (p_adjust:bonferroni || p_adjust:holm || p_adjust:BH || p_adjust:BY))",
                 clearWith=list(
                     "vars",
                     "group",
@@ -305,7 +443,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="notes",
                 title="Notes",
-                visible=FALSE,
+                visible="(length(vars) > 0 && length(group) > 0)",
                 clearWith=list(
                     "vars",
                     "group",
@@ -340,15 +478,17 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Generate publication-ready cross tables comparing continuous and 
 #' categorical variables across groups in six styles (Comprehensive 
-#' comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc) 
-#' with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, 
-#' Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional 
-#' multiple-testing correction in Publication-ready style (Bonferroni, Holm, 
-#' Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized 
-#' mean differences, plain-language summaries, and data-quality warnings. Runs 
-#' unweighted per row assuming independent observations (dataset weights are 
-#' not applied; clustered multi-core or repeated-measure data require 
-#' patient-level aggregation or mixed-effects models).
+#' comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Quartile 
+#' summary) with style-appropriate hypothesis tests (chi-square, Fisher's 
+#' exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), 
+#' optional multiple-testing correction in Publication-ready style 
+#' (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted 
+#' two-group standardized mean differences, plain-language summaries, and 
+#' data-quality warnings. The result is a jamovi table; a styled version of 
+#' the same table can be added below it. Runs unweighted per row assuming 
+#' independent observations (dataset weights are not applied; clustered 
+#' multi-core or repeated-measure data require patient-level aggregation or 
+#' mixed-effects models).
 #' 
 #'
 #' @examples
@@ -365,9 +505,12 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param group The variable that will appear as columns (groups) in the
 #'   table.
 #' @param sty Table style. "arsenal", "finalfit" and "gtsummary" honour the
-#'   test and statistic options below; "nejm", "lancet" and "hmisc" are tangram
-#'   layouts that apply their own built-in tests. P-value adjustment is
-#'   available in "gtsummary" only.
+#'   test and statistic options below. "nejm", "lancet" and "hmisc" apply their
+#'   own built-in tests and hold the same values: the lower quartile, median and
+#'   upper quartile of continuous variables, the proportion and count of
+#'   categorical ones, and the test statistic. They differ in the look of the
+#'   styled table only (see styledTable). P-value adjustment is available in
+#'   "gtsummary" only.
 #' @param excl Exclude rows with missing values.
 #' @param cont Summary shown for continuous variables. In the arsenal and
 #'   finalfit styles this also selects the test (ANOVA for "mean",
@@ -382,8 +525,8 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   the finalfit style and the uncorrected Pearson chi-square in the arsenal
 #'   and gtsummary styles, so those p-values differ between styles.
 #' @param p_adjust Method for adjusting p-values for multiple comparisons
-#'   across variables. Only available with the Publication-ready (gtsummary)
-#'   table style.
+#'   across variables. Only available with the Publication-ready table style,
+#'   which then shows the adjusted values in a column of their own.
 #' @param showSMD Add an unweighted standardized mean difference (SMD) table
 #'   comparing the two groups for each variable - a standard balance diagnostic
 #'   for matched or randomized cohorts. Requires exactly two groups; dataset
@@ -394,13 +537,20 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   variables that differed at p < 0.05 (adjusted p < 0.05 for Bonferroni/Holm
 #'   or q < 0.05 for BH/BY when a p-value adjustment is applied in the gtsummary
 #'   style).
+#' @param styledTable Add the styled version of the table below the jamovi
+#'   table, in the layout of the chosen style. It holds the same values with a
+#'   fixed number format.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$arsenalTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$finalfitTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$gtsummaryTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$tangramTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
@@ -410,9 +560,9 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 #'
-#' \code{results$finalfitTable$asDF}
+#' \code{results$arsenalTable$asDF}
 #'
-#' \code{as.data.frame(results$finalfitTable)}
+#' \code{as.data.frame(results$arsenalTable)}
 #'
 #' @export
 crosstable <- function(
@@ -425,7 +575,8 @@ crosstable <- function(
     pcat = "chisq",
     p_adjust = "none",
     showSMD = FALSE,
-    showSummary = FALSE) {
+    showSummary = FALSE,
+    styledTable = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("crosstable requires jmvcore to be installed (restart may be required)")
@@ -449,7 +600,8 @@ crosstable <- function(
         pcat = pcat,
         p_adjust = p_adjust,
         showSMD = showSMD,
-        showSummary = showSummary)
+        showSummary = showSummary,
+        styledTable = styledTable)
 
     analysis <- crosstableClass$new(
         options = options,

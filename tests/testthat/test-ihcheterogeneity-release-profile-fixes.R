@@ -314,7 +314,8 @@ test_that("a skipped pair is counted, named and never blamed on a near-zero mean
     d$C[3:4] <- t0[3:4]; d$B[3:4] <- NA                   # ...and 4 with A
     res <- ihc(d, biopsy1 = "A", biopsy2 = "B", biopsy3 = "C", showInterpretation = TRUE)
     b <- res$samplingbiastable$asDF
-    expect_equal(b$comparison, c("B vs A", "C vs A"))
+    expect_equal(b$comparison, c("B vs A", "C vs A", "C vs B"))
+    expect_identical(is.na(b$mean_diff), c(FALSE, FALSE, TRUE))      # the skipped pair keeps a blank row
     n_txt <- notes_of(res$samplingbiastable)
     expect_match(n_txt, "2 paired comparisons are reported", fixed = TRUE)
     expect_match(n_txt, "Bonferroni-adjusted 98.3% CI", fixed = TRUE)    # three planned pairs (1 - 0.05/3)

@@ -35,7 +35,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Option overrides for presets
         overrides = list(),
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
         .suppressNotices = FALSE,
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
@@ -52,6 +52,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # ever read, so a blank NA row appeared with no reason given. Collected here and
         # emitted as one summarized notice in .generateTests. Reset in .generateTests.
         .testWarnings = character(0),
+        # Number of comparisons that were made. The table also has rows for pairs that could not be.
+        .nTests = 0L,
         # release review 2026-12-06 [LOW]: effect-size-only skips (the test itself ran) kept apart from
         # .testWarnings so they are not headed "Some comparisons could not be computed". Reset in .generateTests.
         .effectSizeWarnings = character(0),
@@ -191,6 +193,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$instructions$setVisible(visible = FALSE)
             self$results$tests$setVisible(visible = private$.option("show_stats"))
             private$.layoutStatistics()
+            private$.layoutTests()
 
             # Set plot dimensions - increase size if legends are likely to be shown
             plot_width <- self$options$width
@@ -514,7 +517,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     mean = labels$mean[i], sd = labels$sd[i], median = labels$median[i],
                     q1 = labels$q1[i], q3 = labels$q3[i]), "</p>")
             }
-            if (has_stats && !is.null(self$results$tests) && self$results$tests$rowCount > 0) {
+            if (has_stats && private$.nTests > 0L) {
                 text_summary <- paste0(text_summary, "<p><strong>",
                                        .("Statistical comparisons:"), "</strong></p>")
                 test_type <- private$.option("test_type")
@@ -898,8 +901,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             # Apply clinical preset if selected (must be done before other processing)
             private$.applyClinicalPreset(emit_notices = TRUE)
@@ -966,7 +969,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
             
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: validate plot options and collect plot-level
+            # Validate plot options and collect plot-level
             # notices during .run(), but store only a compact ready flag and preset overrides in image$state
             # (never a serialised ggplot object); .plot() rebuilds from self$data under requiresData: true (guide Section 17)
             private$.checkpoint()
@@ -1982,9 +1985,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(p)
         },
         
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per Y level, laid out in .init() and
-        #   filled in .run() (guide section 6). Fill and Facet are often nested in Y, so which
-        #   combinations exist is only known from the data; those rows are still added in .run().
+        # One row per Y level, laid out in .init() and filled in .run(). Fill and Facet are often nested in Y,
+        # so which combinations exist is only known from the data; those rows are still added in .run().
         .layoutStatistics = function() {
             crossed <- setdiff(c(self$options$fill_var, self$options$facet_var), self$options$y_var)
             if (length(crossed) > 0L) return(NULL)
@@ -1997,6 +1999,20 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             .layoutRows(self$results$statistics, seq_along(lvls),
                         lapply(labels, function(lab) list(group = .safeCellText(lab))))
             stats::setNames(labels, lvls)
+        },
+
+        # Pairs of Y levels, laid out like the statistics rows. NULL with Fill or Facet: which strata
+        # exist, and which groups are in them, is only known from the data.
+        # rows-in-run: tests strata of Fill and Facet, and the groups in each, are found in the data
+        .layoutTests = function() {
+            crossed <- setdiff(c(self$options$fill_var, self$options$facet_var), self$options$y_var)
+            if (length(crossed) > 0L || !isTRUE(private$.option("show_stats"))) return(NULL)
+            lvls <- levels(private$.cleanFactor(self$data[[self$options$y_var]]))
+            if (length(lvls) < 2L || choose(length(lvls), 2) > 200) return(NULL)
+            pairs <- utils::combn(lvls, 2, simplify = FALSE)
+            .layoutRows(self$results$tests, seq_along(pairs), lapply(pairs, function(p)
+                list(comparison = .safeCellText(private$.comparisonLabel(p[1], p[2])))))
+            pairs
         },
 
         .generateStatistics = function(data) {
@@ -2594,10 +2610,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Warnings are now handled via jmvcore::Notice API directly where they occur
             # No need to accumulate warnings in HTML
 
-            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): an effect
-            #   size, CI or p-value that is undefined (e.g. zero variance in both groups) is a blank cell
-            #   (""), not a double NA, which jamovi prints as "NaN". Same for the descriptives table.
-            tests_table$addRow(
+            # An effect size, CI or p-value that is undefined (e.g. zero variance in both groups) is a blank
+            # cell (""), not a double NA, which jamovi prints as "NaN". Same for the descriptives table.
+            .fillRow(tests_table,
                 rowKey = row_key,
                 values = private$.blankNA(list(
                     # module audit 2026-12-07 [LOW]: cells are parsed as HTML ("<LOD" rendered blank)
@@ -2622,6 +2637,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # See .generateStatistics: addRow() accepts duplicate rowKeys, so the table has
             # to be emptied before it is refilled or it accumulates across re-runs.
             .deleteTableRows(tests_table)
+            laid_out <- private$.layoutTests()
             # Footnotes documenting effect-size CI methods and random seed when used
             eff_type <- private$.option("effsize_type")
             tests_table$getColumn("effect_size")$setTitle(switch(eff_type,
@@ -2646,6 +2662,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.assumptionSwitches <- character(0)
             private$.assumptionNotes <- character(0)
             private$.testWarnings <- character(0)
+            private$.nTests <- 0L
             private$.effectSizeWarnings <- character(0)
 
             # Build stratification variables (facet and fill if present).
@@ -2777,11 +2794,18 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     adjusted_p <- private$.adjustPValues(p_values)
 
                     # Add rows to table using helper method
+                    keys <- if (is.null(laid_out)) seq_along(comparisons) else match(comparisons, laid_out)
                     for (i in seq_along(test_results)) {
-                        private$.addTestRow(tests_table, test_results[[i]], adjusted_p[i], i)
+                        private$.addTestRow(tests_table, test_results[[i]], adjusted_p[i], keys[i])
                     }
                 }
             }
+
+            private$.nTests <- length(reported_tests)
+            absent <- .("At least one of these two groups has no usable values.")
+            for (i in which(vapply(laid_out, function(p) !all(p %in% data$y), logical(1))))
+                .blankRow(tests_table, i, list(comparison = .safeCellText(
+                    private$.comparisonLabel(laid_out[[i]][1], laid_out[[i]][2]))), "comparison", absent)
 
             # Explain every row that came back blank. These messages were previously built
             # and thrown away, leaving NA statistic/p-value cells with no reason given.
@@ -2803,7 +2827,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # A visible but empty Statistical Tests table with a cheerful completion notice
             # is worse than no table. Say why it is empty.
-            if (self$results$tests$rowCount == 0) {
+            if (private$.nTests == 0L) {
                 private$.addNotice(
                     'WARNING', .("No comparisons available"),
                     .fmt(.("No pairwise comparison could be made: at least two groups of '{variable}' are needed within each stratum."),

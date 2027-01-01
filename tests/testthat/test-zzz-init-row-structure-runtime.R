@@ -212,20 +212,20 @@ test_that("sequentialtests and decisioncalculator fill their fixed .init() rows"
 })
 
 
-test_that("linechart and lollipop summary tables fill their eight .init() rows", {
+test_that("linechart and lollipop summary tables fill their .init() rows", {
   skip_if_not(analysis_available("linechart"), "package not loaded")
 
   set.seed(11)
   lc <- data.frame(x = rep(1:10, 3), y = rnorm(30, 10, 2),
                    g = factor(rep(c("a", "b", "c"), each = 10)))
   # the "Group Names" row is gated on the groupby OPTION in .init() -- the same
-  # condition .populateSummary() uses -- so the row set is 8 grouped, 7 ungrouped
+  # condition .populateSummary() uses -- so the row set is 9 grouped, 8 ungrouped
   # and every key setRow() touches exists on both paths
   grouped <- linechart(data = lc, xvar = "x", yvar = "y", groupby = "g")
-  expect_equal(grouped$summary$rowCount, 8L)
+  expect_equal(grouped$summary$rowCount, 9L)
 
   ungrouped <- linechart(data = lc, xvar = "x", yvar = "y")
-  expect_equal(ungrouped$summary$rowCount, 7L)
+  expect_equal(ungrouped$summary$rowCount, 8L)
 
   skip_if_not(analysis_available("lollipop"), "package not loaded")
   lp <- data.frame(lbl = factor(paste0("i", 1:8)), val = runif(8, 1, 10))

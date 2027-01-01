@@ -13,7 +13,8 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             raters = "2",
             alpha = 0.05,
             power = 0.8,
-            showSummary = FALSE, ...) {
+            showSummary = FALSE,
+            showExplanations = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -72,6 +73,10 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 "showSummary",
                 showSummary,
                 default=FALSE)
+            private$..showExplanations <- jmvcore::OptionBool$new(
+                "showExplanations",
+                showExplanations,
+                default=FALSE)
 
             self$.addOption(private$..outcome)
             self$.addOption(private$..kappa0)
@@ -81,6 +86,7 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$.addOption(private$..alpha)
             self$.addOption(private$..power)
             self$.addOption(private$..showSummary)
+            self$.addOption(private$..showExplanations)
         }),
     active = list(
         outcome = function() private$..outcome$value,
@@ -90,7 +96,8 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
         raters = function() private$..raters$value,
         alpha = function() private$..alpha$value,
         power = function() private$..power$value,
-        showSummary = function() private$..showSummary$value),
+        showSummary = function() private$..showSummary$value,
+        showExplanations = function() private$..showExplanations$value),
     private = list(
         ..outcome = NA,
         ..kappa0 = NA,
@@ -99,7 +106,8 @@ kappaSizePowerOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
         ..raters = NA,
         ..alpha = NA,
         ..power = NA,
-        ..showSummary = NA)
+        ..showSummary = NA,
+        ..showExplanations = NA)
 )
 
 kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -183,7 +191,8 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Html$new(
                 options=options,
                 name="methodology",
-                title="Notes",
+                title="Methodology",
+                visible="(showExplanations)",
                 clearWith=list(
                     "outcome",
                     "kappa0",
@@ -222,6 +231,7 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 options=options,
                 name="text2",
                 title="Study Explanation",
+                visible="(showExplanations)",
                 clearWith=list(
                     "outcome",
                     "kappa0",
@@ -296,6 +306,8 @@ kappaSizePowerBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   exceed alpha.
 #' @param showSummary If TRUE, shows the kappaSize package's own printed
 #'   result and summary.
+#' @param showExplanations If TRUE, shows the Methodology and Study
+#'   Explanation panels.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$resultTable} \tab \tab \tab \tab \tab a table \cr
@@ -320,7 +332,8 @@ kappaSizePower <- function(
     raters = "2",
     alpha = 0.05,
     power = 0.8,
-    showSummary = FALSE) {
+    showSummary = FALSE,
+    showExplanations = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("kappaSizePower requires jmvcore to be installed (restart may be required)")
@@ -334,7 +347,8 @@ kappaSizePower <- function(
         raters = raters,
         alpha = alpha,
         power = power,
-        showSummary = showSummary)
+        showSummary = showSummary,
+        showExplanations = showExplanations)
 
     analysis <- kappaSizePowerClass$new(
         options = options,

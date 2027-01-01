@@ -6,7 +6,10 @@ test_that("specific agreement discloses only the pairs excluded for low coverage
     a <- agreement_run(sparse, vars = names(d), specificAgreement = TRUE,
                        specificConfidenceIntervals = FALSE)
     tbl <- a$results$specificAgreementGroup$specificAgreementTable
-    expect_equal(unique(tbl$asDF$rater_pair), "A vs B")
+    # every pair keeps its rows, but only A vs B has an estimate
+    x <- tbl$asDF
+    expect_equal(tbl$rowCount, 6)
+    expect_equal(unique(x$rater_pair[!is.na(x$specific_agreement)]), "A vs B")
     note <- unname(agreement_notes(tbl)["omitted_pairs"])
     expect_match(note, "fewer than 10", fixed = TRUE)
     expect_match(note, "A vs C (n = 9)", fixed = TRUE)
@@ -18,7 +21,8 @@ test_that("specific agreement discloses only the pairs excluded for low coverage
     expect_false("omitted_pairs" %in% names(tbl$notes))
     pr$.data <- sparse
     pr$.run()
-    expect_equal(tbl$rowCount, 2)
+    expect_equal(tbl$rowCount, 6)
+    expect_equal(sum(!is.na(tbl$asDF$specific_agreement)), 2)
     expect_true("omitted_pairs" %in% names(tbl$notes))
 })
 

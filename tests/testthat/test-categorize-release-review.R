@@ -92,7 +92,7 @@ test_that("collapsed quantile bins are reported, not silently accepted", {
 
   expect_match(msg, "Bin collapse")
   expect_match(msg, "requested 4 categories but only 2")
-  expect_equal(nrow(res$freqTable$asDF), 2L)
+  expect_equal(sum(!is.na(res$freqTable$asDF$n)), 2L)
 })
 
 test_that("a constant variable is refused with a clear message", {

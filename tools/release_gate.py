@@ -1672,6 +1672,12 @@ def _printed_on_purpose(name, method):
     return bool(re.search(r'#\s*printed-output:\s*%s\s+\S' % re.escape(method), src))
 
 
+def _styled_on_purpose(name, method):
+    src = open('R/%s.b.R' % name, encoding='utf-8', errors='replace').read()
+    m = re.search(r'#\s*styled-html:\s*%s\s.*\bbeside\s+(\w+)' % re.escape(method), src)
+    return bool(m and re.search(r'results\$%s\b' % m.group(1), src))
+
+
 def check_html_tables():
     """Tabular output drawn as <table> markup (or knitr::kable(format = "html")) loses the user's
     number format, the results theme, Copy as a grid, Copy Latex and screen readers (section 26).
@@ -1685,7 +1691,9 @@ def check_html_tables():
     2026-12-29 meddecide [HIGH]/[MEDIUM] read 0 against four analyses: the pattern wanted the print()
     inside the setContent() call, but psychopdaROC printed in a helper and the three kappa planners
     captured into a variable first. Any captured print counts now. Package output the user asks for,
-    beside a Table that already holds the answer, is declared in the .b.R: `# printed-output: <method> <why>`."""
+    beside a Table that already holds the answer, is declared in the .b.R: `# printed-output: <method> <why>`.
+    2026-12-31, user decision: a styled layout (finalfit, janitor) that stands beside a native Table with the same
+    values is a feature: `# styled-html: <method> <why>, beside <table>`. The named table must be filled there."""
     hits = []
     b_src = {name: src for p, name, src in _b_sources()}
     for name, src in b_src.items():
@@ -1693,7 +1701,7 @@ def check_html_tables():
             k = len(re.findall(r'<table\b', body)) + len(re.findall(r'kable\([^)]*format\s*=\s*["\']html', body))
             if k and _HELP_METHOD.search(meth):
                 k = len(_DATA_CELL.findall(body))
-            if k:
+            if k and not _styled_on_purpose(name, meth):
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, k)))
             if _PRINTED.search(body) and not _printed_on_purpose(name, meth):
                 hits.append((_shipped(name), '%s::%s (printed)' % (name, meth)))
@@ -1904,7 +1912,7 @@ _R_NOTATION = re.compile(
 _R_PKG_LABEL = re.compile(
     r'\b(?:ggpubr|ggalluvial|easyalluvial|RColorBrewer|visdat|ggdist|ggrain|ggforce|ggridges|ggplot2|cowplot|patchwork|'
     r'ggvenn|ggVennDiagram|UpSetR|ComplexUpset|arsenal|finalfit|gtsummary|tableone|'
-    r'survminer|pROC|cutpointr|epiR)\b'
+    r'survminer|pROC|cutpointr|epiR|[Hh]misc|janitor|gtExtras)\b'
 )
 _UNACCENTED_EPONYM = re.compile(r"\bCramer'?s\s+V\b")
 
@@ -3192,6 +3200,92 @@ def check_method_length():
     _report('method_length', 'methods over 350 lines', hits, 'methods are over 350 lines of code; split along their phases (section 18, round 13)', fail=True)
 
 
+def _html_items(node, out):
+    if isinstance(node, dict):
+        if node.get('type') in ('Html', 'Preformatted') and node.get('name'):
+            out.append(node)
+        for k in ('items', 'template'):
+            _html_items(node.get(k) or [], out)
+    elif isinstance(node, list):
+        for x in node:
+            _html_items(x, out)
+    return out
+
+
+_HELP_PANEL = re.compile(r'explan|understand|about|guid|background|assumption|interpret|methodolog|glossar|clinical|caveat|limitation|educat|report ?sentence|copy', re.I)
+
+
+def check_always_panels():
+    """A help or interpretation panel that no checkbox controls stands around every result (2026-12-29 CPD [LOW]:
+    reportcat, five panels and no options; benford, two). `visible:` names an option, default off. An option of type
+    Variable(s) or Level does not count: the panel then shows as soon as there are results. Start-up help that
+    leaves once the variables are chosen (`length(x) == 0`, `length(x) < 2`) passes. A panel that appears only when the
+    user's data has a problem is a caution: declare it with `# data-caution: <item> <why>` in the .r.yaml."""
+    hits, src = [], {name: body for _, name, body in _b_sources()}
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name = os.path.basename(p)[:-7]
+        switches = {o.get('name') for o in _options(name) if o.get('type') in ('Bool', 'List', 'NMXList')}
+        raw = open(p, encoding='utf-8').read()
+        for it in _html_items((_safe_yaml(p) or {}).get('items') or [], []):
+            if not _HELP_PANEL.search('%s %s' % (it['name'], it.get('title') or '')):
+                continue
+            if re.search(r'length\(\w+\) *(?:== *0|< *[12]\b)', str(it.get('visible') or '')) or \
+                    re.search(r'^\s*# data-caution: *%s\s+\S' % re.escape(it['name']), raw, re.M):
+                continue
+            if it.get('visible') is False and not re.search(r'results\$%s\$setVisible\(TRUE\)' % re.escape(it['name']), src.get(name, '')):
+                continue
+            if not switches & set(re.findall(r'[A-Za-z_]\w*', str(it.get('visible') or ''))):
+                hits.append((_shipped(name), '%s.%s' % (name, it['name'])))
+    _report('always_panels', 'explanation panels without a checkbox', hits,
+            'explanation or interpretation panels appear with every result; put each behind a checkbox, default off (section 26)', fail=True)
+
+
+_NO_EFFECT = re.compile(r'superseded|(?<!\bit )has no effect(?! *(?:on|unless|when|if|for|in|while|with)\b)|does nothing|no longer (?:used|has)|always applied|kept (?:only )?(?:for|so that) (?:backward|compat|saved|old|scripts)', re.I)
+
+
+def check_dead_controls():
+    """A control that changes nothing, or that another one replaced (2026-12-29 CPD [LOW]: chisqposttest `excl`, alluvial
+    `orient`). Take it out of the .u.yaml and set `hidden: true`; the option stays, so scripts and saved files load."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        shown = {d.get('name') for d, _ in _u_walk((_safe_yaml('jamovi/%s.u.yaml' % name) or {}).get('children') or [])}
+        for o in _options(name):
+            if o.get('name') in shown and _NO_EFFECT.search('%s %s' % (o.get('title') or '', json.dumps(o.get('description') or ''))):
+                hits.append((_shipped(name), '%s.%s' % (name, o['name'])))
+    _report('dead_controls', 'controls whose own text says they do nothing', hits,
+            'controls have no effect or are replaced by another one; hide them (section 12)', fail=True)
+
+
+def check_cell_lists():
+    """A cross-tabulation with one row per cell (2026-12-29 CPD [LOW]: chisqposttest, nine rows for a 3 x 3 table). One column
+    per level of the column variable, laid out in .init(), as jmv's conttables does."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.r.yaml')):
+        name, tables = os.path.basename(p)[:-7], []
+        _tables((_safe_yaml(p) or {}).get('items') or [], tables)
+        for t in tables:
+            cols = ' '.join(str(c.get('name')) for c in t.get('columns') or [] if isinstance(c, dict))
+            if re.search(r'\brow_?(?:level|cat\w*|label)\b', cols, re.I) and re.search(r'\bcol(?:umn)?_?(?:level|cat\w*|label)\b', cols, re.I):
+                hits.append((_shipped(name), '%s.%s' % (name, t['name'])))
+    _report('cell_lists', 'cross-tabulations with one row per cell', hits,
+            'tables list one cell per row; put the column categories across the top (section 26)', fail=True)
+
+
+def check_finished_tags():
+    """`library-audit ... DONE` records process, not code (2026-12-29 CPD [INFO], 23 comments). When the finding is answered
+    keep the explanation and drop the tag: tools/strip_audit_tags.py. DEFERRED and REJECTED stay."""
+    import strip_audit_tags
+    hits = []
+    for p in sorted(glob.glob('R/*.R') + glob.glob('jamovi/*.yaml')):
+        if not p.endswith('.h.R'):
+            n = strip_audit_tags.strip(open(p, encoding='utf-8', errors='replace').read())[1]
+            if n:
+                hits.append((True, '%s (%d)' % (p, n)))
+    _report('finished_tags', 'files with finished audit tags', hits,
+            'files keep finished library-audit tags; run tools/strip_audit_tags.py --write (section 14)', fail=True)
+
+
 if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
@@ -3215,7 +3309,8 @@ if __name__ == '__main__':
                check_shared_plot_state, check_typed_columns, check_twin_titles, check_panel_text,
                check_hidden_plots, check_raw_choices, check_divider_choices, check_label_repeats_control,
                check_zto_unbounded, check_html_number_lists, check_level_rows_in_run, check_warning_boxes,
-               check_shared_option_titles, check_method_length):
+               check_shared_option_titles, check_method_length,
+               check_always_panels, check_dead_controls, check_cell_lists, check_finished_tags):
         try:
             fn()
         except Exception as e:

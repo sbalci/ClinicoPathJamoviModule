@@ -14,7 +14,7 @@ test_that("crosstable works", {
       data = histopathology,
       vars = c("Sex", "Grade"),
       group = "Group",
-      sty = "nejm"
+      sty = "nejm", styledTable = TRUE
     ),
     NA
   )
@@ -29,7 +29,7 @@ test_that("crosstable works", {
           data = histopathology,
           vars = c("Sex", "Grade"),
           group = "Group",
-          sty = style
+          sty = style, styledTable = TRUE
         ),
         NA
       )
@@ -44,7 +44,7 @@ test_that("crosstable works", {
         vars = c("Sex", "Grade"),
         group = "Group",
         sty = "nejm",
-        excl = TRUE
+        excl = TRUE, styledTable = TRUE
       ),
       NA
     )
@@ -58,7 +58,7 @@ test_that("crosstable works", {
         vars = c("Age", "Sex"),
         group = "Group",
         sty = "finalfit",
-        cont = "mean"
+        cont = "mean", styledTable = TRUE
       ),
       NA
     )
@@ -69,7 +69,7 @@ test_that("crosstable works", {
         vars = c("Age", "Sex"),
         group = "Group",
         sty = "finalfit",
-        cont = "median"
+        cont = "median", styledTable = TRUE
       ),
       NA
     )
@@ -83,7 +83,7 @@ test_that("crosstable works", {
         vars = c("Sex", "Grade"),
         group = "Group",
         sty = "finalfit",
-        pcat = "chisq"
+        pcat = "chisq", styledTable = TRUE
       ),
       NA
     )
@@ -94,7 +94,7 @@ test_that("crosstable works", {
         vars = c("Sex", "Grade"),
         group = "Group",
         sty = "finalfit",
-        pcat = "fisher"
+        pcat = "fisher", styledTable = TRUE
       ),
       NA
     )
@@ -107,7 +107,7 @@ test_that("crosstable works", {
         data = histopathology,
         vars = "Sex",
         group = "Group",
-        sty = "nejm"
+        sty = "nejm", styledTable = TRUE
       ),
       NA
     )
@@ -120,7 +120,7 @@ test_that("crosstable works", {
         data = histopathology,
         vars = c("Sex", "Grade", "Race"),
         group = "Group",
-        sty = "gtsummary"
+        sty = "gtsummary", styledTable = TRUE
       ),
       NA
     )
@@ -133,7 +133,7 @@ test_that("crosstable works", {
         data = histopathology,
         vars = c("Age", "Sex", "Grade"),
         group = "Group",
-        sty = "gtsummary"
+        sty = "gtsummary", styledTable = TRUE
       ),
       NA
     )
@@ -144,15 +144,15 @@ test_that("crosstable works", {
     # `vars` and `group` both carry default: NULL, so supplying only one is a
     # SUPPORTED state: .run() shows the Welcome panel rather than throwing.
     # expect_error() here asserted the opposite of the intended behaviour.
-    res_vars <- crosstable(data = histopathology, vars = "Sex")
+    res_vars <- crosstable(data = histopathology, vars = "Sex", styledTable = TRUE)
     expect_s3_class(res_vars, "crosstableResults")
     expect_match(as.character(res_vars$todo$content), "Welcome to Cross Table Analysis")
 
-    res_group <- crosstable(data = histopathology, group = "Group")
+    res_group <- crosstable(data = histopathology, group = "Group", styledTable = TRUE)
     expect_match(as.character(res_group$todo$content), "Welcome to Cross Table Analysis")
 
     # with both supplied, a table is produced (gtsummary is the default style)
-    res_both <- crosstable(data = histopathology, vars = "Sex", group = "Group")
+    res_both <- crosstable(data = histopathology, vars = "Sex", group = "Group", styledTable = TRUE)
     expect_gt(nchar(as.character(res_both$tablestyle3$content)), 0)
   })
   
@@ -263,7 +263,7 @@ test_that("variable names with spaces, punctuation and Unicode survive the name-
     # do.call() inlines the evaluated strings: the wrapper's resolveQuo() would
     # otherwise read bare symbols like `grp` as a column literally named "grp".
     res <- do.call(crosstable, list(data = d, vars = c(ki67, grade, size),
-                                    group = grp, sty = sty))
+                                    group = grp, sty = sty, styledTable = TRUE))
     out <- txt(if (sty == "finalfit") crosstable_finalfit_text(res) else res[[item[[sty]]]]$content)
     expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(out, "Ki-67", fixed = TRUE, info = sty)
@@ -337,7 +337,7 @@ test_that("numeric codes are labelled as such in the SMD table", {
 
 test_that("gtsummary is the default style", {
   data("histopathology", package = "ClinicoPath")
-  res <- crosstable(data = histopathology, vars = "Sex", group = "Group")
+  res <- crosstable(data = histopathology, vars = "Sex", group = "Group", styledTable = TRUE)
   expect_gt(nchar(as.character(res$tablestyle3$content)), 0)
   expect_false(res$tablestyle4$visible)
 })
@@ -347,7 +347,7 @@ test_that("gtsummary is the default style", {
 test_that("the plain-language summary names the tests used and the variables that differed", {
   d <- data.frame(grp = factor(rep(c("A", "B"), c(20, 20))),
                   cat = factor(c(rep("Yes", 2), rep("No", 18), rep("Yes", 8), rep("No", 12))))
-  s <- function(...) ct_text(crosstable(data = d, vars = "cat", group = "grp", showSummary = TRUE, ...)$summary$content)
+  s <- function(...) ct_text(crosstable(data = d, vars = "cat", group = "grp", showSummary = TRUE, ..., styledTable = TRUE)$summary$content)
   # arsenal: uncorrected Pearson 0.028 -> listed; Fisher 0.065 -> not
   expect_match(s(sty = "arsenal", pcat = "chisq"), "cat \\(p = 0.028\\)")
   expect_match(s(sty = "arsenal", pcat = "chisq"), "Pearson's chi-square")
@@ -359,12 +359,12 @@ test_that("the plain-language summary names the tests used and the variables tha
   expect_match(s(sty = "gtsummary"), "cat \\(p = 0.028\\)")
   expect_match(s(sty = "gtsummary"), "A n = 20; B n = 20")
   # tangram styles: the recomputed Pearson p must agree with the P= the table prints
-  res <- crosstable(data = d, vars = "cat", group = "grp", sty = "nejm", showSummary = TRUE)
+  res <- crosstable(data = d, vars = "cat", group = "grp", sty = "nejm", showSummary = TRUE, styledTable = TRUE)
   shown <- as.numeric(sub(".*P=([0-9.]+).*", "\\1", ct_text(res$tablestyle4$content)))
   expect_equal(shown, 0.03)
   expect_match(ct_text(res$summary$content), "cat \\(p = 0.028\\)")
   # hidden unless requested
-  expect_false(crosstable(data = d, vars = "cat", group = "grp")$summary$visible)
+  expect_false(crosstable(data = d, vars = "cat", group = "grp", styledTable = TRUE)$summary$visible)
 })
 
 test_that("the summary reports exclusions and, under adjustment, q-values", {
@@ -402,17 +402,17 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
   d <- data.frame(grp = factor(rep(c("A", "B"), each = 15)), x = rnorm(30),
                   gone = NA_real_, one = factor("only"))
   for (sty in names(ct_main)) {
-    res <- crosstable(data = d, vars = c("x", "gone", "one"), group = "grp", sty = sty)
+    res <- crosstable(data = d, vars = c("x", "gone", "one"), group = "grp", sty = sty, styledTable = TRUE)
     expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(.native_notice_text(res), "no non-missing values", info = sty)
     expect_match(.native_notice_text(res), "single value", info = sty)
     expect_gt(nchar(ct_main_content(res, sty)), 0)
   }
   # finalfit is the one engine that cannot hold the single-valued row
-  err <- expect_error(crosstable(data = d, vars = "one", group = "grp", sty = "finalfit"),
+  err <- expect_error(crosstable(data = d, vars = "one", group = "grp", sty = "finalfit", styledTable = TRUE),
                       "Nothing left to tabulate")
   expect_false(grepl("Table generation failed", conditionMessage(err)))
-  expect_gt(nchar(as.character(crosstable(data = d, vars = "one", group = "grp", sty = "arsenal")$tablestyle1$content)), 0)
+  expect_gt(nchar(as.character(crosstable(data = d, vars = "one", group = "grp", sty = "arsenal", styledTable = TRUE)$tablestyle1$content)), 0)
 })
 
 test_that("an empty level of the grouping variable does not become a column", {
@@ -420,7 +420,7 @@ test_that("an empty level of the grouping variable does not become a column", {
   d <- data.frame(grp = factor(rep(c("A", "B"), each = 20), levels = c("A", "B", "Ghost")),
                   x = rnorm(40), b = factor(rep(c("y", "n"), 20)))
   for (sty in names(ct_main)) {
-    t <- ct_text(ct_main_content(crosstable(data = d, vars = c("x", "b"), group = "grp", sty = sty), sty))
+    t <- ct_text(ct_main_content(crosstable(data = d, vars = c("x", "b"), group = "grp", sty = sty, styledTable = TRUE), sty))
     expect_false(grepl("Ghost", t, fixed = TRUE), info = sty)
   }
 })

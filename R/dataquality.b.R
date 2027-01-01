@@ -486,7 +486,6 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         })
     },
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows in .init() for native summary Tables (guide section 6, section 26)
     .init = function() {
         vars <- unique(as.character(self$options$vars))
         if (length(vars) > 0L) {
@@ -503,8 +502,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         private$.layoutVisualCounts(self$data)
     },
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the type and missing-value counts
-    #   behind the visual checks are rows of a native Table, known from the options and column classes.
+    # The type and missing-value counts behind the visual checks are rows of a native Table, known from the
+    # options and column classes.
     .visualCountLabels = function(data) {
         data <- data[intersect(unique(as.character(self$options$vars)), names(data))]
         rows <- list()
@@ -623,8 +622,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .run = function() {
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-        #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+        # Every reject() comes before the first write, so a refused run leaves the previous results for jamovi
+        # to grey.
         validated_threshold <- private$.validatedThreshold()
 
         var_list <- unique(as.character(self$options$vars))
@@ -1194,9 +1193,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }
     },
 
-    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the visdat plots draw every cell of the
-    #   selection, so state holds the variable names, not the rows (state is saved in the .omv); each
-    #   renderer rebuilds the frame from self$data, which jamovi re-reads for it (requiresData: true).
+    # The visdat plots draw every cell of the selection, so state holds the variable names, not the rows (state
+    # is saved in the .omv); each renderer rebuilds the frame from self$data, which jamovi re-reads for it
+    # (requiresData: true).
     .setPlotStates = function(data, var_list, threshold) {
         plotData <- list(
             vars = var_list,
@@ -1236,8 +1235,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }
     },
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a native notice, so
-    #   the missing visdat package is reported once, by the "Visual plots unavailable" notice.
+    # A warning is a native notice, so the missing visdat package is reported once, by the "Visual plots
+    # unavailable" notice.
     .generate_visdat_analysis = function(data) {
         h <- private$.h
 
@@ -1949,7 +1948,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 li(.("Investigate:"), .("Is lack of variation a data quality issue or a true population characteristic?")),
                 li(.("Consider:"), .("May still be useful for descriptive statistics or subgroup identification")),
                 "<li><strong>", h(.("Wider screen:")), "</strong> ",
-                # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the emphasised word stays in its sentence
+                # The emphasised word stays in its sentence
                 .fmt(.("This flag catches only variables with <em>no</em> variation. For the broader near-zero-variance case (very low but non-zero variation, which can destabilize models just as badly), use {code}"),
                   code = "<code>caret::nearZeroVar()</code>"), "</li>",
                 "</ul>",
@@ -2163,7 +2162,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<ul style='line-height: 1.8;'>",
             li(.("What it tests:"), .("Whether missing data are consistent with Missing Completely at Random (MCAR) vs. systematic missingness (MAR/MNAR)")),
             "<li><strong>", h(.("Scope:")), "</strong> ",
-            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the emphasised word stays in its sentence
+            # The emphasised word stays in its sentence
             .("Computed on the selected varying <em>numeric</em> variables only (all-missing and constant numeric columns are excluded); missingness in factor, text, logical, and date variables is reported in the table above but is not part of the test"), "</li>",
             "<li><strong>", h(.("Assumptions & implementation:")), "</strong> ",
             h(.("Assumes multivariate normality within each missing-data pattern and has low power when patterns contain few cases. {code} uses the MLE covariance (denominator n), so test statistics differ by factor n/(n-1) from SPSS MVA in small samples"),

@@ -404,16 +404,21 @@ test_that("F-11 & F-22: psychopdaROC and enhancedROC YAML enable and clearWith e
 
 # ---- F-12: psychopdaROC sensSpecTable lifecycle and Inf cutpoint ----
 
-test_that("F-12: sensSpecTable restores visibility after removing subGroup and drops empty Inf scaffolds", {
+test_that("F-12: sensSpecTable restores visibility after removing subGroup and blanks the matrix of an Inf cutpoint", {
   d <- r117_roc_data()
   ns <- environment(psychopdaROC)
-  # Non-finite cutpoint (marker reversed so no threshold beats chance) leaves 0 rows in sensSpecTable
+  # Non-finite cutpoint (marker reversed so no threshold beats chance): the two rows stay, blank, with the reason
   d_rev <- d
   d_rev$m1 <- -d_rev$m1
   r_inf <- r117_ps_run(data = d_rev, dependentVars = "m1", classVar = "y",
     positiveClass = "Positive", negativeClass = "Negative",
     direction = ">=", sensSpecTable = TRUE)
-  expect_equal(r_inf$sensSpecTable$get("m1")$rowCount, 0L)
+  inf_table <- r_inf$sensSpecTable$get("m1")
+  expect_equal(inf_table$rowCount, 2L)
+  for (row in 1:2) {
+    for (col in c("cutpoint", "pos", "neg")) expect_identical(inf_table$getCell(rowNo = row, col)$value, "")
+    expect_match(inf_table$getCell(rowNo = row, "cutpoint")$footnotes, "No usable cutoff", fixed = TRUE)
+  }
 
   # SubGroup on -> per-variable table hidden; SubGroup removed -> visibility restored on re-init
   opts_sg <- ns$psychopdaROCOptions$new(

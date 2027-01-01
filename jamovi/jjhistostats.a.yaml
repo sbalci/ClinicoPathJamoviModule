@@ -250,7 +250,8 @@ options:
             'Statistical Results' is on, the test still runs against a null of 0. Turn off
             'Statistical Results' for a purely descriptive histogram.
 
-    # library-audit 2026-09-16 jjstatsplot [LOW] DONE: renamed dotted options (test.value, conf.level, bf.message) to camelCase (testValue, confLevel, bfMessage); mapped back to ggstatsplot argument names at call sites
+    # Renamed dotted options (test.value, conf.level, bf.message) to camelCase (testValue, confLevel,
+    # bfMessage); mapped back to ggstatsplot argument names at call sites
     - name: testValue
       title: Test value
       type: Number

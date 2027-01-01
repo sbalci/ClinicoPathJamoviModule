@@ -394,7 +394,7 @@ jjbetweenstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 options=options,
                 name="clinicalSummary",
                 title="Results Summary",
-                visible="(length(dep) > 0 && length(group) > 0)"))
+                visible="(showexplanations && length(dep) > 0 && length(group) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="about",

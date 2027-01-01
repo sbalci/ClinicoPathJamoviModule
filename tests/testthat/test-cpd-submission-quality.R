@@ -27,15 +27,21 @@ test_that("one-digit Benford assessment is stable at decimal decade boundaries",
 test_that("Benford locale, selection reset, fatal rejection and recovery agree", {
   withr::local_options(list(OutDec = ","))
   d <- data.frame(x = 10^seq(0, 4, length.out = 500))
-  a <- .cpd_quality_instance("benford", d, var = "x", digits = 1)
+  a <- .cpd_quality_instance("benford", d, var = "x", digits = 1, showReport = TRUE, showDetails = TRUE)
   expect_no_warning(a$run())
+  expect_match(a$results$text$content, "Data range: 1 to 10 000", fixed = TRUE)
   expect_no_match(a$results$text$content, "10,000", fixed = TRUE)
   opt <- a$options$option("var")
   opt$value <- NULL
   a$run()
   r <- a$results
-  expect_true(r$welcome$visible)
-  expect_false(r$summary$visible)
+  # the options a new analysis object starts from decide what is visible
+  fresh <- .cpd_quality_instance("benford", d, var = NULL)
+  fresh$init()
+  fresh <- fresh$results
+  expect_true(fresh$welcome$visible)
+  expect_false(fresh$summary$visible)
+  expect_match(r$welcome$content, "<h", fixed = TRUE)
   expect_true(all(is.na(r$summary$asDF$value) | r$summary$asDF$value == ""))
   expect_identical(r$text$content, "")
   expect_identical(r$text2$content, "")

@@ -235,7 +235,7 @@ test_that("C07: unpruned Pattern Table matches base R tabulation on canonical da
 
   expect_equal(sum(pt$n), 2201L)
   expect_equal(as.integer(pt$n), as.integer(tab$Freq[m]))
-  expect_equal(as.numeric(pt$pct), as.numeric(formatC(100 * tab$Freq[m] / 2201, digits = 0, format = "f")), tolerance = 1e-8)
+  expect_equal(as.numeric(pt$pct), tab$Freq[m] / 2201, tolerance = 1e-8)
 })
 
 test_that("C08: excl=TRUE removes incomplete cases across active vars and reports exact case loss", {
@@ -909,7 +909,7 @@ test_that("IR-vartree-12: clinical labels with ~, *, ^ preserve literal characte
   expect_true(any(grepl("10^6^ *pos*", flats, fixed = TRUE)))
 })
 
-test_that("IR-vartree-13: .populatePatternTable updates pct column format across re-runs", {
+test_that("IR-vartree-13: .populatePatternTable keeps the percentage an unrounded proportion across re-runs", {
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(G = factor(c(rep("A", 5), rep("B", 4))))
@@ -922,14 +922,15 @@ test_that("IR-vartree-13: .populatePatternTable updates pct column format across
     data = d
   )
   suppressMessages(an$run())
-  expect_equal(an$results$text2$getColumn("pct")$format, "dp:0")
+  expect_equal(an$results$text2$getColumn("pct")$format, "pc")
   an$.__enclos_env__$private$.options <- ClinicoPath:::vartreeOptions$new(
     vars = "G", percvarLevel = NULL, pruneLevel1 = NULL, pruneLevel2 = NULL,
     followLevel1 = NULL, followLevel2 = NULL, pattern = TRUE, ptable = TRUE,
     pct = TRUE, pctdigits = 2L
   )
   suppressMessages(an$run())
-  expect_equal(an$results$text2$getColumn("pct")$format, "dp:2")
+  expect_equal(an$results$text2$getColumn("pct")$format, "pc")
+  expect_equal(an$results$text2$asDF$pct, c(5, 4) / 9)
 })
 
 test_that("CF-full: notices are ordered by severity priority and omit Analysis Complete when all branches hidden", {

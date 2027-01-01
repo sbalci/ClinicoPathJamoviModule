@@ -12,7 +12,8 @@ test_that("variable names are escaped in the gtExtras visual summary (XSS)", {
 
   # The wrapper resolves `vars` by NSE, so the names must be literal strings
   # (a variable holding them would be read as a column called by its own name).
-  res <- summarydata(data = d, vars = c("Age <img src=x onerror=alert(1)>", "marker"))
+  res <- summarydata(data = d, vars = c("Age <img src=x onerror=alert(1)>", "marker"),
+                     summary_text = TRUE, styledTable = TRUE)
 
   visual <- as.character(res$text1$content)
   expect_false(grepl("<img", visual, fixed = TRUE))
@@ -53,7 +54,7 @@ test_that("vars is an optional argument of the R wrapper", {
 
 test_that("a single observation is reported as a sample-size problem, not constant data", {
   d <- data.frame(marker = c(5, NA, NA, NA, NA))
-  res <- summarydata(data = d, vars = "marker", distr = TRUE)
+  res <- summarydata(data = d, vars = "marker", distr = TRUE, summary_text = TRUE)
   txt <- as.character(res$text$content)
 
   expect_match(txt, "between 3 and 5000", fixed = TRUE)

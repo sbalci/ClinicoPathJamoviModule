@@ -58,7 +58,7 @@ test_that("decisioncombine waits silently when a gold standard is not selected",
       goldPositive = NULL, test3Positive = NULL
     )
   )
-  expect_equal(res$combinationTable$rowCount, 0L)
+  expect_no_values(res$combinationTable)
 })
 
 test_that("decisioncombine waits silently when test 1 is not selected", {

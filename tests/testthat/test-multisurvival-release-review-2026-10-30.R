@@ -131,7 +131,8 @@ test_that("MS-05: a standardized curve stops at the shortest stratum", {
   r <- .rr_ms(d, explanatory = "arm", use_stratify = TRUE, stratvar = "st", ac = TRUE,
               adjexplanatory = "arm", ac_summary = TRUE, cutp = "12,48")
   tb <- r$adjustedSurvTable
-  expect_setequal(tb$asDF$time, 12)
+  curve <- tb$asDF
+  expect_setequal(curve$time[!is.na(curve$surv)], 12)
   expect_true(any(grepl("shortest follow-up among the strata", .rr_notes(tb), fixed = TRUE)))
   expect_true(any(grepl("shortest follow-up among the strata", .rr_notes(r$adjustedMedianTable), fixed = TRUE)))
 })
@@ -234,9 +235,11 @@ test_that("F1: a reference level emptied by exclusions is dropped and disclosed"
   expect_match(.rr_plain(r$warnings$content),
                "grade: no analyzed patient has G1, so that level was dropped. Hazard ratios are compared with G2, not with G1.", fixed = TRUE)
   rows <- r$adjustedCoxTable$asDF
-  expect_equal(nrow(rows), 2L)
-  expect_match(rows$Variable[1], "grade: G3 (vs G2)", fixed = TRUE)
-  expect_match(rows$HR[1], sprintf("^%.2f ", exp(coef(fit)[["gradeG3"]])))
+  # G1 keeps its row, without an estimate
+  expect_equal(nrow(rows), 3L)
+  expect_true(is.na(rows$HR[grepl("G1", rows$Variable)]) || rows$HR[grepl("G1", rows$Variable)] == "")
+  expect_match(rows$Variable[2], "grade: G3 (vs G2)", fixed = TRUE)
+  expect_match(rows$HR[2], sprintf("^%.2f ", exp(coef(fit)[["gradeG3"]])))
 })
 
 test_that("F1: a level lost to exclusions is refused when one level remains", {

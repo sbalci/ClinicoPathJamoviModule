@@ -35,8 +35,7 @@ summarydata(
   vars = c("age_normal", "hemoglobin_lab"),
   distr = TRUE,
   outliers = TRUE,
-  report_sentences = TRUE,
-  decimal_places = 2
+  report_sentences = TRUE
 )
 ```
 

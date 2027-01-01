@@ -61,7 +61,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(NULL)
         },
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
@@ -150,8 +150,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             if (is.null(self$data))
                 jmvcore::reject(.("No data available. Please load a dataset and re-run the analysis."))
@@ -1323,8 +1323,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             sort(lv[!is.na(lv) & nzchar(trimws(lv))])
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: the statistics are a native table, laid
-        #   out in .init() and filled in .run(). `groups`: one row per name, NULL for no group rows.
+        # The statistics are a native table, laid out in .init() and filled in .run(). `groups`: one row per
+        # name, NULL for no group rows.
         .layoutStatsRows = function(groups) {
             table <- self$results$networkStats
             has_weight <- !is.null(self$options$weight)
@@ -1370,8 +1370,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             groups <- if (!is.null(node_groups)) sort(union(private$.groupLevels(), names(group_counts)))
             private$.layoutStatsRows(groups)
 
-            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-phrase density/connectivity
-            #   translations and {} templates
+            # Use whole-phrase density/connectivity translations and {} templates
             density_phrase <- if (network_data$density > 0.5) {
                 .("highly connected")
             } else if (network_data$density > 0.2) {

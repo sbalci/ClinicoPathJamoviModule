@@ -155,8 +155,8 @@ diagnosticmetaClass <- R6::R6Class(
         # lines of onboarding HTML in the Getting Started panel and never reset
         # between runs, so the same banner accumulated once per run cycle.
         # They are jamovi's own banners, rebuilt from scratch each run.
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
-        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
+        # Native jmvcore::Notice banners for every message (decision of 2026-12-30); the drawn HTML panel is
+        # gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
             private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
@@ -314,7 +314,7 @@ diagnosticmetaClass <- R6::R6Class(
                     rowKey = biv_key,
                     values = private$.tableValues(list(parameter = biv_parameters[[biv_key]])))
 
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): publicationbias has a fixed row set, so .init()
+            # publicationbias has a fixed row set, so .init()
             # scaffolds the rows and .run() fills them with setRow()
             # One row, Deeks' test, whenever publication bias is requested. .run()
             # fills it, or leaves it blank beside the note that says why.
@@ -349,6 +349,66 @@ diagnosticmetaClass <- R6::R6Class(
                         values = private$.tableValues(list(parameter = phm_rows[[phm_key]])))
             }
 
+            private$.layoutMetaRegression()
+        },
+
+        # A treatment contrast's column name may be unrelated to the level it selects: the level
+        # each column of `coding` (one row per level) stands for, NULL for any other coding.
+        .treatmentLevels = function(coding, lv) {
+            zero <- which(rowSums(abs(coding)) < 1e-10)
+            treatment <- length(zero) == 1L &&
+                ncol(coding) == length(lv) - 1L &&
+                all(abs(coding - round(coding)) < 1e-10) &&
+                all(coding >= 0 & coding <= 1) &&
+                all(rowSums(coding[-zero, , drop = FALSE]) == 1) &&
+                all(colSums(coding) == 1)
+            if (treatment) lv[apply(coding, 2L, which.max)]
+        },
+
+        # Coefficients of the covariate that are known before the studies are read: one for a number,
+        # one per design column for a factor. The names end the row key. NULL: only the run can tell
+        # (a text covariate, contrasts set in R).
+        .metaregTerms = function(covariate) {
+            if (is.numeric(covariate)) return(c("2" = ""))
+            if (!is.factor(covariate) || !is.null(attr(covariate, "contrasts"))) return(NULL)
+            lv <- levels(covariate)
+            lv <- lv[!is.na(lv) & nzchar(trimws(lv))]
+            if (length(lv) < 2L) return(NULL)
+            coding <- stats::contrasts(factor(lv, levels = lv, ordered = is.ordered(covariate)))
+            selected <- private$.treatmentLevels(coding, lv)
+            if (!is.null(selected)) return(stats::setNames(selected, match(selected, lv)))
+            stats::setNames(colnames(coding) %||% as.character(seq_len(ncol(coding))), seq_len(ncol(coding)) + 1L)
+        },
+
+        # The user's variable and the level, or the contrast: a polynomial suffix (".L", ".Q") joins
+        # the name directly. A table cell is parsed as HTML: a level "<Negative>" would blank.
+        .metaregLabel = function(term, treatment) {
+            join <- if (!treatment && startsWith(term, ".")) "" else " "
+            .rocLabel(trimws(paste0(self$options$covariate, join, term)), note = FALSE)
+        },
+
+        # The rows follow from the covariate (its levels when it is a factor), so .init() lays them out and
+        # .run() fills them.
+        .layoutMetaRegression = function(note = NULL) {
+            table <- self$results$metaregression
+            .deleteTableRows(table)
+            required <- list(self$options$study, self$options$true_positives, self$options$false_positives,
+                             self$options$false_negatives, self$options$true_negatives, self$options$covariate)
+            if (!isTRUE(self$options$meta_regression) || any(vapply(required, is.null, NA))) return()
+            covariate <- self$data[[self$options$covariate]]
+            terms <- private$.metaregTerms(covariate)
+            if (is.null(terms) || 2 * (length(terms) + 1) > 200) return()
+            labels <- c(.("Intercept"), vapply(terms, private$.metaregLabel, "",
+                                               treatment = is.factor(covariate) && all(terms %in% levels(covariate))))
+            for (key in c("sens", "spec")) {
+                rows <- paste0(key, c("_intercept", paste0("_covariate_", names(terms))))
+                measure <- if (key == "sens") .("Sensitivity") else .("Specificity")
+                for (i in seq_along(rows)) {
+                    values <- list(measure = measure, parameter = labels[[i]])
+                    table$addRow(rowKey = rows[i], values = values)
+                    if (!is.null(note)) .blankRow(table, rows[i], values, "parameter", note)
+                }
+            }
         },
         
         # Retain fixed row labels, but discard every data-dependent value and note.
@@ -368,14 +428,14 @@ diagnosticmetaClass <- R6::R6Class(
                 .deleteTableRows(table)
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
+            private$.layoutMetaRegression()
             self$results$summary$setContent("")
             for (name in c("forestplot", "srocplot", "funnelplot"))
                 self$results[[name]]$setState(NULL)
         },
 
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: input cleaning moved out of .run().
-        #   Reads the counts, excludes unusable studies (and says so), labels the
-        #   identifiers and stops when fewer than three studies remain.
+        # Input cleaning moved out of .run(). Reads the counts, excludes unusable studies (and says so), labels
+        # the identifiers and stops when fewer than three studies remain.
         .cleanStudyCounts = function(study_var, tp_var, fp_var, fn_var, tn_var) {
             # Extract data
             data <- self$data
@@ -602,8 +662,8 @@ diagnosticmetaClass <- R6::R6Class(
             all_provided <- !is.null(study_var) && !is.null(tp_var) &&
                           !is.null(fp_var) && !is.null(fn_var) && !is.null(tn_var)
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             ready <- all_provided && !is.null(self$data) && nrow(self$data) > 0
             # The setup panel follows the options, also under an error: it is not a result.
             self$results$instructions$setVisible(!ready)
@@ -622,13 +682,12 @@ diagnosticmetaClass <- R6::R6Class(
             private$.renderNotices()
             if (is.null(self$data)) return()
 
-            # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: setting up an analysis is not an error.
-            #   Nothing assigned emits no notice - the instructions panel already names every variable
-            #   and what it is for. A partial selection gets an INFO naming the boxes that are still
-            #   empty. The red ERROR that used to sit here greeted every user the moment they opened
-            #   the analysis, telling them they had done something wrong (guide section 25).
-            #   Each sentence is a whole translatable unit joined with paste(), not a spliced noun
-            #   phrase, so it can be inflected correctly in every language.
+            # Setting up an analysis is not an error. Nothing assigned emits no notice - the instructions panel
+            # already names every variable and what it is for. A partial selection gets an INFO naming the boxes
+            # that are still empty. The red ERROR that used to sit here greeted every user the moment they
+            # opened the analysis, telling them they had done something wrong. Each sentence is a whole
+            # translatable unit joined with paste(), not a spliced noun phrase, so it can be inflected correctly
+            # in every language.
             if (!all_provided) {
                 n_set <- sum(!vapply(list(study_var, tp_var, fp_var, fn_var, tn_var),
                                      is.null, logical(1)))
@@ -928,8 +987,8 @@ diagnosticmetaClass <- R6::R6Class(
         },
         
         .performBivariateMetaAnalysis = function(analysis_data, mada_data, raw_data) {
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this method only orders the phases (fit,
-            #   cautions about the data, pooled values, intervals, rows); each phase is a helper with explicit arguments.
+            # This method only orders the phases (fit, cautions about the data, pooled values, intervals, rows);
+            # each phase is a helper with explicit arguments.
 
             # Check data availability
             if (is.null(analysis_data) || nrow(analysis_data) == 0) {
@@ -2204,8 +2263,8 @@ diagnosticmetaClass <- R6::R6Class(
         .performMetaRegression = function(meta_data, analysis_data) {
 
             # Clear first, before any early return, so a run that bails out
-            # cannot leave rows from a previous configuration on screen.
-            .deleteTableRows(self$results$metaregression)
+            # cannot leave values from a previous configuration on screen.
+            private$.layoutMetaRegression(.("Not estimated: this meta-regression model was not run or could not be fitted."))
 
             if (!requireNamespace("metafor", quietly = TRUE)) {
                 self$results$metaregression$setNote("package_error",
@@ -2493,23 +2552,15 @@ diagnosticmetaClass <- R6::R6Class(
                     }
                 }
 
-                # A treatment contrast's column name may be unrelated to the
-                # level it selects. Use the fitted indicators for the table,
-                # the reference-level legend and the sparse-level warning.
+                # Use the fitted indicators for the table, the reference-level
+                # legend and the sparse-level warning.
                 factor_design <- function(model) {
                     cv <- model$oncopath_covariate
                     if (!is.factor(cv) && !is.character(cv)) return(NULL)
                     lv <- if (is.factor(cv)) levels(cv) else sort(unique(cv))
                     coding <- model$X[match(lv, as.character(cv)), -1, drop = FALSE]
-                    zero <- which(rowSums(abs(coding)) < 1e-10)
-                    treatment <- length(zero) == 1L &&
-                        ncol(coding) == length(lv) - 1L &&
-                        all(abs(coding - round(coding)) < 1e-10) &&
-                        all(coding >= 0 & coding <= 1) &&
-                        all(rowSums(coding[-zero, , drop = FALSE]) == 1) &&
-                        all(colSums(coding) == 1)
-                    selected <- if (treatment) lv[apply(coding, 2L, which.max)] else NULL
-                    list(levels = lv, coding = coding, zero = zero, selected = selected)
+                    list(levels = lv, coding = coding, zero = which(rowSums(abs(coding)) < 1e-10),
+                         selected = private$.treatmentLevels(coding, lv))
                 }
 
                 # Emit one row per non-intercept coefficient. A categorical
@@ -2522,9 +2573,8 @@ diagnosticmetaClass <- R6::R6Class(
                     }
                     # No inference from a fit whose standard errors collapsed.
                     infer <- !isTRUE(model$oncopath_degenerate)
-                    metareg_table$addRow(
-                        rowKey = paste0(key_prefix, "_intercept"),
-                        values = private$.tableValues(list(
+                    .fillRow(metareg_table, paste0(key_prefix, "_intercept"),
+                        private$.tableValues(list(
                             measure = measure,
                             parameter = .("Intercept"),
                             estimate = model$beta[1],
@@ -2540,39 +2590,25 @@ diagnosticmetaClass <- R6::R6Class(
                         ))
                     )
 
-                    n_coef <- length(model$beta)
-                    if (n_coef < 2) {
-                        return()
-                    }
-
                     selected <- factor_design(model)$selected
+                    known <- private$.metaregTerms(covariate_values)
+                    filled <- character(0)
                     beta_names <- rownames(model$beta)
-                    for (j in 2:n_coef) {
+                    for (j in seq_along(model$beta)[-1]) {
                         # Show the user's variable name. The model is fitted on an
                         # internal column literally named `covariate`, so
                         # rownames(model$beta) are "covariate", "covariateB", ...
                         # and the table said "covariate" instead of the variable
                         # the user actually chose.
-                        coef_label <- if (!is.null(selected)) {
-                            paste(covariate_var, selected[j - 1L])
-                        } else if (!is.null(beta_names) &&
-                            length(beta_names) >= j &&
-                            !is.na(beta_names[j]) &&
-                            nzchar(beta_names[j])) {
-                            suffix <- substring(beta_names[j], nchar("covariate") + 1L)
-                            # A polynomial contrast suffix (".L", ".Q") joins the
-                            # name directly; a level name is set off by a space.
-                            paste0(covariate_var, if (startsWith(suffix, ".")) "" else " ", suffix)
-                        } else {
-                            covariate_var
-                        }
-                        # A table cell is parsed as HTML: a level "<Negative>" would blank.
-                        coef_label <- .rocLabel(trimws(coef_label), note = FALSE)
-                        metareg_table$addRow(
-                            rowKey = paste0(key_prefix, "_covariate_", j),
-                            values = private$.tableValues(list(
+                        term <- if (!is.null(selected)) selected[j - 1L]
+                                else substring(beta_names[j] %||% "", nchar("covariate") + 1L)
+                        # The row of the level or contrast when it is laid out; otherwise the position.
+                        row <- if (term %in% known) names(known)[match(term, known)] else as.character(j)
+                        filled <- c(filled, row)
+                        .fillRow(metareg_table, paste0(key_prefix, "_covariate_", row),
+                            private$.tableValues(list(
                                 measure = measure,
-                                parameter = coef_label,
+                                parameter = private$.metaregLabel(term, !is.null(selected)),
                                 estimate = model$beta[j],
                                 std_error = if (infer) model$se[j] else NULL,
                                 ci_lower = if (infer) model$ci.lb[j] else NULL,
@@ -2581,6 +2617,18 @@ diagnosticmetaClass <- R6::R6Class(
                                 p_value = if (infer) model$pval[j] else NULL
                             ))
                         )
+                    }
+                    # A laid-out level or contrast this model has no coefficient for.
+                    for (row in setdiff(names(known), filled)) {
+                        key <- paste0(key_prefix, "_covariate_", row)
+                        if (!(key %in% metareg_table$rowKeys)) next
+                        level <- known[[row]]
+                        .blankRow(metareg_table, key,
+                            list(measure = measure, parameter = private$.metaregLabel(level, !is.null(selected))),
+                            "parameter",
+                            if (is.null(selected)) .("Not estimated: fewer levels of the covariate have studies than the variable defines.")
+                            else if (level %in% as.character(model$oncopath_covariate)) .("This is the reference level of the fitted model, so it has no coefficient.")
+                            else .("Not estimated: no study in this model has this level of the covariate."))
                     }
                 }
 
@@ -3647,6 +3695,8 @@ diagnosticmetaClass <- R6::R6Class(
             conf_pct <- private$.metaforLevel()
             z_crit <- stats::qnorm(1 - (1 - conf_pct / 100) / 2)
 
+            # rows-in-run: individualstudies one row per usable data row: .init() has no data rows, and
+            #   the levels of the study variable say neither which studies are excluded nor their order.
             for (i in seq_len(nrow(meta_data))) {
                 sens_ci <- private$.wilsonCI(meta_data$tp[i],
                                              meta_data$tp[i] + meta_data$fn[i], z_crit)
@@ -3654,8 +3704,8 @@ diagnosticmetaClass <- R6::R6Class(
                                              meta_data$tn[i] + meta_data$fp[i], z_crit)
                 table$addRow(rowKey = i, values = private$.tableValues(list(
                     study = .rocLabel(meta_data$study[i], note = FALSE),
-                    # library-audit 2026-12-29 OncoPath [LOW] DONE: proportions in `format: pc` columns, which
-                    #   jamovi shows as percentages in the user's number format (guide section 21).
+                    # Proportions in `format: pc` columns, which jamovi shows as percentages in the user's
+                    # number format.
                     sensitivity = meta_data$sens[i],
                     sens_ci_lower = sens_ci[1],
                     sens_ci_upper = sens_ci[2],
@@ -3686,8 +3736,7 @@ diagnosticmetaClass <- R6::R6Class(
             }
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): reference text has no alarm colours; what this
-        #   data set warrants a warning for is a native notice.
+        # Reference text has no alarm colours; what this data set warrants a warning for is a native notice.
         .populateInterpretation = function() {
             
             html <- paste0(
@@ -3815,7 +3864,7 @@ diagnosticmetaClass <- R6::R6Class(
             self$results$interpretation$setContent(private$.renderSymbols(html))
         },
 
-        # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: reference tables belong in Table results, not hand-built HTML (guide section 26)
+        # Reference tables belong in Table results, not hand-built HTML
         .populateLikelihoodRatioGuide = function() {
             table <- self$results$likelihoodRatioGuide
             lr_guide <- list(
@@ -3841,7 +3890,7 @@ diagnosticmetaClass <- R6::R6Class(
             }
         },
 
-        # library-audit 2026-09-22 OncoPath [MEDIUM] DONE: computed clinical tables belong in Table results, derived from pooled estimates (guide section 26)
+        # Computed clinical tables belong in Table results, derived from pooled estimates
         .populatePredictiveValues = function() {
             table <- self$results$predictiveValues
 
@@ -3939,8 +3988,8 @@ diagnosticmetaClass <- R6::R6Class(
 
             inv_lr_neg <- if (is.finite(lr_neg) && lr_neg > 0) 1 / lr_neg else NA_real_
 
-            # library-audit 2026-09-16 OncoPath [INFO] DONE: no " [" inside .() - jmvcore's translator reads
-            #   " [..]" as a context marker and cut these sentences short in any language without a catalog
+            # No " [" inside .() - jmvcore's translator reads " [..]" as a context marker and cut these
+            # sentences short in any language without a catalog
             zm <- private$.zero_margin
             plr_text <- if (is.finite(lr_pos)) {
                 if (isTRUE(zm$fp)) {
@@ -4048,8 +4097,8 @@ diagnosticmetaClass <- R6::R6Class(
                 )
             }
 
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): cautions are native notices or table notes. The
-            #   zero-cell correction has both (raised in .run()), so this panel does not repeat it in a coloured box.
+            # Cautions are native notices or table notes. The zero-cell correction has both (raised in .run()),
+            # so this panel does not repeat it in a coloured box.
 
             # Per 100, a value above 99% rounds to "100 out of 100" (and its
             # complement to "0"), which the table's 99.5% contradicts; count per
@@ -4267,8 +4316,8 @@ diagnosticmetaClass <- R6::R6Class(
                 sprintf(" (%s%%-%s%%)", private$.fmtPct(min(ci)), private$.fmtPct(max(ci)))
             }
 
-            # library-audit 2026-09-16 OncoPath [LOW] DONE: every band is its own whole .() sentence and the
-            #   branches test these keys, never a translated word (in Turkish LR+ = Inf printed; NaN crashed)
+            # Every band is its own whole .() sentence and the branches test these keys, never a translated word
+            # (in Turkish LR+ = Inf printed; NaN crashed)
             plr_band <- function(x) if (!is.finite(x)) "not_estimable"
                         else if (private$.neutralRatio(x)) "neutral"
                         else if (x < 1) "reversed" else if (x > 10) "strong"

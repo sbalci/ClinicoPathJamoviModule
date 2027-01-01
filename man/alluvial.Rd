@@ -39,7 +39,7 @@ the values used for the Alluvial Diagram.}
 \item{condensationvar}{The starting variable for counting distinct paths as
 axes are added. The ratio is 100 times the number of distinct paths divided
 by the number of analyzed rows. Dataset frequencies expand rows unless an
-explicit GG Alluvial weight is selected. With an explicit weight, the
+explicit weight variable is selected. With an explicit weight, the
 denominator counts source rows once. A value of 100 means every path is
 unique.}
 
@@ -51,11 +51,12 @@ unique.}
 represented by color. Default is 'first_variable'.}
 
 \item{fillGgalluvial}{A string naming the categorical variable from
-\code{data} that will be used to color the flows in the ggalluvial plot.}
+\code{data} that will be used to color the flows. Needs the custom layout.}
 
-\item{orient}{Orientation of the plot. One of 'horr' (horizontal) or 'vert'
-(vertical). Superseded by flowDirection, which offers the same choices and
-more, so this setting is applied only while flowDirection is 'left_right'.}
+\item{orient}{Replaced by flowDirection and has no effect in jamovi. It is
+kept so that existing scripts and saved analyses load: in an R script,
+'horr' still draws the diagram from top to bottom while flowDirection is
+'left_right'.}
 
 \item{usetitle}{Use a custom title for the plot.}
 
@@ -65,10 +66,10 @@ more, so this setting is applied only while flowDirection is 'left_right'.}
 
 \item{showFlowTable}{Add a table of every path through the plotted
 variables with the number of cases on it and its percentage of all plotted
-cases; with a weight variable under the GG Alluvial engine, the weight
-total and percentage of total weight are listed as well. Rows are ordered
-by frequency (commonest first), or by weight total (largest weight first)
-when weighted under the GG Alluvial engine.}
+cases; with a weight variable in the custom layout, the weight total and
+percentage of total weight are listed as well. Rows are ordered by
+frequency (commonest first), or by weight total (largest weight first) when
+weighted.}
 
 \item{colorPalette}{Color palette for the diagram flows. Choose 'jamovi' to
 follow jamovi's global palette.}
@@ -84,22 +85,24 @@ Default).}
 
 \item{plotSubtitle}{Subtitle for the plot (shown below the title).}
 
-\item{weight}{Optional GG Alluvial weight for flow thickness. When dataset
-weights are active, select the same frequency column to apply it once or
-turn off dataset weighting. With this weight selected, the condensation
-panel counts each analyzed source row once.}
+\item{weight}{Optional weight for the flow width in the custom layout. When
+dataset weights are active, select the same frequency column to apply it
+once or turn off dataset weighting. With this weight selected, the
+condensation panel counts each analyzed source row once.}
 
 \item{sankeyStyle}{Apply Sankey diagram styling (narrow nodes, sigmoid
 curves).}
 
-\item{curveType}{Curve style for flows. Requires ggalluvial engine.}
+\item{curveType}{Curve style for flows. Needs the custom layout.}
 
 \item{flowDirection}{Direction of flow in the diagram.}
 
-\item{engine}{Choose plotting engine: easyalluvial for automatic plots,
-ggalluvial for manual control with curve types and Sankey styling.}
+\item{engine}{How the diagram is built. 'easyalluvial' is the automatic
+layout, which counts cases and can add marginal plots. 'ggalluvial' is the
+custom layout, with a weight variable, a fill variable of its own, curve
+types, Sankey styling and node labels.}
 
-\item{labelNodes}{Show node labels (for ggalluvial engine).}
+\item{labelNodes}{Show node labels. Needs the custom layout.}
 }
 \value{
 A results object containing:
@@ -119,10 +122,10 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \description{
 Draws an alluvial diagram: a flow picture of how cases move between the
 categories of several categorical variables. Ribbon width is the number of
-cases taking that path; with the GG Alluvial engine and a weight variable
-it is the total of that weight over those cases, while the Easy Alluvial
-engine always counts cases. Every axis variable is drawn with its own
-recorded values as the strata.
+cases taking that path; with the custom layout and a weight variable it is
+the total of that weight over those cases, while the automatic layout
+always counts cases. Every axis variable is drawn with its own recorded
+values as the strata.
 }
 \examples{
 \donttest{

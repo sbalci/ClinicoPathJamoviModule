@@ -137,7 +137,7 @@ test_that("C19/C20 apparent AUC and its DeLong interval match hand computation",
   # oracle: Mann-Whitney pair count; DeLong 1988 structural-component variance
   d <- val_fixture(); res <- val_run(d, showModelComparison = TRUE)
   rs <- list(y = as.integer(d$dx == "NEC"), probabilities = res$predictions$.__enclos_env__$private$.values[[1]])
-  expect_equal(val_key(res$modelComparison$asDF, "1")$auc, val_auc(rs$y, rs$probabilities), tolerance = 1e-12)
+  expect_equal(val_key(res$modelComparison$asDF, "penalized")$auc, val_auc(rs$y, rs$probabilities), tolerance = 1e-12)
   expect_equal(val_key(res$performance$asDF, "auc")$value, val_delong(rs$y, rs$probabilities))
 })
 
@@ -187,7 +187,7 @@ test_that("C53 unpenalized refit AIC and AUC match a hand Newton fit on the raw 
   # oracle: Newton-Raphson logistic on unscaled predictors (AIC is scale-invariant)
   d <- val_fixture(); res <- val_run(d, showModelComparison = TRUE)
   ct <- val_coef(res); X <- val_design(d, VAL_VARS); y <- as.integer(d$dx == "NEC")
-  g <- val_logit(X[, ct$terms, drop = FALSE], y); row <- val_key(res$modelComparison$asDF, "2")
+  g <- val_logit(X[, ct$terms, drop = FALSE], y); row <- val_key(res$modelComparison$asDF, "retained")
   expect_equal(row$aic, g$aic, tolerance = 1e-6)
   expect_equal(row$auc, val_auc(y, g$p), tolerance = 1e-9)
 })
@@ -310,7 +310,7 @@ test_that("VAL-lassologistic-06 the AUC band agrees with the AUC as displayed", 
   d <- data.frame(x1 = stats::rnorm(n), x2 = stats::rnorm(n))
   d$y <- factor(ifelse(stats::rbinom(n, 1, stats::plogis(1.2 * d$x1)) == 1, "ev", "no"), levels = c("no", "ev"))
   res <- val_run(d, outcome = "y", outcomeLevel = "ev", explanatory = c("x1", "x2"), showModelComparison = TRUE)
-  raw <- val_key(res$modelComparison$asDF, "1")$auc
+  raw <- val_key(res$modelComparison$asDF, "penalized")$auc
   skip_if_not(raw < 0.7 && round(raw, 3) == 0.7, "fixture no longer lands just below 0.700")
   row <- val_key(res$performance$asDF, "auc")
   expect_match(row$value, "^0\\.700 ")

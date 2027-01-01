@@ -56,7 +56,7 @@ test_that("plot state is set only after every validation check has passed", {
   expect_error(a$run(), "too close together")
   r <- a$results
   expect_null(r$plot$state)
-  expect_equal(r$freqTable$rowCount, 0)
+  expect_no_values(r$freqTable)
 
   # a valid run stores the breaks the tables use
   r <- categorize(data = d, var = "x", method = "manual", breaks = "0.5")

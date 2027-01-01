@@ -62,8 +62,9 @@ test_that("crosstable 5: the coded-category note no longer offers to keep codes 
 test_that("crosstable 6: the Clinical summary method note admits the variance check it runs", {
     d <- data.frame(g = factor(rep(c("A", "B"), 20)), x = seq_len(40))
     r <- .r3_ct(data = d, vars = "x", group = "g", sty = "finalfit")
-    expect_false(grepl("not checked here", r$todo2$content, fixed = TRUE))
-    expect_match(r$todo2$content, "more than twice another", fixed = TRUE)
+    note <- r$finalfitTable$notes$method$note
+    expect_false(grepl("not checked here", note, fixed = TRUE))
+    expect_match(note, "more than twice that of another", fixed = TRUE)
 })
 
 test_that("crosstable 7/13: one adjustment panel, and q-values are not called larger than p", {
@@ -109,7 +110,11 @@ test_that("crosstable 12: a group named Total or Overall does not share the all-
     expect_equal(sum(titles == "Total"), 1L)
     expect_true("Overall" %in% titles)
     d$g <- factor(rep(c("Overall", "B"), 20))
-    h <- as.character(.r3_ct(data = d, vars = "x", group = "g", sty = "gtsummary")$tablestyle3$content)
+    r <- .r3_ct(data = d, vars = "x", group = "g", sty = "gtsummary", styledTable = TRUE)
+    titles <- vapply(r$gtsummaryTable$columns, function(col) col$title, character(1))
+    expect_equal(sum(titles == "Overall"), 1L)
+    expect_identical(titles[["total"]], "All groups")
+    h <- as.character(r$tablestyle3$content)
     heads <- .r3_text(regmatches(h, gregexpr("<th[^>]*>.*?</th>", h))[[1]])
     expect_match(heads, "All groups", fixed = TRUE)
     expect_equal(lengths(regmatches(heads, gregexpr("Overall", heads))), 1L)
@@ -127,7 +132,14 @@ test_that("crosstable 15: an untestable row in the NEJM style has a blank, not N
     set.seed(1)
     d <- data.frame(g = factor(rep(c("A", "B"), each = 15)), x = rnorm(30), one = factor("only"),
                     arm = factor(c(rep(c("p", "q"), length.out = 15), rep(NA, 15))))
-    h <- as.character(.r3_ct(data = d, vars = c("x", "one", "arm"), group = "g", sty = "nejm")$tablestyle4$content)
+    r <- .r3_ct(data = d, vars = c("x", "one", "arm"), group = "g", sty = "nejm", styledTable = TRUE)
+    for (v in c("one", "arm")) {
+        row <- match(v, r$tangramTable$asDF$label)
+        for (col in c("statistic", "p"))
+            expect_identical(r$tangramTable$getCell(rowNo = row, col = col)$value, "", info = paste(v, col))
+    }
+    expect_identical(as.character(r$tangramTable$asDF$levels[match("one", r$tangramTable$asDF$label)]), "only")
+    h <- as.character(r$tablestyle4$content)
     expect_match(h, "one : only", fixed = TRUE)
     expect_false(grepl('<td class="(odd|even)">NA</td>', h))
 })
@@ -156,10 +168,17 @@ test_that("tableone 1: a small median keeps the decimals its quartiles need", {
     # oracle: the spread (IQR) is above 0.005, but two decimals would print the median as 0.00
     expect_gt(q[3] - q[1], 0.005)
     expect_equal(round(q[2], 2), 0)
-    t1 <- .r3_t1(data = data.frame(vaf = vaf), vars = "vaf", sty = "t1", nonnormal = TRUE)$tablestyle1$content
+    overall <- function(table) as.character(table$asDF$overall[table$asDF$variable %in% "vaf"])
+    r <- .r3_t1(data = data.frame(vaf = vaf), vars = "vaf", sty = "t1", nonnormal = TRUE, styledTable = TRUE)
+    expect_false(grepl("^0[.]00 ", overall(r$standardTable)))
+    expect_match(overall(r$standardTable), formatC(q[2], format = "f", digits = 4), fixed = TRUE)
+    t1 <- r$tablestyle1$content
     expect_false(grepl("0.00 [0.00", t1, fixed = TRUE))
     expect_match(t1, formatC(q[2], format = "f", digits = 4), fixed = TRUE)
-    t2 <- .r3_text(.r3_t1(data = data.frame(vaf = vaf), vars = "vaf", sty = "t2")$tablestyle2$content)
+    r <- .r3_t1(data = data.frame(vaf = vaf), vars = "vaf", sty = "t2", styledTable = TRUE)
+    expect_match(overall(r$publicationTable), "^0[.]00[1-9]")
+    t2 <- .r3_text(r$tablestyle2$content)
+    expect_match(t2, "vaf", fixed = TRUE)
     expect_false(grepl("0.00 (0.00", t2, fixed = TRUE))
 })
 
@@ -186,7 +205,8 @@ test_that("tableone 2/3: dropped variables and a failed frequency table are nati
 })
 
 test_that("tableone 3: threshold warnings are banners, not a Warnings list in the panel", {
-    r <- .r3_t1(data = data.frame(x = 1:9), vars = "x")
+    r <- .r3_t1(data = data.frame(x = 1:9), vars = "x", showDataQuality = TRUE)
+    expect_match(r$assumptions$content, "beyond the warnings at the top", fixed = TRUE)
     expect_match(.r3_notices(r), "Very small final sample size (N = 9)", fixed = TRUE)
     expect_false(grepl("Very small final sample", r$assumptions$content, fixed = TRUE))
     expect_false(grepl("Data Quality & Assumptions", r$assumptions$content, fixed = TRUE))
@@ -207,7 +227,8 @@ test_that("tableone 4/11/12: summary wording points up, states the denominator, 
 })
 
 test_that("tableone 5: data-quality advice names the styles by their titles", {
-    a <- .r3_t1(data = data.frame(score = rep(1:5, 8)), vars = "score", nonnormal = TRUE)$assumptions$content
+    a <- .r3_t1(data = data.frame(score = rep(1:5, 8)), vars = "score", nonnormal = TRUE,
+                showDataQuality = TRUE)$assumptions$content
     expect_match(a, "Standard medical format style reports numeric measurements as median (Q1, Q3)", fixed = TRUE)
     expect_false(grepl("tableone median option|Arsenal reports|gtsummary may", a))
 })
@@ -231,14 +252,18 @@ test_that("tableone 7: a restart inside the frequency-table loop is not reported
 test_that("tableone 8: the Comprehensive style prints the spread of an INR to two decimals", {
     inr <- c(0.95, 1.0, 1.02, 1.05, 1.1, 1.12, 1.2, 1.25, 1.3, 1.31, 1.02, 1.08)
     oracle <- sprintf("%.2f (%.2f)", mean(inr), stats::sd(inr))
-    h <- .r3_text(.r3_t1(data = data.frame(inr = inr), vars = "inr", sty = "t3")$tablestyle3$content)
+    r <- .r3_t1(data = data.frame(inr = inr), vars = "inr", sty = "t3", styledTable = TRUE)
+    expect_true(oracle %in% r$comprehensiveTable$asDF$overall)
+    h <- .r3_text(r$tablestyle3$content)
     expect_match(h, oracle, fixed = TRUE)
 })
 
 test_that("tableone 9: a long label does not push the Missing column into a second block", {
     d <- data.frame(x = factor(rep(c("Present", "Absent"), 25)))
     names(d) <- "Lymphovascular invasion status at primary resection specimen (central pathology review)"
-    lines <- strsplit(.r3_t1(data = d, vars = names(d), sty = "t1")$tablestyle1$content, "\n")[[1]]
+    r <- .r3_t1(data = d, vars = names(d), sty = "t1", styledTable = TRUE)
+    expect_equal(r$standardTable$asDF$missing[r$standardTable$asDF$variable %in% names(d)], 0)
+    lines <- strsplit(r$tablestyle1$content, "\n")[[1]]
     header <- lines[grepl("Overall", lines)]
     expect_length(header, 1L)
     expect_match(header, "Missing", fixed = TRUE)
@@ -270,16 +295,13 @@ test_that("chisqposttest 4: an exact overall test is not flagged for small n in 
     expect_false(grepl("Small sample size", .r3_text(r$assumptionsCheck$content), fixed = TRUE))
 })
 
-test_that("chisqposttest 5/12: the detailed results table holds text values in fixed notation", {
+test_that("chisqposttest 5/12: large counts are whole numbers, and the comparisons are named", {
     d <- data.frame(g = factor(c("a", "a", "b", "b")), o = factor(c("x", "y", "x", "y")),
                     n = c(100000, 20000, 30000, 50000))
-    r <- .r3_cq(data = d, rows = "g", cols = "o", counts = "n", exportResults = TRUE)
-    df <- r$exportTable$asDF
-    expect_true("100000" %in% df$value)
-    expect_false(any(grepl("e\\+0", df$value)))
-    expect_match(paste(df$interpretation, collapse = " "), "Observed count: 100000", fixed = TRUE)
-    r2 <- .r3_cq(data = .r3_cq_data(), rows = "g", cols = "o", exportResults = TRUE)
-    expect_true(any(grepl("^A vs B: test$", r2$exportTable$asDF$measure)))
+    r <- .r3_cq(data = d, rows = "g", cols = "o", counts = "n")
+    expect_identical(chisq_wide(r$contingencyTable, "observed")["a", "x"], 100000L)
+    r2 <- .r3_cq(data = .r3_cq_data(), rows = "g", cols = "o")
+    expect_true(any(grepl("A vs B", unlist(lapply(r2$posthocTable$asDF, as.character)), fixed = TRUE)))
 })
 
 test_that("chisqposttest 6: a bracketed level does not cut the homogeneous-pair note", {

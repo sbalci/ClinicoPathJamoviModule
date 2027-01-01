@@ -33,7 +33,7 @@ items:
         - sampleThreshold
         - sampleSize
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for outlier_table, method_comparison, exclusion_summary (guide Section 26)
+    # Native Tables for outlier_table, method_comparison, exclusion_summary
     - name: outlier_summary
       title: Outlier Detection Summary
       type: Html

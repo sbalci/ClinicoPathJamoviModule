@@ -101,6 +101,7 @@ items:
     - name:  explanation
       title: 'Explanation'
       type: Html
+      visible: (showGuidance)
 
     - name: plot1
       # Names the rule it plots. The nomogram is built from the PARALLEL-rule likelihood ratios

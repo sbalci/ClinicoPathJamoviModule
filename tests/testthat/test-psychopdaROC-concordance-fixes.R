@@ -164,7 +164,7 @@ test_that("a non-finite cut-point is suppressed rather than printed", {
                     m = -(g * 1.4 + rnorm(n)))                    # LOWER = disease
     P <- pc_run(data = d, classVar = "y", dependentVars = "m", positiveClass = "P", negativeClass = "N", refVar = NULL)
     rt <- as.data.frame(P$resultsTable$get(key = "m"))
-    expect_equal(nrow(rt), 0L)
+    expect_no_values(P$resultsTable$get(key = "m"))
     # the AUC is still reported - only the unusable operating point is withheld
     expect_true(is.finite(as.numeric(as.data.frame(P$aucSummaryTable)$auc[1])))
     # and the correctly-oriented marker still gets a real cut-point

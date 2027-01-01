@@ -1178,6 +1178,19 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(clinical_issues)
         },
 
+        # A factor has one row per category, up to 20. The most frequent come first, so the names wait
+        # for the counts. The repeated values of a number or a text are not known before the run.
+        .duplicateLevels = function() {
+            lv <- if (isTRUE(self$options$showDuplicates) && !is.null(self$options$var))
+                levels(self$data[[self$options$var]])
+            lv[!is.na(lv) & nzchar(trimws(lv))]
+        },
+
+        .layoutDuplicates = function() {
+            keys <- utils::head(seq_along(private$.duplicateLevels()), 20L)
+            .layoutRows(self$results$duplicates, keys, lapply(keys, function(i) list(value = "")))
+        },
+
         # Initialize function for setup tasks
         .init = function() {
             # Rebuild fixed scaffolds for the current selection on every init.
@@ -1187,7 +1200,6 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
             self$results$outliers$setTitle(.("Outlier Detection (Consensus: >=2 methods)"))
-            self$results$noOutliers$setTitle(.("Outlier Detection (Consensus: >=2 methods)"))
             self$results$outlierMethodSummary$setTitle(.("Outlier Detection Method Summary (Heuristic)"))
 
             # Fixed row structure is built here rather than in .run() so the
@@ -1205,6 +1217,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$missingVals$addRow(rowKey="unique_vals", values=list(
                 metric=.("Unique Values")))
 
+            private$.layoutDuplicates()
             variable <- self$data[[self$options$var]]
 
             # The outlier method-summary table carries a fixed row set - one row
@@ -1467,6 +1480,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ))
 
                 if (rare_categories > 0) {
+                    # rows-in-run: distribution a rare or a dominant category is a finding, not a fixed metric
                     self$results$distribution$addRow(rowKey="rare_categories", values=list(
                         metric=.("Rare Categories"),
                         value=rare_categories,
@@ -1520,6 +1534,104 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
         },
 
+        # How many methods flagged a value, and which score its magnitude is read from.
+        .severityDetail = function(outlier_analysis, confidence_level, use_modified_z) {
+            m_denom <- outlier_analysis$capable_methods
+            use_capable_label <- m_denom < outlier_analysis$n_methods
+            if (outlier_analysis$transform_applied != "none") {
+                if (use_capable_label && m_denom == 1L) {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of 1 capable method; magnitude by modified Z on the {trans} scale"),
+                             k = confidence_level, trans = outlier_analysis$transform_applied)
+                    } else {
+                        .fmt(.("flagged by {k} of 1 capable method; magnitude by Z on the {trans} scale"),
+                             k = confidence_level, trans = outlier_analysis$transform_applied)
+                    }
+                } else if (use_capable_label) {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of {m} capable methods; magnitude by modified Z on the {trans} scale"),
+                             k = confidence_level, m = m_denom, trans = outlier_analysis$transform_applied)
+                    } else {
+                        .fmt(.("flagged by {k} of {m} capable methods; magnitude by Z on the {trans} scale"),
+                             k = confidence_level, m = m_denom, trans = outlier_analysis$transform_applied)
+                    }
+                } else {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of {m} methods; magnitude by modified Z on the {trans} scale"),
+                             k = confidence_level, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
+                    } else {
+                        .fmt(.("flagged by {k} of {m} methods; magnitude by Z on the {trans} scale"),
+                             k = confidence_level, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
+                    }
+                }
+            } else {
+                if (use_capable_label && m_denom == 1L) {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of 1 capable method; magnitude by modified Z"),
+                             k = confidence_level)
+                    } else {
+                        .fmt(.("flagged by {k} of 1 capable method; magnitude by Z"),
+                             k = confidence_level)
+                    }
+                } else if (use_capable_label) {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of {m} capable methods; magnitude by modified Z"),
+                             k = confidence_level, m = m_denom)
+                    } else {
+                        .fmt(.("flagged by {k} of {m} capable methods; magnitude by Z"),
+                             k = confidence_level, m = m_denom)
+                    }
+                } else {
+                    if (use_modified_z) {
+                        .fmt(.("flagged by {k} of {m} methods; magnitude by modified Z"),
+                             k = confidence_level, m = outlier_analysis$n_methods)
+                    } else {
+                        .fmt(.("flagged by {k} of {m} methods; magnitude by Z"),
+                             k = confidence_level, m = outlier_analysis$n_methods)
+                    }
+                }
+            }
+        },
+
+        # The sentence for an analysis that flagged no value.
+        .nothingFlagged = function(outlier_analysis, iqr_degenerate) {
+            # Neither the threshold nor the method count may be
+            # hard-coded: the threshold is 1 below n = 10, and only 2
+            # methods run whenever the MAD is unavailable. The old text
+            # read ">=2 of the 3 methods" directly above a Method Summary
+            # whose MAD row said "Not computed".
+            min_methods <- if (isTRUE(outlier_analysis$is_informative_only)) 1L else 2L
+            m_denom <- outlier_analysis$capable_methods
+            use_capable_label <- m_denom < outlier_analysis$n_methods
+            if (outlier_analysis$transform_applied != "none") {
+                if (use_capable_label && m_denom == 1L && iqr_degenerate) {
+                    .fmt(.("No value was flagged by the 1 capable method, the Z-score (after {trans} transformation; the IQR rule is not usable here and MAD is zero)."),
+                         trans = outlier_analysis$transform_applied)
+                } else if (use_capable_label && m_denom == 1L) {
+                    .fmt(.("No value was flagged by the 1 capable method (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10 and MAD is zero)."),
+                         trans = outlier_analysis$transform_applied)
+                } else if (use_capable_label) {
+                    .fmt(.("No value was flagged by {k} or more of the {m} capable methods (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10)."),
+                         k = min_methods, m = m_denom, trans = outlier_analysis$transform_applied)
+                } else {
+                    .fmt(.("No value was flagged by {k} or more of the {m} methods that ran (after {trans} transformation)."),
+                         k = min_methods, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
+                }
+            } else {
+                if (use_capable_label && m_denom == 1L && iqr_degenerate) {
+                    .("No value was flagged by the 1 capable method, the Z-score (the IQR rule is not usable here and MAD is zero).")
+                } else if (use_capable_label && m_denom == 1L) {
+                    .("No value was flagged by the 1 capable method (Z-score |z|>3 is unreachable at n<=10 and MAD is zero).")
+                } else if (use_capable_label) {
+                    .fmt(.("No value was flagged by {k} or more of the {m} capable methods (Z-score |z|>3 is unreachable at n<=10)."),
+                         k = min_methods, m = m_denom)
+                } else {
+                    .fmt(.("No value was flagged by {k} or more of the {m} methods that ran."),
+                         k = min_methods, m = outlier_analysis$n_methods)
+                }
+            }
+        },
+
         # Populate outlier analysis
         # IMPROVED: Now shows per-method flags and method summary
         .populateOutlierAnalysis = function(variable, is_numeric, n_complete) {
@@ -1528,6 +1640,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             outliers_found <- 0
+            not_screened <- .("No outlier screening was performed, so the Outliers component of the quality grade carries no penalty and the grade says nothing about extreme values here.")
 
             if (is_numeric && n_complete >= 4) {
                 outlier_analysis <- private$.advancedOutlierDetection(variable)
@@ -1554,15 +1667,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.outliers_informative_only <- FALSE
                     private$.outliers_no_rule <- TRUE
                     self$results$outliers$setTitle(.("Outlier Detection"))
-                    self$results$noOutliers$setTitle(.("Outlier Detection"))
                 }
 
                 # Show informative-only warning if small sample or <2 capable methods
                 if (!no_rule && !is.null(outlier_analysis$is_informative_only) && outlier_analysis$is_informative_only) {
-                    # Update ALL outlier item titles (including noOutliers)
                     info_title <- paste0(.("Outlier Detection"), " - ", outlier_analysis$consensus_note)
                     self$results$outliers$setTitle(info_title)
-                    self$results$noOutliers$setTitle(info_title)
                     self$results$outlierMethodSummary$setTitle(.("Method Summary (informative only)"))
                 }
 
@@ -1645,62 +1755,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                         # Severity text, naming capable methods when Z-score is
                         # unreachable (n <= 10) and naming the scale when transformed.
-                        m_denom <- outlier_analysis$capable_methods
-                        use_capable_label <- m_denom < outlier_analysis$n_methods
                         severity_label <- private$.outlierSeverity(severity_score)
-                        severity_detail <- if (outlier_analysis$transform_applied != "none") {
-                            if (use_capable_label && m_denom == 1L) {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of 1 capable method; magnitude by modified Z on the {trans} scale"),
-                                         k = confidence_level, trans = outlier_analysis$transform_applied)
-                                } else {
-                                    .fmt(.("flagged by {k} of 1 capable method; magnitude by Z on the {trans} scale"),
-                                         k = confidence_level, trans = outlier_analysis$transform_applied)
-                                }
-                            } else if (use_capable_label) {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of {m} capable methods; magnitude by modified Z on the {trans} scale"),
-                                         k = confidence_level, m = m_denom, trans = outlier_analysis$transform_applied)
-                                } else {
-                                    .fmt(.("flagged by {k} of {m} capable methods; magnitude by Z on the {trans} scale"),
-                                         k = confidence_level, m = m_denom, trans = outlier_analysis$transform_applied)
-                                }
-                            } else {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of {m} methods; magnitude by modified Z on the {trans} scale"),
-                                         k = confidence_level, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
-                                } else {
-                                    .fmt(.("flagged by {k} of {m} methods; magnitude by Z on the {trans} scale"),
-                                         k = confidence_level, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
-                                }
-                            }
-                        } else {
-                            if (use_capable_label && m_denom == 1L) {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of 1 capable method; magnitude by modified Z"),
-                                         k = confidence_level)
-                                } else {
-                                    .fmt(.("flagged by {k} of 1 capable method; magnitude by Z"),
-                                         k = confidence_level)
-                                }
-                            } else if (use_capable_label) {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of {m} capable methods; magnitude by modified Z"),
-                                         k = confidence_level, m = m_denom)
-                                } else {
-                                    .fmt(.("flagged by {k} of {m} capable methods; magnitude by Z"),
-                                         k = confidence_level, m = m_denom)
-                                }
-                            } else {
-                                if (use_modified_z) {
-                                    .fmt(.("flagged by {k} of {m} methods; magnitude by modified Z"),
-                                         k = confidence_level, m = outlier_analysis$n_methods)
-                                } else {
-                                    .fmt(.("flagged by {k} of {m} methods; magnitude by Z"),
-                                         k = confidence_level, m = outlier_analysis$n_methods)
-                                }
-                            }
-                        }
+                        severity_detail <- private$.severityDetail(outlier_analysis, confidence_level, use_modified_z)
                         severity_text <- paste0(severity_label, " (", severity_detail, ")")
 
                         # Per-method flags.
@@ -1722,6 +1778,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             flag_text(method_flags["mad"])
                         }
 
+                        # rows-in-run: outliers the flagged values are the result
                         self$results$outliers$addRow(rowKey=i, values=list(
                             rowNumber=original_row,
                             value=private$.cellNum(outlier_analysis$original_values[outlier_idx]),
@@ -1733,43 +1790,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ))
                     }
                 } else {
-                    # No outliers detected - show confirmation message; the empty table says why
-                    self$results$noOutliers$setVisible(TRUE)
-                    # Neither the threshold nor the method count may be
-                    # hard-coded: the threshold is 1 below n = 10, and only 2
-                    # methods run whenever the MAD is unavailable. The old text
-                    # read ">=2 of the 3 methods" directly above a Method Summary
-                    # whose MAD row said "Not computed".
-                    min_methods <- if (isTRUE(outlier_analysis$is_informative_only)) 1L else 2L
-                    m_denom <- outlier_analysis$capable_methods
-                    use_capable_label <- m_denom < outlier_analysis$n_methods
-                    flagged_sentence <- if (outlier_analysis$transform_applied != "none") {
-                        if (use_capable_label && m_denom == 1L && iqr_degenerate) {
-                            .fmt(.("No value was flagged by the 1 capable method, the Z-score (after {trans} transformation; the IQR rule is not usable here and MAD is zero)."),
-                                 trans = outlier_analysis$transform_applied)
-                        } else if (use_capable_label && m_denom == 1L) {
-                            .fmt(.("No value was flagged by the 1 capable method (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10 and MAD is zero)."),
-                                 trans = outlier_analysis$transform_applied)
-                        } else if (use_capable_label) {
-                            .fmt(.("No value was flagged by {k} or more of the {m} capable methods (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10)."),
-                                 k = min_methods, m = m_denom, trans = outlier_analysis$transform_applied)
-                        } else {
-                            .fmt(.("No value was flagged by {k} or more of the {m} methods that ran (after {trans} transformation)."),
-                                 k = min_methods, m = outlier_analysis$n_methods, trans = outlier_analysis$transform_applied)
-                        }
-                    } else {
-                        if (use_capable_label && m_denom == 1L && iqr_degenerate) {
-                            .("No value was flagged by the 1 capable method, the Z-score (the IQR rule is not usable here and MAD is zero).")
-                        } else if (use_capable_label && m_denom == 1L) {
-                            .("No value was flagged by the 1 capable method (Z-score |z|>3 is unreachable at n<=10 and MAD is zero).")
-                        } else if (use_capable_label) {
-                            .fmt(.("No value was flagged by {k} or more of the {m} capable methods (Z-score |z|>3 is unreachable at n<=10)."),
-                                 k = min_methods, m = m_denom)
-                        } else {
-                            .fmt(.("No value was flagged by {k} or more of the {m} methods that ran."),
-                                 k = min_methods, m = outlier_analysis$n_methods)
-                        }
-                    }
+                    # The note of the empty table says why there is nothing to list.
+                    flagged_sentence <- private$.nothingFlagged(outlier_analysis, iqr_degenerate)
                     # When MAD == 0 (e.g., zero-inflated counts) at n >= 11, consensus
                     # requires unanimous Z-score + IQR agreement; if IQR flagged points
                     # that Z-score missed, disclose the masking risk explicitly.
@@ -1784,65 +1806,32 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     } else {
                         ""
                     }
-                    no_outliers_message <- paste0(
-                        "<div style='padding: 12px 15px; background-color: rgba(40, 167, 69, 0.14); border-left: 4px solid #28a745; color: inherit; border-radius: 4px;'>",
-                        "<p style='font-weight: bold; margin-top: 0;'>", .("No outliers detected"), "</p>",
-                        "<p style='margin-bottom: 0;'>", flagged_sentence, " ",
+                    empty_reason <- paste0(flagged_sentence, " ",
                         .("See the Method Summary table for what each method flagged on its own."), " ",
                         .("This does not establish that the variable is free of erroneous values: these methods detect isolated extreme values, not miscoded values that fall inside the observed range."),
-                        masking_sentence,
-                        "</p></div>"
-                    )
-                    empty_reason <- flagged_sentence
+                        masking_sentence)
                     if (no_rule) {
                         empty_reason <- if (iqr_zero) {
                             .("Z-score |z|>3 is unreachable with 10 or fewer values, and Q1 = Q3 (IQR = 0) leaves the IQR and MAD rules without a usable scale.")
                         } else {
                             .("Z-score |z|>3 is unreachable with 10 or fewer values, and more than two thirds of the values are tied, so the MAD is zero and the IQR fences are not usable.")
                         }
-                        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): not a warning, so no amber;
-                        #   the closing notice says that outlier screening did not run.
-                        no_outliers_message <- paste0(
-                            "<div style='padding: 12px 15px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid rgba(138, 155, 172, 0.85); color: inherit; border-radius: 4px;'>",
-                            "<p style='font-weight: bold; margin-top: 0;'>", .("No outlier rule could be applied"), "</p>",
-                            "<p style='margin-bottom: 0;'>", empty_reason, " ",
-                            .("No outlier screening was performed, so the Outliers component of the quality grade carries no penalty and the grade says nothing about extreme values here."),
-                            "</p></div>")
+                        empty_reason <- paste(empty_reason, not_screened)
                     }
-                    self$results$noOutliers$setContent(no_outliers_message)
                     self$results$outliers$setNote("empty", empty_reason, init = FALSE)
+                    self$results$noOutliers$setContent(empty_reason)
                 }
             } else if (is_numeric && n_complete < 4) {
                 # Insufficient data for outlier detection (at n <= 3 all three
                 # methods have mathematically zero detection power)
-                too_few <- .fmt(.("At least 4 complete observations are required; this variable has n={n}."), n = n_complete)
+                too_few <- paste(
+                    .fmt(.("At least 4 complete observations are required; this variable has n={n}."), n = n_complete), not_screened)
                 for (key in c("zscore", "iqr", "mad"))
                     self$results$outlierMethodSummary$setRow(rowKey=key, values=list(outliers_detected=""))
                 self$results$outlierMethodSummary$setNote("empty", too_few, init = FALSE)
                 self$results$outliers$setNote("empty", too_few, init = FALSE)
+                self$results$noOutliers$setContent(too_few)
                 self$results$outliers$setTitle(.("Outlier Detection"))
-                self$results$noOutliers$setTitle(.("Outlier Detection"))
-                self$results$noOutliers$setVisible(TRUE)
-                no_outliers_message <- paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid rgba(138, 155, 172, 0.85); color: inherit; border-radius: 4px;'>",
-                    "<p style='font-weight: bold; margin-top: 0;'>", .("Insufficient data for outlier detection"), "</p>",
-                    "<p style='margin-bottom: 0;'>",
-                    too_few, " ",
-                    .("No outlier screening was performed, so the Outliers component of the quality grade carries no penalty and the grade says nothing about extreme values here."),
-                    "</p></div>")
-                self$results$noOutliers$setContent(no_outliers_message)
-            } else if (!is_numeric) {
-                # Non-numeric variables - explain why outlier detection isn't applicable
-                self$results$noOutliers$setTitle(.("Outlier Detection"))
-                self$results$noOutliers$setVisible(TRUE)
-                no_outliers_message <- paste0(
-                    "<div style='padding: 12px 15px; background-color: rgba(23, 162, 184, 0.14); border-left: 4px solid #17a2b8; color: inherit; border-radius: 4px;'>",
-                    "<p style='font-weight: bold; margin-top: 0;'>", .("Outlier detection not applicable"), "</p>",
-                    "<p style='margin-bottom: 0;'>",
-                    .("Outlier analysis is defined for numeric variables only; this variable is not numeric."), " ",
-                    .("The Outliers component of the quality grade carries no penalty as a result."),
-                    "</p></div>")
-                self$results$noOutliers$setContent(no_outliers_message)
             }
 
             return(outliers_found)
@@ -1855,6 +1844,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 table <- self$results[[name]]
                 .deleteTableRows(table)
             }
+            private$.layoutDuplicates()
             # A reused analysis can run again without rebuilding fixed rows in
             # .init(). Clear their data-dependent notes as well as dynamic ones.
             for (name in c("outliers", "duplicates", "patterns", "missingVals",
@@ -1867,14 +1857,13 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results[[name]]$setContent("<div></div>")
             .renderNativeNotices(self, list())
             self$results$qualityText$setContent("")
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): an outlier table that has nothing
-            #   to list stays, with a note that says why; only the type of the variable can hide it.
+            # An outlier table that has nothing to list stays, with a note that says why; only the type of the
+            # variable can hide it.
             # hidden-result: outliers no outlier method applies to a variable that is not numeric
             # hidden-result: outlierMethodSummary no outlier method applies to a variable that is not numeric
             applies <- isTRUE(self$options$showOutliers) && is_numeric
             self$results$outliers$setVisible(applies)
             self$results$outlierMethodSummary$setVisible(applies)
-            self$results$noOutliers$setVisible(FALSE)  # shown when there is no outlier to list
         },
 
         # Instructions, while no variable is chosen.
@@ -2134,6 +2123,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .populateDuplicates = function(info) {
             # Enhanced duplicate analysis with categorical support
+            shown <- character()
             if (info$n_complete > 0) {
                 clean_var <- info$variable[!is.na(info$variable)]
 
@@ -2153,12 +2143,13 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                     for (i in seq_len(max_display)) {
                         dup_pct <- as.numeric(freq_table_sorted[i]) / info$n_complete
-                        self$results$duplicates$addRow(rowKey=i, values=list(
+                        .fillRow(self$results$duplicates, i, list(
                             value=.descriptivesCellText(names(freq_table_sorted)[i]),
                             count=as.integer(freq_table_sorted[i]),
                             percentage=dup_pct
                         ))
                     }
+                    shown <- names(freq_table_sorted)[seq_len(max_display)]
                     if (length(freq_table_sorted) > max_display)
                         self$results$duplicates$setNote("truncated", .fmt(
                             .("Showing the {max} most frequent of {total} categories."),
@@ -2182,6 +2173,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         for (i in seq_len(max_display)) {
                             dup_pct <- dup_counts[i] / info$n_complete
                             val_label <- if (is.numeric(dup_vals)) base::format(dup_vals[i], digits = 12, trim = TRUE, scientific = FALSE) else as.character(dup_vals[i])
+                            # rows-in-run: duplicates which numbers or text values repeat is found in the data
                             self$results$duplicates$addRow(rowKey=i, values=list(
                                 value=.descriptivesCellText(val_label),
                                 count=as.integer(dup_counts[i]),
@@ -2201,6 +2193,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results$duplicates$setNote("noDuplicates",
                     .("No complete observations available for duplicate analysis."), init = FALSE)
             }
+            # Categories nobody has follow the observed ones.
+            unused <- setdiff(private$.duplicateLevels(), shown)
+            for (i in setdiff(utils::head(seq_along(private$.duplicateLevels()), 20L), seq_along(shown)))
+                self$results$duplicates$setRow(rowKey = i, values = list(
+                    value = .descriptivesCellText(unused[i - length(shown)]), count = 0L,
+                    percentage = if (length(shown)) 0 else ""))
         },
 
         .reviewMessage = function(additional, categorical_issues) {
@@ -2227,6 +2225,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # at any sample size, so its share drops below any cut-off once n
             # is large although its spread is unchanged.
             if (info$is_numeric && info$n_complete > 0 && private$.fewDistinct(info$n_unique, info$n_complete)) {
+                # rows-in-run: patterns one row per finding
                 self$results$patterns$addRow(rowKey=self$results$patterns$rowCount + 1, values=if (info$n_unique == 1) list(
                     pattern=.("Data Variability"),
                     description=.fmt(.("Constant value detected: {pct}% unique values ({nuniq}/{ncomp})"),
@@ -2707,13 +2706,16 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # sentences, avoiding fragment splices for non-English word order).
             if (!is.null(review_msg))
                 quality_notices_html$review <- .noticeBox("WARNING", review_msg)
+            if (isTRUE(self$options$showOutliers) && !info$is_numeric)
+                quality_notices_html$outliersNotApplicable <- .noticeBox("INFO",
+                    .("Outlier analysis is defined for numeric variables only; this variable is not numeric."))
             quality_notices_html$analysisComplete <- .noticeBox("INFO", private$.completionMessage(info, screen, score, review_msg))
 
             # Render notices in strict priority order: STRONG_WARNING -> WARNING -> INFO
             priority_order <- c(
                 'severeMissing', 'veryHighOutliers', 'verySmallSample', 'extremeLowVar',
                 'substantialMissing', 'highOutliers', 'skewConfoundedOutliers',
-                'smallSample', 'clinicalIssues', 'review', 'analysisComplete'
+                'smallSample', 'clinicalIssues', 'review', 'outliersNotApplicable', 'analysisComplete'
             )
             rendered <- list()
             for (name in priority_order) {
@@ -3561,8 +3563,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "</p></div>")
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases;
-        #   each phase is a helper of its own.
+        # .run() reads as the list of its phases; each phase is a helper of its own.
         .run = function() {
             private$.outlier_transform <- "none"
             private$.outlier_transform_skipped <- NULL
@@ -3576,8 +3577,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.clinical_rule <- NULL
             private$.clinical_skip_reason <- ""
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.validateOptions()
 
             # Every other item declares its visibility in the .r.yaml; "no variable" cannot be written there.

@@ -45,8 +45,7 @@ options:
 
 
 
-    # library-audit 2026-12-29 meddecide [LOW] DONE: both levels stay proportions, so saved analyses
-    #   keep working; the labels now state the unit and the range.
+    # Both levels stay proportions, so saved analyses keep working; the labels now state the unit and the range.
     - name: baConfidenceLevel
       title: 'Coverage for limits of agreement (proportion, 0.50 to 0.99)'
       type: Number
@@ -956,8 +955,7 @@ options:
             from the model-based agreement of the pathologist grading analysis (an ordinal
             mixed model), not from this section.
 
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: every variable role is in the top
-    #   VariableSupplier, greyed by enable: until its analysis is ticked
+    # Every variable role is in the top VariableSupplier, greyed by enable: until its analysis is ticked
     - name: clusterVariable
       title: "Cluster/institution variable"
       type: Variable

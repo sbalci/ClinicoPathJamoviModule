@@ -139,6 +139,22 @@
   intersect(attr(tt, "term.labels")[attr(tt, "order") > 1L], names(cox_model$assign))
 }
 
+# What single-term deletion can test in a model with these terms: `special` terms (strata(),
+# cluster(), ...) are carried in every reduced model, and of the `covariates` only those outside every
+# higher-order term are `droppable`, as in stats::drop1().
+.deletionTerms <- function(tt) {
+  labels <- attr(tt, "term.labels")
+  special <- grepl("^(strata|cluster|frailty|tt)\\(", labels)
+  covariates <- labels[!special]
+  order_of <- stats::setNames(attr(tt, "order"), labels)
+  fac <- attr(tt, "factors")
+  vars_in <- function(term) rownames(fac)[fac[, term] > 0]
+  inside <- vapply(covariates, function(term) any(vapply(covariates, function(other)
+    order_of[[other]] > order_of[[term]] && all(vars_in(term) %in% vars_in(other)), logical(1))),
+    logical(1))
+  list(special = labels[special], covariates = covariates, droppable = covariates[!inside])
+}
+
 # Variables that interact with `term`: the rest of every fitted term containing it.
 # `term` is a label of cox_model$assign. Returned without backticks.
 .termPartners <- function(cox_model, term) {

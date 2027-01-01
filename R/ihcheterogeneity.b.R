@@ -63,8 +63,8 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         .noticeList = list(),
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
-        # library-audit 2026-12-29 OncoPath [LOW] DONE: native jmvcore::Notice banners for every message (decision of 2026-12-30);
-        #   the drawn HTML panel is gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
+        # Native jmvcore::Notice banners for every message (decision of 2026-12-30); the drawn HTML panel is
+        # gone. One line each, "title: content". Renderer: R/utils-native-notices.R. Guide section 13.
         .addNotice = function(type, title, content) {
             private$.noticeList <- c(private$.noticeList,
                                      list(list(type = type, title = title, content = content)))
@@ -795,22 +795,83 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (!has_reference)
                 self$results$samplingbiastable$getColumn("mean_diff")$setTitle(
                     .("Mean Difference (Region - Comparator)"))
-            variance_components <- c(
-                .("Between-Case Variance"),
-                .("Within-Case Variance (Sampling)"),
-                if (has_reference) .("Method Variance") else .("Regional Method Variance"),
-                .("Total Variance")
-            )
-            for (r in 1:4)
-                self$results$variancetable$addRow(
-                    rowKey = r, values = private$.tableValues(list(component = variance_components[r])))
+            private$.layoutDesignRows()
 
             if (self$options$showGlossary) private$.populateGlossary()
             private$.layoutCompartmentRows()
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per level of the Spatial Region
-        #   ID, laid out in .init(); .run() only fills them, and a compartment that is too small keeps a blank row.
+        # The regions .run() analyzes: each variable once, never the reference itself. None until the
+        # selection is complete.
+        .designRegions = function() {
+            o <- self$options
+            regions <- setdiff(unique(c(o$biopsy1, o$biopsy2, o$biopsy3, o$biopsy4, o$biopsies)), o$wholesection)
+            if (length(regions) < if (is.null(o$wholesection)) 2L else 1L) character(0) else regions
+        },
+
+        # "A / B" for every pair of regions, in the order of combn(). The labels are quoted when the
+        # separator occurs in a name, so "A / B" with "C" stays distinct from "A" with "B / C".
+        .pairNames = function(regions) {
+            if (length(regions) < 2) return(character(0))
+            if (any(grepl(" / ", regions, fixed = TRUE))) regions <- encodeString(regions, quote = '"')
+            utils::combn(regions, 2, paste, collapse = " / ")
+        },
+
+        # Labels of the reproducibility rows, named by row key.
+        .reproLabels = function(regions, has_reference) {
+            pairs <- private$.pairNames(regions)
+            k <- length(regions)
+            c(if (has_reference) c("1" = .("Mean Regional-Reference Correlation")),
+              if (has_reference && k > 1) stats::setNames(
+                  sprintf(.("Spearman correlation: %s vs reference"), private$.cellSafe(regions)), 100 + seq_len(k)),
+              "2" = .("ICC(2,1) - absolute agreement"),
+              "21" = .("ICC(3,1) - consistency (bias-blind)"),
+              if (k > 1) c("3" = .("Mean Inter-Regional Correlation")),
+              if (!has_reference && length(pairs) > 1) stats::setNames(
+                  sprintf(.("Spearman correlation: %s"), private$.cellSafe(pairs)), 300 + seq_along(pairs)),
+              "4" = if (has_reference) .("Within-case CV (%) - reference and regions")
+                    else .("Within-case CV (%) - between regions"),
+              "5" = .("Median per-case CV (%)"))
+        },
+
+        # Labels of the planned sampling-bias comparisons, in row order.
+        .biasLabels = function(regions, has_reference) {
+            if (has_reference)
+                return(c(sprintf(.("%s vs reference"), private$.cellSafe(regions)),
+                         if (length(regions) > 1) .("Mean of all regions vs reference")))
+            # Keep the names distinct when a name contains the comparison separator.
+            if (any(grepl(" vs ", regions, fixed = TRUE))) regions <- encodeString(regions, quote = '"')
+            utils::combn(private$.cellSafe(regions), 2, function(p) sprintf(.("%s vs %s"), p[2], p[1]))
+        },
+
+        .sampleSizeLabels = function() {
+            c(.("Planning ICC 0.75 (lower limit of good reliability)"),
+              .("Planning ICC 0.90 (lower limit of excellent reliability)"),
+              .("Observed ICC(3,1), consistency"))
+        },
+
+        # The rows follow from the selected measurements, so .init() lays them out and .run() fills them. Above
+        # 200 rows .run() adds them.
+        .layoutDesignRows = function() {
+            has_reference <- !is.null(self$options$wholesection)
+            components <- c(.("Between-Case Variance"), .("Within-Case Variance (Sampling)"),
+                if (has_reference) .("Method Variance") else .("Regional Method Variance"),
+                .("Total Variance"))
+            .layoutRows(self$results$variancetable, 1:4, lapply(components, function(x) list(component = x)))
+            regions <- private$.designRegions()
+            if (length(regions) == 0) return()
+            lay <- function(table, keys, labels, column) if (length(keys) <= 200)
+                .layoutRows(table, keys, lapply(unname(labels), function(x) stats::setNames(list(x), column)))
+            repro <- private$.reproLabels(regions, has_reference)
+            lay(self$results$reproducibilitytable, as.numeric(names(repro)), repro, "metric")
+            bias <- private$.biasLabels(regions, has_reference)
+            lay(self$results$samplingbiastable, seq_along(bias), bias, "comparison")
+            sizes <- private$.sampleSizeLabels()
+            lay(self$results$samplesizetable, seq_along(sizes), sizes, "scenario")
+        },
+
+        # One row per level of the Spatial Region ID, laid out in .init(); .run() only fills them, and a
+        # compartment that is too small keeps a blank row.
         .layoutCompartmentRows = function() {
             regions <- private$.compartmentLevels()
             if (length(regions) == 0) return()
@@ -844,6 +905,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 .deleteTableRows(table)
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
+            private$.layoutDesignRows()
             private$.layoutCompartmentRows()
             self$results$biopsyplot$setState(NULL)
             self$results$variabilityplot$setState(NULL)
@@ -980,8 +1042,8 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             private$.ss_done <- FALSE
             private$.ordinal <- FALSE
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             checked <- private$.checkMeasurements()
             private$.checking <- FALSE
@@ -1053,8 +1115,8 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 study_design = study_design
             )
 
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide what is visible
-            #   (`visible:` in the .r.yaml). A plot the data cannot fill stays without an image, and a notice says why.
+            # The options decide what is visible (`visible:` in the .r.yaml). A plot the data cannot fill stays
+            # without an image, and a notice says why.
             show_plots <- self$options$show_variability_plots ||
                 self$options$analysis_type %in% c("variability", "comprehensive")
             if (show_plots && !any(!is.na(private$.repro_stats$case_cv)))
@@ -1172,10 +1234,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .analyzeReproducibility = function(whole_section, biopsy_data, correlation_threshold = 0.80, cv_threshold = 20.0, study_design = "reference_based") {
-            # Clear first: jamovi re-runs .run() on data-cell edits WITHOUT
-            # firing clearWith, so uncleared addRow() calls duplicate rows.
             repro_table <- self$results$reproducibilitytable
-            .deleteTableRows(repro_table)
 
             min_pairs <- private$.CLINICAL_CONSTANTS$MIN_CASES_ANALYSIS
             X <- as.matrix(biopsy_data)
@@ -1183,6 +1242,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             region_names <- colnames(X)
             n_biopsies <- ncol(X)
             has_reference <- !is.null(whole_section) && study_design == "reference_based"
+            labels <- private$.reproLabels(region_names, has_reference)
+            fill <- function(key, values) .fillRow(repro_table, key,
+                private$.tableValues(c(list(metric = labels[[as.character(key)]]), values)))
+            blank <- function(key, note) if (key %in% repro_table$rowKeys)
+                .blankRow(repro_table, key, list(metric = labels[[as.character(key)]]), "metric", note)
+            no_correlation <- function(n) if (n < min_pairs)
+                sprintf(.("Not estimated: fewer than %d cases have both measurements."), min_pairs)
+              else .("Not estimated: a measurement with the same value in every paired case has no correlation.")
             is_constant <- private$.isConstant
             sparse <- character(0)
             constant <- character(0)
@@ -1194,16 +1261,15 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # Correlations need at least 5 pairs. With pairwise-complete data and
             # no minimum, a region measured in 2 cases gave r = +/-1 exactly, and
             # that value entered the headline mean correlation.
-            # Quote the individual labels when the separator occurs in a name,
-            # so "A / B" with "C" stays distinct from "A" with "B / C".
-            pair_names <- if (any(grepl(" / ", region_names, fixed = TRUE)))
-                encodeString(region_names, quote = '"') else region_names
+            pair_names <- private$.pairNames(region_names)
+            pair_n <- integer(0)
             inter_corr <- numeric(0)
             inter_n <- integer(0)
             if (n_biopsies >= 2) {
                 for (a in 1:(n_biopsies - 1)) for (b in (a + 1):n_biopsies) {
-                    pair_name <- sprintf("%s / %s", pair_names[a], pair_names[b])
+                    pair_name <- pair_names[length(pair_n) + 1L]
                     ok <- !is.na(X[, a]) & !is.na(X[, b])
+                    pair_n <- c(pair_n, sum(ok))
                     if (sum(ok) < min_pairs) {
                         sparse <- c(sparse, sprintf("%s (n = %d)", pair_name, sum(ok)))
                         unassessed_pairs <- c(unassessed_pairs, pair_name)
@@ -1307,28 +1373,27 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 if (any(valid)) {
                     r <- mean(ref_corr[valid])
                     if (sum(valid) == 1) mean_ref_ci <- ref_ci[[which(valid)]]
-                    repro_table$addRow(rowKey = 1, values = private$.tableValues(list(
-                        metric = .("Mean Regional-Reference Correlation"),
+                    fill(1, list(
                         value = r, ci_lower = mean_ref_ci[1], ci_upper = mean_ref_ci[2],
-                        interpretation = private$.corrGrade(r, correlation_threshold))))
-                    if (sum(valid) > 1) {
-                        for (j in which(valid)) {
-                            cij <- ref_ci[[j]]
-                            repro_table$addRow(rowKey = 100 + j, values = private$.tableValues(list(
-                                metric = sprintf(.("Spearman correlation: %s vs reference"), private$.cellSafe(region_names[j])),
-                                value = ref_corr[[j]], ci_lower = cij[1], ci_upper = cij[2],
-                                interpretation = private$.corrGrade(ref_corr[[j]], correlation_threshold))))
-                        }
-                    }
+                        interpretation = private$.corrGrade(r, correlation_threshold)))
                     repro_table$setNote("corr_ci", if (sum(valid) > 1)
                         .("Confidence intervals apply to individual Spearman correlations, using Fisher z with the variance of Bonett & Wright (2000). The mean of the correlations is descriptive; shared cases can make the correlations dependent.")
                       else
                         .("The confidence interval uses Fisher z with the Spearman variance of Bonett & Wright (2000). The interval is approximate and is omitted at perfect rank correlation."))
                 } else {
-                    repro_table$addRow(rowKey = 1, values = private$.tableValues(list(
-                        metric = .("Mean Regional-Reference Correlation"),
+                    fill(1, list(
                         value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
-                        interpretation = .("Not estimable - see note"))))
+                        interpretation = .("Not estimable - see note")))
+                }
+                if (n_biopsies > 1) for (j in seq_len(n_biopsies)) {
+                    if (!valid[j]) {
+                        blank(100 + j, no_correlation(ref_n[[j]]))
+                        next
+                    }
+                    cij <- ref_ci[[j]]
+                    fill(100 + j, list(
+                        value = ref_corr[[j]], ci_lower = cij[1], ci_upper = cij[2],
+                        interpretation = private$.corrGrade(ref_corr[[j]], correlation_threshold)))
                 }
             }
 
@@ -1339,19 +1404,17 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             private$.icc_info <- icc
             if (!is.null(icc$result)) {
                 a <- icc$result$agreement
-                repro_table$addRow(rowKey = 2, values = private$.tableValues(list(
-                    metric = .("ICC(2,1) - absolute agreement"),
+                fill(2, list(
                     value = a$value, ci_lower = a$lower, ci_upper = a$upper,
                     interpretation = switch(private$.iccBand(a$value),
                         excellent = .("Excellent reliability"), good = .("Good reliability"),
-                        moderate = .("Moderate reliability"), poor = .("Poor reliability")))))
+                        moderate = .("Moderate reliability"), poor = .("Poor reliability"))))
                 # The consistency form beside it: the two differ exactly when there
                 # is a systematic offset between measurements.
                 cons <- icc$result$consistency
-                repro_table$addRow(rowKey = 21, values = private$.tableValues(list(
-                    metric = .("ICC(3,1) - consistency (bias-blind)"),
+                fill(21, list(
                     value = cons$value, ci_lower = cons$lower, ci_upper = cons$upper,
-                    interpretation = .("Ignores systematic offset; compare with absolute agreement above"))))
+                    interpretation = .("Ignores systematic offset; compare with absolute agreement above")))
                 # The ICC pools every measurement column, so with several regions
                 # it mostly reflects agreement among regions, not region vs reference.
                 repro_table$setNote("icc_k", if (has_reference)
@@ -1377,10 +1440,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         .("The ICCs rest on only %d cases with every measurement (of %d analyzed); treat them as provisional."),
                         as.integer(icc$n), nrow(biopsy_data)))
             } else {
-                repro_table$addRow(rowKey = 2, values = private$.tableValues(list(
-                    metric = .("ICC(2,1) - absolute agreement"),
+                fill(2, list(
                     value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
-                    interpretation = .("Not estimable - see note"))))
+                    interpretation = .("Not estimable - see note")))
+                blank(21, private$.noteSafe(icc$reason))
                 repro_table$setNote("icc_not_estimable", private$.noteSafe(icc$reason))
                 private$.addNotice("WARNING", .("ICC not estimable"), icc$reason)
             }
@@ -1397,29 +1460,30 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # and each pair gets its own row, as each region does with a reference.
             if (!is.na(mean_inter_biopsy)) {
                 ci3 <- if (has_reference) c(NA_real_, NA_real_) else mean_inter_ci
-                repro_table$addRow(rowKey = 3, values = private$.tableValues(list(
-                    metric = .("Mean Inter-Regional Correlation"),
+                fill(3, list(
                     value = mean_inter_biopsy, ci_lower = ci3[1], ci_upper = ci3[2],
-                    interpretation = private$.corrGrade(mean_inter_biopsy, correlation_threshold))))
-                if (!has_reference && length(inter_corr) > 1) {
-                    for (i in seq_along(inter_corr)) {
-                        nm <- names(inter_corr)[i]
-                        repro_table$addRow(rowKey = 300 + i, values = private$.tableValues(list(
-                            metric = sprintf(.("Spearman correlation: %s"), private$.cellSafe(nm)),
-                            value = inter_corr[[i]], ci_lower = pair_ci[[nm]][1], ci_upper = pair_ci[[nm]][2],
-                            interpretation = private$.corrGrade(inter_corr[[i]], correlation_threshold))))
-                    }
-                }
+                    interpretation = private$.corrGrade(mean_inter_biopsy, correlation_threshold)))
                 if (!has_reference)
                     repro_table$setNote("corr_ci", if (length(inter_corr) > 1)
                         .("Confidence intervals apply to individual Spearman correlations, using Fisher z with the variance of Bonett & Wright (2000). The mean of the correlations is descriptive; shared cases can make the correlations dependent.")
                       else
                         .("The confidence interval uses Fisher z with the Spearman variance of Bonett & Wright (2000). The interval is approximate and is omitted at perfect rank correlation."))
             } else if (!has_reference) {
-                repro_table$addRow(rowKey = 3, values = private$.tableValues(list(
-                    metric = .("Mean Inter-Regional Correlation"),
+                fill(3, list(
                     value = "", ci_lower = "", ci_upper = "",
-                    interpretation = .("Not estimable - see note"))))
+                    interpretation = .("Not estimable - see note")))
+            } else {
+                blank(3, .("Not estimated: no pair of regions has a computable correlation."))
+            }
+            if (!has_reference && length(pair_names) > 1) for (i in seq_along(pair_names)) {
+                nm <- pair_names[i]
+                if (!(nm %in% names(inter_corr))) {
+                    blank(300 + i, no_correlation(pair_n[i]))
+                    next
+                }
+                fill(300 + i, list(
+                    value = inter_corr[[nm]], ci_lower = pair_ci[[nm]][1], ci_upper = pair_ci[[nm]][2],
+                    interpretation = private$.corrGrade(inter_corr[[nm]], correlation_threshold)))
             }
 
             # Rows 4/5: mean and median per-case CV (shared helper, so the table
@@ -1432,15 +1496,12 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 if (private$.ordinal) .("Not graded: ordinal or binned values") else
                 if (x <= cv_threshold / 2) .("Low variability") else
                 if (x <= cv_threshold) .("Moderate variability") else .("High variability")
-            repro_table$addRow(rowKey = 4, values = private$.tableValues(list(
-                metric = if (has_reference) .("Within-case CV (%) - reference and regions")
-                         else .("Within-case CV (%) - between regions"),
+            fill(4, list(
                 value = within_cv, ci_lower = NA_real_, ci_upper = NA_real_,
-                interpretation = cv_grade(within_cv))))
-            repro_table$addRow(rowKey = 5, values = private$.tableValues(list(
-                metric = .("Median per-case CV (%)"),
+                interpretation = cv_grade(within_cv)))
+            fill(5, list(
                 value = median_cv, ci_lower = NA_real_, ci_upper = NA_real_,
-                interpretation = if (is.na(median_cv)) .("Not estimable") else .("Descriptive, robust to a few extreme cases; not graded"))))
+                interpretation = if (is.na(median_cv)) .("Not estimable") else .("Descriptive, robust to a few extreme cases; not graded")))
 
             n_floor <- sum(status %in% c("floor", "floor_identical"))
             cv_note <- .("Per-case CV = SD / mean of that case's measurements. The within-case CV is their root mean square, which unlike their plain average does not fall when a case has fewer measurements; the median is descriptive and not graded.")
@@ -1506,10 +1567,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         },
 
         .analyzeSamplingBias = function(whole_section, biopsy_data) {
-            # Clear first: jamovi re-runs .run() on data-cell edits WITHOUT
-            # firing clearWith, so uncleared addRow() calls duplicate rows.
             bias_table <- self$results$samplingbiastable
-            .deleteTableRows(bias_table)
 
             X <- as.matrix(biopsy_data)
             storage.mode(X) <- "double"
@@ -1521,8 +1579,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             rows <- list()
             skipped <- character(0)
             pooled_skipped <- character(0)
-            add <- function(x, y, name, pooled, comparator, level = NULL, z = y, pair = FALSE) {
+            add <- function(key, x, y, name, pooled, comparator, level = NULL, z = y, pair = FALSE) {
                 r <- private$.biasRow(x, y, level, z, bounds = TRUE)
+                r$key <- key
                 r$name <- name
                 r$pooled <- pooled
                 r$comparator <- comparator
@@ -1549,7 +1608,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         skipped <- c(skipped, region_names[j])
                         next
                     }
-                    add(X[ok, j], whole_section[ok], region_names[j], FALSE, "reference",
+                    add(j, X[ok, j], whole_section[ok], region_names[j], FALSE, "reference",
                         level = (X[ok, j] + whole_section[ok]) / 2)
                 }
                 # The mean of all regions matters when the protocol averages them;
@@ -1566,7 +1625,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         .("The mean of all regions is compared with the reference only where every selected region was measured. %d case(s) lacked at least one region; %d case(s) qualify."),
                         sum(!ok), n_complete))
                     if (n_complete >= min_pairs) {
-                        add(region_mean[ok], whole_section[ok], NA_character_, TRUE, "reference",
+                        add(k + 1L, region_mean[ok], whole_section[ok], NA_character_, TRUE, "reference",
                             level = if (!ordinal_inputs) (region_mean[ok] + whole_section[ok]) / 2)
                     } else {
                         pooled_skipped <- .("Mean of all regions vs reference")
@@ -1587,14 +1646,16 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 # denominator, swapping two regions could flip the verdict.
                 skip_names <- if (any(grepl(" / ", region_names, fixed = TRUE)))
                     encodeString(region_names, quote = '"') else region_names
+                key <- 0L
                 for (a in seq_len(k - 1)) for (b in (a + 1):k) {
+                    key <- key + 1L
                     ok <- !is.na(X[, a]) & !is.na(X[, b])
                     if (sum(ok) < min_pairs) {
                         skipped <- c(skipped, sprintf("%s / %s", skip_names[a], skip_names[b]))
                         next
                     }
                     pair_mean <- (X[ok, a] + X[ok, b]) / 2
-                    add(X[ok, b], X[ok, a], region_names[b], FALSE, region_names[a], level = pair_mean, z = pair_mean, pair = TRUE)
+                    add(key, X[ok, b], X[ok, a], region_names[b], FALSE, region_names[a], level = pair_mean, z = pair_mean, pair = TRUE)
                 }
                 n_planned <- k * (k - 1) / 2
             }
@@ -1703,19 +1764,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     margin, signif(f$margin_abs, 2), signif(min(steps), 3)))
             }
 
-            # Keep the names distinct when a name contains the comparison separator.
-            quote_pairs <- any(grepl(" vs ", region_names, fixed = TRUE))
-            pair_label <- function(name) {
-                if (quote_pairs)
-                    name <- encodeString(name, quote = '"')
-                private$.cellSafe(name)
-            }
-            for (i in seq_along(rows)) {
-                r <- rows[[i]]
-                bias_table$addRow(rowKey = i, values = private$.tableValues(list(
-                    comparison = if (r$pooled) .("Mean of all regions vs reference")
-                                 else if (!isTRUE(r$pair)) sprintf(.("%s vs reference"), private$.cellSafe(r$name))
-                                 else sprintf(.("%s vs %s"), pair_label(r$name), pair_label(r$comparator)),
+            labels <- private$.biasLabels(region_names, has_reference)
+            for (r in rows) {
+                .fillRow(bias_table, r$key, private$.tableValues(list(
+                    comparison = labels[[r$key]],
                     n = as.integer(r$n),
                     mean_diff = r$mean_diff,
                     ci_lower = r$ci[1], ci_upper = r$ci[2],
@@ -1728,6 +1780,12 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     slope_p = if (is.null(r$prop) || isTRUE(r$prop$exact_linear) || isTRUE(r$prop$exact_constant_diff)) "" else r$prop$p,
                     clinical_impact = private$.impactText(r, judged = !not_judged))))
             }
+            # A planned comparison that could not be made keeps its row and says why.
+            for (key in setdiff(unlist(bias_table$rowKeys), vapply(rows, `[[`, 1L, "key")))
+                .blankRow(bias_table, key, list(comparison = labels[[key]]), "comparison", sprintf(
+                    if (has_reference && key > k)
+                        .("Comparing the mean of all regions with the reference requires at least %d cases with all measurements.")
+                    else .("Not estimated: fewer than %d cases have both measurements."), min_pairs))
 
             # Keep missing comparisons separate from unavailable correlations.
             # The Bonferroni denominator still includes every planned comparison.
@@ -1913,12 +1971,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # which sum to the total variance, so the percentages sum to 100.
             has_reference <- !is.null(whole_section)
             variance_table <- self$results$variancetable
-            .deleteTableRows(variance_table)
-            components <- c(.("Between-Case Variance"), .("Within-Case Variance (Sampling)"),
-                if (has_reference) .("Method Variance") else .("Regional Method Variance"),
-                .("Total Variance"))
-            for (r in 1:4)
-                variance_table$addRow(rowKey = r, values = private$.tableValues(list(component = components[r])))
 
             info <- private$.icc_info
             if (is.null(info)) info <- private$.calculateICC(whole_section, biopsy_data)
@@ -2076,30 +2128,33 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
 
         .performSampleSizePlanning = function() {
             table <- self$results$samplesizetable
-            .deleteTableRows(table)
+            labels <- private$.sampleSizeLabels()
             private$.ss_done <- TRUE
             info <- private$.icc_info
             k <- if (is.null(info)) 0 else info$k
             n <- if (is.null(info)) 0 else info$n
             if (k < 2) {
-                table$setNote("bonett", if (!is.null(info) && length(info$dropped) > 0)
+                reason <- if (!is.null(info) && length(info$dropped) > 0)
                     private$.noteSafe(sprintf(.("Sample-size planning needs at least two measurements, each available in at least %d cases; regional measurements with fewer values were left out: %s."),
                                               private$.CLINICAL_CONSTANTS$MIN_CASES_ANALYSIS, paste(info$dropped, collapse = ", ")))
-                  else .("Sample-size planning needs at least two measurements per case."))
+                  else .("Sample-size planning needs at least two measurements per case.")
+                table$setNote("bonett", reason)
+                for (i in unlist(table$rowKeys))
+                    .blankRow(table, i, list(scenario = labels[i]), "scenario", reason)
                 return()
             }
-            plans <- list(
-                list(rho = 0.75, label = .("Planning ICC 0.75 (lower limit of good reliability)")),
-                list(rho = 0.90, label = .("Planning ICC 0.90 (lower limit of excellent reliability)")))
             # This model plans consistency precision, so the observed planning
             # value is ICC(3,1), not the absolute-agreement ICC(2,1).
             observed <- if (!is.null(info$result)) info$result$consistency$value else NA_real_
-            if (is.finite(observed) && observed > 0 && observed < 1)
-                plans[[3]] <- list(rho = observed, label = .("Observed ICC(3,1), consistency"))
-            for (i in seq_along(plans)) {
-                rho <- plans[[i]]$rho
-                table$addRow(rowKey = i, values = private$.tableValues(list(
-                    scenario = plans[[i]]$label,
+            for (i in seq_along(labels)) {
+                rho <- c(0.75, 0.90, observed)[i]
+                if (!is.finite(rho) || rho <= 0 || rho >= 1) {
+                    .blankRow(table, i, list(scenario = labels[i]), "scenario",
+                        .("Not estimated: the observed ICC(3,1) is not available or does not lie between 0 and 1."))
+                    next
+                }
+                .fillRow(table, i, private$.tableValues(list(
+                    scenario = labels[i],
                     planning_icc = rho,
                     width_current = private$.iccExpectedWidth(n, k, rho),
                     n_w20 = private$.iccPrecisionN(k, rho, 0.20),

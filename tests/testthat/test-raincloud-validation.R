@@ -362,7 +362,8 @@ test_that("AUD-raincloud-02: Comparison panel discloses independence assumption 
                                 log_transform = TRUE)
   expect_match(res$comparison$notes$independence$note, "assume independent observations", fixed = TRUE)
   expect_match(val_strip_html(res$interpretation$content), "use a paired analysis", fixed = TRUE)
-  expect_match(val_strip_html(res$interpretation$content), "computed on the original (untransformed) scale", fixed = TRUE)
+  notices <- vapply(Filter(function(i) inherits(i, "Notice"), res$items), function(i) i$content, character(1))
+  expect_match(notices, "computed on the original (untransformed) scale", fixed = TRUE, all = FALSE)
 })
 
 test_that("AUD-raincloud-03: Plot outlier flags stay consistent with Outlier Analysis when facet_var has NAs", {

@@ -11,7 +11,10 @@ summarydata(
   decimal_places = 2,
   outliers = FALSE,
   report_sentences = FALSE,
-  show_guidance = FALSE
+  show_guidance = FALSE,
+  distribution_plots = TRUE,
+  summary_text = FALSE,
+  styledTable = FALSE
 )
 }
 \arguments{
@@ -22,18 +25,13 @@ summarydata(
 contain an observed value. With no variables selected (\code{vars = NULL},
 the default) the welcome instructions are shown.}
 
-\item{distr}{If TRUE, additional distribution diagnostics (Shapiro-Wilk
-test, skewness, and kurtosis) will be computed and explained.}
+\item{distr}{If TRUE, a table with the Shapiro-Wilk test, skewness and
+kurtosis of each variable is added. The summary sentences then include them
+too.}
 
-\item{decimal_places}{Decimal places for measurements in the text and
-visual summary. Skewness and kurtosis retain at least two decimal places.
-The native statistics table stores unrounded values for copying and export.
-Default of 2 is a general-purpose starting value; adjust to match
-measurement precision (typically one decimal place beyond raw
-measurements). Governs the text summary, the skewness and kurtosis values,
-the visual summary table, the outlier report and the draft statistical
-summary. P-values are normally shown to 3 decimal places; additional digits
-are retained near 0.05 when needed to preserve the test decision.}
+\item{decimal_places}{Has no effect; kept so that existing scripts and
+saved analyses load. The tables follow jamovi's number format, and the
+sentences choose their decimals from the data.}
 
 \item{outliers}{If TRUE, flag observations outside the 1.5 x IQR fences as
 potential outliers. Helpful for quality control and identifying possible
@@ -48,13 +46,24 @@ in a manuscript or clinical document.}
 methodological explanation, and statistical glossary. These panels provide
 general educational guidance and do not establish clinical reference
 intervals.}
+
+\item{distribution_plots}{If TRUE (the default), draw a small histogram of
+each variable, with a dashed line at its median.}
+
+\item{summary_text}{If TRUE, describe each variable in one sentence. The
+sentences repeat the values of the tables.}
+
+\item{styledTable}{If TRUE, also show a formatted summary table with a
+small plot of each variable, below the standard table.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$statistics} \tab \tab \tab \tab \tab a table \cr
+\code{results$distribution} \tab \tab \tab \tab \tab a table \cr
+\code{results$distributionPlots} \tab \tab \tab \tab \tab an image \cr
+\code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 \code{results$clinicalInterpretation} \tab \tab \tab \tab \tab a html \cr
 \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
@@ -71,8 +80,8 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 }
 \description{
 Generate unweighted per-row descriptive statistics (mean, standard
-deviation, median, interquartile range, and observed minimum/maximum) and a
-visual summary table for continuous variables, with optional Type-1
+deviation, median, interquartile range, and observed minimum/maximum) and
+distribution plots for continuous variables, with optional Type-1
 distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x IQR
 outlier screening, and draft statistical summary sentences.
 }

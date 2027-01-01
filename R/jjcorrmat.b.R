@@ -53,7 +53,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .corr_cache = list(),
         .data_hash = NULL,
         .options_hash = NULL,
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit warnings via shared native jmvcore::Notice helper (guide §13)
+        # Emit warnings via shared native jmvcore::Notice helper
         .warnings = list(),
 
         # Clear tabular and narrative outputs. Called only once nothing can refuse the run any more.
@@ -78,8 +78,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             lv[!is.na(lv)]
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per pair of variables and group,
-        #   laid out in .init() and filled in .run() with setRow() (guide section 6)
+        # One row per pair of variables and group, laid out in .init() and filled in .run() with setRow()
         .layoutTable = function() {
             vars <- unique(self$options$dep)
             labels <- list()
@@ -977,8 +976,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private$.pearson_curved <- character(0)
     private$.stratum_has_missing <- FALSE
 
-    # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-    #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+    # Every reject() comes before the first write, so a refused run leaves the previous results for jamovi to
+    # grey.
     configured <- length(self$options$dep) >= 2
     if (configured) {
         if (nrow(self$data) == 0) {
@@ -1019,10 +1018,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             group = if (!is.null(self$options$grvar)) self$options$grvar else NULL
         )
 
-        # Clear welcome message and show processing message
-        todo <- .("<br>You have selected to use a correlation matrix to compare continuous variables.<br><hr>")
-
-        self$results$todo$setContent(todo)
+        self$results$todo$setContent("<div></div>")
 
         if (length(private$.winsor_collapsed) > 0L) {
             private$.addWarning("WARNING", sprintf(

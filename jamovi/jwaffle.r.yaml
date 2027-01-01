@@ -17,7 +17,7 @@ clearWith:
     - showExplanations
 
 items:
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted + hidden Html warnings
+    # Notices emit via native jmvcore::Notice instead of Preformatted + hidden Html warnings
     - name: todo
       title: To Do
       type: Html

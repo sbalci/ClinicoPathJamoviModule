@@ -87,6 +87,7 @@ test_that("weighted diagrams restart from the same source rows when options chan
                              condensationvar = "a", showFlowTable = TRUE)
   f$init()
   weight <- f$options$option("weight")
+  weights <- function() vapply(f$results$flowTable$getColumn("w")$cells, function(cell) as.numeric(cell$value), 1)
   for (source in list(NULL, "w", "alternate", "w", NULL, NULL)) {
     weight$value <- source
     before <- list(f$results$plot$state, f$results$plot2$state, f$results$flowTable$asDF)
@@ -101,7 +102,7 @@ test_that("weighted diagrams restart from the same source rows when options chan
       expect_match(.cpd_display_notices(f$results), "expands the dataset frequencies")
     } else if (source == "w") {
       expect_equal(sum(f$results$flowTable$asDF$n), 3)
-      expect_equal(sum(f$results$flowTable$asDF$w), 6)
+      expect_equal(sum(weights()), 6)
       expect_equal(f$results$plot2$state$cond_data$value[2], 100)
     } else {
       expect_identical(list(f$results$plot$state, f$results$plot2$state, f$results$flowTable$asDF), before)

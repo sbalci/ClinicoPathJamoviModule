@@ -1556,9 +1556,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # optional Fixed Sensitivity/Specificity panel.
         private$.notePredictiveValues(resultsTable, private$.prevalenceList[[var]])
 
-        # Clear existing rows
-        .deleteTableRows(resultsTable)
-
         # A non-finite cutpoint is not an operating point a clinician can apply to a patient.
         # It appears when no threshold achieves a positive Youden index - typically because the
         # wrong level is the Positive Class, or the Classification Direction is backwards for
@@ -1628,14 +1625,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         resultsTable$setNote("unit_costs", unitCostNote, init = FALSE)
 
         # Add rows for each threshold to display
-        # rows-in-run: resultsTable one row per selected cutoff: the ROC curve decides which, and how many tie
+        # rows-in-run: resultsTable .init() lays the first cutoff; the ROC curve decides how many more tie
+        rows <- list()
         for (row_index in seq_along(resultsToDisplay)) {
           threshold <- resultsToDisplay[row_index]
           idx <- ruleIdx(threshold)
 
           if (length(idx) > 0 && is.finite(threshold)) {
-            # Add row to results table
-            resultsTable$addRow(rowKey = paste0("cutpoint_", row_index), values = private$.blankNA(list(
+            rows[[paste0("cutpoint_", row_index)]] <- private$.blankNA(list(
               cutpoint = threshold,
               sensitivity = sensList[idx],
               specificity = specList[idx],
@@ -1644,17 +1641,21 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               youden = youdenList[idx],
               AUC = results$AUC,
               metricValue = metricList[idx]
-            )))
+            ))
           }
+        }
+        noCutoff <- .("No usable cutoff was found for this row.")
+        if (length(rows)) {
+          .layoutRows(resultsTable, names(rows), rows)
+          for (key in names(rows)) resultsTable$setRow(rowKey = key, values = rows[[key]])
+        } else {
+          private$.blankRows(resultsTable, "cutpoint_1", "cutpoint", noCutoff)
         }
 
         # Populate sensitivity/specificity table if requested
         if (self$options$sensSpecTable) {
           sensSpecTable <- self$results$sensSpecTable$get(key = var)
 
-          # Clear stale rows from previous runs (extra tied cutpoints or .init() scaffold
-          # rows when the current cutpoint is non-finite).
-          .deleteTableRows(sensSpecTable)
           sensSpecTable$getColumn("pos")$setTitle(.rocLabel(classLabels[["positive"]], note = FALSE))
           sensSpecTable$getColumn("neg")$setTitle(.rocLabel(classLabels[["negative"]], note = FALSE))
 
@@ -1665,6 +1666,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           cuts <- unlist(results$optimal_cutpoint)
           # Set here, not in .init(): .clearTables() empties every note at the start of .run().
           sensSpecTable$setNote("cells", .("Rows are the decision at the cutoff and columns the criterion: the Positive row holds true and false positives, the Negative row false and true negatives."))
+          rows <- list()
           for (k in seq_along(cuts)) {
             # No usable cut-point (Results shows none): no matrix at an infinite threshold.
             if (!is.finite(cuts[k])) next
@@ -1674,12 +1676,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               pos = list(pos = as.integer(confusionMatrix$tp[i]), neg = as.integer(confusionMatrix$fp[i])),
               neg = list(pos = as.integer(confusionMatrix$fn[i]), neg = as.integer(confusionMatrix$tn[i])))
             for (side in c("pos", "neg")) {
-              key <- paste0(k, "_", side)
-              values <- c(list(cutpoint = cuts[k],
+              rows[[paste0(k, "_", side)]] <- c(list(cutpoint = cuts[k],
                 decision = .rocLabel(classLabels[[if (side == "pos") "positive" else "negative"]], note = FALSE)),
                 cells[[side]])
-              sensSpecTable$addRow(rowKey = key, values = values)
             }
+          }
+          if (length(rows)) {
+            .layoutRows(sensSpecTable, names(rows), rows)
+            for (key in names(rows)) sensSpecTable$setRow(rowKey = key, values = rows[[key]])
+          } else {
+            private$.layMatrix(sensSpecTable)
+            private$.blankRows(sensSpecTable, c("1_pos", "1_neg"), "cutpoint", noCutoff)
           }
         }
 
@@ -2093,6 +2100,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         private$.showWelcome()
 
         private$.initSensSpecTables()
+        private$.initCutoffTables()
         private$.initDelongTables()
         private$.initResultRows()
         private$.initOutcomeCoding()
@@ -2115,12 +2123,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         private$.updateMetaAnalysisVisibility()
       },
 
-      # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the levels of the outcome are rows here;
-      #   .resolveOutcomeClasses() gives each its count and role, and only then are unused levels and (missing) known.
+      # The levels of the outcome are rows here; .resolveOutcomeClasses() gives each its count and role, and
+      # only then are unused levels and (missing) known.
       .initOutcomeCoding = function() {
         x <- if (length(self$options$classVar)) self$data[[private$.escapeVar(self$options$classVar)]]
         lv <- if (is.factor(x)) levels(x)
         lv <- lv[!is.na(lv) & nzchar(lv)]
+        if (length(lv) > 200L) lv <- character(0)
         .layoutRows(self$results$outcomeCoding, paste0("lvl:", lv, recycle0 = TRUE),
           lapply(lv, function(l) list(level = .rocLabel(l, note = FALSE))))
       },
@@ -2130,19 +2139,30 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         coding <- .psychopdaClassCoding(classVar, self$options$positiveClass,
           self$options$negativeClass)
         table <- self$results$outcomeCoding
-        .deleteTableRows(table)
         for (key in names(table$notes)) table$setNote(key, NULL)
-        for (i in seq_along(coding$levels)) {
-          level <- coding$levels[i]
+        # The rows .init() laid out, plus what only the values can tell.
+        # rows-in-run: outcomeCoding the (missing) row exists only when outcome values are missing
+        declared <- if (is.factor(classVar)) levels(classVar) else coding$levels
+        declared <- declared[!is.na(declared) & nzchar(declared)]
+        if (length(declared) > 200L) declared <- coding$levels
+        keys <- c(paste0("lvl:", declared, recycle0 = TRUE), if (coding$n_missing > 0) "missing")
+        .layoutRows(table, keys, rep(list(list()), length(keys)))
+        for (level in declared) {
+          i <- match(level, coding$levels)
+          if (is.na(i)) {
+            .blankRow(table, paste0("lvl:", level), list(level = .rocLabel(level, note = FALSE)), "level",
+              .("Not computed: no analyzed observations for this row."))
+            next
+          }
           role <- if (!identical(coding$status, "selected")) .("Not assigned yet")
             else if (level == coding$positive) .("Positive (condition present)")
             else if (level == coding$negative) .("Negative (condition absent)")
             else .("Excluded: unselected outcome level")
-          table$addRow(rowKey = paste0("lvl:", level), values = list(
+          table$setRow(rowKey = paste0("lvl:", level), values = list(
             level = .rocLabel(level, note = FALSE), n = coding$counts[i], role = role))
         }
         if (coding$n_missing > 0)
-          table$addRow(rowKey = "missing", values = list(level = .("(missing)"),
+          table$setRow(rowKey = "missing", values = list(level = .("(missing)"),
             n = coding$n_missing, role = .("Excluded: missing outcome")))
         if (identical(coding$status, "selected")) {
           table$setNote("positive", sprintf(.("Positive class: %1$s. Negative class: %2$s. Sensitivity, PPV, LR+, every cutoff and the AUC describe detection of %1$s relative to %2$s. Other outcome levels are excluded."),
@@ -2379,7 +2399,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         private$.initResultRows()
       },
 
-      # library-audit 2026-09-16 meddecide [LOW] DONE (same class): metaAnalysisTable has a fixed row set, so .init()
+      # metaAnalysisTable has a fixed row set, so .init()
       # scaffolds the rows and .run() fills them with setRow()
       # One row per test variable and pooled model, keyed "marker ::: model": both are options,
       # so the rows are known before any data is seen.
@@ -2438,15 +2458,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             .("Ready to run"), "</b></p><p>",
             .("Adjust your settings, then click Run selected analyses. Computationally intensive options and large datasets always wait for Run; Run all analyses manually also pauses basic analysis."),
             "</p></div>"))
-          # library-audit 2026-12-29 meddecide [LOW] DONE: a stale result is a warning, not a line in a settings panel
+          # A stale result is a warning, not a line in a settings panel
           private$.setNotice("notUpdated",
             .("Results have not been updated for the current settings. Any displayed estimates are from the previous run."),
             jmvcore::NoticeType$WARNING)
           return()
         }
 
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every rejection comes from .checkSettings(), before
-        #   anything is cleared, so jamovi can grey the previous results and show the error over them
+        # Every rejection comes from .checkSettings(), before anything is cleared, so jamovi can grey the
+        # previous results and show the error over them
         checked <- private$.checkSettings()
         private$.startRun()
         if (identical(checked$state, "unset")) {
@@ -2524,6 +2544,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         cut <- private$.cutpointSettings()
         markers <- private$.markerStrata(data)
         fits <- private$.analyzeMarkers(data, markers, positiveClass, classLabels, cut)
+        private$.explainEmptyItems(markers$vars)
         private$.drawCombinedPlots(fits$plotDataList)
         # late-reject: .runDelong repeats the checks .checkSettings() has already made
         private$.runDelong(data, positiveClass)
@@ -2571,7 +2592,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         val <- private$.validateInputs()
         if (!is.null(val)) {
-          # library-audit 2026-10-23 meddecide [LOW] DONE: an error is reported once, by reject(); no summary line or ERROR notice beside it.
+          # An error is reported once, by reject(); no summary line or ERROR notice beside it.
           self$results$instructions$setVisible(FALSE)
           jmvcore::reject(val)
         }
@@ -2623,8 +2644,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # jamovi hands back the previous run's text: the 'Choose the positive class' panel after
         # a class was chosen, 'Positive Class: X' after it was unset. Clear both here (after the
         # gate, so manual mode keeps its results).
-        # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule - visible: in the
-        #   .r.yaml decides. "<div></div>" clears, because the client skips an Html update of "" (guide section 5).
+        # No on.exit() visibility rule - visible: in the .r.yaml decides. "<div></div>" clears, because the
+        # client skips an Html update of "".
         self$results$runSummary$setContent("<div></div>")
         self$results$procedureNotes$setContent("<div></div>")
         private$.delongUsedFallback <- FALSE
@@ -4380,8 +4401,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # @param ggtheme The ggplot theme to use
       # @param theme Additional theme elements
       # @param ... Additional parameters
-      # library-audit 2026-09-16 meddecide [MEDIUM] DONE: every ROC overlay draws from image$state, never
-      #   private$.rocDataList - export and .omv reopen call .plotROC() without .run()
+      # Every ROC overlay draws from image$state, never private$.rocDataList - export and .omv reopen call
+      # .plotROC() without .run()
       # Wraps each ROC image's curve with the small inputs its overlays need: per-marker class counts
       # (confidence bands, quantile CIs), predictor quantiles at the requested probabilities, and the
       # smoothed curve. Counts and quantiles, not the predictor values, so the .omv holds no raw data.
@@ -4925,8 +4946,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       .plotROC = function(image, ggtheme, theme = NULL, ...) {
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): this renderer only orders the layers;
-        #   each one is a method that takes the plot and returns it with its layer.
+        # This renderer only orders the layers; each one is a method that takes the plot and returns it with its
+        # layer.
         state <- image$state
         # Cached overlays are fitted in .run(); repainting only draws their saved coordinates.
         # list(curve, counts, quantiles, smooth, loess). A bare data frame is
@@ -5488,14 +5509,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # ENHANCED FUNCTIONS FROM LEGACY TESTROC IMPLEMENTATION
       # ============================================================================
 
-      # library-audit 2026-10-23 meddecide [HIGH] DONE: confusion matrices are Tables (rows = decision,
-      #   columns = criterion levels); a <table> lost number format, Copy as a grid and Copy Latex.
+      # Confusion matrices are Tables (rows = decision, columns = criterion levels); a <table> lost number
+      # format, Copy as a grid and Copy Latex.
       .initSensSpecTables = function() {
         if (!isTRUE(self$options$sensSpecTable)) return()
-        pos <- self$options$positiveClass
-        neg <- self$options$negativeClass
-        lab <- function(fmt, level, plain)
-          if (length(level) && nzchar(level)) .rocLabel(sprintf(fmt, level), note = FALSE) else plain
         for (var in self$options$dependentVars) {
           table <- self$results$sensSpecTable$get(key = var)
           if (is.null(table)) next
@@ -5508,14 +5525,78 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           }
           table$setVisible(TRUE)
           .deleteTableRows(table)
-          table$getColumn("pos")$setTitle(lab(.("Positive (%s)"), pos, .("Positive")))
-          table$getColumn("neg")$setTitle(lab(.("Negative (%s)"), neg, .("Negative")))
-          table$addRow(rowKey = "1_pos", values = list(decision = lab(.("Positive (%s)"), pos, .("Positive"))))
-          table$addRow(rowKey = "1_neg", values = list(decision = lab(.("Negative (%s)"), neg, .("Negative"))))
+          private$.layMatrix(table)
         }
       },
 
-      # library-audit 2026-12-29 meddecide [HIGH] DONE: DeLong output goes to Tables, never through print()
+      # One Results table per marker (and subgroup level), and one confusion matrix per marker and level:
+      # known from the options and the factor levels. Each starts with the rows of its first cutoff; tied
+      # cutoffs, and the values, come from .generateTables().
+      .initCutoffTables = function() {
+        items <- private$.markerItems()
+        if (!length(items) || length(items) > 200L || !length(self$options$classVar)) return()
+        results <- self$results$resultsTable
+        if (!identical(as.character(unlist(results$itemKeys)), items)) {
+          results$clear()
+          for (key in items) results$addItem(key = key)
+        }
+        for (key in items) if (results$get(key = key)$rowCount == 0)
+          results$get(key = key)$addRow(rowKey = "cutpoint_1")
+        if (!isTRUE(self$options$sensSpecTable) || !length(self$options$subGroup)) return()
+        matrices <- self$results$sensSpecTable
+        for (key in items) {
+          if (!key %in% matrices$itemKeys) matrices$addItem(key = key)
+          if (matrices$get(key = key)$rowCount == 0) private$.layMatrix(matrices$get(key = key))
+        }
+      },
+
+      # A marker's confusion matrix before its cutoff is known: the two decisions, labelled.
+      .layMatrix = function(table) {
+        lab <- function(fmt, level, plain)
+          if (length(level) && nzchar(level)) .rocLabel(sprintf(fmt, level), note = FALSE) else plain
+        labels <- c(pos = lab(.("Positive (%s)"), self$options$positiveClass, .("Positive")),
+          neg = lab(.("Negative (%s)"), self$options$negativeClass, .("Negative")))
+        for (side in names(labels)) table$getColumn(side)$setTitle(labels[[side]])
+        .layoutRows(table, c("1_pos", "1_neg"), lapply(unname(labels), function(l) list(decision = l)))
+      },
+
+      # A subgroup level without a case keeps its tables, blank.
+      .explainEmptyItems = function(vars) {
+        if (!length(self$options$subGroup)) return()
+        note <- .("Not computed: no analyzed observations for this row.")
+        for (key in setdiff(private$.markerItems(), vars)) {
+          if (key %in% self$results$resultsTable$itemKeys)
+            private$.blankRows(self$results$resultsTable$get(key = key), "cutpoint_1", "cutpoint", note)
+          if (isTRUE(self$options$sensSpecTable) && key %in% self$results$sensSpecTable$itemKeys) {
+            table <- self$results$sensSpecTable$get(key = key)
+            private$.layMatrix(table)
+            private$.blankRows(table, c("1_pos", "1_neg"), "cutpoint", note)
+          }
+        }
+      },
+
+      # Leave exactly these rows, with their labels, and say why they are blank.
+      .blankRows = function(table, keys, col, note) {
+        .layoutRows(table, keys, rep(list(list()), length(keys)))
+        for (key in keys) {
+          label <- if ("decision" %in% names(table$columns))
+            list(decision = table$getCell(rowKey = key, "decision")$value) else list()
+          .blankRow(table, key, label, col, note)
+        }
+      },
+
+      # Test variables, or "test variable ::: level" with a subgroup, as .markerStrata() names them. No item for
+      # a subgroup that is not a factor (R use): its values are known only in .run().
+      .markerItems = function() {
+        tests <- unique(self$options$dependentVars)
+        subGroup <- self$options$subGroup
+        if (!length(subGroup) || !nzchar(subGroup)) return(as.character(tests))
+        groups <- levels(self$data[[subGroup]])
+        if (!length(groups) || !length(tests)) return(character(0))
+        make.unique(paste(rep(tests, times = length(groups)), rep(groups, each = length(tests)), sep = " ::: "))
+      },
+
+      # DeLong output goes to Tables, never through print()
       # One row per marker and one overall test, per subgroup level: known from the options and the
       # factor levels. Laid in .init(), laid again by .clearTables() for a rerun, filled in .run().
       .initDelongTables = function() {
@@ -5534,9 +5615,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
       },
 
-      # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the rows of a table with one row per test, per pair or
-      #   per test and subgroup level follow from the options and the factor levels. .init() lays them,
-      #   .fillResult() fills them, and a row that could not be computed stays with a footnote saying why.
+      # The rows of a table with one row per test, per pair or per test and subgroup level follow from the
+      # options and the factor levels. .init() lays them, .fillResult() fills them, and a row that could not be
+      # computed stays with a footnote saying why.
       # Laid again by .clearTables() for a rerun. A subgroup that is not a factor (R use) has no levels to
       # read here; .fillResult() then adds the rows.
       .initResultRows = function() {
@@ -5550,8 +5631,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         by_test <- lapply(tests, function(v) list(variable = label(v)))
         grouped <- length(o$subGroup) > 0 && nzchar(o$subGroup)
         groups <- if (grouped) levels(self$data[[o$subGroup]])
-        items <- if (!grouped) tests else if (length(groups) && length(tests)) make.unique(paste(
-          rep(tests, times = length(groups)), rep(groups, each = length(tests)), sep = " ::: ")) else character(0)
+        items <- private$.markerItems()
         by_item <- lapply(items, function(v) list(variable = label(v)))
         pairs <- if (length(tests) > 1) utils::combn(length(tests), 2, simplify = FALSE)
         pair_key <- function(ij) .psychopdaPairKey(ij[1], ij[2])
@@ -5564,7 +5644,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         if (o$compareClassifiers) lay("rocComparisonTable", items, by_item)
         if (o$bootstrapCI) {
           params <- c("auc", "threshold", "sensitivity", "specificity")
-          lay("bootstrapCITable", paste0(rep(items, each = 4), "_", params), lapply(seq_len(4 * length(items)),
+          lay("bootstrapCITable", paste0(rep(items, each = 4), "_", params, recycle0 = TRUE), lapply(seq_len(4 * length(items)),
             function(i) list(variable = label(items[(i - 1) %/% 4 + 1]), parameter = params[(i - 1) %% 4 + 1])))
         }
         if (o$delongTest) {

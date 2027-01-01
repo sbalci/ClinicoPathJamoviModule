@@ -48,7 +48,7 @@ test_that("survival handles all censored data", {
     explanatory = "treatment"
   )
   expect_equal(sum(result$medianTable$asDF$events), 0)
-  expect_equal(result$coxTable$rowCount, 0)
+  expect_no_values(result$coxTable)
 })
 
 test_that("survival handles all events (no censoring)", {
@@ -287,7 +287,7 @@ test_that("survival suppresses stratified Cox without a strata variable", {
     explanatory = "treatment",
     stratified_cox = TRUE
   )
-  expect_equal(result$coxTable$rowCount, 0)
+  expect_no_values(result$coxTable)
   expect_true(length(result$coxTable$notes) > 0)
 })
 
@@ -330,7 +330,7 @@ test_that("survival suppresses Cox for a constant stratification variable", {
     stratified_cox = TRUE,
     strata_variable = "constant_var"
   )
-  expect_equal(result$coxTable$rowCount, 0)
+  expect_no_values(result$coxTable)
   expect_true(length(result$coxTable$notes) > 0)
 })
 

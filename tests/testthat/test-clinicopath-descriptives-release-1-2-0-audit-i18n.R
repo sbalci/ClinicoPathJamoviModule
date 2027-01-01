@@ -16,7 +16,8 @@ test_that("reportcat in Turkish prints each percentage with one percent sign", {
     skip_if_not(nzchar(catalog), "no compiled Turkish catalog in this build")
     tr <- getFromNamespace("Translator", "jmvcore")$new(jsonlite::read_json(catalog))
 
-    opts <- .rel_get("reportcatOptions")$new(vars = "g")
+    opts <- .rel_get("reportcatOptions")$new(vars = "g", showSummaries = TRUE, showInterpretation = TRUE, showReportSentences = TRUE,
+        showAssumptions = TRUE, styledTable = TRUE)
     opts$.__enclos_env__$private$.translator <- tr
     a <- .rel_get("reportcatClass")$new(
         options = opts, data = data.frame(g = factor(c("a", "a", "a", "b", "b"))))

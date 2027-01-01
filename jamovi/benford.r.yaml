@@ -8,28 +8,13 @@ items:
     - name: welcome
       title: 'Getting Started'
       type: Html
-      # NOT `visible: (!var)`. jmvcore's routing regex requires the expression to
-      # start with "(" followed by a letter, so a leading "!" is never recognised
-      # as an expression - the string is returned as-is and read as truthy, which
-      # left an empty "Getting Started" box on screen for every run once a
-      # variable had been selected (verified: welcome$visible was TRUE with var
-      # set). Visibility is driven from .run() instead.
-      visible: false
+      visible: (length(var) == 0)
       clearWith: []
-
-    - name:  explanation
-      title: "About Benford's Law in Clinical Data"
-      type:  Html
-      clearWith:
-          - var
-          - digits
-
-    # Stops and data warnings are native jmvcore::Notice banners; the Html item
-    # dataWarning repeated each of them and was removed on 2026-12-19.
 
     - name:  summary
       title: Analysis Summary
       type:  Table
+      visible: (var)
       rows: 0
       clearWith:
           - var
@@ -45,23 +30,10 @@ items:
             title: Clinical Interpretation
             type: text
 
-    - name:  todo
-      title: Guidelines
-      type:  Html
-      clearWith:
-          - var
-          - digits
-
-    - name:  text
-      title: Detailed Analysis Results
-      type:  Preformatted
-      clearWith:
-          - var
-          - digits
-
     - name: digitDistribution
       title: Leading-Digit Distribution
       type: Table
+      visible: (var)
       rows: 0
       clearWith:
           - var
@@ -83,16 +55,10 @@ items:
             type: number
             format: pc
 
-    - name:  text2
-      title: Leading-Digit Bin Membership
-      type:  Preformatted
-      clearWith:
-          - var
-          - digits
-
     - name: binMembership
       title: Observations in the Two Selected Bins
       type: Table
+      visible: (var)
       rows: 0
       clearWith:
           - var
@@ -108,20 +74,54 @@ items:
             title: Leading digits
             type: integer
 
-    - name:  reportSentence
-      title: Clinical Report
-      type:  Html
-      clearWith:
-          - var
-          - digits
-
     - name: plot
       title: 'Digit Distribution Analysis'
       type: Image
+      visible: (var)
       width:  700
       height: 500
       renderFun: .plot
       requiresData: false
+      clearWith:
+          - var
+          - digits
+
+    - name:  reportSentence
+      title: 'Report Sentence'
+      type:  Html
+      visible: (length(var) > 0 && showReport)
+      clearWith:
+          - var
+          - digits
+
+    - name:  text
+      title: Detailed Analysis Results
+      type:  Preformatted
+      visible: (length(var) > 0 && showDetails)
+      clearWith:
+          - var
+          - digits
+
+    - name:  text2
+      title: Leading-Digit Bin Membership
+      type:  Preformatted
+      visible: (length(var) > 0 && showDetails)
+      clearWith:
+          - var
+          - digits
+
+    - name:  explanation
+      title: "About Benford's Law in Clinical Data"
+      type:  Html
+      visible: (showAbout)
+      clearWith:
+          - var
+          - digits
+
+    - name:  todo
+      title: Guidelines
+      type:  Html
+      visible: (showGuidelines)
       clearWith:
           - var
           - digits

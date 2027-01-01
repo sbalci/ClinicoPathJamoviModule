@@ -36,12 +36,11 @@ items:
       title: To Do
       type:  Html
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: warnings and endpoint guidance are native
-    #   notices; this item holds prose only.
+    # Warnings and endpoint guidance are native notices; this item holds prose only.
     - name: clinicalSummary
       title: Results Summary
       type: Html
-      visible: (length(dep) > 0 && length(group) > 0)
+      visible: (showexplanations && length(dep) > 0 && length(group) > 0)
 
     - name: about
       title: About This Analysis

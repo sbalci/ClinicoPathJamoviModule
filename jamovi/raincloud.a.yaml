@@ -425,4 +425,13 @@ options:
           Draw the dependent-variable axis on a log10 scale (the horizontal axis in the
           default horizontal orientation; requires all positive values).
 
+    - name: show_interpretation
+      title: Interpretation guide
+      type: Bool
+      default: false
+      description:
+        R: >
+          If TRUE, explain how to read a raincloud plot and which distribution patterns to
+          look for.
+
 ...

@@ -51,7 +51,7 @@
 
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
-| `todo` | `Html` | `Analysis Guide` |  |
+| `todo` | `Html` | `Analysis Guide` | `(length(dep) < 2)` |
 | `warnings` | `Html` | `Warnings and Notices` |  |
 | `interpretation` | `Html` | `Clinical Interpretation` |  |
 | `about` | `Html` | `About` |  |

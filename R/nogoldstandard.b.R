@@ -209,9 +209,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         self$results$model_fit$addRow(rowKey = name, values = list(statistic = labels[[name]]))
                 }
             },
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): n tests give 2^n patterns, so the rows
-            #   are laid out in .init(). They are ordered by count: only .run() knows which pattern
-            #   belongs in which row, so the label stays blank until then.
+            # N tests give 2^n patterns, so the rows are laid out in .init(). They are ordered by count: only
+            # .run() knows which pattern belongs in which row, so the label stays blank until then.
             .layoutCrossTab = function(n_tests) {
                 n <- 2^n_tests
                 .layoutRows(self$results$crosstab, paste0("pattern_", seq_len(n)),
@@ -512,9 +511,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
-                #   The model and its bootstrap are computed first too; the tables are filled below.
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey. The model and its bootstrap are computed first too; the tables are filled
+                # below.
                 if (nrow(self$data) == 0) {
                     jmvcore::reject(.("Data contains no rows"))
                 }

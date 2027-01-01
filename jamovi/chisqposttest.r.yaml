@@ -11,7 +11,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - testSelection
 
@@ -33,11 +32,13 @@ items:
           title: "p-value"
           type: number
           format: zto,pvalue
+        - name: cramersV
+          title: "Cramér's V"
+          type: number
       clearWith:
           - rows
           - cols
           - counts
-          - excl
           - testSelection
           - sig
           - seed
@@ -50,7 +51,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - posthoc
           - seed
@@ -65,7 +65,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - posthoc
           - testSelection
@@ -84,11 +83,12 @@ items:
     - name:  weightedDataInfo
       title: 'Aggregated Frequency Counts Information'
       type:  Html
-      visible: (counts)
+      visible: (length(counts) > 0 && showEducational)
       clearWith:
           - rows
           - cols
           - counts
+          - showEducational
 
     - name:  contingencyTable
       title: 'Contingency Table'
@@ -99,23 +99,10 @@ items:
           - rows
           - cols
           - counts
-          - excl
-          - exp
       columns:
         - name: rowLevel
           title: "Row category"
           type: text
-          combineBelow: true
-        - name: colLevel
-          title: "Column category"
-          type: text
-        - name: observed
-          title: "Observed"
-          type: number
-        - name: expected
-          title: "Expected"
-          type: number
-          visible: (exp)
 
     - name:  residualsGuidance
       title: 'Residuals Interpretation Guidance'
@@ -125,21 +112,19 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - showResiduals
           - residualsCriterion
           - residualsCutoff
 
     - name:  residualsAnalysis
-      title: 'Adjusted Standardized Residuals'
+      title: 'About Adjusted Standardized Residuals'
       type:  Html
       visible: (showResiduals)
       clearWith:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - showResiduals
           - residualsCriterion
@@ -154,7 +139,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - showResiduals
           - residualsCriterion
@@ -163,25 +147,15 @@ items:
         - name: rowLevel
           title: "Row category"
           type: text
-          combineBelow: true
-        - name: colLevel
-          title: "Column category"
-          type: text
-        - name: residual
-          title: "Adjusted residual"
-          type: number
-        - name: interpretation
-          title: "Interpretation"
-          type: text
 
     - name:  multipleTestingInfo
       title: 'Multiple Testing Information'
       type:  Html
+      visible: (showEducational && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))
       clearWith:
           - rows
           - cols
           - counts
-          - excl
           - posthoc
           - sig
           - testSelection
@@ -232,13 +206,12 @@ items:
           - counts
           - posthoc
           - sig
-          - excl
           - testSelection
           - phiCI
           - seed
 
     - name:  detailedComparisons
-      title: 'Detailed Pairwise Comparison Tables'
+      title: 'Test Used for Each Comparison'
       type:  Html
       visible: (showDetailedTables && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))
       clearWith:
@@ -247,7 +220,6 @@ items:
           - counts
           - posthoc
           - sig
-          - excl
           - showDetailedTables
           - testSelection
           - seed
@@ -261,7 +233,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - posthoc
           - sig
           - showDetailedTables
@@ -279,65 +250,6 @@ items:
         - name: rowLevel
           title: "Row category"
           type: text
-          combineBelow: true
-        - name: colLevel
-          title: "Column category"
-          type: text
-        - name: observed
-          title: "Observed"
-          type: number
-        - name: expected
-          title: "Expected"
-          type: number
-        - name: rowPercent
-          title: "Row %"
-          type: number
-          format: pc
-        - name: rowTotal
-          title: "Row total"
-          type: number
-        - name: colTotal
-          title: "Column total"
-          type: number
-        - name: colShare
-          title: "Column share"
-          type: number
-          format: pc
-        - name: total
-          title: "Total"
-          type: number
-
-    - name:  exportTable
-      title: 'Detailed Results'
-      type:  Table
-      visible: (exportResults)
-      columns:
-        - name: category
-          title: "Category"
-          type: text
-        - name: measure
-          title: "Measure"
-          type: text
-        - name: value
-          title: "Value"
-          type: text
-        - name: interpretation
-          title: "Interpretation"
-          type: text
-      clearWith:
-          - rows
-          - cols
-          - counts
-          - excl
-          - posthoc
-          - sig
-          - testSelection
-          - phiCI
-          - seed
-          - showResiduals
-          - residualsCriterion
-          - residualsCutoff
-          - exportResults
 
     - name:  reportSentences
       title: 'Report-Ready Sentences'
@@ -347,7 +259,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - posthoc
           - testSelection
@@ -373,7 +284,6 @@ items:
           - rows
           - cols
           - counts
-          - excl
           - sig
           - residualsCriterion
           - residualsCutoff

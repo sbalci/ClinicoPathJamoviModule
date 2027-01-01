@@ -6,7 +6,13 @@ reportcatOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Options,
     public = list(
         initialize = function(
-            vars = NULL, ...) {
+            vars = NULL,
+            showSummaries = FALSE,
+            showInterpretation = FALSE,
+            showReportSentences = FALSE,
+            showAssumptions = FALSE,
+            showAbout = FALSE,
+            styledTable = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -23,13 +29,55 @@ reportcatOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 permitted=list(
                     "factor"),
                 default=NULL)
+            private$..showSummaries <- jmvcore::OptionBool$new(
+                "showSummaries",
+                showSummaries,
+                default=FALSE)
+            private$..showInterpretation <- jmvcore::OptionBool$new(
+                "showInterpretation",
+                showInterpretation,
+                default=FALSE)
+            private$..showReportSentences <- jmvcore::OptionBool$new(
+                "showReportSentences",
+                showReportSentences,
+                default=FALSE)
+            private$..showAssumptions <- jmvcore::OptionBool$new(
+                "showAssumptions",
+                showAssumptions,
+                default=FALSE)
+            private$..showAbout <- jmvcore::OptionBool$new(
+                "showAbout",
+                showAbout,
+                default=FALSE)
+            private$..styledTable <- jmvcore::OptionBool$new(
+                "styledTable",
+                styledTable,
+                default=FALSE)
 
             self$.addOption(private$..vars)
+            self$.addOption(private$..showSummaries)
+            self$.addOption(private$..showInterpretation)
+            self$.addOption(private$..showReportSentences)
+            self$.addOption(private$..showAssumptions)
+            self$.addOption(private$..showAbout)
+            self$.addOption(private$..styledTable)
         }),
     active = list(
-        vars = function() private$..vars$value),
+        vars = function() private$..vars$value,
+        showSummaries = function() private$..showSummaries$value,
+        showInterpretation = function() private$..showInterpretation$value,
+        showReportSentences = function() private$..showReportSentences$value,
+        showAssumptions = function() private$..showAssumptions$value,
+        showAbout = function() private$..showAbout$value,
+        styledTable = function() private$..styledTable$value),
     private = list(
-        ..vars = NA)
+        ..vars = NA,
+        ..showSummaries = NA,
+        ..showInterpretation = NA,
+        ..showReportSentences = NA,
+        ..showAssumptions = NA,
+        ..showAbout = NA,
+        ..styledTable = NA)
 )
 
 reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -37,13 +85,13 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        clinicalSummary = function() private$.items[["clinicalSummary"]],
-        aboutAnalysis = function() private$.items[["aboutAnalysis"]],
-        assumptions = function() private$.items[["assumptions"]],
-        text = function() private$.items[["text"]],
         frequencies = function() private$.items[["frequencies"]],
+        text = function() private$.items[["text"]],
+        clinicalSummary = function() private$.items[["clinicalSummary"]],
+        reportSentences = function() private$.items[["reportSentences"]],
+        assumptions = function() private$.items[["assumptions"]],
         text1 = function() private$.items[["text1"]],
-        reportSentences = function() private$.items[["reportSentences"]]),
+        aboutAnalysis = function() private$.items[["aboutAnalysis"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -60,33 +108,7 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo",
                 title="To Do",
-                visible=FALSE,
-                clearWith=list(
-                    "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="clinicalSummary",
-                title="Clinical Interpretation",
-                visible=FALSE,
-                clearWith=list(
-                    "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="aboutAnalysis",
-                title="About This Analysis",
-                visible=TRUE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="assumptions",
-                title="Data Quality & Assumptions",
-                visible=FALSE,
-                clearWith=list(
-                    "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="text",
-                title="Variable Summaries",
-                visible=FALSE,
+                visible="(length(vars) == 0)",
                 clearWith=list(
                     "vars")))
             self$add(jmvcore::Table$new(
@@ -126,18 +148,44 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `format`="pc"))))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="text1",
-                title="Summary Table",
-                visible=FALSE,
+                name="text",
+                title="Variable Summaries",
+                visible="(length(vars) > 0 && showSummaries)",
+                clearWith=list(
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="clinicalSummary",
+                title="Clinical Interpretation",
+                visible="(length(vars) > 0 && showInterpretation)",
                 clearWith=list(
                     "vars")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentences",
-                title="Copy-Ready Clinical Summary",
-                visible=FALSE,
+                title="Report Sentences",
+                visible="(length(vars) > 0 && showReportSentences)",
                 clearWith=list(
-                    "vars")))}))
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="assumptions",
+                title="Data Quality & Assumptions",
+                visible="(length(vars) > 0 && showAssumptions)",
+                clearWith=list(
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="text1",
+                title="Styled Table",
+                visible="(length(vars) > 0 && styledTable)",
+                clearWith=list(
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="aboutAnalysis",
+                title="About This Analysis",
+                visible="(showAbout)"))}))
 
 reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "reportcatBase",
@@ -163,9 +211,10 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Summary of Categorical Variables
 #'
 #' Summarizes categorical variables with counts, percentages of valid and of 
-#' all cases, and missing-value information. Results are given as 
-#' plain-language sentences for each variable, a category frequency table and 
-#' a compact summary table. Dataset weights are applied when present.
+#' all cases, and missing-value information in a category frequency table. 
+#' Sentences for each variable, a clinical interpretation, report sentences, 
+#' guidance and a styled table are optional. Dataset weights are applied when 
+#' present.
 #' 
 #'
 #' @examples
@@ -183,16 +232,29 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   allowed. Note: from R, the generated wrapper coerces non-factor columns
 #'   with as.factor(); pass factor or character columns rather than continuous
 #'   numeric measurements. Passing vars = NULL displays the welcome panel.
+#' @param showSummaries If TRUE, describe each variable in sentences. They
+#'   repeat the values of the frequency table.
+#' @param showInterpretation If TRUE, summarize how complete the selected
+#'   variables are and how the results can be used.
+#' @param showReportSentences If TRUE, write one sentence per variable, with
+#'   its most frequent category, for a report or manuscript.
+#' @param showAssumptions If TRUE, list what the data should fulfil and which
+#'   rules of thumb are used. Problems found in the data are reported as
+#'   warnings in any case.
+#' @param showAbout If TRUE, explain what the analysis does and when to use
+#'   it.
+#' @param styledTable If TRUE, also show a formatted summary table with a
+#'   small bar for each variable, below the standard table.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$frequencies} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -204,7 +266,13 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @export
 reportcat <- function(
     data,
-    vars = NULL) {
+    vars = NULL,
+    showSummaries = FALSE,
+    showInterpretation = FALSE,
+    showReportSentences = FALSE,
+    showAssumptions = FALSE,
+    showAbout = FALSE,
+    styledTable = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("reportcat requires jmvcore to be installed (restart may be required)")
@@ -218,7 +286,13 @@ reportcat <- function(
     for (v in vars) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
 
     options <- reportcatOptions$new(
-        vars = vars)
+        vars = vars,
+        showSummaries = showSummaries,
+        showInterpretation = showInterpretation,
+        showReportSentences = showReportSentences,
+        showAssumptions = showAssumptions,
+        showAbout = showAbout,
+        styledTable = styledTable)
 
     analysis <- reportcatClass$new(
         options = options,

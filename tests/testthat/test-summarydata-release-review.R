@@ -3,6 +3,9 @@
 
 library(testthat)
 
+# The sentences and the styled table are optional panels; ask for both.
+summary_all <- function(...) summarydata(..., summary_text = TRUE, styledTable = TRUE)
+
 sd_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 
 test_that("the two panels never disagree about normality", {
@@ -20,7 +23,7 @@ test_that("the two panels never disagree about normality", {
   expect_gt(p, 0.05)
   expect_equal(round(p, 3), 0.05)
 
-  res <- summarydata(data = d, vars = "marker", distr = TRUE, report_sentences = TRUE)
+  res <- summary_all(data = d, vars = "marker", distr = TRUE, report_sentences = TRUE)
   diag <- sd_txt(res$text$content)
   sent <- sd_txt(res$reportSentences$content)
 
@@ -41,7 +44,7 @@ test_that("the draft sentence does not claim normality was established", {
   # "Data showed normal distribution" overstates a non-significant test.
   set.seed(11)
   d <- data.frame(marker = rnorm(80))
-  sent <- sd_txt(summarydata(data = d, vars = "marker", distr = TRUE,
+  sent <- sd_txt(summary_all(data = d, vars = "marker", distr = TRUE,
                              report_sentences = TRUE)$reportSentences$content)
 
   expect_false(grepl("showed normal distribution", sent))
@@ -55,7 +58,7 @@ test_that("a very small p-value is not reported as zero", {
   d <- data.frame(marker = rexp(200, 0.1))
   expect_lt(shapiro.test(d$marker)$p.value, 0.001)
 
-  res <- summarydata(data = d, vars = "marker", distr = TRUE, report_sentences = TRUE)
+  res <- summary_all(data = d, vars = "marker", distr = TRUE, report_sentences = TRUE)
   raw_diag <- as.character(res$text$content)
   raw_sent <- as.character(res$reportSentences$content)
 
@@ -70,25 +73,28 @@ test_that("a very small p-value is not reported as zero", {
   expect_false(grepl("= < 0.001", raw_diag, fixed = TRUE))
 })
 
-test_that("decimal_places applies to every panel, not just the summary", {
-  # The summary honoured the option; the report sentences and the outlier report
-  # were hard-coded to 2 and 3 decimals, so a user asking for 4 got three
-  # different precisions across one output.
+test_that("every panel writes a number with the same precision", {
+  # The summary, the report sentences and the outlier report once used three
+  # different precisions. decimal_places no longer changes any of them.
   set.seed(7)
   d <- data.frame(marker = c(rnorm(60), 12, -9))
 
-  res <- summarydata(data = d, vars = "marker", decimal_places = 4,
-                     outliers = TRUE, report_sentences = TRUE)
-  mean4 <- formatC(mean(d$marker), format = "f", digits = 4)
+  res <- summary_all(data = d, vars = "marker", outliers = TRUE, report_sentences = TRUE)
+  mean3 <- formatC(mean(d$marker), format = "f", digits = 3)
 
-  expect_match(sd_txt(res$text$content), mean4, fixed = TRUE)
-  expect_match(sd_txt(res$text1$content), mean4, fixed = TRUE)
-  expect_match(sd_txt(res$reportSentences$content), mean4, fixed = TRUE)
+  expect_equal(res$statistics$asDF$mean, mean(d$marker), tolerance = 1e-12)
+  expect_match(sd_txt(res$text$content), mean3, fixed = TRUE)
+  expect_match(sd_txt(res$text1$content), mean3, fixed = TRUE)
+  expect_match(sd_txt(res$reportSentences$content), mean3, fixed = TRUE)
 
-  # outlier bounds at 4 dp too
   q <- quantile(d$marker, c(0.25, 0.75))
   expect_match(sd_txt(res$outlierReport$content),
-               formatC(q[[1]] - 1.5 * diff(q), format = "f", digits = 4), fixed = TRUE)
+               formatC(q[[1]] - 1.5 * diff(q), format = "f", digits = 2), fixed = TRUE)
+
+  old <- summary_all(data = d, vars = "marker", decimal_places = 5,
+                     outliers = TRUE, report_sentences = TRUE)
+  for (item in c("text", "text1", "outlierReport", "reportSentences"))
+    expect_identical(sd_txt(old[[item]]$content), sd_txt(res[[item]]$content))
 })
 
 test_that("precision is uniform within a line", {
@@ -96,16 +102,17 @@ test_that("precision is uniform within a line", {
   # in the same sentence.
   set.seed(7)
   d <- data.frame(marker = c(rnorm(60), 12, -9))
-  out <- sd_txt(summarydata(data = d, vars = "marker", decimal_places = 4)$text$content)
+  out <- sd_txt(summary_all(data = d, vars = "marker")$text$content)
 
-  nums <- regmatches(out, gregexpr("[-0-9]+\\.[0-9]+", out))[[1]]
-  decimals <- nchar(sub("^[-0-9]+\\.", "", nums))
-  expect_true(all(decimals == 4),
-              info = paste("decimal counts:", paste(unique(decimals), collapse = ", ")))
+  places <- function(x) nchar(sub("^[-0-9]+\\.", "", regmatches(x, gregexpr("[-0-9]+\\.[0-9]+", x))[[1]]))
+  # one decimal more for the mean and the SD than for the recorded values
+  halves <- strsplit(out, "Median:", fixed = TRUE)[[1]]
+  expect_identical(places(halves[1]), c(3L, 3L))
+  expect_identical(places(halves[2]), rep(2L, 5))
 })
 
 test_that("a single observation reports no SD rather than 'NA'", {
-  res <- summarydata(data = data.frame(v = 5), vars = "v", report_sentences = TRUE)
+  res <- summary_all(data = data.frame(v = 5), vars = "v", report_sentences = TRUE)
 
   expect_match(sd_txt(res$text$content), "SD not defined")
   expect_false(grepl("± NA", sd_txt(res$text$content)))
@@ -119,7 +126,7 @@ test_that("skewness and kurtosis match the moments package convention", {
   # The glossary states "3 = normal", so the two must not drift apart.
   set.seed(3)
   d <- data.frame(marker = rexp(200, 0.1))
-  out <- sd_txt(summarydata(data = d, vars = "marker", distr = TRUE)$text$content)
+  out <- sd_txt(summary_all(data = d, vars = "marker", distr = TRUE)$text$content)
 
   x <- d$marker; n <- length(x); m <- mean(x)
   g1 <- (sum((x - m)^3) / n) / (sum((x - m)^2) / n)^1.5
@@ -127,7 +134,7 @@ test_that("skewness and kurtosis match the moments package convention", {
 
   expect_match(out, sprintf("skewness = %s", round(g1, 2)), fixed = TRUE)
   expect_match(out, sprintf("kurtosis = %s", round(b2, 2)), fixed = TRUE)
-  expect_match(sd_txt(summarydata(data = d, vars = "marker",
+  expect_match(sd_txt(summary_all(data = d, vars = "marker",
                                   distr = TRUE,
                                   show_guidance = TRUE)$glossary$content),
                "3 = normal")
@@ -135,7 +142,7 @@ test_that("skewness and kurtosis match the moments package convention", {
 
 test_that("large samples retain moments when Shapiro-Wilk is unavailable", {
   d <- data.frame(marker = (seq_len(5001) / 5001)^3)
-  out <- sd_txt(summarydata(data = d, vars = "marker", distr = TRUE)$text$content)
+  out <- sd_txt(summary_all(data = d, vars = "marker", distr = TRUE)$text$content)
 
   expect_match(out, "between 3 and 5000", fixed = TRUE)
   expect_match(out, "skewness = 1.06", fixed = TRUE)
@@ -145,21 +152,21 @@ test_that("large samples retain moments when Shapiro-Wilk is unavailable", {
 
 test_that("outlier bounds match a hand-computed IQR fence", {
   d <- data.frame(v = c(1:20, 100))
-  out <- sd_txt(summarydata(data = d, vars = "v", outliers = TRUE)$outlierReport$content)
+  out <- sd_txt(summary_all(data = d, vars = "v", outliers = TRUE)$outlierReport$content)
 
   q <- quantile(d$v, c(0.25, 0.75))
   lo <- q[[1]] - 1.5 * diff(q)
   hi <- q[[2]] + 1.5 * diff(q)
 
-  expect_match(out, formatC(lo, format = "f", digits = 2), fixed = TRUE)
-  expect_match(out, formatC(hi, format = "f", digits = 2), fixed = TRUE)
+  expect_match(out, formatC(lo, format = "f", digits = 0), fixed = TRUE)
+  expect_match(out, formatC(hi, format = "f", digits = 0), fixed = TRUE)
   expect_match(out, "1 observation flagged", fixed = TRUE)
-  expect_match(out, formatC(100, format = "f", digits = 2), fixed = TRUE)
+  expect_match(out, "value: 100", fixed = TRUE)
 })
 
 test_that("IQR screening is not presented as an expected or reference range", {
   d <- data.frame(v = c(1:20, 100))
-  res <- summarydata(data = d, vars = "v", outliers = TRUE,
+  res <- summary_all(data = d, vars = "v", outliers = TRUE,
                      show_guidance = TRUE)
   report <- sd_txt(res$outlierReport$content)
   clinical <- sd_txt(res$clinicalInterpretation$content)
@@ -176,8 +183,8 @@ test_that("IQR screening is not presented as an expected or reference range", {
 
 test_that("educational guidance is opt-in", {
   d <- data.frame(marker = 1:10)
-  default <- summarydata(data = d, vars = "marker")
-  guided <- summarydata(data = d, vars = "marker", show_guidance = TRUE)
+  default <- summary_all(data = d, vars = "marker")
+  guided <- summary_all(data = d, vars = "marker", show_guidance = TRUE)
 
   expect_identical(as.character(default$clinicalInterpretation$content), "<div></div>")
   expect_identical(as.character(default$aboutAnalysis$content), "<div></div>")
@@ -193,7 +200,7 @@ test_that("educational guidance is opt-in", {
 
 test_that("draft sentences disclose missingness and required reporting context", {
   d <- data.frame(marker = c(1, 2, 3, NA, NA))
-  out <- sd_txt(summarydata(data = d, vars = "marker",
+  out <- sd_txt(summary_all(data = d, vars = "marker",
                             report_sentences = TRUE)$reportSentences$content)
 
   expect_match(out, "3 of 5 records", fixed = TRUE)
@@ -206,7 +213,7 @@ test_that("draft sentences disclose missingness and required reporting context",
 })
 
 test_that("high missingness and very small samples produce strong notices", {
-  high <- summarydata(data = data.frame(marker = c(1:7, NA, NA, NA)),
+  high <- summary_all(data = data.frame(marker = c(1:7, NA, NA, NA)),
                       vars = "marker")
   high_notice <- as.character(.native_notice_text(high))
 
@@ -215,7 +222,7 @@ test_that("high missingness and very small samples produce strong notices", {
                fixed = TRUE)
   expect_match(high_notice, "7 available observations", fixed = TRUE)
 
-  small <- summarydata(data = data.frame(marker = c(1, 2, NA)), vars = "marker")
+  small <- summary_all(data = data.frame(marker = c(1, 2, NA)), vars = "marker")
   small_notice <- as.character(.native_notice_text(small))
   expect_true(.native_notice_has(small, "STRONG_WARNING", "Very small sample"))
   expect_match(small_notice, "only 2 non-missing observations", fixed = TRUE)
@@ -227,7 +234,7 @@ test_that("a simplified visual summary is disclosed", {
     .package = "gtExtras"
   )
 
-  res <- summarydata(data = data.frame(marker = 1:5), vars = "marker")
+  res <- summary_all(data = data.frame(marker = 1:5), vars = "marker")
   notice <- as.character(.native_notice_text(res))
   visual_raw <- as.character(res$text1$content)
   visual <- sd_txt(visual_raw)
@@ -246,7 +253,7 @@ test_that("a simplified visual summary is disclosed", {
 })
 
 test_that("the normal visual summary follows the jamovi colour theme", {
-  visual <- as.character(summarydata(
+  visual <- as.character(summary_all(
     data = data.frame(marker = 1:5), vars = "marker"
   )$text1$content)
 
@@ -260,7 +267,7 @@ test_that("the normal visual summary follows the jamovi colour theme", {
 
 test_that("multiple Shapiro-Wilk tests are labelled exploratory and unadjusted", {
   d <- data.frame(a = 1:10, b = 11:20)
-  res <- summarydata(data = d, vars = c("a", "b"), distr = TRUE)
+  res <- summary_all(data = d, vars = c("a", "b"), distr = TRUE)
   notice <- as.character(.native_notice_text(res))
 
   expect_true(.native_notice_has(res, "INFO", "Multiple distribution diagnostics"))

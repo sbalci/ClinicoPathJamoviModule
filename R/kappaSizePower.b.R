@@ -223,8 +223,8 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
             block <- function(title, ...)
                 list(list(type = "WARNING", content = paste(c(title, ...), collapse = " ")))
-            # library-audit 2026-12-29 meddecide [LOW] DONE: plain method text, no box and no "Note:" label;
-            #   whatever the planner must act on is a native notice.
+            # Plain method text, no box and no "Note:" label; whatever the planner must act on is a native
+            # notice.
             info_block <- function(title, ...)
                 paste0("<p><b>", title, "</b> ", paste(c(...), collapse = " "), "</p>")
 
@@ -641,10 +641,10 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # that covers the designs those cells miss (see .buildNotices).
             dedupe <- function(lines)
                 lines[!(duplicated(lines) & grepl("expected cell count", lines, fixed = TRUE))]
-            # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
-            #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: the package's English console text is built only
-            #   when showSummary asks for it; resultTable carries the answer.
+            # Panels are cleared on the success path only; under reject() the greyed previous result is jamovi's
+            # failure presentation.
+            # The package's English console text is built only when showSummary asks for it; resultTable carries
+            # the answer.
             show_summary <- isTRUE(self$options$showSummary)
             # printed-output: .run the kappaSize summary, only when Show summary is on; the answer is in resultTable
             engine_text <- function(f)

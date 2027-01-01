@@ -263,7 +263,8 @@ test_that("HTML table backends escape data-derived labels", {
     sty = "t3",
     showSummary = FALSE,
     showAbout = FALSE,
-    showReportSentence = FALSE
+    showReportSentence = FALSE,
+    styledTable = TRUE
   )
   table_one_html <- paste(as.character(table_one$tablestyle3$content), collapse = "\n")
   expect_false(grepl(payload, table_one_html, fixed = TRUE))
@@ -274,7 +275,8 @@ test_that("HTML table backends escape data-derived labels", {
     data = data,
     vars = "feature",
     group = "group",
-    sty = "arsenal"
+    sty = "arsenal",
+    styledTable = TRUE
   )
   finalfit <- audit_get("crosstable")(
     data = data,
@@ -302,7 +304,8 @@ test_that("HTML table backends escape data-derived labels", {
     data = named_data,
     vars = payload,
     group = "group",
-    sty = "arsenal"
+    sty = "arsenal",
+    styledTable = TRUE
   ))
   named_finalfit <- do.call(audit_get("crosstable"), list(
     data = named_data,
@@ -324,7 +327,8 @@ test_that("HTML table backends escape data-derived labels", {
     data = caption_data,
     vars = "feature",
     group = payload,
-    sty = "nejm"
+    sty = "nejm",
+    styledTable = TRUE
   ))
   tangram_html <- paste(
     as.character(tangram$tablestyle4$content),
@@ -1230,7 +1234,7 @@ test_that("outputs left unfilled by a gated analysis say why, and a refused run 
   set.seed(3)
   positive <- stats::rlnorm(400, 5, 2)
   failed <- audit_get("benfordClass")$new(
-    options = audit_get("benfordOptions")$new(var = "v"),
+    options = audit_get("benfordOptions")$new(var = "v", showReport = TRUE, showDetails = TRUE),
     data = data.frame(v = c(positive, 0, -1)))
   expect_error(failed$run(), "non-positive values")
   stopped <- failed$results
@@ -1238,7 +1242,7 @@ test_that("outputs left unfilled by a gated analysis say why, and a refused run 
     expect_true(isTRUE(stopped[[item]]$visible), info = item)
     expect_identical(as.character(stopped[[item]]$content), "", info = item)
   }
-  completed <- run("benford", data.frame(v = positive), var = "v")
+  completed <- run("benford", data.frame(v = positive), var = "v", showReport = TRUE, showDetails = TRUE)
   for (item in panels) {
     expect_true(nzchar(as.character(completed[[item]]$content)), info = item)
     expect_false(grepl("Not computed", as.character(completed[[item]]$content), fixed = TRUE), info = item)
@@ -1378,7 +1382,8 @@ test_that("reportcat summary sends the reader to no panel that was removed", {
   d <- data.frame(g = factor(rep(c("a", "b"), 10)), h = factor(c(rep(c("x", "y"), 8), rep(NA, 4))),
                   e = factor(rep(NA_character_, 20)), e2 = factor(rep(NA_character_, 20)))
   for (v in list(c("g", "e"), c("g", "e", "e2"), c("h", "e"), c("h", "e", "e2"), c("g", "h", "e"), c("g", "h", "e", "e2"))) {
-    a <- audit_get("reportcatClass")$new(options = audit_get("reportcatOptions")$new(vars = v), data = d)
+    a <- audit_get("reportcatClass")$new(options = audit_get("reportcatOptions")$new(vars = v, showSummaries = TRUE, showInterpretation = TRUE,
+      showReportSentences = TRUE, showAssumptions = TRUE, showAbout = TRUE, styledTable = TRUE), data = d)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     txt <- paste(unlist(lapply(a$results$items, function(it) if (inherits(it, "Html")) it$content)), collapse = " ")
     expect_match(txt, "100.0% missing", fixed = TRUE)
@@ -1395,7 +1400,7 @@ test_that("benford: a few stray values do not make a narrow variable assessable"
   skip_if_not(audit_has("benfordClass"))
   skip_if_not_installed("benford.analysis")
   run <- function(x, digits = 1) {
-    a <- audit_get("benfordClass")$new(options = audit_get("benfordOptions")$new(var = "v", digits = digits),
+    a <- audit_get("benfordClass")$new(options = audit_get("benfordOptions")$new(var = "v", digits = digits, showReport = TRUE),
                                        data = data.frame(v = x))
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     a$results
@@ -1434,31 +1439,30 @@ test_that("chisqposttest: 2x2 residual flags agree with the overall test", {
   run <- function(data, ...) {
     a <- audit_get("chisqposttestClass")$new(
       options = audit_get("chisqposttestOptions")$new(rows = "r", cols = "c", showResiduals = TRUE,
-                                                      exportResults = TRUE, plot = TRUE, ...),
+                                                      plot = TRUE, ...),
       data = data)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     a
   }
-  flagged <- function(a) grepl("represented (|z|", a$results$residualsAnalysis$content, fixed = TRUE)
+  marks <- function(a) lapply(1:2, function(j) vapply(1:2, function(i) "*" %in%
+    a$results$residualCells$getCell(rowNo = i, col = paste0(j, "[residual]"))$symbols, TRUE))
   two <- data.frame(r = factor(rep(c("A", "B"), c(48, 52))),
                     c = factor(c(rep(c("p", "q"), c(30, 18)), rep(c("p", "q"), c(20, 32)))))
   expect_equal(stats::chisq.test(table(two$r, two$c), correct = FALSE)$p.value, 0.0163, tolerance = 5e-3)
 
   a <- run(two)
-  html <- a$results$residualsAnalysis$content
-  expect_true(nzchar(html))
-  expect_match(html, "Over-represented (|z| 2-3)", fixed = TRUE)
-  expect_match(html, "Under-represented (|z| 2-3)", fixed = TRUE)
-  expect_false(grepl("As expected", html, fixed = TRUE))
+  expect_true(all(unlist(marks(a))))
+  expect_match(a$results$residualCells$notes$flagged$note, "4 of 4 cells", fixed = TRUE)
+  expect_match(a$results$residualCells$notes$flagged$note, "make one test", fixed = TRUE)
   expect_equal(a$results$plot$state$critical, stats::qnorm(0.975), tolerance = 1e-10)
-  expect_true(any(grepl("4 of 4 cells", a$results$exportTable$asDF$interpretation, fixed = TRUE)))
   guidance <- a$results$residualsGuidance$content
   expect_match(guidance, "one test", fixed = TRUE)
   expect_false(grepl("number of cells tested", guidance, fixed = TRUE))
 
   # p = 0.016 is not significant at 0.01, and the cells say the same
   strict <- run(two, sig = 0.01)
-  expect_false(flagged(strict))
+  expect_false(any(unlist(marks(strict))))
+  expect_match(strict$results$residualCells$notes$flagged$note, "None of the 4 cells", fixed = TRUE)
   expect_equal(strict$results$plot$state$critical, stats::qnorm(0.995), tolerance = 1e-10)
 
   # a larger table keeps the correction for its cells
@@ -1513,7 +1517,7 @@ test_that("crosstable repairs the gtsummary table style without rewriting cell t
   for (adjustment in c("none", "BH")) {
     result <- audit_get("crosstable")(
       data = data, vars = c("feature", "weight"), group = "group",
-      sty = "gtsummary", p_adjust = adjustment
+      sty = "gtsummary", p_adjust = adjustment, styledTable = TRUE
     )
     html <- as.character(result$tablestyle3$content)
     expect_match(html, "<table", fixed = TRUE)
@@ -1629,7 +1633,7 @@ test_that("Turkish summaries and ggvenn warnings retain the counts and statistic
                   e = factor(rep(NA_character_, 20)), f = factor(rep(NA_character_, 20)))
   for (drop in list("e", c("e", "f"))) {
     for (keep in list("g", "h", c("g", "h"))) {
-      a <- run("reportcat", d, vars = c(keep, drop))
+      a <- run("reportcat", d, vars = c(keep, drop), showInterpretation = TRUE)
       expect_true(a$results$clinicalSummary$visible)
       text <- a$results$clinicalSummary$content
       overview <- sprintf("Seçilen %d değişken (%s)", length(drop), paste(drop, collapse = ", "))
@@ -1690,7 +1694,8 @@ test_that("reportcat separates the row count from weighted counts and percentage
   run <- function(w) {
     d <- data.frame(group = factor(c("A", "B", NA)))
     attr(d, "jmv-weights") <- w
-    audit_get("reportcat")(data = d, vars = "group")
+    audit_get("reportcat")(data = d, vars = "group", showSummaries = TRUE, showReportSentences = TRUE,
+                           styledTable = TRUE)
   }
   int <- run(c(15, 9, 8))
   expect_match(int$text$content, "3 rows (weighted total 32)", fixed = TRUE)
@@ -2002,7 +2007,8 @@ test_that("Benford keeps sparse statistics descriptive and exports typed rows", 
   skip_if_not_installed("benford.analysis")
   set.seed(746)
   for (i in 1:36) x <- 10^stats::runif(100, 0, 5)
-  run <- function(x, digits) audit_get("benford")(data = data.frame(x), var = "x", digits = digits)
+  run <- function(x, digits) audit_get("benford")(data = data.frame(x), var = "x", digits = digits,
+                                                       showReport = TRUE, showDetails = TRUE)
   r <- run(x, 3)
   s <- r$summary$asDF
   expect_match(s$value[3], "977.63", fixed = TRUE)
@@ -2030,6 +2036,7 @@ test_that("Benford keeps sparse statistics descriptive and exports typed rows", 
   expect_equal(one$binMembership$rowCount, 100L)
   expect_equal(one$digitDistribution$rowCount, 9L)
   expect_match(one$text2$content, "first 100")
+  expect_match(one$binMembership$notes$shown$note, "first 100")
   expect_false(grepl("Limited evidence", one$summary$asDF$value[6], fixed = TRUE))
   expect_error(audit_get("benford")(data = data.frame(x), var = "absent"), "absent")
 })
@@ -2183,7 +2190,7 @@ test_that("vartree explains descendant percentages and reference exclusions, the
                   ref = factor(c("Y", NA, NA, "N", NA, "Y", "N", "Y")))
   a <- audit_graphic("vartree", d, vars = c("a", "b"), pct = TRUE, pattern = TRUE,
                      ptable = TRUE, showInterpretation = TRUE)
-  expect_equal(a$results$text2$asDF$pct, rep(25, 4))
+  expect_equal(a$results$text2$asDF$pct, rep(0.25, 4))
   expect_true("< LOD" %in% a$results$text2$asDF$a)
   expect_match(a$results$interpretation$content, "parent", fixed = TRUE)
   expect_match(audit_native_notice_text(a), "100%", fixed = TRUE)
@@ -2259,7 +2266,7 @@ test_that("sparse pairwise Pearson evidence is qualified independently of the ov
     audit_get("chisqposttest")(data = as.data.frame(as.table(tab)), rows = "r", cols = "c",
       counts = "Freq", testSelection = test, exp = TRUE, showResiduals = TRUE,
       showClinicalSummary = TRUE, showAssumptionsCheck = TRUE, copyReadySentences = TRUE,
-      exportResults = TRUE, showDetailedTables = TRUE)
+      showDetailedTables = TRUE)
   }
   a <- run("chisquare")
   b <- run("auto")
@@ -2277,13 +2284,15 @@ test_that("sparse pairwise Pearson evidence is qualified independently of the ov
     expect_false(grepl("<table", a[[id]]$content, fixed = TRUE), info = id)
   }
   expect_false(grepl("All conditions met", a$assumptionsCheck$content, fixed = TRUE))
-  expect_true(any(grepl("exploratory", a$exportTable$asDF$interpretation, fixed = TRUE)))
+  expect_match(a$posthocTable$notes$sparse$note, "exploratory", fixed = TRUE)
   expect_s3_class(a$contingencyTable, "Table")
-  expect_equal(a$contingencyTable$asDF$observed, as.vector(t(tab)))
-  expect_equal(a$contingencyTable$asDF$expected, as.vector(t(ref$expected)))
-  expect_equal(a$residualCells$asDF$residual, as.vector(t(ref$stdres)))
-  expect_equal(a$pairwiseCells$asDF$observed[1:4], as.vector(t(pair)))
-  expect_equal(a$pairwiseCells$asDF$rowPercent[1:4], c(0, 1, 0.3, 0.7))
+  cells <- function(table, statistic, rows)
+    unname(as.matrix(table$asDF[rows, paste0(1:2, "[", statistic, "]")]))
+  expect_equal(cells(a$contingencyTable, "observed", 1:3), unname(tab))
+  expect_equal(cells(a$contingencyTable, "expected", 1:3), unname(ref$expected))
+  expect_equal(cells(a$residualCells, "residual", 1:3), unname(ref$stdres))
+  expect_equal(cells(a$pairwiseCells, "observed", 1:2), unname(pair))
+  expect_equal(cells(a$pairwiseCells, "rowPercent", 1:2), rbind(c(0, 1), c(0.3, 0.7)))
 })
 
 test_that("table analyses identify the missing selector and refuse invalid counts once", {
@@ -2297,16 +2306,16 @@ test_that("table analyses identify the missing selector and refuse invalid count
   expect_match(audit_native_notice_text(cross(data = d, group = "r")), "Dependent Variables")
   a <- audit_get("chisqposttestClass")$new(
     options = audit_get("chisqposttestOptions")$new(rows = "r", cols = "c", counts = "n",
-      showResiduals = TRUE, exportResults = TRUE), data = d)
+      showResiduals = TRUE), data = d)
   a$run()
   orig <- a$results$contingencyTable$asDF
-  others <- list(a$results$residualCells$asDF, a$results$exportTable$asDF)
+  others <- a$results$residualCells$asDF
   p <- a$.__enclos_env__$private
   d$n[1] <- -1
   p$.data <- d
   expect_error(p$.run(), "whole numbers")
   expect_equal(a$results$contingencyTable$asDF, orig)
-  expect_identical(list(a$results$residualCells$asDF, a$results$exportTable$asDF), others)
+  expect_identical(a$results$residualCells$asDF, others)
   d$n[1] <- 30
   p$.data <- d
   p$.run()
@@ -2372,7 +2381,8 @@ test_that("continuous statistics retain numeric precision, bases and missing SD"
   notices <- vapply(Filter(function(x) inherits(x, "Notice"), r$items),
                     function(x) as.character(x$content), "")
   expect_true(any(grepl("beyond the first occurrence", notices)))
-  r <- run(data = datasets::airquality, vars = "Wind", distr = TRUE, decimal_places = 0)
+  r <- run(data = datasets::airquality, vars = "Wind", distr = TRUE, decimal_places = 0, summary_text = TRUE)
+  expect_equal(round(c(r$distribution$asDF$skewness, r$distribution$asDF$kurtosis), 2), c(0.34, 3.07))
   expect_match(r$text$content, "skewness = 0.34", fixed = TRUE)
   expect_match(r$text$content, "kurtosis = 3.07", fixed = TRUE)
   expect_error(run(data = data.frame(x = NA_real_), vars = "x"), "No usable numeric")
@@ -2383,10 +2393,12 @@ test_that("Table One rejects complete case loss and localizes display precision"
   d <- data.frame(x = c(NA, 1), y = c(2, NA))
   expect_error(run(data = d, vars = names(d), excl = TRUE), "0 of 2 retained")
   d <- data.frame(age = 41:70, marker = (1:30) / 1e7)
-  r <- run(data = d, vars = names(d))
+  r <- run(data = d, vars = names(d), styledTable = TRUE)
   expect_false(r$todo$visible)
   expect_match(r$tablestyle1$content, "55.50 (8.80)", fixed = TRUE)
   expect_match(r$tablestyle1$content, "0.000002", fixed = TRUE)
+  expect_equal(r$standardTable$asDF$overall[2], "55.50 (8.80)")
+  expect_match(r$standardTable$asDF$overall[3], "0.000002", fixed = TRUE)
 })
 
 test_that("packaged Descriptives examples retain their columns and documented calls", {
@@ -2462,15 +2474,17 @@ test_that("continuous and baseline tables keep previous results on failure and r
 
   a <- audit_get("tableoneClass")$new(
     data = d, options = audit_get("tableoneOptions")$new(
-      vars = names(d), excl = TRUE, showSummary = TRUE, showReportSentence = TRUE))
+      vars = names(d), excl = TRUE, showSummary = TRUE, showReportSentence = TRUE, styledTable = TRUE))
   a$run()
   p <- a$.__enclos_env__$private
   original <- a$results$tablestyle1$content
+  original_table <- a$results$standardTable$asDF
   expect_match(original, "15.50", fixed = TRUE)
   p$.data <- data.frame(x = c(1, NA), y = c(NA, 2))
   first <- c(a$results$summary$content, a$results$reportSentence$content)
   expect_error(p$.run(), "0 of 2 retained")
   expect_identical(a$results$tablestyle1$content, original)
+  expect_identical(a$results$standardTable$asDF, original_table)
   expect_identical(c(a$results$summary$content, a$results$reportSentence$content), first)
   p$.data <- d
   p$.run()
@@ -2491,15 +2505,22 @@ test_that("cell display limits retain the full chi-square statistic and clear on
   r <- a$results
   expected <- stats::chisq.test(tab, correct = FALSE)
   expect_equal(r$chisqTable$asDF$value[1], unname(expected$statistic))
+  # 25 columns of 10 rows are 250 cells; the total row and column cover the whole table
   for (nm in c("contingencyTable", "residualCells")) {
-    expect_equal(r[[nm]]$rowCount, 250L)
-    expect_match(r[[nm]]$notes$displayLimit$note, "250 of 520 cells")
+    expect_equal(r[[nm]]$rowCount, 10L + (nm == "contingencyTable"))
+    expect_match(r[[nm]]$notes$displayLimit$note, "first 10 of 20 row categories and the first 25 of 26 column", fixed = TRUE)
+    expect_false(any(startsWith(names(r[[nm]]$columns), "26[")))
   }
+  last <- r$contingencyTable$asDF[11, ]
+  expect_equal(c(last[["1[observed]"]], last[["total[observed]"]]), c(200, sum(tab)))
   p <- a$.__enclos_env__$private
   p$.data <- droplevels(d[as.integer(d$x) <= 2 & as.integer(d$y) <= 2, ])
   p$.run()
   for (nm in c("contingencyTable", "residualCells")) {
-    expect_equal(r[[nm]]$rowCount, 4L)
+    expect_equal(r[[nm]]$rowCount, 2L + (nm == "contingencyTable"))
+    expect_setequal(grep("^[0-9]", names(r[[nm]]$columns), value = TRUE),
+                    if (nm == "residualCells") c("1[residual]", "2[residual]")
+                    else c("1[observed]", "1[expected]", "2[observed]", "2[expected]"))
     expect_null(r[[nm]]$notes$displayLimit)
   }
 })
@@ -2510,8 +2531,9 @@ test_that("detailed post-hoc output stops between complete pairs", {
   r <- audit_get("chisqposttest")(data = d, rows = "x", cols = "y", counts = "n",
     posthoc = "holm", testSelection = "chisquare", showDetailedTables = TRUE)
   expect_equal(r$posthocTable$rowCount, 42L)
-  expect_equal(r$pairwiseCells$rowCount, 238L)
-  expect_match(r$pairwiseCells$notes$displayLimit$note, "238 of 588 cells")
+  # 17 row comparisons of 2 x 7 cells, each with its total row
+  expect_equal(r$pairwiseCells$rowCount, 17L * 3L)
+  expect_match(r$pairwiseCells$notes$displayLimit$note, "first 17 of 42 comparisons")
 })
 
 test_that("crosstable guards untestable tangram p-values, excl all-NA cols, duplicate vars, finalfit notes, smdTable labels, and zero-SD ANOVA", {
@@ -2533,7 +2555,8 @@ test_that("crosstable guards untestable tangram p-values, excl all-NA cols, dupl
   df_allna <- data.frame(grp = factor(rep(c("A", "B"), 10)), age = 1:20, all_na = rep(NA_real_, 20))
   r_excl <- audit_get("crosstable")(df_allna, vars = c("age", "all_na"), group = "grp",
                                     sty = "gtsummary", excl = TRUE)
-  expect_match(as.character(r_excl$tablestyle3$content), "age", fixed = TRUE)
+  expect_true("age" %in% r_excl$gtsummaryTable$asDF$label)
+  expect_false("all_na" %in% r_excl$gtsummaryTable$asDF$label)
 
   # 3. Duplicate vars are deduplicated across finalfit, gtsummary, and SMD
   df_dup <- data.frame(grp = factor(rep(c("A", "B"), 10)), age = 1:20)
@@ -2542,8 +2565,7 @@ test_that("crosstable guards untestable tangram p-values, excl all-NA cols, dupl
   expect_equal(nrow(r_dup_ff$smdTable$asDF), 1L)
   r_dup_gt <- audit_get("crosstable")(df_dup, vars = c("age", "age"), group = "grp",
                                       sty = "gtsummary", p_adjust = "bonferroni")
-  tb <- r_dup_gt$tablestyle1$content
-  expect_true(nzchar(tb))
+  expect_equal(sum(r_dup_gt$gtsummaryTable$asDF$label == "age", na.rm = TRUE), 1L)
 
   # 4. finalfit categorical missingness goes to a table footnote, not first category row
   df_ff <- data.frame(grp = factor(c(rep("A", 15), rep("B", 15))),
@@ -2707,7 +2729,8 @@ test_that("chisqposttest validates seed cap, V=1 CI boundary, bracketed notes, c
   )
   r_br <- audit_get("chisqposttest")(data = df_br, rows = "Age [years]", cols = "Outcome [bin]",
                                      testSelection = "chisquare")
-  expect_match(r_br$contingencyTable$notes$variables$note, "Outcome", fixed = TRUE)
+  expect_identical(r_br$contingencyTable$columns[["1[observed]"]]$superTitle, "Outcome [bin]")
+  expect_identical(r_br$contingencyTable$columns$rowLevel$title, "Age [years]")
   expect_match(r_br$posthocTable$notes$sparse$note, "below 5", fixed = TRUE)
 
   # sig in chisqTable clearWith; phi_ci hidden when phiCI = FALSE
@@ -2940,17 +2963,24 @@ test_that("checkdata, crosstable and reportcat keep their tables on screen and e
   r <- audit_get("reportcatClass")$new(options = audit_get("reportcatOptions")$new(vars = "txt"), data = d[0, ])
   r$init(); expect_true(r$results$frequencies$visible)        # before the first run already
 
-  shown <- c(arsenal = "tablestyle1", finalfit = "finalfitTable", gtsummary = "tablestyle3", nejm = "tablestyle4",
-             lancet = "tablestyle4", hmisc = "tablestyle4")
+  shown <- c(arsenal = "arsenalTable", finalfit = "finalfitTable", gtsummary = "gtsummaryTable", nejm = "tangramTable",
+             lancet = "tangramTable", hmisc = "tangramTable")
+  styled <- paste0("tablestyle", 1:4)
   for (sty in names(shown)) {
     op <- list(vars = "x", sty = sty, showSMD = TRUE, showSummary = TRUE)
     of <- function(...) {
       a <- audit_get("crosstableClass")$new(data = d[0, ], options = do.call(audit_get("crosstableOptions")$new, c(op, list(...))))
       a$init(); a$results
     }
-    visible <- function(res) names(Filter(function(i) isTRUE(i$visible), res$items[c(unique(shown), "summary", "smdTable")]))
+    visible <- function(res) names(Filter(function(i) isTRUE(i$visible), res$items[c(unique(shown), styled, "summary", "smdTable")]))
     expect_identical(visible(of(group = "txt")), c(shown[[sty]], "summary", "smdTable"), label = sty)
     expect_length(visible(of(group = NULL)), 0)               # nothing to show before the group is chosen
+    heading <- c(nejm = "NEJM", lancet = "Lancet", hmisc = "Quartile summary")[sty]
+    if (!is.na(heading)) {                                    # three styles, one table: the title names the chosen one
+      res <- of(group = "txt")
+      expect_identical(res$tangramTable$title, sprintf("Cross Table - txt (%s)", heading))
+      expect_identical(res$tablestyle4$title, sprintf("Cross Table - txt (%s, styled)", heading))
+    }
   }
 })
 
@@ -2969,7 +2999,7 @@ test_that("crosstable lays out the Clinical summary rows before any row of data 
 
   empty <- make(d[0, ], c("grade", "age")); empty$init()
   expect_identical(column(empty, "label"), c("Total N (%)", "grade", "", "", "age"))
-  expect_identical(column(empty, "levels"), c("", "G1", "G2", "G3", ""))
+  expect_identical(column(empty, "levels"), c("", "G1", "G2", "G3", "Mean (SD)"))
   keys <- table_of(empty)$rowKeys
 
   a <- make(d, c("grade", "age")); a$init()
@@ -3003,7 +3033,8 @@ test_that("checkdata and reportcat draw no warning-coloured panel and say it in 
   }
   expect_match(r$outliers$notes$empty$note, "IQR = 0", fixed = TRUE)
 
-  report <- audit_get("reportcat")
+  report <- function(...) audit_get("reportcat")(..., showSummaries = TRUE, showInterpretation = TRUE,
+    showReportSentences = TRUE, showAssumptions = TRUE, showAbout = TRUE, styledTable = TRUE)
   d <- data.frame(k = rep("only", 60), k2 = rep("same", 60), id = sprintf("P%02d", rep(1:30, 2)), g = rep(c("a", "b"), 30))
   one <- report(data = d, vars = c("k", "id", "g"))
   expect_no_match(html(one), amber)
@@ -3017,14 +3048,14 @@ test_that("checkdata and reportcat draw no warning-coloured panel and say it in 
 
   # No summary table at all: the notice says so and promises no simplified one.
   cls <- audit_get("reportcatClass")
-  a <- cls$new(options = audit_get("reportcatOptions")$new(vars = "g"), data = d)
+  a <- cls$new(options = audit_get("reportcatOptions")$new(vars = "g", styledTable = TRUE), data = d)
   p <- a$.__enclos_env__$private
   for (m in c(".buildCategoricalSummaryTable", ".gtExtras_style_fallback_cat", ".create_simple_cat_summary_table")) {
     unlockBinding(m, p); assign(m, function(...) stop("no renderer"), envir = p)
   }
   a$init(); a$run()
   expect_no_match(html(a$results), amber)
-  expect_match(audit_native_notice_text(a), "The summary table could not be produced (no renderer). The other results are unaffected.", fixed = TRUE)
+  expect_match(audit_native_notice_text(a), "The styled summary table could not be produced (no renderer). The other results are unaffected.", fixed = TRUE)
 })
 
 # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): .run() reads as the list of its phases
@@ -3109,7 +3140,7 @@ test_that("tableone, dataquality and summarydata warn in notices and not in colo
   }
   if (audit_has("tableoneClass")) {
     d <- data.frame(age = c(rep(NA, 7), 41:61), code = factor(rep(c("a", "b"), 14)))
-    a <- run("tableone", d, vars = c("age", "code"), excl = TRUE, showSummary = TRUE)
+    a <- run("tableone", d, vars = c("age", "code"), excl = TRUE, showSummary = TRUE, showDataQuality = TRUE)
     notices <- audit_native_notice_text(a)
     for (said in c("Small final sample size (N = 21)", "Moderate missing data in original dataset", "Notable case loss")) {
       expect_match(notices, said, fixed = TRUE)
@@ -3118,8 +3149,10 @@ test_that("tableone, dataquality and summarydata warn in notices and not in colo
     expect_match(a$results$assumptions$content, "beyond the warnings at the top", fixed = TRUE)
     expect_match(a$results$summary$content, "Listwise deletion was applied", fixed = TRUE)
     expect_no_match(a$results$summary$content, alarm)
-    advice <- run("tableone", data.frame(score = rep(1:5, 8)), vars = "score")$results$assumptions$content
-    expect_match(advice, "only 5 distinct values", fixed = TRUE)
+    coded <- run("tableone", data.frame(score = rep(1:5, 8)), vars = "score", showDataQuality = TRUE)
+    expect_match(audit_native_notice_text(coded), "fewer than 10 distinct values: score", fixed = TRUE)
+    advice <- coded$results$assumptions$content
+    expect_match(advice, "Convert the variable to nominal or ordinal", fixed = TRUE)
     expect_no_match(advice, alarm)
   }
   if (audit_has("dataqualityClass")) {
@@ -3249,7 +3282,7 @@ test_that("a result that cannot be made stays in place with its reason, and come
   again(a, q)
   filled <- cells$rowCount
   expect_gt(filled, 0)
-  expect_length(cells$notes, 0L)
+  expect_null(cells$notes$norows)
   again(a, q, cols = "flat")
   expect_true(cells$visible)
   expect_equal(cells$rowCount, 0)
@@ -3258,7 +3291,7 @@ test_that("a result that cannot be made stays in place with its reason, and come
   again(a, q, cols = "yes")
   expect_true(cells$visible)
   expect_identical(cells$rowCount, filled)
-  expect_length(cells$notes, 0L)
+  expect_null(cells$notes$norows)
   expect_false(chi(cols = "yes", posthoc = "none")$results$pairwiseCells$visible)
 })
 
@@ -3341,13 +3374,16 @@ test_that("no method of the alluvial, tree, Venn and post-hoc analyses is longer
   }
 })
 
-# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the messages of this panel are notices now, so the
-#   panel shows only when it has text
-test_that("chisqposttest: the multiple testing panel is hidden while it has nothing to say", {
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the messages of this panel are notices now, and the
+#   panel explains the correction whenever its checkbox shows it
+test_that("chisqposttest: the multiple testing panel follows its checkbox and is never empty", {
   big <- as.data.frame(as.table(matrix(c(60, 20, 20, 20, 60, 20, 20, 20, 60), 3, dimnames = list(r = 1:3, c = 1:3))))
   flat <- transform(big, Freq = 30)
   run <- function(d, ...) audit_get("chisqposttest")(data = d, rows = "r", cols = "c", counts = "Freq", ...)$multipleTestingInfo
-  expect_false(run(flat)$visible)                              # overall test not significant
+  expect_false(run(flat)$visible)
+  quiet <- run(flat, showEducational = TRUE)                   # overall test not significant
+  expect_true(quiet$visible); expect_match(quiet$content, "adjusted for their number", fixed = TRUE)
+  expect_false(run(big, posthoc = "none", showEducational = TRUE)$visible)
   expect_false(run(big, posthoc = "none")$visible)
   expect_false(run(big, showEducational = FALSE)$visible)
   shown <- run(big, showEducational = TRUE)
@@ -3400,4 +3436,1072 @@ test_that("outlierdetection: a method that cannot run does not stop the others",
   d$V1 <- c(rep(0, 19), 1)
   expect_match(notices(run(d, method_category = "all")), "quartiles coincide in: V1. MCD was omitted", fixed = TRUE)
   expect_error(run(d, method_category = "multivariate", multivariate_methods = "mcd"), "quartiles coincide", fixed = TRUE)
+})
+
+# library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): rows that follow from the options and the factor
+#   levels are laid out in .init(). jamovi gives .init() the variables with their levels and no rows.
+audit_layout <- function(name, d, tables, ...) {
+  make <- function(data) audit_get(paste0(name, "Class"))$new(
+    options = audit_get(paste0(name, "Options"))$new(...), data = data)
+  keys <- function(a) lapply(stats::setNames(tables, tables), function(t) unlist(a$results[[t]]$rowKeys))
+  before <- make(d[0, , drop = FALSE])
+  before$init()
+  a <- make(d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  for (t in tables) {
+    testthat::expect_gt(length(keys(before)[[t]]), 0L, label = paste(name, t, "rows after .init()"))
+    testthat::expect_identical(keys(before)[[t]], keys(a)[[t]], info = paste(name, t))
+  }
+  a
+}
+# Every value cell of the row is "" (never NA) and one of its cells carries the footnote.
+audit_expect_blank <- function(table, key, labels, note) {
+  cells <- lapply(names(table$columns), function(col) table$getCell(rowKey = key, col))
+  names(cells) <- names(table$columns)
+  values <- lapply(cells[setdiff(names(cells), labels)], function(cell) cell$value)
+  testthat::expect_true(all(vapply(values, identical, NA, "")), info = paste(table$name, key))
+  testthat::expect_match(unlist(lapply(cells, function(cell) cell$footnotes)), note, fixed = TRUE, all = FALSE)
+}
+
+audit_rows_data <- function() {
+  set.seed(4)
+  n <- 120
+  d <- data.frame(age = round(stats::rnorm(n, 50, 12)), size = stats::rexp(n, .2),
+                  sex = factor(rep(c("F", "M"), n / 2)),
+                  arm = factor(sample(c("A", "B", "C"), n, TRUE), levels = c("A", "Nobody", "B", "C")))
+  d$grade <- factor(ifelse(d$arm == "A" & stats::runif(n) < .8, "high", ifelse(stats::runif(n) < .5, "low", "mid")))
+  d
+}
+
+test_that("summarydata lays out one row per variable, also for a variable without values", {
+  d <- audit_rows_data()
+  d$none <- NA_real_
+  tab <- audit_layout("summarydata", d, "statistics", vars = c("age", "none", "size"))$results$statistics
+  expect_identical(unlist(tab$rowKeys), c("age", "none", "size"))
+  expect_equal(tab$getCell(rowKey = "size", "mean")$value, mean(d$size))
+  audit_expect_blank(tab, "none", "variable", "Every value of this variable is missing.")
+})
+
+test_that("benford lays out its digits before the run", {
+  d <- data.frame(x = 2^(1:200))
+  tab <- audit_layout("benford", d, "digitDistribution", var = "x", digits = 1)$results$digitDistribution
+  expect_identical(unlist(tab$rowKeys), 1:9)
+  audit_layout("benford", d, "digitDistribution", var = "x", digits = 2)
+})
+
+test_that("reportcat lays out the categories of every factor", {
+  d <- audit_rows_data()
+  d$empty <- factor(rep(NA, nrow(d)), levels = c("u", "v"))
+  tab <- audit_layout("reportcat", d, "frequencies", vars = c("arm", "empty", "sex"))$results$frequencies
+  expect_length(tab$rowKeys, 4 + 2 + 2)
+  for (key in tab$rowKeys[5:6])
+    audit_expect_blank(tab, key, c("variable", "level"), "No category was recorded for this variable.")
+  expect_equal(sort(suppressWarnings(as.numeric(tab$asDF$rows))[1:4]), sort(as.numeric(table(d$arm))))
+})
+
+test_that("chisqposttest lays out its cells; pairwise rows appear only when the comparisons are run", {
+  d <- audit_rows_data()
+  a <- audit_layout("chisqposttest", d, c("contingencyTable", "residualCells"),
+                    rows = "arm", cols = "grade", posthoc = "bonferroni", showResiduals = TRUE,
+                    showDetailedTables = TRUE)
+  cells <- a$results$contingencyTable
+  expect_length(cells$rowKeys, 4 + 1)
+  for (j in 1:3) {                                           # the arm nobody is in
+    expect_identical(cells$getCell(rowKey = "2", paste0(j, "[observed]"))$value, 0L)
+    expect_identical(cells$getCell(rowKey = "2", paste0(j, "[expected]"))$value, "")
+    expect_identical(a$results$residualCells$getCell(rowKey = "2", paste0(j, "[residual]"))$value, "")
+  }
+  for (name in c("contingencyTable", "residualCells"))
+    expect_match(a$results[[name]]$notes$empty$note, "without observations.*: Nobody\\.", info = name)
+  tab <- a$results$posthocTable$asDF
+  expect_equal(nrow(tab), choose(3, 2) + choose(3, 2))       # no row for a comparison that was not made
+  expect_false(any(grepl("Nobody", tab$comparison)))
+  # User decision 2026-12-31: a test that is not significant leaves no blank pairwise rows, only the reason.
+  d$grade <- factor(rep(c("high", "low", "mid"), length.out = nrow(d)))
+  d$arm <- factor(rep(c("A", "B", "C"), each = 3, length.out = nrow(d)))
+  flat <- audit_layout("chisqposttest", d, "contingencyTable", rows = "arm", cols = "grade",
+                       posthoc = "bonferroni", showDetailedTables = TRUE)
+  for (name in c("posthocTable", "pairwiseCells")) {
+    expect_equal(flat$results[[name]]$rowCount, 0, info = name)
+    expect_match(flat$results[[name]]$notes$norows$note, "not significant", info = name)
+  }
+})
+
+test_that("categorize lays out its bins from the options", {
+  d <- audit_rows_data()
+  for (args in list(list(method = "quantile", nbins = 5), list(method = "equal", nbins = 3), list(method = "median")))
+    do.call(audit_layout, c(list("categorize", d, c("freqTable", "breakpointsTable"), var = "age"), args))
+  # tied values leave fewer categories than asked for: the rest are blank
+  d$tied <- c(rep(1, 100), 2:21)
+  a <- audit_layout("categorize", d, "freqTable", var = "tied", method = "quantile", nbins = 4)
+  tab <- a$results$freqTable
+  expect_length(tab$rowKeys, 4)
+  audit_expect_blank(tab, 4L, character(), "left fewer categories than expected")
+})
+
+test_that("agepyramid lays out its data summary", {
+  d <- audit_rows_data()
+  audit_layout("agepyramid", d, "dataInfo", age = "age", gender = "sex", female = "F", male = "M")
+  # exclusions are named when there are some
+  d$age[1:3] <- NA
+  a <- audit_get("agepyramidClass")$new(data = d, options = audit_get("agepyramidOptions")$new(
+    age = "age", gender = "sex", female = "F", male = "M"))
+  a$init(); suppressWarnings(a$run())
+  expect_gt(a$results$dataInfo$rowCount, 4L)
+})
+
+test_that("checkdata lays out the categories of a factor", {
+  d <- audit_rows_data()
+  tab <- audit_layout("checkdata", d, "duplicates", var = "arm", showDuplicates = TRUE)$results$duplicates
+  expect_length(tab$rowKeys, 4)
+  expect_equal(tab$getCell(rowNo = 4, "value")$value, "Nobody")
+  expect_equal(tab$getCell(rowNo = 4, "count")$value, 0)      # a true count, so 0 and not a blank cell
+})
+
+test_that("outlierdetection lays out the compared methods; one that is left out keeps its row", {
+  skip_if_not_installed("performance")
+  d <- audit_rows_data()
+  d$flat <- c(rep(0, 100), 1:20)
+  a <- audit_layout("outlierdetection", d, "method_comparison", vars = c("age", "flat"),
+                    method_category = "all", show_method_comparison = TRUE)
+  tab <- a$results$method_comparison
+  notes <- unlist(lapply(tab$rowKeys, function(k) tab$getCell(rowKey = k, names(tab$columns)[1])$footnotes))
+  expect_true("This method was left out of the run; a notice above the results says why." %in% notes)
+})
+
+test_that("tableone (frequency tables) lays out the categories; an unused one is listed with 0", {
+  skip_if_not_installed("janitor")
+  d <- audit_rows_data()
+  tab <- audit_layout("tableone", d, "frequencyTable", vars = c("sex", "arm"), sty = "t4")$results$frequencyTable
+  expect_equal(tab$rowCount, (2L + 1L) + (4L + 1L))
+  key <- tab$rowKeys[[5]]
+  expect_identical(tab$getCell(rowKey = key, "level")$value, "Nobody")
+  expect_equal(tab$getCell(rowKey = key, "n")$value, 0)
+  expect_equal(tab$getCell(rowKey = key, "percent")$value, 0)
+  expect_equal(tab$getCell(rowKey = tab$rowKeys[[6]], "n")$value, sum(d$arm == "B"))
+})
+
+# User decision 2026-12-31: the styled HTML tables are what these two analyses are for. A native Table is added
+#   beside a styled one and never replaces it, so both must be there and hold the same values.
+audit_styled_cells <- function(item) {
+  html <- paste(item$content, collapse = "")
+  testthat::expect_match(html, "<table", fixed = TRUE, info = item$name)
+  cells <- regmatches(html, gregexpr("(?s)<t[dh][^>]*>.*?</t[dh]>", html, perl = TRUE))[[1]]
+  trimws(gsub("&gt;", ">", gsub("&lt;", "<", gsub("<[^>]+>", "", cells), fixed = TRUE), fixed = TRUE))
+}
+
+test_that("Cross Tables shows the styled finalfit table and the native table with the same values", {
+  skip_if_not_installed("finalfit")
+  d <- audit_rows_data()
+  d$age[1:5] <- NA
+  levels(d$sex) <- c("<F>", "M")
+  a <- audit_get("crosstableClass")$new(options = audit_get("crosstableOptions")$new(
+    vars = c("sex", "age"), group = "grade", sty = "finalfit", styledTable = TRUE), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  native <- a$results$finalfitTable
+  expect_true(native$visible && a$results$tablestyle2$visible)
+  cells <- audit_styled_cells(a$results$tablestyle2)
+  for (col in c("g1", "g2", "g3", "total"))
+    expect_true(all(native$asDF[[col]] %in% cells), info = col)
+  expect_true(all(c("<F>", "p", "Total") %in% cells))          # the label is escaped, not dropped
+  p <- stats::na.omit(suppressWarnings(as.numeric(native$asDF$p)))
+  expect_length(p, 2)
+  expect_true(all(ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p)) %in% cells))
+  # Another style shows neither.
+  a <- audit_get("crosstableClass")$new(options = audit_get("crosstableOptions")$new(
+    vars = "sex", group = "grade", sty = "arsenal"), data = d)
+  a$init()
+  expect_false(a$results$tablestyle2$visible || a$results$finalfitTable$visible)
+})
+
+test_that("Table One shows the styled janitor tables and the native table with the same values", {
+  skip_if_not_installed("janitor")
+  d <- audit_rows_data()
+  d$sex[1:6] <- NA
+  a <- audit_get("tableoneClass")$new(options = audit_get("tableoneOptions")$new(
+    vars = c("sex", "arm"), sty = "t4", styledTable = TRUE), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  native <- a$results$frequencyTable
+  expect_true(native$visible && a$results$tablestyle4$visible)
+  cells <- audit_styled_cells(a$results$tablestyle4)
+  expect_length(cells, 4 * (1 + 4) + 3 * (1 + 5))               # Valid Percent only where values are missing
+  df <- native$asDF
+  expect_true(all(c(df$level, as.character(df$n), sprintf("%.1f%%", 100 * df$percent)) %in% cells))
+  expect_match(a$results$tablestyle4$content, "Frequency Table for 'arm'", fixed = TRUE)
+})
+
+# Cross Tables and Table One: every style fills a native table. The styled HTML or printed version is added by
+# `styledTable` and must hold the same values, cell by cell.
+
+# The rows of a styled HTML table as text, one character vector per row.
+audit_styled_rows <- function(item) {
+  html <- gsub("(?s)<style.*?</style>|<(sup|sub)[^>]*>.*?</\\1>", "", as.character(item$content), perl = TRUE)
+  rows <- regmatches(html, gregexpr("(?s)<tr.*?</tr>", html, perl = TRUE))[[1]]
+  lapply(rows, function(row) {
+    cells <- regmatches(row, gregexpr("(?s)<t[dh][^>]*>.*?</t[dh]>", row, perl = TRUE))[[1]]
+    cells <- gsub("\\s+", " ", gsub("&nbsp;|\u00a0", " ", gsub("<[^>]+>", " ", cells)))
+    trimws(gsub("&amp;", "&", gsub("&gt;", ">", gsub("&lt;", "<", cells))))
+  })
+}
+
+# A native cell equals the styled one, except where the engine prints NA: a group without recorded values
+# is blank, and a single value has no "(NA)" beside it.
+audit_same_cell <- function(native, styled) {
+  native <- gsub("< (?=[A-Za-z])", "<", native, perl = TRUE)
+  native == styled | native == sub(" \\((NA|NaN)\\)", "", styled) |
+    (native == "" & grepl("^$|^NA|^NaN|^0(/0)? \\(NA|^0(/0)? \\(NaN", styled))
+}
+
+# jamovi writes a missing number (NA or NaN) into a cell as "NaN".
+audit_expect_no_nan <- function(table) {
+  values <- unlist(lapply(table$columns, function(col) lapply(col$cells, function(cell) cell$value)), recursive = FALSE)
+  testthat::expect_false(any(vapply(values, function(v) length(v) == 1L && is.na(v), NA)), info = table$name)
+}
+
+audit_same_p <- function(native, styled) {
+  if (is.na(native)) return(!grepl("[0-9]", styled))
+  styled <- gsub(" |=", "", styled)
+  shown <- as.numeric(gsub("[<>]", "", styled))
+  digits <- nchar(sub("^[^.]*\\.?", "", styled))
+  if (startsWith(styled, "<")) native < shown
+  else if (startsWith(styled, ">")) native > shown
+  else abs(native - shown) <= 0.5 * 10^-digits + 1e-9
+}
+
+audit_edge_data <- function() {
+  set.seed(3)
+  d <- data.frame(
+    g = factor(rep(c("A", "\u0130zmir", "<z"), each = 14), levels = c("A", "\u0130zmir", "<z", "none")),
+    x = c(stats::rnorm(28), 1.2, rep(NA, 13)),                                  # one value in the last group
+    q = factor(sample(c("<5", "YANLI\u015e", NA), 42, TRUE), levels = c("<5", "YANLI\u015e", "empty")),
+    yn = factor(sample(c("no", "yes"), 42, TRUE)),
+    n5 = sample(1:3, 42, TRUE),
+    one = factor(rep("k", 42)),
+    late = c(stats::rnorm(28), rep(NA, 14)))                                    # no value in the last group
+  names(d)[3:4] <- c("\u015eiddet (%) [q]", "A+B {x}")
+  d
+}
+
+audit_histopathology <- function() {
+  env <- new.env()
+  utils::data("histopathology", package = audit_pkg, envir = env)
+  as.data.frame(env$histopathology)
+}
+
+audit_crosstable <- function(d, ...) {
+  a <- audit_get("crosstableClass")$new(options = audit_get("crosstableOptions")$new(...), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  a
+}
+
+audit_native_items <- c(arsenal = "arsenalTable", finalfit = "finalfitTable", gtsummary = "gtsummaryTable",
+                        nejm = "tangramTable", lancet = "tangramTable", hmisc = "tangramTable")
+audit_styled_items <- c(arsenal = "tablestyle1", finalfit = "tablestyle2", gtsummary = "tablestyle3",
+                        nejm = "tablestyle4", lancet = "tablestyle4", hmisc = "tablestyle4")
+
+# Compares every cell of a native Cross Tables table with the styled version; returns the number of rows.
+audit_compare_crosstable <- function(d, sty, vars, group, ...) {
+  a <- audit_crosstable(d, vars = vars, group = group, sty = sty, styledTable = TRUE, ...)
+  table <- a$results[[audit_native_items[[sty]]]]
+  styled <- audit_styled_rows(a$results[[audit_styled_items[[sty]]]])
+  info <- function(i) paste(sty, vars[i], ...)
+  df <- table$asDF
+  for (nm in names(df)) if (is.character(df[[nm]])) df[[nm]][is.na(df[[nm]])] <- ""
+  shown <- names(Filter(function(col) isTRUE(col$visible), table$columns))
+  groups <- grep("^g[0-9]+$", shown, value = TRUE)
+  testthat::expect_identical(gsub("< ", "<", vapply(groups, function(g) table$getColumn(g)$title, ""), fixed = TRUE),
+                             stats::setNames(levels(droplevels(d[[group]])), groups), info = sty)
+  # the group sizes
+  testthat::expect_match(paste(df[1, groups], collapse = " "), paste(table(droplevels(d[[group]])), collapse = ".*"))
+  at <- cumsum(df$label != "")
+  if (sty == "finalfit") vars <- vars[vapply(d[vars], function(x) length(unique(stats::na.omit(x))) > 1L, NA)]
+  testthat::expect_identical(gsub("< ", "<", df$label[df$label != ""][-1L]), vars, info = sty)
+  label <- vapply(styled, function(r) if (length(r)) r[1] else "", "")
+  start <- vapply(vars, function(v) which(label == v | startsWith(label, paste0(v, " : ")))[1L], 1L)
+  testthat::expect_false(anyNA(start), info = sty)
+  compared <- 0L
+  for (k in seq_along(vars)) {
+    end <- if (k < length(vars)) start[k + 1L] - 1L else length(styled)
+    block <- styled[start[k]:end]
+    if (sty == "finalfit") for (i in seq_along(block)[-1L]) if (length(block[[i]]) == length(block[[1]])) block[[i]][1L] <- ""
+    names_in <- vapply(block, function(r) if (sty == "finalfit") r[2L] else r[1L], "")
+    rows <- which(at == k + 1L)
+    for (i in rows) {
+      level <- gsub("< (?=[A-Za-z])", "<", df$levels[i], perl = TRUE)
+      hit <- which(names_in == level)[1L]
+      # the statistic, or the single level, stands on the heading row
+      if (is.na(hit)) hit <- 1L
+      r <- block[[hit]]
+      cells <- switch(sty, arsenal = r[seq_along(groups) + 1L], finalfit = r[seq_along(groups) + 2L],
+                      gtsummary = r[seq_along(groups) + 3L],
+                      gsub(" */ *", "/", r[seq_along(groups) + 2L]))
+      native <- unlist(df[i, groups], use.names = FALSE)
+      if (audit_native_items[[sty]] == "tangramTable")                          # a fraction and quartiles in one cell
+        native <- if (grepl("/ median /", df$levels[i], fixed = TRUE)) gsub(" / ", " ", native, fixed = TRUE)
+                  else sub("\\((.*)\\)", "\\1", native)
+      testthat::expect_true(all(audit_same_cell(native, cells)),
+                            info = paste(info(k), level, paste(native, collapse = "|"), paste(cells, collapse = "|")))
+      if ("total" %in% shown) {
+        total <- switch(sty, gtsummary = r[3L], r[length(groups) + if (sty == "finalfit") 3L else 2L])
+        testthat::expect_true(audit_same_cell(df$total[i], total), info = paste(info(k), level, df$total[i], total))
+      }
+      if (i == rows[1L]) {
+        head <- block[[1L]]
+        p <- switch(sty, arsenal = , finalfit = head[length(head)], gtsummary = head[length(groups) + 4L],
+                    sub(".*P ?= ?([0-9.]+).*", "\\1", head[length(head)]))
+        testthat::expect_true(audit_same_p(df$p[i], p), info = paste(info(k), df$p[i], p))
+        if ("q" %in% shown) testthat::expect_true(audit_same_p(df$q[i], head[length(groups) + 5L]), info = info(k))
+        if ("n" %in% shown) testthat::expect_equal(df$n[i], sum(!is.na(d[[vars[k]]]) & !is.na(d[[group]])), info = info(k))
+        if (audit_native_items[[sty]] == "tangramTable" && !is.na(df$statistic[i]))
+          testthat::expect_match(head[length(head)], sprintf("%.2f", df$statistic[i]), fixed = TRUE, info = info(k))
+      }
+      compared <- compared + 1L
+    }
+  }
+  audit_expect_no_nan(table)
+  testthat::expect_false(any(grepl("\\bNA\\b|NaN", unlist(df[-1L, c(groups, intersect("total", shown))]))), info = sty)
+  compared
+}
+
+test_that("each Cross Tables style shows in its table what its styled version shows", {
+  skip_if_not(audit_has("crosstableClass"))
+  for (pkg in c("arsenal", "finalfit", "gtsummary", "tangram")) skip_if_not_installed(pkg)
+  h <- audit_histopathology()
+  h$Group <- factor(h$Group)
+  edge <- audit_edge_data()
+  for (sty in names(audit_native_items)) {
+    n <- audit_compare_crosstable(h, sty, c("Age", "Sex", "Grade_Level", "LVI", "OverallTime", "Death"), "Group")
+    expect_gt(n, 7)
+    n <- audit_compare_crosstable(edge, sty, setdiff(names(edge), "g"), "g")
+    expect_gt(n, 7)
+  }
+  for (sty in c("arsenal", "finalfit", "gtsummary"))
+    audit_compare_crosstable(edge, sty, setdiff(names(edge), "g"), "g", cont = "median", pcat = "fisher")
+  for (adjust in c("BH", "BY", "holm", "bonferroni"))
+    audit_compare_crosstable(h, "gtsummary", c("Age", "Sex", "Grade_Level"), "Group", p_adjust = adjust)
+})
+
+test_that("the Cross Tables tables agree with base R", {
+  skip_if_not(audit_has("crosstableClass"))
+  h <- audit_histopathology()
+  h$Group <- factor(h$Group)
+  p <- function(sty, ...) stats::na.omit(audit_crosstable(h, vars = c("Age", "LVI"), group = "Group", sty = sty, ...)$
+                                           results[[audit_native_items[[sty]]]]$asDF$p)
+  chi <- suppressWarnings(stats::chisq.test(h$LVI, h$Group, correct = FALSE)$p.value)
+  aov_p <- stats::anova(stats::lm(Age ~ Group, h))$`Pr(>F)`[1]
+  rank_p <- stats::anova(stats::lm(rank(Age) ~ Group, h[!is.na(h$Age) & !is.na(h$Group), ]))$`Pr(>F)`[1]
+  wilcoxon <- suppressWarnings(stats::wilcox.test(Age ~ Group, h)$p.value)
+  expect_equal(as.numeric(p("arsenal")), c(aov_p, chi))
+  yates <- suppressWarnings(stats::chisq.test(h$LVI, h$Group)$p.value)          # that style applies the correction
+  expect_equal(as.numeric(p("finalfit")), c(aov_p, yates))
+  expect_equal(as.numeric(p("gtsummary")), c(wilcoxon, chi))
+  expect_equal(as.numeric(p("nejm")), c(rank_p, chi))
+  q <- audit_crosstable(h, vars = c("Age", "LVI"), group = "Group", p_adjust = "BH")$results$gtsummaryTable$asDF$q
+  expect_equal(as.numeric(stats::na.omit(q)), stats::p.adjust(c(wilcoxon, chi), "BH"))
+})
+
+test_that("a Cross Tables cell without a value is blank and says why; a test is named beside its p", {
+  skip_if_not(audit_has("crosstableClass"))
+  d <- audit_edge_data()
+  for (sty in c("arsenal", "finalfit", "gtsummary", "nejm")) {
+    table <- audit_crosstable(d, vars = c("x", "one", "late"), group = "g", sty = sty)$results[[audit_native_items[[sty]]]]
+    at <- match(c("x", "one", "late"), table$asDF$label)
+    cell <- function(row, col) table$getCell(rowNo = row, col = col)
+    expect_identical(cell(at[3], "g3")$value, "", info = sty)
+    expect_match(cell(at[3], "g3")$footnotes, "no recorded value in this group", info = sty)
+    if (sty == "finalfit") {
+      expect_true(is.na(at[2]))                                 # that style leaves out a variable with one category
+    } else {
+      expect_identical(cell(at[2], "p")$value, "", info = sty)
+      expect_match(cell(at[2], "p")$footnotes, "could not be computed", info = sty)
+    }
+    if (sty != "nejm") expect_match(cell(at[1], "g3")$footnotes, "standard deviation cannot be computed", info = sty)
+    expect_length(cell(at[1], "p")$footnotes, 1L)
+  }
+})
+
+test_that("Cross Tables lays out its rows before the run and keeps them on a second one", {
+  skip_if_not(audit_has("crosstableClass"))
+  set.seed(8)
+  d <- data.frame(arm = factor(rep(c("A", "B"), 30)), age = round(stats::rnorm(60, 60, 9)),
+                  grade = factor(sample(c("G1", "G2"), 60, TRUE), levels = c("G1", "G2", "G3")))
+  for (sty in names(audit_native_items)) for (cont in c("mean", "median")) {
+    item <- audit_native_items[[sty]]
+    a <- audit_layout("crosstable", d, item, vars = c("age", "grade"), group = "arm", sty = sty, cont = cont)
+    state <- function() lapply(a$results[[item]]$columns, function(col)
+      lapply(col$cells, function(cell) list(cell$value, cell$footnotes)))
+    first <- state()
+    suppressWarnings(suppressMessages(a$.__enclos_env__$private$.run()))
+    expect_identical(state(), first, info = sty)
+  }
+})
+
+test_that("the styled version of a table is made only when it is asked for", {
+  d <- audit_edge_data()
+  makers <- list(crosstable = c(arsenal = ".styledArsenal", finalfit = ".styledFinalfit",
+                                gtsummary = ".styledGtsummary", nejm = ".styledTangram"),
+                 tableone = c(t1 = ".printedStandard", t2 = ".styledPublication",
+                              t3 = ".styledComprehensive", t4 = ".styledFrequency"))
+  for (name in names(makers)) {
+    skip_if_not(audit_has(paste0(name, "Class")))
+    expect_false(audit_get(paste0(name, "Options"))$new()$styledTable)
+    for (sty in names(makers[[name]])) {
+      run <- function(on) {
+        args <- list(vars = c("x", "one"), sty = sty, styledTable = on)
+        if (name == "crosstable") args$group <- "g"
+        a <- audit_get(paste0(name, "Class"))$new(
+          options = do.call(audit_get(paste0(name, "Options"))$new, args), data = d)
+        p <- a$.__enclos_env__$private
+        maker <- makers[[name]][[sty]]
+        original <- p[[maker]]
+        made <- 0L
+        unlockBinding(maker, p)
+        assign(maker, function(...) { made <<- made + 1L; original(...) }, envir = p)
+        suppressWarnings(suppressMessages({ a$init(); a$run() }))
+        styled <- a$results$items[paste0("tablestyle", 1:4)]
+        list(made = made, visible = sum(vapply(styled, function(i) isTRUE(i$visible), NA)),
+             text = paste(gsub("<[^>]*>|\\s", "", vapply(styled, function(i) as.character(i$content), "")), collapse = ""),
+             tables = lapply(Filter(function(i) inherits(i, "Table") && i$rowCount > 0, a$results$items), function(i)
+               list(i$asDF, i$notes)))
+      }
+      off <- run(FALSE)
+      expect_identical(off[c("made", "visible", "text")], list(made = 0L, visible = 0L, text = ""), info = paste(name, sty))
+      on <- run(TRUE)
+      expect_gt(on$made, 0L)
+      expect_gt(length(off$tables), 0L)
+      expect_identical(on$tables, off$tables, info = paste(name, sty))        # the jamovi table does not depend on the box
+      expect_identical(on$visible, 1L, info = paste(name, sty))
+      expect_true(nzchar(on$text), info = paste(name, sty))
+    }
+  }
+})
+
+# The native Table One rows as text, and what the styled version prints for the same rows.
+audit_compare_tableone <- function(d, sty, vars, ...) {
+  item <- c(t1 = "standardTable", t2 = "publicationTable", t3 = "comprehensiveTable")[[sty]]
+  a <- audit_get("tableoneClass")$new(options = audit_get("tableoneOptions")$new(
+    vars = vars, sty = sty, styledTable = TRUE, ...), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  table <- a$results[[item]]
+  df <- table$asDF
+  plain <- function(x) gsub("< (?=[A-Za-z])", "<", ifelse(is.na(x), "", x), perl = TRUE)
+  expect_identical(plain(df$overall[1]), as.character(nrow(d)), info = sty)
+  df <- df[-1, ]
+  expect_identical(plain(unique(df$variable)), vars, info = sty)
+  # the missing values come from the data, once per variable, on its first row
+  first <- !duplicated(df$variable)
+  missing <- vapply(vars, function(v) sum(is.na(d[[v]])), 1L, USE.NAMES = FALSE)
+  expect_equal(df$missing[first], missing, info = sty)
+  expect_equal(df$missingPercent[first], missing / nrow(d), info = sty)
+  expect_true(all(is.na(df$missing[!first])), info = sty)
+  if (sty == "t1") {
+    lines <- strsplit(a$results$tablestyle1$content, "\n", fixed = TRUE)[[1]]
+    lines <- lines[seq_len(which(!nzchar(trimws(lines)))[-1][1] - 1L)]
+    values <- unlist(regmatches(lines, gregexpr("(?<![\\w.])-?[0-9.]+ [(\\[][^])]*[])]", lines, perl = TRUE)))
+    printed <- as.numeric(sub(".*\\s([0-9.]+)\\s*$", "\\1", grep("\\s[0-9]+\\.[0-9]\\s*$", lines, value = TRUE)))
+    expect_equal(printed, round(100 * missing / nrow(d) + 1e-9, 1), info = sty)
+    values <- chartr("[]", "()", values)
+  } else {
+    rows <- Filter(function(r) length(r) == 2L && nzchar(r[2]), audit_styled_rows(a$results[[paste0("tablestyle", substring(sty, 2))]]))
+    rows <- rows[!grepl("^Characteristic|N ?= ?[0-9]", vapply(rows, paste, "", collapse = " "))]
+    label <- vapply(rows, `[`, "", 1L)
+    is_missing <- label %in% c("Unknown", "N-Miss")
+    expect_equal(as.integer(vapply(rows[is_missing], `[`, "", 2L)), missing[missing > 0], info = sty)
+    rows <- rows[!is_missing]
+    values <- vapply(rows, `[`, "", 2L)
+    level <- plain(df$level)
+    single <- level == "Median (Q1, Q3)"
+    named <- ifelse(single, plain(df$variable), level)
+    label <- label[!is_missing]
+    # a yes/no variable is "name = level" in the styled version
+    expect_true(all(label == named | label == paste(plain(df$variable), "=", level)), info = sty)
+  }
+  expect_length(values, nrow(df))
+  expect_true(all(audit_same_cell(plain(df$overall), values)), info = paste(sty, paste(values, collapse = "|")))
+  audit_expect_no_nan(table)
+  invisible(a)
+}
+
+test_that("each Table One style shows in its table what its styled version shows", {
+  skip_if_not(audit_has("tableoneClass"))
+  h <- audit_histopathology()
+  edge <- audit_edge_data()
+  edge$single <- c(5, rep(NA, 41))
+  edge$tiny <- stats::rexp(42, 2000)
+  vars <- c("Age", "Sex", "Grade_Level", "LVI", "OverallTime", "Death")
+  for (sty in c("t1", "t2", "t3")) {
+    audit_compare_tableone(h, sty, vars)
+    a <- audit_compare_tableone(edge, sty, setdiff(names(edge), "g"))
+    if (sty != "t2") {
+      table <- a$results[[if (sty == "t1") "standardTable" else "comprehensiveTable"]]
+      row <- match("single", table$asDF$variable)
+      expect_identical(table$getCell(rowNo = row, "overall")$value, "5.00")
+      expect_match(table$getCell(rowNo = row, "overall")$footnotes, "standard deviation cannot be computed")
+    }
+  }
+  audit_compare_tableone(h, "t1", vars, nonnormal = TRUE)
+  audit_compare_tableone(edge, "t1", setdiff(names(edge), "g"), nonnormal = TRUE)
+  # against base R
+  df <- audit_get("tableone")(h, vars = c("Age", "LVI"), sty = "t1", nonnormal = TRUE)$standardTable$asDF
+  q <- stats::quantile(h$Age, c(.5, .25, .75), na.rm = TRUE)
+  expect_identical(df$overall[2], sprintf("%.2f (%.2f, %.2f)", q[1], q[2], q[3]))
+  expect_identical(df$overall[3], sprintf("%d (%.1f)", sum(h$LVI == "Present", na.rm = TRUE),
+                                          100 * mean(h$LVI == "Present", na.rm = TRUE)))
+})
+
+test_that("Table One names a blank category and never shows a category as markup", {
+  skip_if_not(audit_has("tableoneClass"))
+  d <- data.frame(g = factor(c("", "<b>x</b>", "y", "y")))
+  for (sty in c("t1", "t2", "t3", "t4")) {
+    r <- audit_get("tableone")(d, vars = "g", sty = sty)
+    table <- r[[c(t1 = "standardTable", t2 = "publicationTable", t3 = "comprehensiveTable", t4 = "frequencyTable")[[sty]]]]
+    expect_true("Recorded blank" %in% table$asDF$level, info = sty)
+    expect_false(any(grepl("<[A-Za-z/]", table$asDF$level)), info = sty)
+  }
+})
+
+test_that("Table One lays out its rows before the run and replaces them on a second one", {
+  skip_if_not(audit_has("tableoneClass"))
+  d <- audit_rows_data()
+  d$answer <- factor(rep(c("No", "Yes"), 60))
+  for (sty in c("t1", "t2", "t3"))
+    audit_layout("tableone", d, c(t1 = "standardTable", t2 = "publicationTable", t3 = "comprehensiveTable")[[sty]],
+                 vars = c("age", "sex", "arm", "answer"), sty = sty)
+  options <- audit_get("tableoneOptions")$new(vars = c("age", "sex"), sty = "t1", styledTable = TRUE)
+  a <- audit_get("tableoneClass")$new(options = options, data = d)
+  p <- a$.__enclos_env__$private
+  p$.init(); p$.run()
+  one <- a$results$standardTable$asDF
+  p$.init(); p$.run()
+  expect_identical(a$results$standardTable$asDF, one)
+  sty <- options$option("sty"); sty$value <- "t3"
+  p$.init(); p$.run()
+  expect_equal(a$results$standardTable$rowCount, 0)
+  expect_equal(a$results$comprehensiveTable$asDF, audit_get("tableone")(d, vars = c("age", "sex"), sty = "t3")$comprehensiveTable$asDF)
+  # a refused run leaves the table as it was
+  shown <- a$results$comprehensiveTable$asDF
+  p$.data <- d[0, ]
+  expect_error(p$.run(), "no rows")
+  expect_identical(a$results$comprehensiveTable$asDF, shown)
+})
+
+test_that("Styled table is the last option, off, under the table style, and no text names an R package", {
+  skip_if_not(audit_source_available, "module sources are not available")
+  packages <- "arsenal|gtsummary|tangram|finalfit|janitor|kableExtra|Hmisc|'?tableone'? (package|style)|\\(tableone\\)"
+  for (name in c("crosstable", "tableone")) {
+    a <- read_definition(name, "a")
+    last <- a$options[[length(a$options)]]
+    expect_identical(last[c("name", "title", "type", "default")],
+                     list(name = "styledTable", title = "Styled table", type = "Bool", default = FALSE))
+    u <- readLines(file.path(audit_root, "jamovi", paste0(name, ".u.yaml")), warn = FALSE)
+    controls <- sub(".*name: ", "", grep("^ +(- )?name: ", u, value = TRUE))
+    expect_identical(controls[match("sty", controls) + 1L], "styledTable")
+    texts <- unlist(lapply(a$options, function(o) c(o$title, vapply(o$options, function(x) x$title, ""),
+                                                    if (is.list(o$description)) o$description$jamovi else o$description)))
+    r <- read_definition(name, "r")
+    texts <- c(texts, unlist(lapply(r$items, function(i) i$title)))
+    code <- parse(file.path(audit_root, "R", paste0(name, ".b.R")), keep.source = TRUE)
+    tokens <- utils::getParseData(code)
+    dots <- tokens$id[tokens$token == "SYMBOL_FUNCTION_CALL" & tokens$text == "."]
+    calls <- tokens$parent[match(tokens$parent[match(dots, tokens$id)], tokens$id)]
+    texts <- c(texts, vapply(calls, function(id) utils::getParseText(tokens, id), ""))
+    expect_gt(length(texts), 50)
+    expect_identical(grep(packages, texts, value = TRUE), character(), info = name)
+  }
+})
+
+test_that("the data quality panel is made only when it is asked for, and its cautions are shown without it", {
+  skip_if_not(audit_has("tableoneClass"))
+  # a class whose panel counts how often it is built
+  built <- 0L
+  counting <- R6::R6Class("counting", inherit = audit_get("tableoneClass"), private = list(
+    .buildDataQualityHtml = function(...) {
+      built <<- built + 1L
+      super$.buildDataQualityHtml(...)
+    }))
+  run <- function(d, ...) {
+    a <- counting$new(options = audit_get("tableoneOptions")$new(vars = names(d), ...), data = d)
+    a$init()
+    utils::capture.output(suppressWarnings(suppressMessages(a$run())))
+    a
+  }
+  codes <- "Stored as numbers but with fewer than 10 distinct values: stage."
+  reading <- c(t1 = "The table treats them as measurements.", t2 = "This table style shows them as categories",
+               t3 = "The table treats them as measurements.")
+  d <- data.frame(age = 31:70, stage = rep(1:4, 10), trace = (1:40) * 1e-8)
+  for (sty in names(reading)) {
+    built <- 0L
+    off <- run(d, sty = sty)
+    expect_false(off$results$assumptions$visible, info = sty)
+    expect_true(off$results$assumptions$content %in% c("", "<div></div>"), info = sty)
+    expect_identical(built, 0L, info = sty)
+    said <- audit_native_notice_text(off)
+    expect_match(said, paste(codes, reading[[sty]]), fixed = TRUE, info = sty)
+    expect_match(said, "All values are below 0.000001 in size: trace.", fixed = TRUE, info = sty)
+
+    on <- run(d, sty = sty, showDataQuality = TRUE)
+    expect_true(on$results$assumptions$visible, info = sty)
+    expect_identical(built, 1L, info = sty)
+    expect_match(on$results$assumptions$content, "Convert the variable to nominal or ordinal", fixed = TRUE, info = sty)
+    expect_identical(audit_native_notice_text(on), said, info = sty)       # the box adds advice, no warning
+  }
+  # The caution is true of the table: the measurement styles give one row to `stage`, the other one per code.
+  expect_match(paste(run(d, sty = "t2")$results$publicationTable$asDF$level, collapse = "|"), "1|2|3|4", fixed = TRUE)
+  expect_false(any(run(d, sty = "t1")$results$standardTable$asDF$level %in% as.character(1:4)))
+
+  # Nothing to warn about: a factor, ten distinct values, a short series in a style that keeps numbers.
+  for (quiet in list(data.frame(stage = factor(rep(1:4, 10))), data.frame(stage = rep(1:10, 4)), data.frame(stage = rep(1:2, 5))))
+    expect_no_match(audit_native_notice_text(run(quiet, sty = "t1")), "Stored as numbers", fixed = TRUE)
+  # Frequency tables leave numbers out and say so under the table.
+  coded <- data.frame(stage = rep(1:4, 10), arm = factor(rep(c("a", "b"), 20)))
+  expect_no_match(audit_native_notice_text(run(coded, sty = "t4")), "Stored as numbers", fixed = TRUE)
+  # The all-clear belongs to the panel.
+  clear <- data.frame(age = 31:70)
+  expect_no_match(audit_native_notice_text(run(clear)), "Data Quality Check", fixed = TRUE)
+  expect_match(run(clear, showDataQuality = TRUE)$results$assumptions$content, "Data Quality Check", fixed = TRUE)
+})
+
+# chisqposttest: one column per category of the column variable, statistics stacked inside each row
+audit_chisq_object <- function(data, ..., rows = "r", cols = "c") {
+  a <- audit_get("chisqposttestClass")$new(
+    options = audit_get("chisqposttestOptions")$new(rows = rows, cols = cols, ...), data = data)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  a
+}
+audit_chisq_long <- function(m) {
+  k <- expand.grid(r = factor(rownames(m), rownames(m)), c = factor(colnames(m), colnames(m)))
+  k[rep(seq_len(nrow(k)), as.vector(m)), ]
+}
+# One statistic of a table without its total row and column, NA for a blank cell
+audit_chisq_cells <- function(table, statistic, keys = NULL) {
+  if (is.null(keys)) keys <- Filter(function(key) !grepl("total$", key), unlist(table$rowKeys))
+  cols <- grep(paste0("^[0-9]+\\[", statistic, "\\]$"), names(table$columns), value = TRUE)
+  out <- t(vapply(keys, function(key) vapply(cols, function(col) {
+    value <- table$getCell(rowKey = key, col = col)$value
+    if (identical(value, "")) NA_real_ else as.numeric(value)
+  }, 1), numeric(length(cols))))
+  unname(out)
+}
+
+test_that("chisqposttest puts the categories of the column variable across the top", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  m <- function(x, r, c) matrix(x, length(r), byrow = TRUE, dimnames = list(r, c))
+  tables <- list(
+    m(c(30, 18, 20, 32), c("A", "B"), c("p", "q")),
+    m(c(60, 20, 20, 20, 60, 20, 20, 20, 60), LETTERS[1:3], c("x", "y", "z")),
+    m(c(10, 20, 30, 40, 25, 40, 30, 20, 10, 25), c("Yes", "No"), paste0("G", 1:5)),
+    m(c(9, 1, 1, 1, 9, 1, 1, 1, 3), LETTERS[1:3], c("x", "y", "z")),
+    m(c(40, 5, 3, 5, 40, 3, 0, 4, 30), c("<pT2 (n)", "a:b [1]{n}", "Total"), c("\u0130\u015f`", "n", "NA")))
+  for (tab in tables) {
+    d <- audit_chisq_long(tab)
+    ref <- suppressWarnings(stats::chisq.test(tab, correct = FALSE))
+    counts <- as.data.frame(as.table(tab))
+    names(counts) <- c("r", "c", "n")
+    runs <- list(audit_chisq_object(d, exp = TRUE, showResiduals = TRUE),
+                 audit_chisq_object(counts, counts = "n", exp = TRUE, showResiduals = TRUE))
+    for (a in runs) {
+      cont <- a$results$contingencyTable
+      res <- a$results$residualCells
+      expect_equal(audit_chisq_cells(cont, "observed"), unname(tab))
+      expect_equal(audit_chisq_cells(cont, "expected"), unname(ref$expected))
+      expect_equal(audit_chisq_cells(res, "residual"), unname(ref$stdres))
+      expect_equal(audit_chisq_cells(cont, "observed", "total")[1, ], unname(colSums(tab)))
+      expect_equal(cont$asDF[["total[observed]"]], c(unname(rowSums(tab)), sum(tab)))
+      expect_true(is.integer(cont$getCell(rowKey = "1", "1[observed]")$value))
+      titles <- function(t, stat) vapply(t$columns[paste0(seq_len(ncol(tab)), "[", stat, "]")], function(x) x$title, "")
+      shown <- sub("^<", "< ", colnames(tab))
+      expect_identical(unname(titles(cont, "observed")), shown)
+      expect_identical(unname(titles(res, "residual")), shown)
+      expect_identical(cont$columns[["1[observed]"]]$superTitle, "c")
+      expect_identical(cont$columns$rowLevel$title, "r")
+      overall <- a$results$chisqTable$asDF
+      expect_equal(overall$value, unname(ref$statistic))
+      expect_equal(overall$cramersV, unname(sqrt(ref$statistic / (sum(tab) * (min(dim(tab)) - 1)))))
+      # the mark on a cell follows the limit that the note states
+      limit <- stats::qnorm(1 - 0.05 / 2 / if (length(tab) == 4) 1 else length(tab))
+      marked <- matrix(vapply(seq_along(tab), function(k) "*" %in% res$getCell(
+        rowNo = row(tab)[k], paste0(col(tab)[k], "[residual]"))$symbols, TRUE), nrow(tab))
+      expect_identical(marked, unname(abs(ref$stdres) > limit))
+      expect_match(res$notes$flagged$note, sprintf("%.3f", limit), fixed = TRUE)
+    }
+  }
+  # Without expected counts the statistic is not named.
+  plain <- audit_chisq_object(audit_chisq_long(tables[[1]]))$results$contingencyTable
+  expect_false(plain$columns[["1[expected]"]]$visible)
+  expect_false(plain$columns[["type[observed]"]]$visible)
+})
+
+test_that("chisqposttest has its level columns before the run and never translates a category", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  d <- audit_chisq_long(matrix(c(30, 5, 6, 28, 9, 11), 3, dimnames = list(c("A", "Total", "C"), c("Yes", "No"))))
+  options <- audit_with_pseudo(audit_get("chisqposttestOptions")$new(
+    rows = "r", cols = "c", showResiduals = TRUE, showDetailedTables = TRUE))
+  a <- audit_get("chisqposttestClass")$new(options = options, data = d[0, ])
+  a$init()
+  for (name in c("contingencyTable", "residualCells", "pairwiseCells")) {
+    columns <- a$results[[name]]$columns
+    level <- columns[grepl("^[0-9]", names(columns))]
+    expect_setequal(vapply(level, function(x) x$title, ""), c("Yes", "No"))
+    expect_true(all(vapply(level, function(x) x$superTitle, "") == "c"), info = name)
+  }
+  expect_identical(unlist(a$results$contingencyTable$rowKeys), c("1", "2", "3", "total"))
+  # Another column variable on the same object replaces the columns.
+  d$k <- factor(rep(c("u", "v", "w"), length.out = nrow(d)))
+  b <- audit_chisq_object(d)
+  opt <- b$options$option("cols")
+  opt$value <- "k"
+  b$.__enclos_env__$private$.data <- d
+  suppressWarnings(b$run())
+  expect_equal(audit_chisq_cells(b$results$contingencyTable, "observed"),
+               unname(unclass(table(d$r, d$k))), ignore_attr = TRUE)
+  expect_identical(b$results$contingencyTable$columns[["3[observed]"]]$superTitle, "k")
+})
+
+test_that("chisqposttest pairwise table: every comparison equals its own sub-table", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  tab <- matrix(c(30, 0, 5, 25, 0, 9, 2, 20, 9), 3, byrow = TRUE, dimnames = list(LETTERS[1:3], c("x", "y", "z")))
+  a <- audit_chisq_object(audit_chisq_long(tab), showDetailedTables = TRUE)
+  table <- a$results$pairwiseCells
+  post <- a$results$posthocTable$asDF
+  pairs <- c(utils::combn(3, 2, simplify = FALSE), utils::combn(3, 2, simplify = FALSE))
+  expect_equal(nrow(post), 6L)
+  for (k in seq_along(pairs)) {
+    by_row <- k <= 3
+    p <- pairs[[k]]
+    sub <- if (by_row) tab[p, ] else tab[, p]
+    used <- if (by_row) 1:3 else p
+    keys <- paste(k, seq_len(nrow(sub)), sep = "/")
+    observed <- audit_chisq_cells(table, "observed", keys)
+    expect_equal(observed[, used], unname(sub))
+    expect_true(all(is.na(observed[, setdiff(1:3, used)])))      # not part of the comparison
+    tested <- sub[rowSums(sub) > 0, colSums(sub) > 0]
+    expected <- matrix(NA_real_, nrow(sub), ncol(sub))
+    ref <- suppressWarnings(stats::chisq.test(tested, correct = FALSE))
+    expected[rowSums(sub) > 0, colSums(sub) > 0] <- ref$expected
+    expect_equal(audit_chisq_cells(table, "expected", keys)[, used], expected)
+    expect_equal(audit_chisq_cells(table, "rowPercent", keys)[, used], unname(sub / rowSums(sub)))
+    total <- paste0(k, "/total")
+    expect_equal(audit_chisq_cells(table, "observed", total)[, used], unname(colSums(sub)))
+    expect_equal(audit_chisq_cells(table, "rowPercent", total)[, used], unname(colSums(sub) / sum(sub)))
+    expect_equal(table$getCell(rowKey = total, "total[observed]")$value, sum(sub))
+    p_ref <- if (any(ref$expected < 5)) stats::fisher.test(tested)$p.value else ref$p.value
+    expect_equal(post$p[k], p_ref)
+    expect_equal(post$effect_size[k], unname(sqrt(ref$statistic / sum(tested))))
+  }
+  expect_match(table$notes$blank$note, "left out of its test", fixed = TRUE)
+  expect_match(table$notes$comparison$note, "the others are blank", fixed = TRUE)
+  expect_identical(table$columns[["1[rowPercent]"]]$.__enclos_env__$private$.format, "pc")
+})
+
+test_that("chisqposttest limits wide tables with a note and counts nobody as 0", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  d <- expand.grid(r = factor(1:3), c = factor(1:40))
+  d$n <- 10L + (as.integer(d$r) == as.integer(d$c)) * 30L
+  a <- audit_chisq_object(d, counts = "n", exp = TRUE, showResiduals = TRUE, showDetailedTables = TRUE)
+  cont <- a$results$contingencyTable
+  expect_equal(dim(audit_chisq_cells(cont, "observed")), c(3L, 25L))
+  expect_equal(cont$getCell(rowKey = "1", "total[observed]")$value, 430L)       # all 40 columns
+  expect_equal(cont$getCell(rowKey = "1", "total[expected]")$value, 430)
+  for (name in c("contingencyTable", "residualCells"))
+    expect_match(a$results[[name]]$notes$displayLimit$note, "first 25 of 40 column categories", fixed = TRUE)
+
+  d <- audit_chisq_long(matrix(c(30, 5, 6, 28), 2, dimnames = list(c("A", "B"), c("x", "y"))))
+  d$c <- factor(d$c, c("x", "[none]", "y"))
+  a <- audit_chisq_object(d, exp = TRUE, showResiduals = TRUE)
+  expect_equal(audit_chisq_cells(a$results$contingencyTable, "observed")[, 2], c(0, 0))
+  expect_true(all(is.na(audit_chisq_cells(a$results$contingencyTable, "expected")[, 2])))
+  expect_match(a$results$residualCells$notes$empty$note, "(none)", fixed = TRUE)
+  expect_equal(a$results$chisqTable$asDF$df, 1L)
+})
+
+test_that("chisqposttest: the two options without effect are hidden and still accepted", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  d <- audit_chisq_long(matrix(c(60, 20, 20, 20, 60, 20, 20, 20, 60), 3, dimnames = list(LETTERS[1:3], c("x", "y", "z"))))
+  run <- function(...) suppressWarnings(audit_get("chisqposttest")(data = d, rows = "r", cols = "c", ...))
+  base <- run()
+  old <- run(excl = FALSE, exportResults = TRUE)
+  expect_identical(old$chisqTable$asDF, base$chisqTable$asDF)
+  expect_identical(audit_native_notice_text(old), audit_native_notice_text(base))
+  skip_if_not(audit_source_available)
+  hidden <- Filter(function(o) isTRUE(o$hidden), read_definition("chisqposttest", "a")$options)
+  expect_setequal(vapply(hidden, `[[`, "", "name"), c("excl", "exportResults"))
+  controls <- vapply(collect_named_nodes(read_definition("chisqposttest", "u")$children), `[[`, "", "name")
+  expect_false(any(c("excl", "exportResults") %in% controls))
+  items <- vapply(read_definition("chisqposttest", "r")$items, `[[`, "", "name")
+  expect_false("exportTable" %in% items)
+})
+
+test_that("chisqposttest: the state of the results is never told in an Html panel", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  flat <- audit_chisq_long(matrix(30, 3, 3, dimnames = list(LETTERS[1:3], c("x", "y", "z"))))
+  two <- audit_chisq_long(matrix(c(30, 5, 6, 28), 2, dimnames = list(c("A", "B"), c("x", "y"))))
+  for (d in list(flat, two)) {
+    a <- audit_chisq_object(d, showDetailedTables = TRUE, showEducational = TRUE, showResiduals = TRUE)
+    r <- a$results
+    shown <- Filter(function(item) inherits(item, "Html") && item$visible && nzchar(trimws(item$content)), r$items)
+    expect_setequal(names(shown), c("educationalOverview", "residualsGuidance", "residualsAnalysis",
+                                    "multipleTestingInfo", "detailedComparisons"))
+    text <- paste(vapply(shown, function(item) paste(item$content, collapse = " "), ""), collapse = " ")
+    expect_false(grepl("not statistically significant|not performed|no pairwise|not shown", text, ignore.case = TRUE))
+    for (item in shown) expect_false(identical(as.character(item$content), "<div></div>"), info = item$name)
+    expect_match(r$pairwiseCells$notes$norows$note, "No pairwise comparisons", fixed = TRUE)
+  }
+  # Without the checkboxes there is no panel at all.
+  plain <- audit_chisq_object(two)$results$items
+  expect_length(Filter(function(item) inherits(item, "Html") && item$visible, plain), 0L)
+})
+
+test_that("chisqposttest: no method is longer than 250 lines", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  lines <- vapply(audit_get("chisqposttestClass")$private_methods, function(f) {
+    source <- utils::getSrcref(f)
+    if (is.null(source)) length(deparse(f)) else length(as.character(source))
+  }, 1)
+  expect_identical(names(lines)[lines > 250], character(0))
+})
+
+# ---- Summary analyses, Benford and Alluvial: native results first, panels on request ----
+
+audit_visible <- function(res) {
+  shown <- Filter(function(i) isTRUE(i$visible) && !inherits(i, "Notice"), res$items)
+  unname(vapply(shown, function(i) i$name, ""))
+}
+
+audit_panel_data <- function() {
+  set.seed(5)
+  n <- 90
+  data.frame(
+    age = round(rnorm(n, 60, 12)), tiny = runif(n) / 1e5, const = 3, few = c(1.5, 2, rep(NA, n - 2)),
+    cost = round(10^runif(n, 0, 5), 1), w = rep(1:3, 30),
+    sex = factor(rep(c("F", "M", "F"), 30)), stage = factor(rep(c("I", "II", NA, NA, "I"), 18))
+  )
+}
+
+test_that("text and styled panels of the summary, Benford and alluvial analyses appear only on request", {
+  d <- audit_panel_data()
+  expect_identical(audit_visible(audit_get("summarydata")(data = d, vars = c("age", "cost"))),
+                   c("statistics", "distributionPlots"))
+  expect_identical(audit_visible(audit_get("reportcat")(data = d, vars = c("sex", "stage"))), "frequencies")
+  expect_identical(audit_visible(audit_get("benford")(data = d, var = "cost")),
+                   c("summary", "digitDistribution", "binMembership", "plot"))
+
+  s <- audit_get("summarydata")(data = d, vars = "age", distr = TRUE, distribution_plots = FALSE,
+                                summary_text = TRUE, styledTable = TRUE)
+  expect_identical(audit_visible(s), c("statistics", "distribution", "text", "text1"))
+  r <- audit_get("reportcat")(data = d, vars = c("sex", "stage"), showSummaries = TRUE, showInterpretation = TRUE,
+                              showReportSentences = TRUE, showAssumptions = TRUE, showAbout = TRUE, styledTable = TRUE)
+  expect_identical(audit_visible(r), c("frequencies", "text", "clinicalSummary", "reportSentences", "assumptions",
+                                       "text1", "aboutAnalysis"))
+  b <- audit_get("benford")(data = d, var = "cost", showReport = TRUE, showDetails = TRUE, showAbout = TRUE,
+                            showGuidelines = TRUE)
+  for (item in c("reportSentence", "text", "text2", "explanation", "todo"))
+    expect_true(nchar(b[[item]]$content) > 40, info = item)
+
+  # a data problem is a banner, whatever the boxes say
+  expect_match(audit_native_notice_text(audit_get("reportcat")(data = d, vars = "stage", styledTable = FALSE)),
+               "missing data", fixed = TRUE, all = FALSE)
+})
+
+test_that("the summary analyses lay out the options, and a setting without effect has no control", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  for (name in c("summarydata", "reportcat")) {
+    options <- vapply(read_definition(name, "a")$options, function(o) o$name, "")
+    expect_identical(options[length(options)], "styledTable")
+  }
+  for (case in list(c("summarydata", "decimal_places"), c("alluvial", "orient"))) {
+    option <- Filter(function(o) identical(o$name, case[2]), read_definition(case[1], "a")$options)[[1]]
+    expect_true(isTRUE(option$hidden))
+    controls <- vapply(collect_named_nodes(read_definition(case[1], "u")), function(n) n$name, "")
+    expect_false(case[2] %in% controls)
+  }
+  # the layout choice stands directly below the variable boxes
+  panel <- read_definition("alluvial", "u")$children
+  expect_identical(panel[[1]]$type, "VariableSupplier")
+  expect_identical(panel[[2]]$children[[1]]$name, "engine")
+  # results follow their options
+  for (name in c("summarydata", "reportcat", "benford", "alluvial")) {
+    file <- file.path(audit_root, "R", paste0(name, ".b.R"))
+    hidden <- grep("results\\$[A-Za-z0-9]+\\$setVisible|html\\$setVisible", readLines(file, encoding = "UTF-8"), value = TRUE)
+    expect_identical(hidden, character(0), info = name)
+    methods <- audit_get(paste0(name, "Class"))
+    lines <- vapply(c(methods$private_methods, methods$public_methods), function(f) length(deparse(f)), 1L)
+    expect_true(max(lines) <= 300, info = name)
+  }
+})
+
+test_that("the distribution diagnostics of the continuous summary are a native table", {
+  d <- audit_panel_data()
+  r <- audit_get("summarydata")(data = d, vars = c("age", "const", "few"), distr = TRUE)
+  tab <- r$distribution$asDF
+  z <- d$age - mean(d$age)
+  sw <- stats::shapiro.test(d$age)
+  expect_equal(as.numeric(tab$w[1]), unname(sw$statistic))
+  expect_equal(as.numeric(tab$p[1]), sw$p.value)
+  expect_equal(as.numeric(tab$skewness[1]), mean(z^3) / mean(z^2)^1.5)
+  expect_equal(as.numeric(tab$kurtosis[1]), mean(z^4) / mean(z^2)^2)
+  # what cannot be computed is an empty cell with a reason
+  for (row in 2:3) {
+    cell <- r$distribution$getCell(rowNo = row, "w")
+    expect_identical(cell$value, "")
+    expect_true(length(cell$footnotes) > 0)
+  }
+})
+
+test_that("the distribution plots keep bin counts only and take their size from the options", {
+  d <- audit_panel_data()
+  build <- function(vars) {
+    a <- audit_get("summarydataClass")$new(options = audit_get("summarydataOptions")$new(vars = vars), data = d)
+    a$init()
+    a
+  }
+  one <- build("age")
+  many <- build(c("age", "tiny", "cost", "w"))
+  expect_gt(many$results$distributionPlots$height, one$results$distributionPlots$height)
+  many$run()
+  state <- many$results$distributionPlots$state
+  expect_false(is.null(state))
+  expect_lt(max(rapply(state, length, how = "unlist")), nrow(d))
+  expect_false(any(rapply(state, function(x) is.numeric(x) && length(x) == nrow(d) && all(x == d$age), how = "unlist")))
+  # no state, no picture and no error
+  p <- one$.__enclos_env__$private
+  render <- p[[one$results$distributionPlots$.__enclos_env__$private$.renderFun]]
+  expect_false(isTRUE(render(one$results$distributionPlots, ggtheme = ggplot2::theme_bw(), theme = list())))
+})
+
+test_that("the summary sentences choose their precision from the data", {
+  d <- audit_panel_data()
+  run <- function(...) audit_get("summarydata")(data = d, vars = c("age", "tiny"), summary_text = TRUE, ...)
+  text <- run()$text$content
+  expect_identical(run(decimal_places = 5)$text$content, text)
+  expect_match(text, sprintf("%.1f", mean(d$age)), fixed = TRUE)
+  expect_no_match(text, "Mean 0\\.0+ ")
+})
+
+test_that("the Benford table carries every statistic of the text output", {
+  d <- audit_panel_data()
+  r <- audit_get("benford")(data = d, var = "cost", showDetails = TRUE)
+  tab <- r$summary$asDF
+  cells <- paste(c(tab$value, tab$interpretation), collapse = " | ")
+  l2 <- trimws(regmatches(r$text$content, regexpr("[0-9.]+ \\(p = [0-9.]+\\)\\s*$", r$text$content)))
+  expect_length(l2, 1L)
+  expect_match(cells, sub(" .*", "", l2), fixed = TRUE)
+  expect_match(cells, sub(".*p = ([0-9.]+)\\).*", "\\1", l2), fixed = TRUE)
+  expect_match(cells, "a range ratio of", fixed = TRUE)
+  expect_equal(as.integer(tab$value[1]), sum(d$cost > 0))
+})
+
+test_that("Flow direction decides in jamovi while orient = \"horr\" keeps its picture in R scripts", {
+  d <- audit_panel_data()
+  build <- function(from_jamovi, ...) {
+    a <- audit_get("alluvialClass")$new(
+      options = audit_get("alluvialOptions")$new(vars = c("sex", "stage"), orient = "horr", ...), data = d)
+    a$init()
+    # jmvcore clears this flag when jamovi hands over the data
+    if (from_jamovi) a$.__enclos_env__$private$.dataProvided <- FALSE
+    a$.__enclos_env__$private$.run()
+    a
+  }
+  jamovi <- build(TRUE)
+  script <- build(FALSE)
+  expect_identical(jamovi$.__enclos_env__$private$.legacyOrient(), "vert")
+  expect_identical(script$.__enclos_env__$private$.legacyOrient(), "horr")
+  expect_match(audit_native_notice_text(jamovi), "Set it to 'Top to Bottom'", fixed = TRUE)
+  expect_match(audit_native_notice_text(script), "flowDirection = \"top_bottom\"", fixed = TRUE)
+  # a chosen direction needs no word about the old setting
+  expect_no_match(audit_native_notice_text(build(TRUE, flowDirection = "bottom_top")), "Plot orientation")
+  # the syntax draws what jamovi draws
+  option <- jamovi$options$option("orient")
+  expect_identical(jamovi$.__enclos_env__$private$.sourcifyOption(option), "")
+  expect_match(script$.__enclos_env__$private$.sourcifyOption(option), "horr", fixed = TRUE)
+})
+
+test_that("no alluvial text names an R package, and the unweighted flow table has no weight cells", {
+  d <- audit_panel_data()
+  r <- audit_get("alluvial")(data = d, vars = c("sex", "stage"), engine = "easyalluvial", weight = "w",
+                             fillGgalluvial = "stage", showFlowTable = TRUE)
+  expect_false(isTRUE(r$flowTable$getColumn("w")$visible))
+  expect_identical(r$flowTable$getCell(rowNo = 1, "w")$value, "")
+  expect_no_match(audit_native_notice_text(r), "alluvial engine|GG Alluvial|Easy Alluvial")
+  w <- audit_get("alluvial")(data = d, vars = c("sex", "stage"), engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
+  expect_true(isTRUE(w$flowTable$getColumn("w")$visible))
+  expect_identical(w$flowTable$getColumn("n")$title, "Rows")
+  expect_equal(sum(w$flowTable$asDF$w), sum(d$w))
+
+  skip_if_not(audit_source_available, "package source tree not available")
+  shown <- character()
+  visit <- function(x) if (is.list(x)) for (k in seq_along(x)) {
+    if (isTRUE(names(x)[k] %in% c("title", "label", "jamovi")) && is.character(x[[k]])) shown <<- c(shown, x[[k]])
+    visit(x[[k]])
+  }
+  for (kind in c("a", "r", "u")) visit(read_definition("alluvial", kind))
+  walk <- function(e) if (is.call(e)) {
+    if (identical(e[[1]], as.name(".")) && is.character(e[[2]])) shown <<- c(shown, e[[2]])
+    for (x in as.list(e)) if (!missing(x)) walk(x)
+  }
+  for (f in audit_get("alluvialClass")$private_methods) walk(body(f))
+  expect_gt(length(shown), 100L)
+  expect_identical(grep("easyalluvial|ggalluvial|GG Alluvial|Easy Alluvial|[Pp]lot engine", shown, value = TRUE), character(0))
+})
+
+test_that("cautions that a panel used to carry are shown with default options", {
+  set.seed(1)
+  far <- audit_get("summarydata")(data = data.frame(creat = c(rnorm(500, 1, 0.15), 999)), vars = "creat")
+  expect_match(audit_native_notice_text(far), "sentinel codes such as 999", fixed = TRUE)
+
+  set.seed(2)
+  b <- audit_get("benford")(data = data.frame(x = 10^runif(500, 0, 4)), var = "x", digits = 2)
+  expect_match(b$summary$notes$reading$note, "not evidence the data are free of errors", fixed = TRUE)
+  expect_match(b$summary$notes$reading$note, "switch to 1-digit analysis", fixed = TRUE)
+
+  d <- data.frame(g = factor(c("A", "B", "B", NA)))
+  attr(d, "jmv-weights") <- c(1, 0, 0, 0)
+  r <- audit_get("reportcat")(data = d, vars = "g")
+  expect_match(r$frequencies$notes$unweighted$note, "in a selected variable: 1.", fixed = TRUE)
+  attr(d, "jmv-weights") <- c(1, 1, 1, 1)
+  expect_null(audit_get("reportcat")(data = d, vars = "g")$frequencies$notes$unweighted)
+})
+
+# vartree's pattern columns follow from the options; they used to be added while the analysis ran.
+test_that("vartree lays out the pattern columns before the run and gives the percentage as a proportion", {
+  skip_if(!exists("vartreeClass"))
+  skip_if_not_installed("vtree")
+  set.seed(1)
+  two <- function(a, b) factor(sample(c(a, b), 60, TRUE))
+  d <- data.frame(`Grade (I/II)` = two("I", "II"), n = two("x", "y"), pct = two("u", "v"), h = two("p", "q"),
+                  age = rnorm(60, 60, 9), check.names = FALSE)
+  make <- function(data) {
+    a <- vartreeClass$new(data = data, options = vartreeOptions$new(vars = c("Grade (I/II)", "n", "pct"), pattern = TRUE,
+      ptable = TRUE, pct = TRUE, percvar = "h", percvarLevel = "p", summaryvar = "age"))
+    a$init()
+    a
+  }
+  columns <- function(a) lapply(Filter(function(x) x$visible, a$results$text2$columns), function(x) c(x$name, x$title, x$type))
+  laid_out <- columns(make(d[0, ]))
+  expect_identical(unname(vapply(laid_out, `[`, "", 2)), c("N", "Percent", "Grade (I/II)", "n", "pct", "h=p", "age"))
+  a <- make(d)
+  suppressWarnings(suppressMessages(a$run()))
+  expect_identical(columns(a), laid_out)
+  shown <- a$results$text2$asDF
+  expect_equal(shown[[2]], shown[[1]] / 60)
+  expect_identical(a$results$text2$getColumn("pct")$format, "pc")
+})
+
+# "No outliers", "too few values" and "not numeric" were coloured HTML panels next to the empty table.
+test_that("checkdata reports the state of the outlier screening in table notes and notices", {
+  skip_if(!exists("checkdataClass"))
+  d <- data.frame(x = 1:40, few = c(1:3, rep(NA, 37)), g = factor(rep(c("a", "b"), 20)))
+  run <- function(var) {
+    a <- checkdataClass$new(options = checkdataOptions$new(var = var, showOutliers = TRUE), data = d)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a$results
+  }
+  notices <- function(r) unlist(lapply(r$items, function(x) if (inherits(x, "Notice") && x$visible) x$content))
+  expect_match(run("x")$outliers$notes$empty$note, "^No value was flagged")
+  expect_match(run("few")$outliers$notes$empty$note, "n=3. No outlier screening was performed", fixed = TRUE)
+  expect_true(any(grepl("numeric variables only", notices(run("g")))))
+  for (var in names(d)) {
+    r <- run(var)
+    expect_false(r$noOutliers$visible, info = var)
+    expect_false(grepl("<div style|background-color", r$noOutliers$content), info = var)
+  }
 })

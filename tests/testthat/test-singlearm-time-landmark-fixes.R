@@ -130,7 +130,8 @@ test_that("requested time points beyond the longest follow-up are omitted, not e
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", cutp = "2, 24, 120")
 
-    expect_equal(res$survTable$rowCount, 1)
+    # The requested rows stay; those beyond the follow-up are blank.
+    expect_equal(vapply(1:3, function(i) nzchar(res$survTable$getCell(rowNo = i, "surv")$value), NA), c(TRUE, FALSE, FALSE))
     expect_equal(res$survTable$getCell(rowNo = 1, "time")$value, 2)
     expect_match(strip_html(res$warnings$content),
                  "beyond the longest follow-up")
@@ -158,7 +159,7 @@ test_that("cutpoints are used as entered under a non-month unit, with a note", {
 
     # 12/36/60 years all lie past the 5-year follow-up, whose longest
     # observation is censored, so nothing can be estimated there.
-    expect_equal(res$survTable$rowCount, 0)
+    expect_length(shown_values(res$survTable, "time"), 0)
     expect_match(strip_html(res$warnings$content), "beyond the longest follow-up")
 })
 
@@ -214,7 +215,7 @@ test_that("numeric day-count columns are refused, not read as seconds or as days
                          outcome = "status", outcomeLevel = "Dead")
 
     expect_match(refusal_message(res), "cannot be read as dates", fixed = TRUE)
-    expect_equal(res$medianTable$rowCount, 0)
+    expect_length(shown_values(res$medianTable), 0)
 })
 
 

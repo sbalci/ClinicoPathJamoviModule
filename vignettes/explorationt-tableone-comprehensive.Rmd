@@ -30,7 +30,7 @@ example_data$Age[1:5] <- NA
 
 The default style reports mean (SD) for numeric measurements and N (% recorded)
 for categorical variables. For a binary factor it displays the second level,
-named in the row. The Missing column reports percentages, not counts.
+named in the row. Missing values have a count and a percentage column.
 
 ```{r standard-table}
 standard <- ClinicoPath::tableone(
@@ -40,7 +40,7 @@ standard <- ClinicoPath::tableone(
   showSummary = TRUE,
   showReportSentence = TRUE
 )
-cat(standard$tablestyle1$content)
+standard$standardTable
 ```
 
 For a median and quartiles, use `nonnormal = TRUE` with t1. This option does not
@@ -51,7 +51,7 @@ median_table <- ClinicoPath::tableone(
   data = example_data, vars = c("Age", "Sex"),
   sty = "t1", nonnormal = TRUE
 )
-cat(median_table$tablestyle1$content)
+median_table$standardTable
 ```
 
 # Style choices
@@ -63,6 +63,9 @@ cat(median_table$tablestyle1$content)
 | `"t3"` | arsenal: mean (SD), range, N (%); N-Miss counts |
 | `"t4"` | janitor: categorical frequencies, totals and missing-value rows |
 
+Every style fills a jamovi table. The formatted HTML version of the package is an
+extra: tick *Styled table*, or use `styledTable = TRUE` in R.
+
 gtsummary can treat numeric variables with fewer than 10 distinct values as
 categorical. Numeric category codes should be explicitly converted to factors
 in R, or nominal/ordinal in jamovi.
@@ -73,11 +76,11 @@ Unused factor levels are not displayed. Single-row gtsummary summaries name
 the counted level: `flag = TRUE` with `0 (0%)` means no recorded value was TRUE,
 not that there were no observations.
 
-```{r frequency-table, results='asis'}
+```{r frequency-table}
 frequencies <- ClinicoPath::tableone(
   data = example_data, vars = c("Sex", "TumorStage"), sty = "t4"
 )
-knitr::asis_output(frequencies$tablestyle4$content)
+frequencies$frequencyTable
 ```
 
 # Missingness and eligibility

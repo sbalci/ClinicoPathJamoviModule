@@ -492,6 +492,9 @@ Single selection from predefined options.
   `initialize = function(...)` of `raincloud.b.R` is the worked example.
 - When a checkbox and a "None" entry switch the same thing, keep one. Hide the option that lost
   (`hidden: true`) instead of deleting it, so old scripts still run.
+- The same holds for an option that another one replaced or that no longer changes anything: `hidden: true`, and no
+  control in the `.u.yaml`. `check_dead_controls` (**FAIL**).
+- No "Decimal places" option for tables. The user sets that in jamovi.
 
 #### `NMXList`
 

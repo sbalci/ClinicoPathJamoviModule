@@ -266,14 +266,15 @@ test_that("C-04 raincloud log guidance follows the plotted cohort", {
         f = factor(c("site", "site", "site", NA)))
     env$.renderNativeNotices <- function(self, notices, ...) env$shown <- vapply(notices, function(n) n$content, "")
     env$private$.run()
-    html <- env$self$results$interpretation$content
-    expect_match(html, "Y-axis uses a log10 scale", fixed = TRUE)
+    # a notice: the guide is behind a checkbox
+    expect_match(env$shown, "Y-axis uses a log10 scale", fixed = TRUE, all = FALSE)
     expect_false(any(grepl("log scale was skipped", env$shown, fixed = TRUE)))
     env$self$data$f[4] <- "site"
     env$private$.run()
     expect_identical(env$self$results$interpretation$content, "guide")
     # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: said in a notice, not in the interpretation panel
     expect_match(env$shown, "log scale was skipped", fixed = TRUE, all = FALSE)
+    expect_false(any(grepl("log10", env$shown, fixed = TRUE)))
 })
 
 test_that("C-05 segmented fatal configured inputs reject before normal completion", {

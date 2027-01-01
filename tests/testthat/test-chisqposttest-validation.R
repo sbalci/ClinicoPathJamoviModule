@@ -339,7 +339,9 @@ test_that("C12 & C13: adjusted standardized residuals match Agresti (2013) Table
   mat_z2 <- matrix(c(30, 20, 20, 30), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
   r_z2 <- chisqposttest(data = .val_agg_table(mat_z2), rows = "rows", cols = "cols", counts = "n",
                         showResiduals = TRUE, residualsCriterion = "fixed", residualsCutoff = 2.0)
-  expect_equal(r_z2$residualCells$asDF$interpretation, rep("As expected", 4))
+  expect_equal(abs(as.vector(chisq_wide(r_z2$residualCells, "residual"))), rep(2, 4))
+  expect_false(any(chisq_marked(r_z2$residualCells)))
+  expect_match(r_z2$residualCells$notes$flagged$note, "None of the 4 cells", fixed = TRUE)
 
   # Jamovi redraw with private$.data <- NULL
   opts <- ClinicoPath:::chisqposttestOptions$new(rows = "Gender", cols = "Party", counts = "Count", plot = TRUE)
@@ -403,13 +405,14 @@ test_that("C16: clinicalSummary Cramer's V and Cohen df* bands match effectsize:
   expect_match(txt, "effect size was medium", fixed = TRUE)
 })
 
-test_that("C19 / VAL-chisqposttest-11: exportTable blanks Pearson X2/df under Fisher omnibus", {
-  # Oracle: consistency with chisqTable under testSelection = "fisher"
+test_that("C19 / VAL-chisqposttest-11: the overall table blanks Pearson X2/df under Fisher omnibus", {
+  # Oracle: an exact test has no statistic and no degrees of freedom
   mat1 <- matrix(c(5, 1, 1, 5), 2, byrow = TRUE, dimnames = list(c("High", "Low"), c("Pos", "Neg")))
   res <- chisqposttest(data = .val_agg_table(mat1), rows = "rows", cols = "cols", counts = "n",
                        testSelection = "fisher", exportResults = TRUE)
-  ex <- res$exportTable$asDF
-  expect_false(any(ex$measure == "Chi-Square Statistic" & nzchar(trimws(as.character(ex$value)))))
+  expect_true(is.na(res$chisqTable$asDF$value) && is.na(res$chisqTable$asDF$df))
+  expect_equal(res$chisqTable$asDF$p, fisher.test(mat1)$p.value)
+  expect_error(res$exportTable, "does not exist")   # the option is kept, the table is gone
 })
 
 test_that("C21 / VAL-chisqposttest-06: asSource() quotes counts column names with spaces/parentheses", {
@@ -504,28 +507,28 @@ test_that("C22 / VAL-chisqposttest-18: detailedComparisons is not left visible-e
   expect_false(isTRUE(res$detailedComparisons$visible) && identical(as.character(res$detailedComparisons$content), "<div></div>"))
 })
 
-test_that("C18 & C19 / VAL-chisqposttest-19: detailedComparisons and exportTable avoid malformed 'p = <2e-16'", {
+test_that("C18 & C19 / VAL-chisqposttest-19: detailedComparisons and notices avoid malformed 'p = <2e-16'", {
   # Oracle: format.pval() already returns '< 2.2e-16' below .Machine$double.eps; pasting after 'p = ' creates 'p = <'
   mat_sep <- diag(c(100, 100, 100)); rownames(mat_sep) <- c("A", "B", "C"); colnames(mat_sep) <- c("X", "Y", "Z")
   res <- chisqposttest(data = .val_agg_table(mat_sep), rows = "rows", cols = "cols", counts = "n",
                        showDetailedTables = TRUE, exportResults = TRUE)
   expect_false(grepl("p\\s*=\\s*(&lt;|<)", as.character(res$detailedComparisons$content)))
-  expect_false(any(grepl("p\\s*=\\s*<", as.character(res$exportTable$asDF$interpretation))))
+  expect_false(grepl("p\\s*=\\s*<", .native_notice_text(res)))
 })
 
-test_that("C19 / VAL-chisqposttest-20: exportTable exports phiCI rows and attaches seed note consistently", {
-  # Oracle: exportTable includes Bootstrap 95% CI rows when phiCI=TRUE so seed note matches exported rows
+test_that("C19 / VAL-chisqposttest-20: posthocTable shows the bootstrap intervals and attaches seed note consistently", {
+  # Oracle: the seed is named only when an interval that depends on it is shown
   mat3 <- matrix(c(30, 10, 10, 10, 30, 10, 10, 10, 30), 3, byrow = TRUE,
                  dimnames = list(c("R1", "R2", "R3"), c("C1", "C2", "C3")))
   res <- chisqposttest(data = .val_agg_table(mat3), rows = "rows", cols = "cols", counts = "n",
                        phiCI = TRUE, exportResults = TRUE, seed = 42)
-  has_ci <- any(grepl("CI|Bootstrap", as.character(res$exportTable$asDF$measure), ignore.case = TRUE))
-  has_seed <- !is.null(res$exportTable$notes[["seed"]]$note)
+  has_ci <- all(grepl("^\\[0\\.[0-9]+, [01]\\.[0-9]+\\]$", res$posthocTable$asDF$phi_ci))
+  has_seed <- !is.null(res$posthocTable$notes[["seed"]]$note)
   expect_true(has_ci)
   expect_true(has_seed)
   res_no_ci <- chisqposttest(data = .val_agg_table(mat3), rows = "rows", cols = "cols", counts = "n",
                              phiCI = FALSE, exportResults = TRUE, seed = 42)
-  expect_true(is.null(res_no_ci$exportTable$notes[["seed"]]$note))
+  expect_true(is.null(res_no_ci$posthocTable$notes[["seed"]]$note))
 })
 
 test_that("C25 / VAL-chisqposttest-16 & 21: refs exclude unused chisq.posthoc.test and cite cochran1954/haberman1973/pwr", {
@@ -642,24 +645,30 @@ test_that("IR-04: posthocTable 'twolevel' footnote clears on non-significant, 2x
   expect_true(is.null(a$results$posthocTable$notes[["twolevel"]]))
 })
 
-test_that("IR-05: HTML-tag-like category '<pT2' is sanitized in posthocTable and exportTable ProtoBuf cells", {
+test_that("IR-05: HTML-tag-like category '<pT2' is sanitized in the ProtoBuf cells of every table", {
   local_jamovi_protobuf()
   mat_p <- matrix(c(40, 10, 5, 10, 35, 10, 5, 10, 40), 3, byrow = TRUE,
                   dimnames = list(c("<pT2", "pT2", ">=pT3"), c("HER2 0/1+", "HER2 2+ & FISH+", "Ki-67 >= 20%")))
-  res <- chisqposttest(data = .val_agg_table(mat_p), rows = "rows", cols = "cols", counts = "n", exportResults = TRUE)
+  res <- chisqposttest(data = .val_agg_table(mat_p), rows = "rows", cols = "cols", counts = "n",
+                       showResiduals = TRUE, showDetailedTables = TRUE)
   expect_false(grepl("<pT2", as.character(res$posthocTable$asProtoBuf()), fixed = TRUE))
-  expect_false(grepl("<pT2", as.character(res$exportTable$asProtoBuf()), fixed = TRUE))
+  for (name in c("contingencyTable", "residualCells", "pairwiseCells"))
+    expect_false(grepl("<pT2", as.character(res[[name]]$asProtoBuf()), fixed = TRUE), info = name)
   expect_equal(res$contingencyTable$asDF$rowLevel[1], "< pT2")
 })
 
 test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, alpha/m precision, MC B, and ultra-tight p", {
   # IR-06: weightedDataInfo warns against survey/sampling weights and drops 'count/weight'
   mat1 <- matrix(c(14, 10, 10, 14), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
-  r_cnt <- chisqposttest(data = .val_agg_table(mat1), rows = "rows", cols = "cols", counts = "n")
+  r_cnt <- chisqposttest(data = .val_agg_table(mat1), rows = "rows", cols = "cols", counts = "n", showEducational = TRUE)
   w_txt <- as.character(r_cnt$weightedDataInfo$content)
   expect_match(w_txt, "frequency counts", fixed = TRUE)
   expect_match(w_txt, "survey|sampling", ignore.case = TRUE)
   expect_false(grepl("count/weight", w_txt, fixed = TRUE))
+  # without the panel the note under the table says it
+  r_plain <- chisqposttest(data = .val_agg_table(mat1), rows = "rows", cols = "cols", counts = "n")
+  expect_false(r_plain$weightedDataInfo$visible)
+  expect_match(r_plain$contingencyTable$notes$counts$note, "not survey weights", fixed = TRUE)
 
   # IR-07: alpha/m = 0.001/25 = 0.00004 does not print 'alpha = 0'
   mat56 <- matrix(c(80,10,10,10,10,10, 10,80,10,10,10,10, 10,10,80,10,10,10, 10,10,10,80,10,10, 10,10,10,10,80,80),
@@ -681,12 +690,13 @@ test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, al
   r_res <- chisqposttest(data = .val_agg_table(mat3), rows = "rows", cols = "cols", counts = "n", showResiduals = TRUE)
   expect_match(sub("<table.*", "", as.character(r_res$residualsAnalysis$content)), "unadjusted|Bonferroni", ignore.case = TRUE)
 
-  # IR-10: pairwise Fisher MC discloses B=100,000 in posthocTable / multipleTestingInfo / reportSentences
+  # IR-10: pairwise Fisher MC discloses B=100,000 in the posthocTable notes and reportSentences
   mat36 <- matrix(c(500,400,300,400,500,300, 300,500,400,300,400,500, 450,350,450,350,450,350), 3, byrow = TRUE,
                   dimnames = list(c("G1","G2","G3"), paste0("C", 1:6)))
   r_mc <- chisqposttest(data = .val_agg_table(mat36), rows = "rows", cols = "cols", counts = "n",
                         testSelection = "fisher", sig = 0.001, seed = 42, copyReadySentences = TRUE)
-  expect_match(paste(as.character(r_mc$multipleTestingInfo$content), as.character(r_mc$reportSentences$content)), "100,000", fixed = TRUE)
+  expect_match(r_mc$posthocTable$notes$montecarlo$note, "100,000 simulated tables", fixed = TRUE)
+  expect_match(as.character(r_mc$reportSentences$content), "100,000", fixed = TRUE)
 
   # IR-11: detailedComparisons renders an explanation rather than visible-empty '<div></div>' on 2x2
   mat_2s <- matrix(c(30, 5, 5, 30), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
@@ -697,7 +707,7 @@ test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, al
   mat_ut <- matrix(c(1042271, 1040271, 1040271, 1042271), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
   r_ut <- chisqposttest(data = .val_agg_table(mat_ut), rows = "rows", cols = "cols", counts = "n", showClinicalSummary = TRUE)
   expect_false(grepl("p = 0.050000", as.character(r_ut$clinicalSummary$content), fixed = TRUE))
-  expect_match(as.character(r_ut$clinicalSummary$content), "p &lt; 0.05", fixed = TRUE)
+  expect_match(as.character(r_ut$clinicalSummary$content), "p = 0.04999999", fixed = TRUE)
 })
 
 test_that("Release check: empty variable selection initializes safely and full-options run populates native grids and prose", {
@@ -724,11 +734,10 @@ test_that("Release check: empty variable selection initializes safely and full-o
     showAssumptionsCheck = TRUE, showGlossary = TRUE
   )
   expect_equal(nrow(r_all$chisqTable$asDF), 1L)
-  expect_equal(nrow(r_all$contingencyTable$asDF), 9L)
-  expect_equal(nrow(r_all$residualCells$asDF), 9L)
-  expect_equal(nrow(r_all$pairwiseCells$asDF), 36L)
+  expect_equal(nrow(r_all$contingencyTable$asDF), 4L)       # three categories and the total
+  expect_equal(nrow(r_all$residualCells$asDF), 3L)
+  expect_equal(nrow(r_all$pairwiseCells$asDF), 3L * 3L + 3L * 4L)
   expect_true(nrow(r_all$posthocTable$asDF) == 6L)
-  expect_true(nrow(r_all$exportTable$asDF) > 10L)
   expect_true(r_all$posthocTable$columns$phi_ci$title == "Bootstrap 95% CI (Cram\u00e9r's V)")
   for (panel in c("assumptionsCheck", "clinicalSummary", "educationalOverview",
                   "weightedDataInfo", "residualsGuidance",
@@ -740,7 +749,7 @@ test_that("Release check: empty variable selection initializes safely and full-o
   expect_true(is.list(r_all$plot$state) && is.matrix(r_all$plot$state$stdres))
 })
 
-test_that("Review hygiene: silent plot render, aligned excl notice, no duplicate todo warning banner, and RNG preservation", {
+test_that("Review hygiene: silent plot render, no notice for the excl option without effect, no duplicate todo warning banner, and RNG preservation", {
   mat_small <- matrix(c(7, 1, 1, 7), 2, byrow = TRUE,
                       dimnames = list(c("A", "B"), c("X", "Y")))
   # 1. Assumption STRONG_WARNING appears in notices and is not duplicated in todo
@@ -749,9 +758,9 @@ test_that("Review hygiene: silent plot render, aligned excl notice, no duplicate
   expect_false(r_small$todo$visible)
   expect_identical(trimws(r_small$todo$content), "")
 
-  # 2. excl = FALSE warning references the current UI label
+  # 2. excl has no effect and no control, so it raises no notice
   r_excl <- chisqposttest(data = .val_agg_table(mat_small), rows = "rows", cols = "cols", counts = "n", excl = FALSE)
-  expect_match(.native_notice_text(r_excl), "Missing-value exclusion (always applied)", fixed = TRUE)
+  expect_identical(.native_notice_text(r_excl), .native_notice_text(r_small))
 
   # 3. .plot() emits no ggplot2 scale-replacement message chatter
   mat3 <- matrix(c(26, 9, 3, 11, 16, 7, 3, 8, 21), 3, byrow = TRUE,

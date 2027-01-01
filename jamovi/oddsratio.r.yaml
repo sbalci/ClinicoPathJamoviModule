@@ -114,8 +114,7 @@ items:
           - outcome
 
     # === NOMOGRAM ANALYSIS ===
-    # library-audit 2026-12-29 jjstatsplot [HIGH] DONE (same class): the options decide this, so
-    #   the condition is here and no code hides it
+    # The options decide this, so the condition is here and no code hides it
     - name: plot_nomogram
       title: Prediction Nomogram
       type: Image

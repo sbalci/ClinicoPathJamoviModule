@@ -21,13 +21,13 @@ knitr::opts_chunk$set(
 `alluvial` draws a flow picture of how cases move between the categories of two
 or more categorical variables: one axis per variable, one stratum per category,
 and a ribbon for every path through them. Ribbon width is the number of cases on
-that path, or, with the GG Alluvial engine and a weight variable, the total of
+that path, or, with the custom layout and a weight variable, the total of
 that weight.
 
 ## Key capabilities
 
-- Two drawing engines: Easy Alluvial (automatic layout, marginal histograms) and
-  GG Alluvial (weighted flows, a separate fill variable, node labels and counts,
+- Two layouts: the automatic layout (with marginal histograms) and the custom
+  layout, `engine = "ggalluvial"` in R (weighted flows, a separate fill variable, node labels and counts,
   Sankey styling, curve types), plus a condensation panel summarizing flow counts
   and percent condensation across variable combinations.
 - Every axis variable is drawn with its own recorded values as strata. Numeric
@@ -38,7 +38,7 @@ that weight.
   own "(Missing)" stratum, and the choice is stated in the reading notice.
 - Notices for too many categories, too many distinct paths, a stretched colour
   palette, variables dropped by the maximum-variables cap, and every option the
-  chosen engine does not use.
+  chosen layout does not use.
 
 # Example workflow in R
 
@@ -50,7 +50,7 @@ library(ClinicoPath)
 
 data("alluvial_test", package = "ClinicoPath")
 
-# Easy Alluvial: grade -> stage -> response, with a condensation panel on sex
+# Automatic layout: grade -> stage -> response, with a condensation panel on sex
 alluvial(
   data = alluvial_test,
   vars = c("initial_grade", "initial_stage", "response"),
@@ -69,7 +69,7 @@ alluvial(
   excl = TRUE
 )
 
-# GG Alluvial: weighted by frequency, coloured by sex, counts on the nodes
+# Custom layout: weighted by frequency, coloured by sex, counts on the nodes
 alluvial(
   data = alluvial_test,
   vars = c("initial_grade", "treatment", "response"),
@@ -89,7 +89,7 @@ alluvial(
 
 - **How to read this diagram** (notice) states what a ribbon's width counts, how
   missing values were handled and how many rows the picture is based on, and
-  which of the options you set the active engine ignores.
+  which of the options you set the chosen layout ignores.
 - Under a weight variable the node numbers are weight totals (not case counts),
   zero-weight rows are excluded from the diagram and flow table with a notice,
   and the flow table lists both **Weight total** and **Percent of weight**

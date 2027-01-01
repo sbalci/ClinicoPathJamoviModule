@@ -4,7 +4,16 @@
 \alias{reportcat}
 \title{Summary of Categorical Variables}
 \usage{
-reportcat(data, vars = NULL)
+reportcat(
+  data,
+  vars = NULL,
+  showSummaries = FALSE,
+  showInterpretation = FALSE,
+  showReportSentences = FALSE,
+  showAssumptions = FALSE,
+  showAbout = FALSE,
+  styledTable = FALSE
+)
 }
 \arguments{
 \item{data}{The data as a data frame.}
@@ -14,18 +23,37 @@ summarize. Only categorical variables (nominal, ordinal, or factors) are
 allowed. Note: from R, the generated wrapper coerces non-factor columns
 with as.factor(); pass factor or character columns rather than continuous
 numeric measurements. Passing vars = NULL displays the welcome panel.}
+
+\item{showSummaries}{If TRUE, describe each variable in sentences. They
+repeat the values of the frequency table.}
+
+\item{showInterpretation}{If TRUE, summarize how complete the selected
+variables are and how the results can be used.}
+
+\item{showReportSentences}{If TRUE, write one sentence per variable, with
+its most frequent category, for a report or manuscript.}
+
+\item{showAssumptions}{If TRUE, list what the data should fulfil and which
+rules of thumb are used. Problems found in the data are reported as
+warnings in any case.}
+
+\item{showAbout}{If TRUE, explain what the analysis does and when to use
+it.}
+
+\item{styledTable}{If TRUE, also show a formatted summary table with a
+small bar for each variable, below the standard table.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
-\code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
-\code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
-\code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$frequencies} \tab \tab \tab \tab \tab a table \cr
-\code{results$text1} \tab \tab \tab \tab \tab a html \cr
+\code{results$text} \tab \tab \tab \tab \tab a html \cr
+\code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
+\code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
+\code{results$text1} \tab \tab \tab \tab \tab a html \cr
+\code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 }
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -36,9 +64,10 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 }
 \description{
 Summarizes categorical variables with counts, percentages of valid and of
-all cases, and missing-value information. Results are given as
-plain-language sentences for each variable, a category frequency table and
-a compact summary table. Dataset weights are applied when present.
+all cases, and missing-value information in a category frequency table.
+Sentences for each variable, a clinical interpretation, report sentences,
+guidance and a styled table are optional. Dataset weights are applied when
+present.
 }
 \examples{
 \donttest{

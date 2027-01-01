@@ -21,3 +21,15 @@ children:
       - type: TextBox
         name: digits
         format: number
+  - type: CollapseBox
+    label: Additional Outputs
+    collapsed: true
+    children:
+      - type: CheckBox
+        name: showReport
+      - type: CheckBox
+        name: showDetails
+      - type: CheckBox
+        name: showAbout
+      - type: CheckBox
+        name: showGuidelines

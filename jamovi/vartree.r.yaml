@@ -49,8 +49,7 @@ items:
         - maxwidth
         - showInterpretation
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options alone show or hide this table.
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): Pattern Table uses native Table instead of printed console text (guide section 26)
+    # The options alone show or hide this table.
     - name:  text2
       title: Pattern Table
       type:  Table

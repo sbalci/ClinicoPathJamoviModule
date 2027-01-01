@@ -163,7 +163,7 @@ test_that("C01-C22: modelSummary, coefficients, performance, variableImportance,
   coef_df <- res$coefficients$asDF
   # Row labels read "x2: High (vs Low)"; map by the encoding table's design-column names.
   enc_df <- as.data.frame(res$encoding)
-  beta[enc_df$column[enc_df$selected == "Yes"]] <- coef_df$coefficient
+  beta[enc_df$column[enc_df$selected %in% "Yes"]] <- coef_df$coefficient
   # The module centres the design before coxnet, so it agrees with this uncentred
   # fit to optimizer precision, not bitwise; the KKT check below is the exact oracle.
   expect_equal(beta, reference_beta, tolerance = 1e-3)
@@ -186,7 +186,7 @@ test_that("C01-C22: modelSummary, coefficients, performance, variableImportance,
     coef_df <- res$coefficients$asDF
     # Row labels read "x2: High (vs Low)"; the encoding table carries the design-column names.
     enc_df <- as.data.frame(res$encoding)
-    sel_cols <- enc_df$column[enc_df$selected == "Yes"]
+    sel_cols <- enc_df$column[enc_df$selected %in% "Yes"]
     expect_lt(max(abs(coef_df$coefficient - b_ncv[sel_cols])), 1e-3)
   }
 
@@ -270,7 +270,7 @@ test_that("C23: Exported R code executes in clean environment and reproduces fit
   b_rc <- as.numeric(env_rc$lassocox_fit$coefficients)
   names(b_rc) <- rownames(env_rc$lassocox_fit$coefficients)
   enc_df <- as.data.frame(res$encoding)  # factor rows are labelled; map by design column
-  expect_equal(coef_df$coefficient, unname(b_rc[enc_df$column[enc_df$selected == "Yes"]]), tolerance = 1e-12)
+  expect_equal(coef_df$coefficient, unname(b_rc[enc_df$column[enc_df$selected %in% "Yes"]]), tolerance = 1e-12)
 })
 
 # ==============================================================================

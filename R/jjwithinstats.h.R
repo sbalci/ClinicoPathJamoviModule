@@ -487,12 +487,13 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="Analysis Guide"))
+                title="Analysis Guide",
+                visible="(length(dep1) == 0 || length(dep2) == 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
                 title="Clinical Interpretation",
-                visible="(length(dep1) > 0 && length(dep2) > 0)",
+                visible="(showExplanations && length(dep1) > 0 && length(dep2) > 0)",
                 clearWith=list(
                     "dep1",
                     "dep2",

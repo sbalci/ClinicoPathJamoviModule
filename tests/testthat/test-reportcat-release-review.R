@@ -17,7 +17,7 @@ test_that("missing values are not rendered as a category", {
   #
   # The percentage exceeds 100% whenever missing outnumber observed cases.
   d <- data.frame(g = factor(c("A", "B", "B", NA, NA, NA)))
-  out <- rc_txt(reportcat(data = d, vars = "g")$text$content)
+  out <- rc_txt(reportcat(data = d, vars = "g", showSummaries = TRUE)$text$content)
 
   expect_false(grepl("NAs:", out, fixed = TRUE))
   expect_false(grepl("NA's:", out, fixed = TRUE))
@@ -33,7 +33,7 @@ test_that("missing values are not rendered as a category", {
 test_that("percentages of valid cases sum to 100 when missingness is heavy", {
   # 1 valid case out of 10; the missing row previously claimed 100%.
   d <- data.frame(g = factor(c("A", rep(NA, 9))))
-  out <- rc_txt(reportcat(data = d, vars = "g")$text$content)
+  out <- rc_txt(reportcat(data = d, vars = "g", showSummaries = TRUE)$text$content)
 
   expect_match(out, "A: n = 1, 100\\.0% of valid cases")
   expect_match(out, "Missing values: 9")
@@ -45,7 +45,7 @@ test_that("the level count matches the levels actually listed", {
   # levels" and then listed three.
   f <- factor(c("Present", "Absent", "Present", "Absent"),
               levels = c("Present", "Absent", "Equivocal"))
-  out <- rc_txt(reportcat(data = data.frame(status = f), vars = "status")$text$content)
+  out <- rc_txt(reportcat(data = data.frame(status = f), vars = "status", showSummaries = TRUE)$text$content)
 
   expect_match(out, "3 levels")
   expect_match(out, "1 of these levels has no observations")
@@ -53,7 +53,7 @@ test_that("the level count matches the levels actually listed", {
 
   # no such clause when every level is observed
   out2 <- rc_txt(reportcat(data = data.frame(status = droplevels(f)),
-                           vars = "status")$text$content)
+                           vars = "status", showSummaries = TRUE)$text$content)
   expect_match(out2, "2 levels")
   expect_false(grepl("no observations", out2))
 })
@@ -79,7 +79,7 @@ test_that("counts and percentages match a hand-computed frequency table", {
                      prob = c(0.5, 0.3, 0.2)))
   g[1:7] <- NA
   d <- data.frame(grade = g)
-  out <- rc_txt(reportcat(data = d, vars = "grade")$text$content)
+  out <- rc_txt(reportcat(data = d, vars = "grade", showSummaries = TRUE)$text$content)
 
   tab <- table(g, useNA = "no")
   n_valid <- sum(!is.na(g))
@@ -105,25 +105,25 @@ test_that("variable names containing a space survive the formula round-trip", {
   # would break the downstream mydata[[var]] lookups.
   d <- data.frame(check.names = FALSE,
                   `Tumor Grade` = factor(c("G1", "G2", "G3", "G2")))
-  out <- rc_txt(reportcat(data = d, vars = "Tumor Grade")$text$content)
+  out <- rc_txt(reportcat(data = d, vars = "Tumor Grade", showSummaries = TRUE)$text$content)
 
   expect_match(out, "Tumor Grade")
   expect_match(out, "G2: n = 2")
   expect_false(grepl("NA", out, fixed = TRUE))
 })
 
-test_that("panel visibility follows the populate state", {
-  # Visibility is managed procedurally: .resetOutputs() hides every managed
-  # panel once validation has passed, and each populate path pairs setContent()
-  # with setVisible(TRUE). This replaced setContent("") clearing, which left
-  # stray empty headings ("To Do" above results). `visible: (!vars)` is not
-  # usable - a leading `!` fails jmvcore's routing regex and the item becomes
-  # silently ALWAYS visible.
+test_that("panel visibility follows the options", {
   d <- data.frame(g = factor(c("A", "B", "B")),
                   allna = factor(rep(NA_character_, 3), levels = c("X", "Y")))
 
-  # success path: content panels shown, welcome panel hidden
-  res <- reportcat(data = d, vars = "g")
+  # only the native table by default
+  plain <- reportcat(data = d, vars = "g")
+  expect_true(plain$frequencies$visible)
+  for (item in c("todo", "text", "text1", "clinicalSummary", "reportSentences", "assumptions", "aboutAnalysis"))
+    expect_false(plain[[item]]$visible, label = item)
+
+  res <- reportcat(data = d, vars = "g", showSummaries = TRUE, showInterpretation = TRUE,
+                   showReportSentences = TRUE, showAssumptions = TRUE, styledTable = TRUE)
   expect_false(res$todo$visible)
   for (item in c("text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
     expect_true(res[[item]]$visible)
@@ -135,7 +135,7 @@ test_that("panel visibility follows the populate state", {
   expect_error(reportcat(data = d, vars = "allna"), "allna")
 
   # partial path: the empty variable is excluded and named, the rest runs
-  res3 <- reportcat(data = d, vars = c("g", "allna"))
+  res3 <- reportcat(data = d, vars = c("g", "allna"), showSummaries = TRUE)
   expect_true(.native_notice_has(res3, "STRONG_WARNING", "allna"))
   expect_true(res3$text$visible)
 })
@@ -144,7 +144,7 @@ test_that("a high-cardinality variable is not lumped into '(Other)'", {
   # summary.factor() defaults to maxsum = 100 and collapses the tail; the
   # replacement uses table(), which has no such limit.
   d <- data.frame(id = factor(sprintf("L%03d", 1:150)))
-  out <- rc_txt(reportcat(data = d, vars = "id")$text$content)
+  out <- rc_txt(reportcat(data = d, vars = "id", showSummaries = TRUE)$text$content)
 
   expect_false(grepl("(Other)", out, fixed = TRUE))
   expect_match(out, "150 levels")

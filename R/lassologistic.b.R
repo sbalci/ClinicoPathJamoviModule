@@ -37,14 +37,45 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # and a previous run's banners hidden when this run has nothing to say.
                 .renderNativeNotices(self, private$.noticeList)
             },
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): performance, scoringPerformance,
+            # performance, scoringPerformance,
             # validationTable and methodComparison have a fixed row set, so .init() scaffolds the rows and
             # .run() fills them with setRow()
             # One place for those rows: `label` is the column that names the row, `rows` maps each stable
             # row key to its label, `fill` lists the value columns .run() writes (and blanks on a re-run),
             # and `static` holds per-row text that never depends on the data.
+            # .run() adds the exclusion causes to modelSummary and the retained terms to coefficients.
             .fixedRowTables = function() {
-                list(
+                configured <- !is.null(self$options$outcome) && length(self$options$explanatory) >= 2
+                c(if (configured) list(
+                    coefficients = list(
+                        label = "variable", fill = c("coefficient", "oddsRatio", "importance"),
+                        rows = c(intercept = .("(Intercept)"))),
+                    modelSummary = list(
+                        label = "statistic", fill = "value",
+                        rows = c(
+                            n = .("Complete cases analyzed"),
+                            excluded = .("Excluded from analysis"),
+                            event = .("Event class (positive)"),
+                            reference = .("Reference class"),
+                            # variables -> terms -> selected terms. "Variables selected"
+                            # beside "Selected predictors" would have been two near-identical
+                            # labels for two different quantities.
+                            variables = .("Variables analyzed"),
+                            terms = .("Model terms (after dummy coding)"),
+                            selected = .("Terms selected"),
+                            penalty = .("Penalty type"),
+                            alpha = .("Alpha"),
+                            lambda = .("Lambda (optimal)"),
+                            lambda_rule = .("Lambda selection"),
+                            folds = .("CV folds"),
+                            seed = .("Random seed"))),
+                    modelComparison = list(
+                        label = "model_type", fill = c("n_variables", "auc", "aic", "brier"),
+                        rows = c(
+                            penalized = sprintf(.("%s (penalized)"), private$.penaltyLabel()),
+                            retained = .("Logistic (retained terms)"),
+                            all = .("Logistic (all vars)")))),
+                  list(
                     performance = list(
                         label = "metric", fill = c("value", "interpretation"),
                         rows = c(
@@ -98,12 +129,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             smallest = .("Sullivan-type (Sullivan et al. 2004), B = smallest contribution"),
                             maxscaled = .("beta / max|beta| x maximum points"),
                             full = .("Reference (no rounding)"))))
-                )
+                ))
             },
-            .init = function() {
-                # Laid down before any guard below, because .run() fills these rows by key
-                # whether or not the inputs are complete. Guard against duplicate rows when
-                # jamovi re-runs .init() on the same R6 instance after a non-clearWith toggle.
+            # Guard against duplicate rows when jamovi re-runs .init() on the same R6 instance
+            # after a non-clearWith toggle.
+            .layFixedRows = function() {
                 fixed <- private$.fixedRowTables()
                 for (nm in names(fixed)) {
                     spec <- fixed[[nm]]
@@ -119,9 +149,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         tbl$addRow(rowKey = key, values = values)
                     }
                 }
+            },
+            .init = function() {
+                # Laid down before any guard below, because .run() fills these rows by key
+                # whether or not the inputs are complete.
+                private$.layFixedRows()
 
-                # library-audit 2026-10-23 meddecide [LOW] DONE: a missing required package is fatal, so it is a
-                #   reject(), not a banner followed by a normal return.
+                # A missing required package is fatal, so it is a reject(), not a banner followed by a normal
+                # return.
                 if (!requireNamespace("glmnet", quietly = TRUE))
                     jmvcore::reject(.("Package 'glmnet' is required. Install with: install.packages('glmnet')"))
 
@@ -171,17 +206,17 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 for (nm in c("cv_plot", "coef_plot", "roc_plot"))
                     self$results[[nm]]$setState(NULL)
 
-                # Every table is rebuilt with addRow() below and jmvcore never checks for
-                # duplicate row keys, so an option toggle that is not in a table's
-                # clearWith (showSummary, cv_plot, ...) re-ran .run() and doubled its rows.
-                # One reset here covers the six tables whose rows depend on the data.
+                # jmvcore never checks for duplicate row keys, so an option toggle that is not
+                # in a table's clearWith (showSummary, cv_plot, ...) re-ran .run() and doubled
+                # its rows. One reset here covers the six tables whose rows depend on the data.
                 for (nm in c("modelSummary", "coefficients", "scoringTable",
                              "lookupTable", "variableImportance", "modelComparison")) {
                     tbl <- tryCatch(self$results[[nm]], error = function(e) NULL)
                     if (!is.null(tbl)) .deleteTableRows(tbl)
                 }
-                # The four fixed-row tables keep their .init() rows; only their values are
+                # The rows known before the run are back at once and every fixed row is
                 # blanked, so a run that stops early cannot leave the previous run's numbers.
+                private$.layFixedRows()
                 fixed <- private$.fixedRowTables()
                 for (nm in names(fixed)) {
                     blank <- rep(list(""), length(fixed[[nm]]$fill))
@@ -234,7 +269,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # -- 1. Clean data ----------------------------------------------
                 # A refusal leaves the previous results alone: jamovi greys them under the message.
                 # Only the saved column is blanked, because the data sheet is never greyed.
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: validate first, clear after
+                # Validate first, clear after
                 data <- tryCatch(private$.cleanData(), error = function(e) {
                     # A .checkpoint() restart is CONTROL FLOW, not a failure: it
                     # arrives here as an error carrying code = "restart" and must
@@ -797,8 +832,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 n_yellow <- sum(sapply(checks, function(x) x$status == "yellow"))
                 n_red <- sum(sapply(checks, function(x) x$status == "red"))
 
-                # library-audit 2026-10-23 meddecide [HIGH] DONE: a Table with the verdict in words
-                #   (status column + note), not an HTML table carried by red/amber/green text.
+                # A Table with the verdict in words (status column + note), not an HTML table carried by
+                # red/amber/green text.
                 # Only the PANEL is optional; the notices below always fire.
                 if (isTRUE(self$options$suitabilityCheck)) {
                     table <- self$results$suitabilityReport
@@ -1064,41 +1099,38 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # and the Summary panel; also makes the values translatable).
                 penalty_label <- private$.penaltyLabel()
                 lambda_label <- private$.lambdaLabel()
-                rows <- list(
+                values <- list(
                     # "Total observations" used to hold the COMPLETE-CASE count, so
                     # it read as the full cohort while listwise deletion had silently
                     # removed rows - and .suitabilityAssessment then green-lit the
                     # reduced N. Report both.
-                    list(.("Complete cases analyzed"), as.character(data$n)),
+                    n = as.character(data$n),
                     # Same partition as the exclusion notice.
-                    list(.("Excluded from analysis"),
-                         if (data$n_excluded > 0)
-                             sprintf("%d of %d (%.1f%%)", data$n_excluded, data$n_total,
-                                     100 * data$n_excluded / data$n_total)
-                         else .("None")),
+                    excluded = if (data$n_excluded > 0)
+                        sprintf("%d of %d (%.1f%%)", data$n_excluded, data$n_total,
+                                100 * data$n_excluded / data$n_total)
+                        else .("None"),
                     # .rocLabel: text cells are parsed as HTML, so a level "<LOD" rendered blank.
-                    list(.("Event class (positive)"), paste0(.rocLabel(data$event_level, note = FALSE), " (n=", data$n_events, ")")),
-                    list(.("Reference class"), paste0(.rocLabel(data$ref_level, note = FALSE), " (n=", data$n_nonevents, ")")),
+                    event = paste0(.rocLabel(data$event_level, note = FALSE), " (n=", data$n_events, ")"),
+                    reference = paste0(.rocLabel(data$ref_level, note = FALSE), " (n=", data$n_nonevents, ")"),
                     # Name what it counts. data$p is ncol(X) - a 5-level factor is 4
                     # of them - so labelling it "Candidate predictors" contradicted
                     # the constant-predictor notice, which counts VARIABLES (3 vs 6
                     # on the same screen). data$p is the right EPV denominator; the
                     # label was the wrong part.
-                    # variables -> terms -> selected terms. "Variables selected"
-                    # beside "Selected predictors" would have been two near-identical
-                    # labels for two different quantities.
-                    list(.("Variables analyzed"), as.character(data$n_vars)),
-                    list(.("Model terms (after dummy coding)"), as.character(data$p)),
-                    list(.("Terms selected"), as.character(length(fit$selected))),
-                    list(.("Penalty type"), penalty_label),
-                    list(.("Alpha"), sprintf("%.2f", fit$alpha)),
+                    variables = as.character(data$n_vars),
+                    terms = as.character(data$p),
+                    selected = as.character(length(fit$selected)),
+                    penalty = penalty_label,
+                    alpha = sprintf("%.2f", fit$alpha),
                     # %.4g: lambda.min on the bundled data is 0.00021, which %.4f printed as 0.0002
-                    list(.("Lambda (optimal)"), sprintf("%.4g", fit$lambda)),
-                    list(.("Lambda selection"), lambda_label),
-                    list(.("CV folds"), as.character(fit$nfolds)),
+                    lambda = sprintf("%.4g", fit$lambda),
+                    lambda_rule = lambda_label,
+                    folds = as.character(fit$nfolds),
                     # the folds are drawn at random, so the seed decides lambda and the selection
-                    list(.("Random seed"), as.character(self$options$random_seed))
+                    seed = as.character(self$options$random_seed)
                 )
+                labels <- as.list(private$.fixedRowTables()$modelSummary$rows)
 
                 # Break the exclusions down by cause, but only when there are any
                 # and only for the causes that actually fired - permanent
@@ -1107,27 +1139,19 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # The indent prefix stays OUTSIDE .() - it is layout, not text,
                     # and a translator should never have to preserve it.
                     indent <- "  - "
-                    causes <- list(
-                        list(paste0(indent, .("predictor missing")), data$n_excl_pred),
-                        list(paste0(indent, .("outcome missing")), data$n_excl_outcome_na)
-                    )
-                    # append(x, v, after = k) makes v element k+1, so `at` is the
-                    # index to insert AFTER and must be advanced only once a row has
-                    # actually been placed. Incrementing first pushed the whole
-                    # breakdown one slot down, so it appeared under "Event class
-                    # (positive)" instead of under "Excluded from analysis".
-                    at <- 2L # index of the "Excluded from analysis" row
-                    for (cs in causes) {
-                        if (cs[[2]] > 0) {
-                            rows <- append(rows, list(list(cs[[1]], as.character(cs[[2]]))), after = at)
-                            at <- at + 1L
-                        }
-                    }
+                    causes <- c(cause_predictor = data$n_excl_pred, cause_outcome = data$n_excl_outcome_na)
+                    causes <- causes[causes > 0]
+                    labels <- append(labels, list(
+                        cause_predictor = paste0(indent, .("predictor missing")),
+                        cause_outcome = paste0(indent, .("outcome missing")))[names(causes)],
+                        after = match("excluded", names(labels)))
+                    values <- c(values, lapply(causes, as.character))
                 }
 
-                for (i in seq_along(rows)) {
-                    table$addRow(rowKey = i, values = list(statistic = rows[[i]][[1]], value = rows[[i]][[2]]))
-                }
+                # rows-in-run: modelSummary a cause row exists only when cases were excluded for that cause
+                .layoutRows(table, names(labels), lapply(unname(labels), function(l) list(statistic = l)))
+                for (key in names(labels))
+                    table$setRow(rowKey = key, values = list(value = values[[key]]))
             },
             .populateCoefficients = function(fit, data = NULL) {
                 table <- self$results$coefficients
@@ -1151,16 +1175,19 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     sel <- fit$selected
                     b0 <- b0 - sum(fit$selected_coefs * ctr[sel] / sdv[sel])
                 }
+                # rows-in-run: coefficients one row per term the penalized model retained
+                shown <- as.character(seq_len(max(1L, length(fit$selected))))
+                .layoutRows(table, c(shown, "intercept"), c(rep(list(list()), length(shown)),
+                    list(list(variable = .("(Intercept)")))))
                 add_intercept <- function() {
-                    table$addRow(rowKey = "intercept", values = list(
-                        variable = .("(Intercept)"),
+                    table$setRow(rowKey = "intercept", values = list(
                         coefficient = b0, oddsRatio = "", importance = ""
                     ))
                     table$setNote("intercept",
                         .("The intercept is the log-odds of the event when every selected predictor is 0 (or at its reference level); with the coefficients above it reproduces the model's predicted probability as plogis(intercept + sum(coefficient x value)). No odds ratio or importance applies to it."))
                 }
                 if (length(fit$selected) == 0) {
-                    table$addRow(rowKey = 1, values = list(
+                    table$setRow(rowKey = "1", values = list(
                         variable = .("No variables selected"),
                         coefficient = "", oddsRatio = "", importance = ""
                     ))
@@ -1188,7 +1215,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     or_val <- exp(coef_val)
                     importance <- if (max_abs > 0) unname(per_sd[i]) / max_abs else NA
 
-                    table$addRow(rowKey = i, values = list(
+                    table$setRow(rowKey = shown[i], values = list(
                         variable = .rocLabel(fit$selected[i], note = FALSE),
                         coefficient = coef_val,
                         oddsRatio = or_val,
@@ -1335,7 +1362,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     ),
                     # .fmtNum, not sprintf: precision and f1 are NA_real_ when the
                     # model predicts no positives, and sprintf would print "NA".
-                    # library-audit 2026-12-29 meddecide [LOW] DONE: one name for the statistic across the module
+                    # One name for the statistic across the module
                     # Not "Youden's index" when the score is constant: the 0.500 is then the
                     # default the degenerate_note describes, not a maximised Youden J (LR-03).
                     threshold = list(private$.fmtNum(optimal_threshold),
@@ -2172,6 +2199,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # Sort by absolute points descending
                 score_data <- score_data[order(-abs(score_data$points)), ]
 
+                # rows-in-run: scoringTable one row per retained term, ordered by its points
                 for (i in seq_len(nrow(score_data))) {
                     table$addRow(rowKey = i, values = list(
                         variable = .rocLabel(score_data$variable[i], note = FALSE),
@@ -2423,6 +2451,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 lookup_table <- self$results$lookupTable
                 score_vals <- sort(unique(total_scores))
 
+                # rows-in-run: lookupTable one row per total score that occurs
                 for (s in score_vals) {
                     idx <- total_scores == s
                     n_cases <- sum(idx)
@@ -2774,6 +2803,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 imp_df <- imp_df[order(-imp_df$importance_score), ]
                 imp_df$stability_rank <- seq_len(nrow(imp_df))
 
+                # rows-in-run: variableImportance the terms are ranked by their importance in the fit
                 n_show <- min(nrow(imp_df), 20)
                 for (i in seq_len(n_show)) {
                     table$addRow(rowKey = i, values = list(
@@ -2816,8 +2846,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     {
                         auc_lasso <- fit$apparent_auc
                         brier_lasso <- mean((fit$probabilities - data$y)^2)
-                        table$addRow(rowKey = 1, values = list(
-                            model_type = sprintf(.("%s (penalized)"), private$.penaltyLabel()),
+                        table$setRow(rowKey = "penalized", values = list(
                             n_variables = length(fit$selected),
                             auc = auc_lasso,
                             aic = "",
@@ -2846,8 +2875,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                                 auc_sel <- as.numeric(pROC::auc(pROC::roc(data$y, prob_sel, quiet = TRUE, direction = "<", levels = c(0, 1))))
                             }
                             brier_sel <- mean((prob_sel - data$y)^2)
-                            table$addRow(rowKey = 2, values = list(
-                                model_type = .("Logistic (retained terms)"),
+                            table$setRow(rowKey = "retained", values = list(
                                 n_variables = length(fit$selected),
                                 auc = auc_sel,
                                 aic = AIC(glm_sel),
@@ -2856,10 +2884,13 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         },
                         error = function(e) {
                             table$setNote("refit_failed_sel", sprintf(
-                                .("The unpenalized refit on the retained terms could not be fitted (%s), so its row is omitted."),
+                                .("The unpenalized refit on the retained terms could not be fitted (%s), so its row is blank."),
                                 .rocLabel(conditionMessage(e))))
                         }
                     )
+                } else {
+                    table$addFootnote(rowKey = "retained", col = "model_type",
+                        note = .("Not computed: the penalized model retained no terms to refit."))
                 }
 
                 # Row 3: UNPENALIZED logistic on all candidate variables.
@@ -2877,8 +2908,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             auc_all <- as.numeric(pROC::auc(pROC::roc(data$y, prob_all, quiet = TRUE, direction = "<", levels = c(0, 1))))
                         }
                         brier_all <- mean((prob_all - data$y)^2)
-                        table$addRow(rowKey = 3, values = list(
-                            model_type = .("Logistic (all vars)"),
+                        table$setRow(rowKey = "all", values = list(
                             n_variables = ncol(data$X),
                             auc = auc_all,
                             aic = AIC(glm_all),
@@ -2887,14 +2917,12 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     },
                     error = function(e) {
                         table$setNote("refit_failed_all", sprintf(
-                            .("The unpenalized refit on all candidate variables could not be fitted (%s), so its row is omitted."),
+                            .("The unpenalized refit on all candidate variables could not be fitted (%s), so its row is blank."),
                             .rocLabel(conditionMessage(e))))
                     }
                 )
 
-                # Refer to the rows by NAME, not by index: the "LASSO-selected vars"
-                # refit is skipped entirely when nothing was selected, so a note
-                # saying "rows 2-3" pointed at a row that was not on screen.
+                # Refer to the rows by NAME, not by index.
                 table$setNote(
                     "refit_note",
                     .("The 'Logistic' rows are unpenalized refits (shown for AIC comparability); their apparent AUC is typically higher than the penalized row because refitting removes shrinkage. All metrics are apparent (in-sample) - use Bootstrap Internal Validation for optimism-corrected discrimination.")

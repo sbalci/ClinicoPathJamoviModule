@@ -128,7 +128,7 @@ test_that("selecting the same variable for elapsed time and outcome is rejected"
   expect_error(analysis$run(), "Elapsed time and outcome must be different variables", fixed = TRUE)
   # The error message says it; the panel of the previous run is left alone.
   expect_false(nzchar(analysis$results$errors$content))
-  expect_equal(analysis$results$medianTable$rowCount, 0)
+  expect_no_values(analysis$results$medianTable)
 })
 
 test_that("unusual user column names also render in the Kaplan-Meier plot", {

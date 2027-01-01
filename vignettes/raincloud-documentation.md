@@ -61,7 +61,7 @@
 | `outliers` | `Html` | `Outlier Analysis` |  |
 | `normality` | `Html` | `Normality Tests` |  |
 | `comparison` | `Html` | `Group Comparisons` |  |
-| `interpretation` | `Html` | `Interpretation Guide` |  |
+| `interpretation` | `Html` | `Interpretation Guide` | `(show_interpretation && length(dep_var) > 0 && length(group_var) > 0)` |
 
 ## 4. Architecture & Data Flow Diagram
 

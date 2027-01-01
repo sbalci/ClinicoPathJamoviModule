@@ -4,14 +4,14 @@ title: Lollipop Chart
 jrs: '1.1'
 
 items:
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
+    # Notices emit via native jmvcore::Notice instead of Preformatted
     - name: todo
       title: Instructions
       type: Html
       visible: true
 
-    # library-audit 2026-09-16 jjstatsplot [LOW] DONE: clearWith omits display-only toggles so the table does not blink
-    # library-audit 2026-12-05 jjstatsplot [LOW] DONE: split summary into typed integer count, numeric value, and text details columns
+    # clearWith omits display-only toggles so the table does not blink
+    # Split summary into typed integer count, numeric value, and text details columns
     - name: summary
       title: Data Summary
       type: Table

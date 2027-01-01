@@ -500,8 +500,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # The only place that empties the results, called once every check has passed or when the
         # inputs are incomplete. A nonempty Html update erases the saved report in the client.
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): visible: in the .r.yaml
-        #   shows or hides tables and plots; a refused run leaves the previous results in place.
+        # visible: in the .r.yaml shows or hides tables and plots; a refused run leaves the previous results in
+        # place.
         .startOddsResults = function() {
             private$.checking <- FALSE
             for (name in c("text", "text2", "diagnosticMetrics", "nomogram", "todo")) {
@@ -1398,7 +1398,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Everything below the odds ratio table: the forest plot, the 2x2 diagnostic metrics and the
         # nomogram.
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): one helper per phase.
+        # One helper per phase.
         .publishOddsDiagnostics = function(is_empty_level, mydata, all_labels, dependent, explanatory, diagnostic_source, formulaDependent, formulaExplanatory, nonest, plotData) {
             private$.publishForestPlot(mydata, all_labels, formulaDependent, formulaExplanatory, plotData)
             if (self$options$showNomogram) {
@@ -1468,8 +1468,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(invisible(NULL))
             }
 
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a message
-            #   in the Warnings panel, not an amber box inside the metrics.
+            # A warning is a message in the Warnings panel, not an amber box inside the metrics.
             for (msg in lr_results$statistical_warnings)
                 private$.addNotice(jmvcore::NoticeType$WARNING, msg)
             private$.setOddsPanel("diagnosticMetrics", private$.diagnosticMetricsHtml(lr_results, n_model))
@@ -1836,8 +1835,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.null(nom_results$fit)) {
                     private$.createNomogram(nom_results$fit, nom_results$dd, all_labels)
                     if (!is.null(private$.nom_object)) {
-                        # library-audit 2026-09-15 jsurvival [LOW] DONE: state is the drawn
-                        #   rms::nomogram object (axis scales, ~4 KB, no rows, no fit), not patient data
+                        # State is the drawn rms::nomogram object (axis scales, ~4 KB, no rows, no fit), not
+                        # patient data
                         self$results$plot_nomogram$setState(list(nom = private$.nom_object))
                     } else {
                         self$results$plot_nomogram$setState(NULL)

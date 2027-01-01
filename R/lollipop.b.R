@@ -72,7 +72,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
     inherit = lollipopBase,
     private = list(
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
@@ -201,7 +201,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
         },
         
-        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path setVisible(FALSE) (guide sections 5, 16)
+        # Let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path
+        # setVisible(FALSE) (guide sections 5, 16)
         .run = function() {
             private$.noticeList <- list()
 
@@ -213,8 +214,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             if (!is.numeric(self$options$baseline) || length(self$options$baseline) != 1L || !is.finite(self$options$baseline)) {
                 jmvcore::reject(.("Baseline must be a single finite number."))
@@ -895,8 +896,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
         },
         
-        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw numeric statistics to type: number,
-        #   counts to type: integer, and non-numeric entries (range, group names) to type: text details.
+        # Pass raw numeric statistics to type: number, counts to type: integer, and non-numeric entries (range,
+        # group names) to type: text details.
         # Populate summary table. Rows are created in .init(); cells are filled here.
         .populateSummary = function(summary_stats) {
             table <- self$results$summary
@@ -1259,7 +1260,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 if (orientation == "horizontal") group_var else dep_var
             }
             
-            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: translate default plot title as one whole-sentence template
+            # Translate default plot title as one whole-sentence template
             plot_title <- if (!is.null(self$options$title) && nchar(self$options$title) > 0) {
                 self$options$title
             } else {

@@ -942,7 +942,7 @@ jjoncoplotClass <- if (requireNamespace("jmvcore")) {
                     effectiveOptions = effectiveOptions
                 ))
             },
-            # library-audit 2026-09-16 meddecide [LOW] DONE (same class): plotInfo has a fixed row set, so .init()
+            # plotInfo has a fixed row set, so .init()
             # scaffolds the rows and .run() fills them with setRow()
             .plotInfoLabels = function() {
                 c(samples      = .("Total Samples"),

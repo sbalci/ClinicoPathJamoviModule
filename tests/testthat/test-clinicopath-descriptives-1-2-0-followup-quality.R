@@ -140,37 +140,41 @@ test_that("checkdata does not call the CV of a coded variable appropriate while 
 # ---- summarydata -------------------------------------------------------------------------
 
 test_that("summarydata prints a sub-precision statistic the same way in the summary table and in the text", {
-  sig2 <- function(v) trimws(formatC(v, format = "g", digits = 2))
   set.seed(204)
   d <- data.frame(vaf = stats::runif(60, 0, 0.004),
                   neg = rep(c(-0.0001, -0.00009), 30),
                   age = stats::rnorm(60, 60, 10))
-  r <- .fq_run("summarydata", d, vars = names(d), decimal_places = 2)
+  r <- .fq_run("summarydata", d, vars = names(d), summary_text = TRUE, styledTable = TRUE)
   txt <- .fq_txt(r$text$content)
   tab <- .fq_txt(r$text1$content)
   expect_true(nzchar(tab))
 
-  for (v in c("vaf", "neg")) {
-    for (stat in list(mean(d[[v]]), stats::median(d[[v]]), stats::sd(d[[v]]))) {
-      expect_lt(abs(stat), 0.005)                                  # below 2 decimals
-      expect_match(txt, sig2(stat), fixed = TRUE)
-      expect_match(tab, sub("^-", "\u2212", sig2(stat)), fixed = TRUE)
+  # Decimals of mean, median and SD: vaf spreads over 0.001, so 5 for its values and one more for mean and SD.
+  # neg is recorded with 5; its median lies between two recorded values and its SD needs two significant digits.
+  places <- list(vaf = c(6, 5, 6), neg = c(6, 6, 7))
+  for (v in names(places)) {
+    stats3 <- c(mean(d[[v]]), stats::median(d[[v]]), stats::sd(d[[v]]))
+    for (i in 1:3) {
+      expect_lt(abs(stats3[i]), 0.005)                             # below 2 decimals
+      shown <- sprintf("%.*f", places[[v]][i], stats3[i])
+      expect_match(txt, shown, fixed = TRUE)
+      expect_match(tab, sub("^-", "\u2212", shown), fixed = TRUE)
     }
   }
   # no sub-precision statistic is left as a bare zero in the table
   expect_false(grepl("(^| )0\\.00( |$)", tab))
-  # an ordinary variable keeps the chosen decimals in both places
-  expect_match(txt, sprintf("Mean %.2f (SD %.2f)", mean(d$age), stats::sd(d$age)), fixed = TRUE)
-  expect_match(tab, sprintf("%.2f %.2f %.2f", mean(d$age), stats::median(d$age), stats::sd(d$age)), fixed = TRUE)
+  # an ordinary variable has the same decimals in both places
+  expect_match(txt, sprintf("Mean %.3f (SD %.3f)", mean(d$age), stats::sd(d$age)), fixed = TRUE)
+  expect_match(tab, sprintf("%.3f %.2f %.3f", mean(d$age), stats::median(d$age), stats::sd(d$age)), fixed = TRUE)
 
   # the fallback table (a variable with one valid value) follows the same rule
   d1 <- data.frame(vaf = c(0.0004, NA, NA), x = c(1, 2, 3))
-  r <- .fq_run("summarydata", d1, vars = names(d1), decimal_places = 2)
+  r <- .fq_run("summarydata", d1, vars = names(d1), summary_text = TRUE, styledTable = TRUE)
   tab <- .fq_txt(r$text1$content)
   expect_match(.fq_txt(r$text$content), "Mean 0.0004", fixed = TRUE)
   expect_match(tab, "Dataset Summary", fixed = TRUE)
   expect_match(tab, "vaf numeric 1 2 0.0004", fixed = TRUE)
-  expect_match(tab, "x numeric 3 0 2.00 1.00 1.00 1.50 2.00 2.50 3.00", fixed = TRUE)
+  expect_match(tab, "x numeric 3 0 2.0 1.0 1 1.5 2.0 2.5 3", fixed = TRUE)
 })
 
 # ---- reportcat ---------------------------------------------------------------------------
@@ -180,13 +184,13 @@ test_that("reportcat does not print a range when every variable has the same mis
   b <- factor(rep(c("p", "q"), 56)); b[2] <- NA
   expect_identical(mean(is.na(a)), mean(is.na(b)))
   rate <- sprintf("%.1f%%", round(100 * mean(is.na(a)), 1))
-  said <- .fq_alltext(.fq_run("reportcat", data.frame(a = a, b = b), vars = c("a", "b")))
+  said <- .fq_alltext(.fq_run("reportcat", data.frame(a = a, b = b), vars = c("a", "b"), showInterpretation = TRUE))
   expect_false(grepl("range from", said, fixed = TRUE))
   expect_match(said, sprintf("Missing values: %s in each of the analyzed variables.", rate), fixed = TRUE)
 
   # different rates still give the range
   b[3:9] <- NA
-  said <- .fq_alltext(.fq_run("reportcat", data.frame(a = a, b = b), vars = c("a", "b")))
+  said <- .fq_alltext(.fq_run("reportcat", data.frame(a = a, b = b), vars = c("a", "b"), showInterpretation = TRUE))
   expect_match(said, sprintf("Missing values range from %s to %.1f%%", rate, round(100 * mean(is.na(b)), 1)), fixed = TRUE)
 })
 
@@ -198,7 +202,7 @@ test_that("reportcat sentences round an exact tie the way the results table prin
   p <- 7 / 112
   expect_identical(p * 100, 6.25)                                   # exactly representable tie
   expect_identical(client(p), "6.3%")
-  r <- .fq_run("reportcat", d, vars = "a")
+  r <- .fq_run("reportcat", d, vars = "a", showSummaries = TRUE)
   tab <- r$frequencies$asDF
   expect_equal(tab$validPercent[tab$level == "x"], p)
   said <- .fq_alltext(r)
@@ -231,7 +235,7 @@ test_that("dataquality text rounds an exact tie the way the Variable Quality Sum
 test_that("summarydata prints the sparkline minimum and maximum as plain numbers", {
   d <- data.frame(small = c(0.2, 0.7, 0.45, 0.33, 0.61, 0.5, 0.29, 0.66),
                   signed = c(-0.743, 2.57, 0.1, 1.2, -0.2, 0.9, 1.7, 0.3))
-  r <- .fq_run("summarydata", d, vars = names(d))
+  r <- .fq_run("summarydata", d, vars = names(d), styledTable = TRUE)
   html <- as.character(r$text1$content)
   labels <- regmatches(html, gregexpr("<text[^>]*>[^<]*</text>", html))[[1]]
   labels <- sub("</text>$", "", sub("^<text[^>]*>", "", labels))
@@ -253,12 +257,13 @@ test_that("the four analyses write whole singular and plural sentences, never '(
   two <- c(one, -30)
   expect_identical(tukey_n(one), 1L)
   expect_identical(tukey_n(two), 2L)
-  r <- .fq_run("summarydata", data.frame(x = one, dead = NA_real_), vars = c("x", "dead"), outliers = TRUE)
+  r <- .fq_run("summarydata", data.frame(x = one, dead = NA_real_), vars = c("x", "dead"), outliers = TRUE,
+               summary_text = TRUE, styledTable = TRUE, report_sentences = TRUE)
   said <- paste(.fq_alltext(r), paste(.fq_notices(r), collapse = " "))
   expect_false(grepl(shortcut, said))
-  expect_match(.fq_txt(r$outlierReport$content), "1 observation flagged (value: 40.00).", fixed = TRUE)
+  expect_match(.fq_txt(r$outlierReport$content), "1 observation flagged (value: 40).", fixed = TRUE)
   r <- .fq_run("summarydata", data.frame(x = two), vars = "x", outliers = TRUE)
-  expect_match(.fq_txt(r$outlierReport$content), "2 observations flagged (values: -30.00, 40.00).", fixed = TRUE)
+  expect_match(.fq_txt(r$outlierReport$content), "2 observations flagged (values: -30, 40).", fixed = TRUE)
   r <- .fq_run("summarydata", data.frame(x = c(7, NA, NA)), vars = "x")
   expect_true(any(grepl("x has only 1 non-missing observation;", .fq_notices(r), fixed = TRUE)))
 
@@ -275,7 +280,7 @@ test_that("the four analyses write whole singular and plural sentences, never '(
 
   # reportcat: one selected variable is entirely missing
   r <- .fq_run("reportcat", data.frame(k = factor(rep(c("p", "q"), 10)), gone = factor(rep(NA_character_, 20))),
-               vars = c("k", "gone"))
+               vars = c("k", "gone"), showSummaries = TRUE, showInterpretation = TRUE, showReportSentences = TRUE, showAssumptions = TRUE)
   said <- paste(.fq_alltext(r), paste(.fq_notices(r), collapse = " "))
   expect_false(grepl(shortcut, said))
 
@@ -385,8 +390,8 @@ test_that("the IQR outlier rule is not applied when Q1 = Q3, and the output says
   r <- .fq_cd(data.frame(s = small), "s", showOutliers = TRUE, showSummary = TRUE)
   expect_identical(nrow(r$outliers$asDF), 0L)
   expect_identical(r$outlierMethodSummary$getCell(rowKey = "iqr", "outliers_detected")$value, "")
-  expect_match(.fq_txt(r$noOutliers$content), "No outlier rule could be applied", fixed = TRUE)
-  expect_match(as.character(r$noOutliers$content), "Q1 = Q3 (IQR = 0) leaves the IQR and MAD rules without a usable scale", fixed = TRUE)
+  expect_match(.fq_txt(r$outliers$notes$empty$note), "No outlier screening was performed", fixed = TRUE)
+  expect_match(as.character(r$outliers$notes$empty$note), "Q1 = Q3 (IQR = 0) leaves the IQR and MAD rules without a usable scale", fixed = TRUE)
   # the grade text agrees: not assessed, no "informative flags" that do not exist
   expect_match(r$qualityText$content, "Not assessed - with 10 or fewer values and heavy ties no outlier rule can be applied", fixed = TRUE)
   expect_false(grepl("single-method informative flags", r$qualityText$content, fixed = TRUE))

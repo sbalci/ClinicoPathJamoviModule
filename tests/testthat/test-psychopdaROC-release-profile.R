@@ -83,7 +83,8 @@ test_that("release name mapping preserves labelled factor levels without collisi
   result <- .relROC_run(d, dependentVars = names(d)[2:3], classVar = names(d)[1])
   expect_setequal(result$aucSummaryTable$asDF$variable, names(d)[2:3])
   expect_equal(result$aucSummaryTable$asDF$auc[1], .relROC_run()$aucSummaryTable$asDF$auc)
-  expect_setequal(result$outcomeCoding$asDF$level, c("positive", "negative"))
+  coding <- result$outcomeCoding$asDF
+  expect_equal(!is.na(coding$n[match(c("positive", "negative", "unused"), coding$level)]), c(TRUE, TRUE, FALSE))
   expect_false(grepl("Outcome <gold>", result$procedureNotes$content, fixed = TRUE))
   expect_match(result$procedureNotes$content, "Outcome &lt;gold&gt;", fixed = TRUE)
 })

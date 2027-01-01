@@ -155,7 +155,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .options_hash = NULL,
         .cached_plot = NULL,
         .cached_palette = NULL,
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .noticeList = list(),
         .checking = FALSE,   # TRUE while .run() validates: a refused run must not show its warnings
 
@@ -1057,8 +1057,8 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
 
-        # library-audit 2026-12-29 jjstatsplot [LOW] DONE: one helper per thing validated. Helpers refuse with
-        #   reject() or add to the notice list; neither may write a result (.plot() runs them too).
+        # One helper per thing validated. Helpers refuse with reject() or add to the notice list; neither may
+        # write a result (.plot() runs them too).
         .validateInputs = function() {
             private$.validateSelection()
             groups_data <- private$.validateGroups()
@@ -1543,8 +1543,8 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.checking <- TRUE
             private$.requireData(self$data)
 

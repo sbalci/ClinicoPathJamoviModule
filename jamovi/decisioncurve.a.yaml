@@ -343,8 +343,7 @@ options:
           R: >
             Add clinical decision rule analysis and comparison with models.
 
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the rule variable is in the top
-    #   VariableSupplier, greyed until clinicalDecisionRule is ticked
+    # The rule variable is in the top VariableSupplier, greyed until clinicalDecisionRule is ticked
     - name: decisionRuleVar
       title: Clinical decision rule (binary)
       type: Variable

@@ -59,7 +59,7 @@
 | :--- | :--- | :--- | :--- |
 | `todo` | `Html` | `To Do` | Until `dep` and `group` are selected (`jmv-welcome` empty state / partial-selection hint) |
 | native notices | `Notice` | | Added by `.run()`: one per failed data check, unavailable test or excluded subgroup, and one for multiple endpoints when `length(dep) > 1` |
-| `clinicalSummary` | `Html` | `Results Summary` | `(length(dep) > 0 && length(group) > 0)`: concise overview and method notes |
+| `clinicalSummary` | `Html` | `Results Summary` | `(showexplanations && length(dep) > 0 && length(group) > 0)`: concise overview and method notes |
 | `about` | `Html` | `About This Analysis` | `(showexplanations && length(dep) > 0 && length(group) > 0)` |
 | `summary` | `Html` | `Analysis Summary` | `(showexplanations && length(dep) > 0 && length(group) > 0)` |
 | `assumptions` | `Html` | `Statistical Assumptions` | `(showexplanations && length(dep) > 0 && length(group) > 0)` |

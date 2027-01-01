@@ -121,12 +121,12 @@ test_that("benford: the Detailed Analysis Results block prints plain decimals", 
   expect_gt(max(x) / min(x), 1e11)           # a range ratio R prints as "9.03e+11"
   expect_lt(min(x), 1e-5)
 
-  txt <- as.character(benford(data = data.frame(x = x), var = "x", digits = 1)$text$content)
+  txt <- as.character(benford(data = data.frame(x = x), var = "x", digits = 1, showDetails = TRUE)$text$content)
   expect_true(nzchar(txt))
   expect_false(grepl("[0-9]e[-+][0-9]", txt))
   expect_match(txt, paste0("Mantissa Arc Test: L\u00b2 = ", base::format(signif(l2, 4), scientific = FALSE), " (p = ",
                            sprintf("%.4f", exp(-l2 * length(x))), ")"), fixed = TRUE)
-  expect_match(txt, paste0("Range ratio: ", base::format(round(max(x) / min(x), 2), big.mark = ",", scientific = FALSE), "x"),
+  expect_match(txt, paste0("Range ratio: ", base::format(round(max(x) / min(x), 2), big.mark = ",", scientific = FALSE), "\n"),
                fixed = TRUE)
 })
 
@@ -143,7 +143,7 @@ test_that("benford: the share of observations in the two bins has one precision 
   pct <- sprintf("%.1f", round(100 * n_in / length(x), 1))
   expect_false(identical(sprintf("%.2f", 100 * n_in / length(x)), paste0(pct, "0")))   # two decimals would differ
 
-  r <- benford(data = data.frame(x = x), var = "x", digits = 1)
+  r <- benford(data = data.frame(x = x), var = "x", digits = 1, showDetails = TRUE)
   s <- r$summary$asDF
   expect_identical(as.character(s$value[s$statistic == "Observations in Most-Deviating Bins"]),
                    sprintf("%d (%s%%)", n_in, pct))

@@ -166,10 +166,10 @@ test_that("alluvial: the condensation panel says paths, as the rest of the analy
     expect_identical(keys, c("Number of distinct paths", "Distinct paths per 100 rows"))
 })
 
-test_that("alluvial: Plot orientation overriding Flow direction is said", {
+test_that("alluvial: an orient argument that decides the direction is said", {
     d <- data.frame(a = factor(c("x", "y", "x")), b = factor(c("p", "q", "q")))
     txt <- .r3_notices(.rel_get("alluvial")(data = d, vars = c("a", "b"), orient = "horr"))
-    expect_match(txt, "drawn from top to bottom although 'Flow direction' shows Left to Right",
+    expect_match(txt, "orient = \"horr\" still draws the diagram from top to bottom",
                  fixed = TRUE)
 })
 

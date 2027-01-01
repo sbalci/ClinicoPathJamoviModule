@@ -9,7 +9,7 @@ test_that('actual NA factor levels are missing while literal NA remains observed
   for (ordered in c(FALSE, TRUE)) {
     f <- factor(c('A','B','B',NA,NA,NA,'NA'), levels=c('A','B','NA',NA), exclude=NULL, ordered=ordered)
     before <- f
-    r <- rc_daily_call(list(data=data.frame(g=f),vars='g'))
+    r <- rc_daily_call(list(data=data.frame(g=f),vars='g',showSummaries=TRUE,showInterpretation=TRUE,showReportSentences=TRUE))
     txt <- as.character(r$text$content)
     expect_match(txt,'Missing values: 3',fixed=TRUE)
     expect_match(txt,'of 4 valid cases',fixed=TRUE)

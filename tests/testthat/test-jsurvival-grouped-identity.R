@@ -103,8 +103,8 @@ test_that("stratified diagnostics do not silently fall back to unstratified mode
                   info = id)
     }
     expect_true(all(is.na(r$bootstrapValidationTable$asDF$corrected)))
-    expect_equal(nrow(r$ageAdjustedCoxTable$asDF), 0L)
     # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+    expect_true(all(r$ageAdjustedCoxTable$asDF$hr_unadjusted %in% c("", NA)))
     expect_true(all(is.na(r$calibrationGroupTable$asDF[-1])))
     expect_null(r$rcsPlot$state)
   }

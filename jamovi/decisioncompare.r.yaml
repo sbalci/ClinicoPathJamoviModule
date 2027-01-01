@@ -38,8 +38,8 @@ items:
           title: Other observed levels (counts)
           type: text
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE: original data as Tables (one cross-tab per test,
-    #   reference levels as columns), not a printed table() and kable(format = "html")
+    # Original data as Tables (one cross-tab per test, reference levels as columns), not a printed table() and
+    # kable(format = "html")
     - name: goldFrequency
       title: Original Data - Reference Standard
       type: Table

@@ -49,7 +49,7 @@
 | `cotestResultsTable` | `Table` | `Co-Testing Results` |  |
 | `dependenceInfo` | `Html` | `Test Dependence` |  |
 | `dependenceExplanation` | `Html` | `Understanding Test Dependence` |  |
-| `explanation` | `Html` | `Explanation` |  |
+| `explanation` | `Html` | `Explanation` | `(showGuidance)` |
 | `plot1` | `Image` | `Fagan nomogram - parallel rule (positive if either test is positive)` |  |
 
 ## 4. Architecture & Data Flow

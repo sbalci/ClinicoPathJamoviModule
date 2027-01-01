@@ -46,7 +46,7 @@ test_that("survTable blanks and footnotes estimates beyond a group's follow-up (
 
 test_that("an unsupported RMST horizon is not listed as successfully completed", {
     r <- run_sc_fix(findcut = TRUE, rmst_analysis = TRUE, rmst_tau = 100)
-    expect_equal(r$rmstTable$rowCount, 0L)
+    expect_no_values(r$rmstTable)
     expect_match(r$errors$content, "Unsupported RMST horizon", fixed = TRUE)
     done <- sub(".*(Successfully completed:[^.]*).*", "\\1", r$infoMessages$content)
     expect_match(done, "Cox regression", fixed = TRUE)

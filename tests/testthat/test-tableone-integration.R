@@ -233,7 +233,7 @@ test_that("No variables selected shows welcome message", {
         var2 = rnorm(50)
     )
 
-    result <- tableone(data = testData, vars = NULL, sty = "t1", excl = FALSE)
+    result <- tableone(data = testData, vars = NULL, sty = "t1", excl = FALSE, styledTable = TRUE)
     expect_match(result$todo$content, "Welcome")
     expect_identical(result$tablestyle1$content, "")
 })

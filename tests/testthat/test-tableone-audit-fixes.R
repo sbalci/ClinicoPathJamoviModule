@@ -1,7 +1,7 @@
 # Regressions for the full audit. Exercise real classes and rendered output.
 tableone_audit_analysis <- function(data, ...) {
   ns <- environment(tableone)
-  options <- get("tableoneOptions", ns)$new(...)
+  options <- get("tableoneOptions", ns)$new(..., styledTable = TRUE, showDataQuality = TRUE)
   get("tableoneClass", ns)$new(options = options, data = data,
                               datasetId = "1", analysisId = 1L)
 }
@@ -9,17 +9,17 @@ tableone_audit_analysis <- function(data, ...) {
 test_that("empty R selections reach onboarding without inventing a dataset", {
   d <- data.frame(x = 1:40)
   for (selection in list(NULL, character())) {
-    result <- tableone(d, vars = !!selection, showAbout = TRUE)
+    result <- tableone(d, vars = !!selection, showAbout = TRUE, styledTable = TRUE)
     expect_match(result$todo$content, "Welcome")
     expect_match(result$about$content, "About Table One")
     expect_identical(result$tablestyle1$content, "")
     expect_identical(result$summary$content, "<div></div>")
   }
-  expect_match(tableone(d)$todo$content, "Welcome")
-  expect_match(tableone(d[FALSE, , drop = FALSE])$todo$content, "Welcome")
-  expect_error(tableone(d[FALSE, , drop = FALSE], "x"), "no rows to summarize")
-  expect_identical(tableone(d)$about$content, "<div></div>")
-  expect_error(tableone(1:5), "data frame")
+  expect_match(tableone(d, styledTable = TRUE)$todo$content, "Welcome")
+  expect_match(tableone(d[FALSE, , drop = FALSE], styledTable = TRUE)$todo$content, "Welcome")
+  expect_error(tableone(d[FALSE, , drop = FALSE], "x", styledTable = TRUE), "no rows to summarize")
+  expect_identical(tableone(d, styledTable = TRUE)$about$content, "<div></div>")
+  expect_error(tableone(1:5, styledTable = TRUE), "data frame")
 })
 
 test_that("unsupported classes are omitted before exclusion and reporting", {
@@ -31,7 +31,7 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
   for (style in c("t1", "t2", "t3", "t4")) {
     result <- tableone(d, c("Age", "Group", "VisitDate", "Duration"),
                        sty = style, excl = TRUE, showSummary = TRUE,
-                       showReportSentence = TRUE)
+                       showReportSentence = TRUE, styledTable = TRUE)
     expect_match(.native_notice_text(result), "VisitDate (Date)", fixed = TRUE)
     expect_match(.native_notice_text(result), "Duration (difftime)", fixed = TRUE)
     expect_match(result$summary$content, "40 cases (no exclusions applied)", fixed = TRUE)
@@ -124,7 +124,7 @@ test_that("restored outputs are cleared without variables and kept when a run is
   ))
   failed <- failing_class$new(data = data.frame(x = 1:40),
     options = get("tableoneOptions", ns)$new(vars = "x",
-      showSummary = TRUE, showReportSentence = TRUE))
+      showSummary = TRUE, showReportSentence = TRUE, styledTable = TRUE, showDataQuality = TRUE))
   failed$init()
   failed$postInit()
   failed$results$fromProtoBuf(saved, character(), character())
@@ -138,7 +138,7 @@ test_that("restored outputs are cleared without variables and kept when a run is
 test_that("arsenal output exports whitespace without decoding user markup", {
   d <- data.frame(Age = 1:40,
                   Group = factor(rep(c("<20%", "&nbsp; <script>alert(1)</script>"), 20)))
-  result <- tableone(d, c("Age", "Group"), sty = "t3")
+  result <- tableone(d, c("Age", "Group"), sty = "t3", styledTable = TRUE)
   html <- as.character(result$tablestyle3$content)
   text <- result$tablestyle3$asString()
   expect_false(grepl("&nbsp;", html, fixed = TRUE))
@@ -157,7 +157,7 @@ test_that("warning thresholds compare counts rather than rounded percentages", {
   inspect <- function(n_missing, exclude = FALSE) {
     d <- data.frame(x = seq_len(10000))
     d$x[seq_len(n_missing)] <- NA
-    result <- tableone(d, "x", excl = exclude)
+    result <- tableone(d, "x", excl = exclude, showDataQuality = TRUE)
     paste(result$assumptions$content, .native_notice_text(result))
   }
   expect_false(grepl("Moderate missing", inspect(2000), fixed = TRUE))
@@ -174,7 +174,7 @@ test_that("warning thresholds compare counts rather than rounded percentages", {
 
 test_that("guidance and report wording respect statistics and row units", {
   result <- tableone(data.frame(score = rep(1:5, 8)), "score", nonnormal = TRUE,
-                     showReportSentence = TRUE)
+                     showReportSentence = TRUE, showDataQuality = TRUE)
   expect_match(result$assumptions$content, "Median (Q1, Q3) for continuous variables is on", fixed = TRUE)
   expect_match(result$assumptions$content, "median (Q1, Q3)", fixed = TRUE)
   expect_match(result$reportSentence$content, "40 cases", fixed = TRUE)
@@ -212,19 +212,19 @@ test_that("a failed frequency table shows no rows for its variable and withholds
 test_that("table statistics and recorded denominators agree with base R", {
   d <- data.frame(x = c(1:19, 100),
                   g = factor(c(rep("A", 10), rep("B", 8), NA, NA)))
-  standard <- tableone(d, c("x", "g"))
+  standard <- tableone(d, c("x", "g"), styledTable = TRUE)
   expect_match(standard$tablestyle1$content,
                sprintf("%.2f (%.2f)", mean(d$x), sd(d$x)), fixed = TRUE)
   expect_match(standard$tablestyle1$content, "8 (44.4)", fixed = TRUE)
   q <- quantile(d$x, c(.25, .5, .75))
-  median <- tableone(d, c("x", "g"), nonnormal = TRUE)
+  median <- tableone(d, c("x", "g"), nonnormal = TRUE, styledTable = TRUE)
   expect_match(median$tablestyle1$content,
                sprintf("%.2f [%.2f, %.2f]", q[2], q[1], q[3]), fixed = TRUE)
-  complete <- tableone(d, c("x", "g"), excl = TRUE)
+  complete <- tableone(d, c("x", "g"), excl = TRUE, styledTable = TRUE)
   expect_match(complete$tablestyle1$content, "n\\s+18")
   expect_match(complete$tablestyle1$content,
                sprintf("%.2f (%.2f)", mean(d$x[1:18]), sd(d$x[1:18])), fixed = TRUE)
-  frequency <- tableone(d, "g", sty = "t4")
+  frequency <- tableone(d, "g", sty = "t4", styledTable = TRUE)
   g <- tableone_freq(frequency)$g
   expect_equal(unlist(g[g$level == "B", c("n", "percent", "validPercent")], use.names = FALSE),
                c(8, 8 / 20, 8 / 18))

@@ -23,10 +23,10 @@
     }
   }
   recode <- self$results$eventRecodeTable
-  competing <- isTRUE(self$options$multievent) && identical(self$options$analysistype, "compete")
+  competing <- .competingDeclared(self$options, self$data)
   if (!recode$rowCount || competing != ("competing" %in% recode$rowKeys)) {
     .deleteTableRows(recode)
-    .initEventRecodeTable(recode, self$options)
+    .initEventRecodeTable(recode, self$options, self$data)
   } else {
     for (i in seq_len(recode$rowCount))
       recode$setRow(rowNo = i, values = list(levels = "", n = ""))
@@ -34,6 +34,40 @@
   self$results$todo$setContent("<div></div>")
   self$results$todo$setVisible(FALSE)
   invisible(NULL)
+}
+
+# finalfit::finalfit() stops when a category name contains a colon. Such names go in with a stand-in
+# character and come back in the table and the metrics as the user wrote them.
+.finalfitTable <- function(.data, explanatory, ...) {
+  stand_in <- "\uE03A"
+  swap <- function(x, from, to) {
+    if (is.data.frame(x)) x[] <- lapply(x, swap, from, to)
+    else if (is.list(x)) x <- lapply(x, swap, from, to)
+    else if (is.factor(x)) levels(x) <- gsub(from, to, levels(x), fixed = TRUE)
+    else if (is.character(x)) x[] <- gsub(from, to, x, fixed = TRUE)
+    x
+  }
+  for (v in intersect(explanatory, names(.data))) {
+    label <- attr(.data[[v]], "label", exact = TRUE)
+    .data[[v]] <- swap(.data[[v]], ":", stand_in)
+    attr(.data[[v]], "label") <- label
+  }
+  swap(finalfit::finalfit(.data = .data, explanatory = explanatory, ...), stand_in, ":")
+}
+
+# Rows laid out before the run keep their place when the run has no value for them: each cell that was
+# never filled becomes "" (a blank cell; a missing number is drawn as "NaN"), and `col` carries the
+# reason (NULL: a table note gives it). Filled rows are not touched.
+.blankOpenRows <- function(table, col, note, keys = table$rowKeys) {
+  for (key in keys) {
+    open <- Filter(function(n) {
+      value <- table$getCell(rowKey = key, col = n)$value
+      length(value) == 0L || is.na(value[1L])
+    }, names(table$columns))
+    for (n in open) table$setCell(rowKey = key, col = n, value = "")
+    if (!is.null(note) && col %in% open) table$addFootnote(rowKey = key, col = col, note = note)
+  }
+  invisible(table)
 }
 
 # Populate a native result grid without interpreting its display strings.
@@ -69,7 +103,7 @@
   invisible(table)
 }
 
-# library-audit 2026-11-20 jsurvival [HIGH] DONE: a cox.zph result is rows of a Table (term,
+# A cox.zph result is rows of a Table (term,
 # chisq, df, p), never printed console text; returns the terms with p < 0.05
 .fillCoxZphTable <- function(table, zph, display = NULL) {
   .deleteTableRows(table)
@@ -169,4 +203,33 @@
   small <- is.finite(values) & values > 0 & round(values, digits) == 0
   text <- if (any(small)) sprintf("%.4g", values) else sprintf("%.*f", digits, values)
   paste0(text[1], " (", text[2], "-", text[3])
+}
+
+# The rows of a table that are known before the calculation. `rows` holds one named list of label
+# cells per key. `blank` starts a run: the same rows with nothing in the other cells.
+.layoutLabelledRows <- function(table, rows, blank = FALSE) {
+  if (length(rows) > 200L) rows <- NULL   # .run() adds them
+  if (blank) .deleteTableRows(table)
+  .layoutRows(table, names(rows), unname(rows))
+  if (blank && length(rows)) {
+    cells <- setdiff(names(table$columns), names(rows[[1]]))
+    for (key in table$rowKeys)
+      table$setRow(rowKey = key, values = stats::setNames(rep(list(""), length(cells)), cells))
+  }
+  invisible(table)
+}
+
+# A laid-out row this run has no result for keeps its labels; the footnote says why.
+.footnoteUnfilled <- function(table, filled, col, note) {
+  for (key in setdiff(unlist(table$rowKeys), filled))
+    table$addFootnote(rowKey = key, col = col, note = note)
+  invisible(table)
+}
+
+# Did the run put a value in this column? Laid-out rows alone are not a result.
+.tableHasValues <- function(table, col) {
+  any(vapply(table$rowKeys, function(key) {
+    value <- table$getCell(rowKey = key, col = col)$value
+    length(value) == 1L && !is.na(value) && nzchar(value)
+  }, logical(1)))
 }

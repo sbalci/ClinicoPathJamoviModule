@@ -954,8 +954,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Always shown: what the number does and does not promise, and which kappa it is about.
             # The method detail below is ~300 more words, so it waits for showExplanations
             # (/review-function 2026-10-16: the Notes ran to ~480 words on every run).
-            # library-audit 2026-12-29 meddecide [LOW] DONE: both caveats are native INFO notices, not a blue
-            #   "Note:" box beside the native warnings.
+            # Both caveats are native INFO notices, not a blue "Note:" box beside the native warnings.
             caveats <- c(paste0(
                 # The planning statistic does not give a probability of attainment.
                 .("This is a planning expectation, not a guarantee."), " ",
@@ -1236,8 +1235,8 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     show_summary  = show_summary,
                     binding       = binding)
 
-                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
-                #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
+                # Panels are cleared on the success path only; under reject() the greyed previous result is
+                # jamovi's failure presentation.
                 # Every panel is written, so a panel switched off cannot keep an earlier run's text.
                 self$results$resultTable$setRow(rowNo = 1, values = list(
                     outcome = params$outcome, raters = params$raters,

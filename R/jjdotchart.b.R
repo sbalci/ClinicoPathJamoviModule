@@ -53,7 +53,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
-        # library-audit 2026-09-16 jjstatsplot [HIGH] DONE: gate .plot()/.plot2() on image$state, never a private$ flag; export never runs .run()
+        # Gate .plot()/.plot2() on image$state, never a private$ flag; export never runs .run()
         # Mirror of .inputsValid into every Image's state so .omv reopen and
         # right-click image export can render without re-running .run().
         .validHere = function(image) isTRUE(image$state),
@@ -180,7 +180,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # ---- notices ----------------------------------------------------------
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .addNotice = function(message, type = "INFO") {
             private$.noticeList[[length(private$.noticeList) + 1L]] <-
                 list(type = type, message = message)
@@ -593,8 +593,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             levels(private$.cleanFactor(x))
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: one row per group level, laid out in .init();
-        #   .run() fills them with setRow() and never empties the table (guide section 6)
+        # One row per group level, laid out in .init(); .run() fills them with setRow() and never empties the
+        # table
         .layoutSummary = function() {
             if (is.null(self$options$dep) || is.null(self$options$group)) {
                 private$.clearTableRows(self$results$summary)
@@ -1368,8 +1368,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.ostMain <- NULL
             private$.splitCache <- NULL
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             if (!is.null(self$options$dep) && !is.null(self$options$group)) {
                 private$.checking <- TRUE
                 selected <- c(self$options$dep, self$options$group, self$options$grvar)

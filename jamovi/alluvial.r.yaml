@@ -8,6 +8,7 @@ items:
     - name: todo
       title: To Do
       type: Html
+      visible: (length(vars) == 0)
       clearWith:
           - vars
 
@@ -30,12 +31,12 @@ items:
         - name: w
           title: Weight total
           type: number
-          visible: false
+          visible: (engine:ggalluvial && length(weight) > 0)
         - name: wpct
           title: Percent of weight
           type: number
           format: pc
-          visible: false
+          visible: (engine:ggalluvial && length(weight) > 0)
       clearWith:
           - vars
           - excl
@@ -73,9 +74,6 @@ items:
           - engine
           - labelNodes
 
-
-    # A condensation plot that cannot be drawn says why in a native jmvcore::Notice
-    # banner; the Html item condensationWarning was removed on 2026-12-19.
 
     - title: '`Condensation Plot ${condensationvar}`'
       name: plot2

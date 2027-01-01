@@ -324,8 +324,10 @@ test_that("every declared option is read by the backend", {
     a_yaml <- readLines("../../jamovi/kappaSizePower.a.yaml", warn = FALSE)
     declared <- sub("^    - name: ", "", grep("^    - name: [A-Za-z0-9_]+$", a_yaml, value = TRUE))
     backend <- paste(readLines("../../R/kappaSizePower.b.R", warn = FALSE), collapse = "\n")
+    # an explanations checkbox acts through `visible:` alone
+    shows <- grep("visible:", readLines("../../jamovi/kappaSizePower.r.yaml", warn = FALSE), value = TRUE)
     unread <- declared[!vapply(declared, function(o)
-        grepl(paste0("options\\$", o, "\\b"), backend), logical(1))]
+        grepl(paste0("options\\$", o, "\\b"), backend) || any(grepl(paste0("\\b", o, "\\b"), shows)), logical(1))]
     expect_equal(unread, character(0))
 })
 

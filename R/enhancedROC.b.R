@@ -219,9 +219,10 @@ enhancedROCClass <- R6::R6Class(
                 .fmt(.("Specificity {pct}% CI"), pct = conf_pct))
 
             private$.layRows()
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the levels of the outcome are rows here;
-            #   .fillOutcomeCoding() gives each its count and role, and only then are values and (missing) known.
+            # The levels of the outcome are rows here; .fillOutcomeCoding() gives each its count and role, and
+            # only then are values and (missing) known.
             lv <- private$.outcomeLevels()
+            if (length(lv) > 200L) lv <- character(0)
             .layoutRows(self$results$results$outcomeCoding, paste0("lvl:", lv, recycle0 = TRUE),
                         lapply(lv, function(l) list(level = .rocLabel(l, note = FALSE))))
         },
@@ -233,9 +234,9 @@ enhancedROCClass <- R6::R6Class(
             as.character(lv[!is.na(lv) & nzchar(lv)])
         },
 
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every row that follows from the options is laid
-        #   here with its label, from .init() and again once .run() has validated; .run() fills it with
-        #   .fillRow(), and one it cannot compute stays, blank and footnoted (.explainBlankRows()).
+        # Every row that follows from the options is laid here with its label, from .init() and again once
+        # .run() has validated; .run() fills it with .fillRow(), and one it cannot compute stays, blank and
+        # footnoted (.explainBlankRows()).
         # rows-in-run: cutoffAnalysis the sampled cutoffs are thresholds of the empirical ROC curve
         # rows-in-run: frozenMetrics the per-site rows follow the order in which the sites appear in the data
         .layRows = function() {
@@ -316,9 +317,9 @@ enhancedROCClass <- R6::R6Class(
             rows
         },
 
-        # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): one row per class, or pair of classes, of
-        #   each predictor, from the outcome's levels: laid by .layRows(), filled by .populateMultiClassROC().
-        #   A level without an analyzed case keeps its row. Below three levels there is nothing to lay.
+        # One row per class, or pair of classes, of each predictor, from the outcome's levels: laid by
+        # .layRows(), filled by .populateMultiClassROC(). A level without an analyzed case keeps its row. Below
+        # three levels there is nothing to lay.
         .multiClassRows = function() {
             lv <- private$.outcomeLevels()
             if (length(lv) < 3L) return(list())
@@ -549,14 +550,14 @@ enhancedROCClass <- R6::R6Class(
             }
         },
 
-        # library-audit 2026-12-29 meddecide [MEDIUM] DONE: called only once validation has passed or before a
-        #   normal early return, never ahead of a reject(): jamovi greys the previous results under the error.
+        # Called only once validation has passed or before a normal early return, never ahead of a reject():
+        # jamovi greys the previous results under the error.
         # jmvcore restores an Html item's previous content whatever its clearWith says
         # (Html$fromProtoBuf only marks it stale), so the narrative items are emptied here: an early
         # return (no positive class chosen yet) would otherwise show the previous outcome's report.
         # Plot state goes too, or a renderer would restore the previous run's data.
-        # library-audit 2026-10-23 meddecide [MEDIUM] DONE: no on.exit() visibility rule - visible: in the
-        #   .r.yaml decides. "<div></div>" clears, because the client skips an Html update of "" (guide section 5).
+        # No on.exit() visibility rule - visible: in the .r.yaml decides. "<div></div>" clears, because the
+        # client skips an Html update of "".
         .clearPrevious = function() {
             for (nm in c("analysisSummary", "clinicalReport", "methodsExplanation", "clinicalInterpretationGuide"))
                 self$results$results$get(nm)$setContent("<div></div>")
@@ -981,8 +982,8 @@ enhancedROCClass <- R6::R6Class(
             }
         },
         .run = function() {
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
-            #   analysis; each one is a method of its own, with what it needs as arguments.
+            # .run() only orders the phases of the analysis; each one is a method of its own, with what it needs
+            # as arguments.
             # Reset notice list, instructions, summary, and preset config at start of every run
             private$.noticeList <- list()
             # Notices are rendered on EVERY exit path: the early returns below, normal
@@ -1006,8 +1007,9 @@ enhancedROCClass <- R6::R6Class(
 
             # The Outcome coding table appears as soon as an outcome is chosen, counting every row
             # with an outcome value; .prepareData() refills it with the analysed rows.
-            .deleteTableRows(self$results$results$outcomeCoding)
-            if (!is.null(private$.outcome)) {
+            if (is.null(private$.outcome)) {
+                .deleteTableRows(self$results$results$outcomeCoding)
+            } else {
                 coding <- .rocOutcomeCoding(self$data[[private$.outcome]], self$options$positiveClass)
                 private$.fillOutcomeCoding(coding, coding$n_missing)
             }
@@ -1389,13 +1391,12 @@ enhancedROCClass <- R6::R6Class(
             }
         },
 
-        # Outcome coding table (R2): every observed level in level order with its count and role,
-        # then the rows excluded for a missing outcome. `analysed` = c(rows analysed, rows in the
+        # Outcome coding table (R2): every level in level order with its count and role (blank for a
+        # declared level nobody has), then the rows excluded for a missing outcome. `analysed` = c(rows analysed, rows in the
         # data) once .prepareData() has run; NULL for the preview, which counts every row with an
         # outcome value.
         .fillOutcomeCoding = function(coding, n_missing, analysed = NULL) {
             table <- self$results$results$outcomeCoding
-            .deleteTableRows(table)
             lv <- coding$levels
             # .prepareData() refuses a numeric outcome with more than two values: no role is in force
             # even when a positive class was passed from R.
@@ -1403,23 +1404,37 @@ enhancedROCClass <- R6::R6Class(
             pos <- coding$positive
             in_force <- coding$status %in% c("selected", "default01")
             mc_only <- private$.multiClassOnly(coding)
-            if (coding$numeric && length(lv) > 10L) {
+            # The rows .init() laid out, plus what only the values can tell.
+            # rows-in-run: outcomeCoding the (missing) row exists only when outcome values are missing
+            measurement <- coding$numeric && length(lv) > 10L
+            declared <- if (is.factor(self$data[[private$.outcome]])) private$.outcomeLevels() else lv
+            if (length(declared) > 200L) declared <- lv
+            keys <- c(if (measurement) "numeric" else paste0("lvl:", declared, recycle0 = TRUE), if (n_missing > 0) "missing")
+            .layoutRows(table, keys, rep(list(list()), length(keys)))
+            if (measurement) {
                 # A measurement picked as the outcome: one summary row, not one row per value
                 # (factor() sorts numeric levels numerically, so lv[1] / lv[K] are min / max).
-                table$addRow(rowKey = "numeric", values = list(
+                table$setRow(rowKey = "numeric", values = list(
                     level = sprintf(.("%1$s distinct values (%2$s to %3$s)"), length(lv), lv[1], lv[length(lv)]),
                     n = sum(coding$counts), role = .("Not usable: the outcome needs two values")))
-            } else for (i in seq_along(lv)) {
+            } else for (level in declared) {
+                i <- match(level, lv)
+                if (is.na(i)) {
+                    # on a blank cell: .applyTableNotesOption() strips the footnotes of filled cells
+                    .blankRow(table, paste0("lvl:", level), list(level = .rocLabel(level, note = FALSE)), "n",
+                              .("Not computed: no analyzed observations for this row."))
+                    next
+                }
                 role <- if (mc_only) .("Class in the multi-class analysis")
                     else if (!in_force) .("Not assigned yet")
                     else if (identical(lv[i], pos)) .("Positive (condition present)")
                     else if (length(lv) == 2L) .("Negative")
                     else .("Negative (pooled with the other non-positive levels)")
-                table$addRow(rowKey = paste0("lvl:", lv[i]),
+                table$setRow(rowKey = paste0("lvl:", lv[i]),
                              values = list(level = .rocLabel(lv[i], note = FALSE), n = coding$counts[i], role = role))
             }
             if (n_missing > 0) {
-                table$addRow(rowKey = "missing",
+                table$setRow(rowKey = "missing",
                              values = list(level = .("(missing)"), n = n_missing, role = .("Excluded: missing outcome")))
             }
             others <- .rocLabel(setdiff(lv, pos))
@@ -2601,9 +2616,8 @@ enhancedROCClass <- R6::R6Class(
                 auc_interp <- private$.interpretAUC(auc_value)
                 clinical_utility <- private$.assessClinicalUtility(auc_value, roc_obj$direction)
 
-                # library-audit 2026-10-23 meddecide [LOW] DONE: a cell is parsed as HTML, so every predictor
-                #   name reaches its cell through .rocLabel(x, note = FALSE) ("<LOD flag" showed blank).
-                #   Row keys and lookups keep the raw name.
+                # A cell is parsed as HTML, so every predictor name reaches its cell through .rocLabel(x, note =
+                # FALSE) ("<LOD flag" showed blank). Row keys and lookups keep the raw name.
                 row <- list(
                     predictor = .rocLabel(predictor, note = FALSE),
                     auc = auc_value,
@@ -3775,8 +3789,8 @@ enhancedROCClass <- R6::R6Class(
             prc_baseline <- prevalence
 
             # Determine if imbalanced
-            # library-audit 2026-12-29 meddecide [LOW] DONE: these three controls are greyed with Class imbalance
-            #   detection off, so off they have no effect: the check still runs, at its default 3:1.
+            # These three controls are greyed with Class imbalance detection off, so off they have no effect:
+            # the check still runs, at its default 3:1.
             detail <- isTRUE(self$options$detectImbalance)
             recommend_prc <- detail && isTRUE(self$options$recommendPRC)
             threshold <- if (detail) self$options$imbalanceThreshold
@@ -4644,8 +4658,8 @@ enhancedROCClass <- R6::R6Class(
                 !is.finite(best_cut_value) ||
                 !is.finite(best_youden) || round(best_youden, 3) <= 0
             if (isTRUE(report_unsafe)) {
-                # library-audit 2026-12-29 meddecide [LOW] DONE: said once, as the notice; no styled box in the panel.
-                # library-audit 2026-12-29 meddecide [LOW] DONE: one whole sentence per reason, no spliced clause.
+                # Said once, as the notice; no styled box in the panel.
+                # One whole sentence per reason, no spliced clause.
                 # Neutral about the cause: the interval may still cross 0.5 (see the notices).
                 reason <- if (round(best_auc, 3) < 0.5) {
                     .fmt(.("Copy-ready report sentences were not generated because the best AUC is {auc}, below 0.5: Positive class may name the wrong level, Direction may not match the marker, or the marker may not discriminate at all."),
@@ -5356,7 +5370,7 @@ enhancedROCClass <- R6::R6Class(
             # render-time payload and never reached jamovi's image sizing, so plotWidth /
             # plotHeight had no effect on the output at all.
 
-            # library-audit 2026-12-29 meddecide [LOW] DONE: output says "Youden's index" and "cutoff" throughout.
+            # Output says "Youden's index" and "cutoff" throughout.
             tryCatch(
                 {
                     # ggplot2 available via package Imports

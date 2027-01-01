@@ -93,4 +93,6 @@ children:
     margin: large
     children:
       - type: CheckBox
+        name: show_explanations
+      - type: CheckBox
         name: show_glossary

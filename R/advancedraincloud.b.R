@@ -234,13 +234,36 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
                 plot + ggplot2::labs(caption = caption)
             },
-            # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit analysis notes via shared native jmvcore::Notice helper (guide §13)
+            # Emit analysis notes via shared native jmvcore::Notice helper
             .renderAnalysisNotes = function() {
                 .renderNativeNotices(self, private$.analysis_notes, default_type = "WARNING")
             },
 
-            # Fixed inferential/change row structures exist before computation. Group and
-            # effect rows depend on the groups that survive preprocessing.
+            # The categories of a factor, used or not. Text has none before the run.
+            .groupLevels = function(var) {
+                lv <- if (length(var) == 1L && nzchar(var)) levels(self$data[[var]])
+                lv[!is.na(lv)]
+            },
+            # Group pairs of the effect size table. Glass's delta has a row for each reference group.
+            .effectPairs = function(groups, type = self$options$effect_size_type) {
+                ab <- utils::combn(groups, 2L)
+                pairs <- data.frame(a = ab[1, ], b = ab[2, ], ref = "",
+                    label = vapply(seq_len(ncol(ab)), function(i)
+                        .pasteT(.("{first} vs {second}"), first = ab[1, i], second = ab[2, i]), character(1)),
+                    stringsAsFactors = FALSE)
+                if (identical(type, "glass_delta")) {
+                    pairs <- pairs[rep(seq_len(nrow(pairs)), each = 2L), ]
+                    pairs$ref <- ifelse(seq_len(nrow(pairs)) %% 2L == 1L, pairs$a, pairs$b)
+                    pairs$label <- vapply(seq_len(nrow(pairs)), function(i)
+                        .pasteT(.("{comparison} (ref: {group} SD)"), comparison = pairs$label[i], group = pairs$ref[i]), character(1))
+                }
+                pairs
+            },
+
+            # Row structures that exist before computation. A text grouping variable has no categories
+            # before the run, so its group and effect rows are added there.
+            # rows-in-run: summaryTable the categories of a text variable are found in the data
+            # rows-in-run: effectSizeTable the same, and above 10 groups which ones are compared
             .fixedNativeRows = function() {
                 rows <- list(
                     comparisonTable = list(test = list(method = "", statistic = "",
@@ -261,7 +284,27 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 if (!is.null(private$.armVar())) {
                     for (name in c("changeSummaryTable", "responseTable"))
                         rows[[name]] <- lapply(rows[[name]], function(r) c(list(arm = .("All")), r))
+                    arms <- private$.groupLevels(private$.armVar())
+                    if (length(arms) > 40L) arms <- character()
+                    for (name in c("changeSummaryTable", "responseTable")) for (arm in arms) {
+                        arm_rows <- lapply(rows[[name]][seq_len(if (name == "responseTable") 4L else 1L)],
+                                           utils::modifyList, list(arm = .safeCellText(arm)))
+                        rows[[name]] <- c(rows[[name]],
+                                          stats::setNames(arm_rows, paste0(names(arm_rows), ":", arm)))
+                    }
                 }
+                group_var <- self$options$fill_var
+                if (is.null(group_var) || !nzchar(group_var)) group_var <- self$options$x_var
+                groups <- private$.groupLevels(group_var)
+                if (is.null(self$options$y_var) || is.null(self$options$x_var)) groups <- character()
+                numbered <- function(rows) stats::setNames(rows, seq_along(rows))
+                if (length(groups) >= 1L && length(groups) <= 200L)
+                    rows$summaryTable <- numbered(lapply(groups, function(g) list(group = .safeCellText(g),
+                        n = "", mean = "", median = "", sd = "", min = "", max = "")))
+                if (length(groups) >= 2L && length(groups) <= private$.constants$MAX_GROUPS_FOR_PAIRWISE)
+                    rows$effectSizeTable <- numbered(lapply(private$.effectPairs(groups)$label, function(x) list(
+                        comparison = .safeCellText(x), effect_size = "", ci_lower = "", ci_upper = "",
+                        interpretation = "")))
                 rows
             },
             # release review 2026-12-06 [MEDIUM]: the change-score and response tables pooled every
@@ -304,14 +347,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             variable = .safeCellText(variable), n = "", percent = ""))
                 }
             },
-            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): placeholder percent is ""
-            #   (blank), not NA_real_ - jamovi prints a double NA as "NaN"; NA_integer_ travels as MISSING.
+            # Placeholder percent is "" (blank), not NA_real_ - jamovi prints a double NA as "NaN"; NA_integer_
+            # travels as MISSING.
             .resetNativeTable = function(name, clear_notes = FALSE) {
                 table <- self$results[[name]]
                 if (clear_notes) for (key in names(table$notes)) table$setNote(key, NULL)
                 fixed <- private$.fixedNativeRows()[[name]]
                 if (!is.null(fixed)) {
-                    if (table$rowCount > length(fixed)) {
+                    if (!identical(unlist(table$rowKeys), names(fixed))) {
                         .deleteTableRows(table)
                         for (key in names(fixed)) table$addRow(rowKey = key, values = fixed[[key]])
                     } else {
@@ -326,12 +369,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(table)
                 }
             },
-            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): a statistic
-            #   that is not computed (all values identical, repeated IDs, fewer than two groups) is a blank
-            #   cell (""), here and in the placeholder rows above - a double NA prints "NaN" in jamovi.
+            # A statistic that is not computed (all values identical, repeated IDs, fewer than two groups) is a
+            # blank cell (""), here and in the placeholder rows above - a double NA prints "NaN" in jamovi.
             # module audit 2026-12-07 [LOW]: logical NA (Wilcoxon df, non-estimable effect sizes) and
             #   integer NA rendered "." because only doubles were blanked; blank every non-character NA.
-            .writeNativeRows = function(name, rows, keys = NULL) {
+            # `keys` name the laid-out rows. With `absent`, the laid-out rows that got no values keep
+            # blank cells and this footnote on their first column.
+            .writeNativeRows = function(name, rows, keys = NULL, absent = NULL) {
                 rows <- lapply(rows, function(r) lapply(r, function(v)
                     if (length(v) == 1L && !is.character(v) && is.atomic(v) && is.na(v)) "" else v))
                 private$.resetNativeTable(name)
@@ -341,6 +385,26 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     key <- if (is.null(keys)) i else unname(keys[[i]])
                     if (fixed) table$setRow(rowKey = key, values = rows[[i]])
                     else table$addRow(rowKey = key, values = rows[[i]])
+                }
+                if (fixed && !is.null(absent)) private$.footnoteRows(name, keys, absent)
+            },
+            .footnoteRows = function(name, filled, note) {
+                table <- self$results[[name]]
+                for (key in setdiff(unlist(table$rowKeys), filled))
+                    table$addFootnote(rowKey = key, col = names(table$columns)[1L], note = note)
+            },
+            # An arm keeps its blank rows when nobody in it has a change score, or when the arm variable
+            # changes within subjects (`shown`, the arms with values, is then NULL).
+            .footnoteArms = function(arm_var, shown) {
+                absent <- if (is.null(shown)) sprintf(
+                    .("Change scores are not split by '%s': it changes within subjects, so it is not an arm."), arm_var)
+                    else .("This group has no usable values.")
+                # rows-in-run: changeSummaryTable the arms of a text variable are found in the data
+                # rows-in-run: responseTable the arms of a text variable are found in the data
+                for (name in c("changeSummaryTable", "responseTable")) {
+                    overall <- names(private$.fixedNativeRows()[[name]])
+                    overall <- overall[!grepl(":", overall, fixed = TRUE)]
+                    private$.footnoteRows(name, c(overall, outer(overall, shown, paste, sep = ":")), absent)
                 }
             },
 
@@ -612,8 +676,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
             },
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE: .run() only checks the input, then calls one
-            #   helper per step; every reject() stays above .clearResults(), the first write.
+            # .run() only checks the input, then calls one helper per step; every reject() stays above
+            # .clearResults(), the first write.
             .run = function() {
                 private$.resetRunState()
 
@@ -625,8 +689,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 configured <- length(y_var) && length(x_var) && y_var != "" && x_var != ""
                 prep <- NULL
-                # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-                #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+                # Every reject() comes before the first write, so a refused run leaves the previous results for
+                # jamovi to grey.
                 if (configured) {
                     # Validate option values (rejects surface to the user here, not in .init())
                     private$.validate_options()
@@ -745,7 +809,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # Render accumulated notes (clears the output when there are none).
                 private$.renderAnalysisNotes()
 
-                # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only readiness flag and small comparison
+                # Store only readiness flag and small comparison
                 # stats summary in image$state (no raw dataset rows); .plot() rebuilds from self$data under requiresData: true.
                 tryCatch(
                     self$results$plot$setState(list(
@@ -1640,8 +1704,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     y = y_label
                 )
             },
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE: .plot() only sequences the phases (data checks,
-            #   longitudinal setup, geoms, colour scales, annotations); each phase is one of the helpers above.
+            # .plot() only sequences the phases (data checks, longitudinal setup, geoms, colour scales,
+            # annotations); each phase is one of the helpers above.
             .plot = function(image, ggtheme, theme, ...) {
                 # render-route: data - state holds readiness flag and comparison summary only (no raw rows)
                 st <- image$state
@@ -1818,7 +1882,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     group = .safeCellText(stats_summary$.grp[i]), n = stats_summary$n[i],
                     mean = stats_summary$mean[i], median = stats_summary$median[i],
                     sd = stats_summary$sd[i], min = stats_summary$min_val[i], max = stats_summary$max_val[i]))
-                private$.writeNativeRows("summaryTable", rows)
+                laid_out <- names(private$.fixedNativeRows()$summaryTable)
+                keys <- if (!is.null(laid_out))
+                    laid_out[match(as.character(stats_summary$.grp), private$.groupLevels(group_var))]
+                private$.writeNativeRows("summaryTable", rows, keys, absent = .("This group has no usable values."))
                 stats_html <- ""
 
                 # Add summary note
@@ -1895,8 +1962,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # Format results
                 significance <- if (!is.finite(raw_p)) .("Not estimable") else if (raw_p < 0.05) .("Evidence against the null at 0.05") else .("No evidence against the null at 0.05")
 
-                # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: warnings and refusals are notices or
-                #   table notes, never a coloured Html box.
+                # Warnings and refusals are notices or table notes, never a coloured Html box.
                 if (n_groups > 2) {
                     self$results$comparisonTable$setNote("omnibus",
                         .("This is an omnibus test only. A significant result indicates at least one group differs, but does NOT identify which specific groups differ. For pairwise comparisons, use post-hoc tests with multiplicity adjustment (e.g., Dunn's test with Holm or Bonferroni correction) in dedicated statistical software."),
@@ -2017,15 +2083,19 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_effect_sizes = function(data, y_var, x_var, effect_type, fill_var = NULL) {
                 private$.effect_size_summary <- list(n = 0L, n_ci = 0L)
                 private$.resetNativeTable("effectSizeTable")
+                not_computed <- function(why) {
+                    private$.footnoteRows("effectSizeTable", character(), why)
+                    paste0("<p>", why, "</p>")
+                }
                 if (private$.hasRepeatedSubjects(data))
-                    return(paste0("<p>", .("Independent-group effect-size intervals are omitted because subject IDs repeat. Use a paired effect-size analysis that accounts for within-subject covariance."), "</p>"))
+                    return(not_computed(.("Independent-group effect-size intervals are omitted because subject IDs repeat. Use a paired effect-size analysis that accounts for within-subject covariance.")))
 
                 group_var <- if (!is.null(fill_var) && fill_var != "" && fill_var %in% names(data)) fill_var else x_var
                 groups <- levels(droplevels(as.factor(data[[group_var]])))
                 n_groups <- length(groups)
 
                 if (n_groups < 2) {
-                    return(paste0("<p>", .("Effect size calculation requires at least 2 groups."), "</p>"))
+                    return(not_computed(.("Effect size calculation requires at least 2 groups.")))
                 }
 
                 # Implement performance optimization: limit pairwise comparisons
@@ -2106,7 +2176,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                private$.writeNativeRows("effectSizeTable", effect_rows)
+                laid_out <- names(private$.fixedNativeRows()$effectSizeTable)
+                keys <- if (!is.null(laid_out)) {
+                    id <- function(pairs) paste(match(pairs$a, all_groups), match(pairs$b, all_groups), match(pairs$ref, all_groups))
+                    all_groups <- private$.groupLevels(group_var)
+                    laid_out[match(id(private$.effectPairs(groups)), id(private$.effectPairs(all_groups)))]
+                }
+                private$.writeNativeRows("effectSizeTable", effect_rows, keys,
+                                         absent = .("At least one of these two groups has no usable values."))
                 html <- paste0(
                     html,
                     "<p style='font-size: 12px; color: #2e7d32; margin-top: 10px;'>",
@@ -2249,8 +2326,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return(.("Large"))
                 }
             },
-            # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: a refused change analysis is one notice
-            #   and blank cells, never an amber Html box; "<div></div>" shows nothing in jamovi.
+            # A refused change analysis is one notice and blank cells, never an amber Html box; "<div></div>"
+            # shows nothing in jamovi.
             .changeNotComputed = function(msg) {
                 private$.addAnalysisNote(msg)
                 list(html = "<div></div>", summary = NULL)
@@ -2494,6 +2571,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                      blank(c(list(arm = .safeCellText(lvl)), rr[[key]])))
                     }
                 }
+                if (length(arm_label))
+                    private$.footnoteArms(arm_var, if (!is.null(arm_of_id)) intersect(arm_levels, arm_of))
                 html <- paste0(
                     "<p><strong>", .("Baseline group:"), "</strong> ", htmltools::htmlEscape(baseline_group),
                     "; <strong>", .("Response threshold:"), "</strong> ", threshold_label, "%.</p>",

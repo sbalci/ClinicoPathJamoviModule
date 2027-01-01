@@ -4,7 +4,15 @@
 \alias{benford}
 \title{Benford Analysis}
 \usage{
-benford(data, var = NULL, digits = 2)
+benford(
+  data,
+  var = NULL,
+  digits = 2,
+  showReport = FALSE,
+  showDetails = FALSE,
+  showAbout = FALSE,
+  showGuidelines = FALSE
+)
 }
 \arguments{
 \item{data}{The data as a data frame.}
@@ -15,20 +23,32 @@ continuous values used for the report}
 \item{digits}{Number of first digits to analyze (default: 2). Limited to
 1-3 digits; Nigrini (2012, Table 7.1) defines MAD conformity cut-offs for
 1, 2, and 3 leading digits.}
+
+\item{showReport}{If TRUE, write the result in one sentence, with what to
+consider next.}
+
+\item{showDetails}{If TRUE, also show the results as plain text. It repeats
+the values of the tables.}
+
+\item{showAbout}{If TRUE, explain Benford's Law, the tests and the wording
+of the assessment.}
+
+\item{showGuidelines}{If TRUE, list what the data should fulfil and how to
+choose the number of digits.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-\code{results$explanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a table \cr
-\code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$text} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$digitDistribution} \tab \tab \tab \tab \tab a table \cr
-\code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$binMembership} \tab \tab \tab \tab \tab a table \cr
-\code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
+\code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
+\code{results$text} \tab \tab \tab \tab \tab a preformatted \cr
+\code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
+\code{results$explanation} \tab \tab \tab \tab \tab a html \cr
+\code{results$todo} \tab \tab \tab \tab \tab a html \cr
 }
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:

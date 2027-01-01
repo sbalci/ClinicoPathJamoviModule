@@ -10,9 +10,9 @@ weightsSupport: full
 description:
   main: >
     Summarizes categorical variables with counts, percentages of valid and of all cases,
-    and missing-value information. Results are given as plain-language sentences for each
-    variable, a category frequency table and a compact summary table. Dataset weights are
-    applied when present.
+    and missing-value information in a category frequency table. Sentences for each variable,
+    a clinical interpretation, report sentences, guidance and a styled table are optional.
+    Dataset weights are applied when present.
   R:
     dontrun: true
     usage: |
@@ -47,7 +47,57 @@ options:
         as.factor(); pass factor or character columns rather than continuous
         numeric measurements. Passing vars = NULL displays the welcome panel.
 
+  - name: showSummaries
+    title: "Variable summaries"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, describe each variable in sentences. They repeat the values of the
+          frequency table.
 
+  - name: showInterpretation
+    title: "Clinical interpretation"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, summarize how complete the selected variables are and how the results
+          can be used.
 
+  - name: showReportSentences
+    title: "Report sentences"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, write one sentence per variable, with its most frequent category, for a
+          report or manuscript.
+
+  - name: showAssumptions
+    title: "Data quality and assumptions"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, list what the data should fulfil and which rules of thumb are used.
+          Problems found in the data are reported as warnings in any case.
+
+  - name: showAbout
+    title: "About this analysis"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, explain what the analysis does and when to use it.
+
+  - name: styledTable
+    title: "Styled table"
+    type: Bool
+    default: false
+    description:
+      R: >
+          If TRUE, also show a formatted summary table with a small bar for each variable,
+          below the standard table.
 
 ...

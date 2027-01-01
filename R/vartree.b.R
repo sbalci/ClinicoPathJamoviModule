@@ -294,7 +294,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             pcts <- vapply(seq_len(n_groups), function(i) {
                 if (use_valid_1var && is_1var_real_na[i]) return(NA_real_)
                 if (denom <= 0) return(NA_real_)
-                round(100 * counts[i] / denom, digits = pctdigits)
+                counts[i] / denom
             }, numeric(1))
 
             # Extract exact variable values (a genuine NA carries the missing-value label).
@@ -404,67 +404,50 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
 
-        # Populate native jmvcore Table for Pattern Table without HTML double-escaping
-        # and matching N/Percent columns strictly by position (ci == 1 / 2) so user
-        # variables named "n" or "pct" keep their text type and true categories.
-        .populatePatternTable = function(ptable_df, pctdigits = 0L) {
+        # The columns of the pattern table follow from the options, so .init() lays them out.
+        .init = function() {
+            o <- self$options
+            if (!length(o$vars) || !isTRUE(o$pattern) || !isTRUE(o$ptable)) return()
+            perc <- if (isTRUE(o$pct) && !is.null(o$percvar) && !is.null(o$percvarLevel))
+                paste0(o$percvar, "=", o$percvarLevel)
+            private$.layoutPatternColumns(c("n", "pct", o$vars, perc, o$summaryvar))
+        },
+
+        # One column per name of the pattern data. The count and the percentage are recognised by position,
+        # because a tree variable may itself be called "n" or "pct". A column that is no longer needed is hidden.
+        .layoutPatternColumns = function(labels) {
+            tbl <- self$results$text2
+            keys <- make.names(labels, unique = TRUE)
+            for (old in setdiff(names(tbl$columns), keys)) tbl$getColumn(old)$setVisible(FALSE)
+            for (i in seq_along(keys)) {
+                title <- if (i == 1L) .("N") else if (i == 2L) .("Percent") else
+                    .descriptivesCellText(gsub("\r\n|\n|\r", " ", labels[i]))
+                if (keys[i] %in% names(tbl$columns)) {
+                    tbl$getColumn(keys[i])$setTitle(title)
+                    tbl$getColumn(keys[i])$setVisible(TRUE)
+                } else {
+                    tbl$addColumn(name = keys[i], title = title,
+                                  type = if (i == 1L) "integer" else if (i == 2L) "number" else "text",
+                                  format = if (i == 2L) "pc" else "")
+                }
+            }
+            keys
+        },
+
+        .populatePatternTable = function(ptable_df) {
             tbl <- self$results$text2
             .deleteTableRows(tbl)
             if (!is.data.frame(ptable_df) || ncol(ptable_df) == 0L)
                 return(invisible(NULL))
+            col_keys <- private$.layoutPatternColumns(names(ptable_df))
 
-            orig_names <- names(ptable_df)
-            col_keys <- make.names(orig_names, unique = TRUE)
-            existing <- names(tbl$columns)
-
-            for (cn in setdiff(existing, col_keys)) {
-                tbl$getColumn(cn)$setVisible(FALSE)
-            }
-
-            pct_fmt <- paste0("dp:", as.integer(pctdigits))
-
-            for (ci in seq_along(col_keys)) {
-                ck <- col_keys[ci]
-                raw_name <- orig_names[ci]
-                is_count_col <- (ci == 1L && identical(raw_name, "n"))
-                is_pct_col <- (ci == 2L && identical(raw_name, "pct"))
-                col_type <- if (is_count_col) "integer" else if (is_pct_col) "number" else "text"
-                col_title <- if (is_count_col) {
-                    .("N")
-                } else if (is_pct_col) {
-                    .("Percent")
-                } else {
-                    .descriptivesCellText(gsub("\r\n|\n|\r", " ", raw_name))
-                }
-                if (ck %in% existing) {
-                    col_obj <- tbl$getColumn(ck)
-                    if (is_pct_col && !identical(col_obj$format, pct_fmt)) {
-                        tbl$addColumn(name = ck, title = col_title, type = col_type, format = pct_fmt)
-                    } else {
-                        col_obj$setTitle(col_title)
-                        col_obj$setVisible(TRUE)
-                    }
-                } else if (is_pct_col) {
-                    tbl$addColumn(name = ck, title = col_title, type = col_type, format = pct_fmt)
-                } else {
-                    tbl$addColumn(name = ck, title = col_title, type = col_type)
-                }
-            }
-
+            # rows-in-run: text2 which patterns occur, and their order, come from the data.
             for (ri in seq_len(nrow(ptable_df))) {
                 vals <- list()
                 for (ci in seq_along(col_keys)) {
-                    ck <- col_keys[ci]
-                    raw_name <- orig_names[ci]
                     v <- ptable_df[[ci]][ri]
-                    if (ci == 1L && identical(raw_name, "n")) {
-                        vals[[ck]] <- if (is.null(v) || length(v) == 0L || is.na(v)) "" else as.integer(v)
-                    } else if (ci == 2L && identical(raw_name, "pct")) {
-                        vals[[ck]] <- if (is.null(v) || length(v) == 0L || is.na(v) || !is.finite(v)) "" else as.numeric(v)
-                    } else {
-                        vals[[ck]] <- if (is.null(v) || length(v) == 0L || is.na(v)) "NA" else
-                            .descriptivesCellText(v)
-                    }
+                    vals[[col_keys[ci]]] <- if (is.na(v)) (if (ci <= 2L) "" else "NA") else
+                        if (ci <= 2L) v else .descriptivesCellText(v)
                 }
                 tbl$addRow(rowKey = as.character(ri), values = vals)
             }
@@ -997,7 +980,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (shows_tree_pct) {
                 if (pattern_mode && n_vars >= 2L) {
                     denom_note <- .fmt(
-                        .("In multi-variable pattern/sequence mode, the first split and the Pattern Table use the total sample size (N={n}), including combinations with missing values. Child nodes use their parent as the denominator and can show 100% when all its cases follow the same path. Decimal places used for percentages: {d}."),
+                        .("In multi-variable pattern/sequence mode, the first split and the Pattern Table use the total sample size (N={n}), including combinations with missing values. Child nodes use their parent as the denominator and can show 100% when all its cases follow the same path. Decimal places used for percentages in the tree: {d}."),
                         n = n_cases, d = pctdigits)
                 } else if (isTRUE(self$options$vp)) {
                     denom_note <- .fmt(
@@ -1016,13 +999,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addNotice('INFO', .('How the Percentages Are Calculated'), denom_note)
             } else if (shows_ptable_pct) {
                 if (n_vars == 1L && isTRUE(self$options$vp)) {
-                    pt_denom_note <- .fmt(
-                        .("Pattern Table percentages use the non-missing case count as the denominator because 'Valid percentages' is ON (missing rows appear without a percentage). Decimal places used for percentages: {d}."),
-                        d = pctdigits)
+                    pt_denom_note <- .("Pattern Table percentages use the non-missing case count as the denominator because 'Valid percentages' is ON (missing rows appear without a percentage).")
                 } else {
                     pt_denom_note <- .fmt(
-                        .("Pattern Table percentages use the total sample size (N={n}) as the denominator across all observed combinations (including missing-value combinations). Decimal places used for percentages: {d}."),
-                        n = n_cases, d = pctdigits)
+                        .("Pattern Table percentages use the total sample size (N={n}) as the denominator across all observed combinations (including missing-value combinations)."),
+                        n = n_cases)
                 }
                 private$.addNotice('INFO', .('How the Percentages Are Calculated'), pt_denom_note)
             }
@@ -1556,8 +1537,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .run = function() {
-            # library-audit 2026-12-29 jjstatsplot [LOW] DONE (same class): .run() only orders the phases of the
-            #   analysis; each one is a method of its own, with what it needs as arguments.
+            # .run() only orders the phases of the analysis; each one is a method of its own, with what it needs
+            # as arguments.
             private$.noticeList <- list()
             private$.checking <- TRUE
 
@@ -1710,11 +1691,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             private$.startRun()
             if (ptable_active)
-                private$.populatePatternTable(ptable_df, pctdigits = opt$pctdigits)
+                private$.populatePatternTable(ptable_df)
             self$results$text1$setContent(svg)
             if (isTRUE(self$options$showInterpretation))
                 private$.writeInterpretation(combos, excluded, rules, summaries, metrics, pruned,

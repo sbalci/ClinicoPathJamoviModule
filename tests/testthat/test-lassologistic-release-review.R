@@ -167,7 +167,7 @@ test_that("IR-01 a factor outcome with no event level is pending, not fitted on 
   d <- ll_fixture()
   res <- ClinicoPath::lassologistic(data = d, outcome = "dx", outcomeLevel = NULL,
                                     explanatory = c("p53", "Rb1", "ki67", "age"))
-  expect_equal(nrow(res$coefficients$asDF), 0)
+  expect_no_values(res$coefficients)
   expect_match(res$todo$content, "NET \\(n=[0-9]+\\), NEC \\(n=[0-9]+\\)")
 })
 

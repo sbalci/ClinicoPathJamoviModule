@@ -33,7 +33,8 @@ raincloud(
   comparison_method = "auto",
   adjust_method = "none",
   effect_size = FALSE,
-  log_transform = FALSE
+  log_transform = FALSE,
+  show_interpretation = FALSE
 )
 }
 \arguments{
@@ -119,6 +120,9 @@ groups.}
 \item{log_transform}{Draw the dependent-variable axis on a log10 scale (the
 horizontal axis in the default horizontal orientation; requires all
 positive values).}
+
+\item{show_interpretation}{If TRUE, explain how to read a raincloud plot
+and which distribution patterns to look for.}
 }
 \value{
 A results object containing:

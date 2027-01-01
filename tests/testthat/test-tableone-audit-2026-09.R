@@ -24,15 +24,15 @@ test_that("assumptions panel is never a visible empty heading after a completed 
   expect_error(tableone(data.frame(x = c(NA, 2), y = c(1, NA)), c("x", "y"),
                         excl = TRUE), "left no cases")
   # The error names the cause; a refused run writes nothing into the panel.
-  a <- tableone_audit_2026_analysis(data.frame(x = 1:40), vars = "x", sty = "t4")
+  a <- tableone_audit_2026_analysis(data.frame(x = 1:40), vars = "x", sty = "t4", showDataQuality = TRUE)
   expect_error(a$run(), "No selected categorical")
   expect_identical(a$results$assumptions$content, "")
   # success path still produces the real check
-  ok <- tableone(data.frame(x = 1:40), "x")$assumptions$content
+  ok <- tableone(data.frame(x = 1:40), "x", showDataQuality = TRUE)$assumptions$content
   expect_match(ok, "Data Quality Check")
   expect_false(grepl(skipped, ok, fixed = TRUE))
   # no selection: hidden by visible: (vars), body stays empty
-  expect_identical(tableone(data.frame(x = 1:40))$assumptions$content, "<div></div>")
+  expect_identical(tableone(data.frame(x = 1:40), showDataQuality = TRUE)$assumptions$content, "<div></div>")
 })
 
 test_that("a failed janitor table withholds the data quality check with a reason", {
@@ -47,18 +47,18 @@ test_that("a failed janitor table withholds the data quality check with a reason
   )
   d <- data.frame(Group = factor(c("A", "A", "B")), Site = factor(c("X", "Y", "X")))
   expect_error(tableone(d, "Group", sty = "t4"), "totals unavailable")
-  result <- tableone(d, c("Group", "Site"), sty = "t4")
+  result <- tableone(d, c("Group", "Site"), sty = "t4", showDataQuality = TRUE)
   expect_match(result$assumptions$content, "withheld")
   expect_match(result$assumptions$content, "Data quality check not performed")
 })
 
 test_that("engine row labels are still the English defaults in the default locale", {
   d <- data.frame(g = factor(c("A", "B", NA)))
-  expect_match(gsub("<[^>]*>", " ", tableone(d, "g", sty = "t2")$tablestyle2$content),
+  expect_match(gsub("<[^>]*>", " ", tableone(d, "g", sty = "t2", styledTable = TRUE)$tablestyle2$content),
                "Unknown")
-  expect_match(gsub("<[^>]*>", " ", tableone(d, "g", sty = "t3")$tablestyle3$content),
+  expect_match(gsub("<[^>]*>", " ", tableone(d, "g", sty = "t3", styledTable = TRUE)$tablestyle3$content),
                "N-Miss")
-  frequency <- tableone(d, "g", sty = "t4")$frequencyTable
+  frequency <- tableone(d, "g", sty = "t4", styledTable = TRUE)$frequencyTable
   expect_true("Total" %in% frequency$asDF$level)
   expect_identical(frequency$getColumn("n")$title, "N")
 })

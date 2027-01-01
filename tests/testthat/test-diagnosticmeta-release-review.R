@@ -215,7 +215,7 @@ test_that("meta-regression refuses a model with no residual degrees of freedom",
     covariate = "grp", meta_regression = TRUE)
 
   expect_s3_class(res, "diagnosticmetaResults")
-  expect_equal(res$metaregression$rowCount, 0)
+  expect_true(all(is.na(res$metaregression$asDF$estimate)))
 })
 
 test_that("meta-regression refuses a covariate that never varies", {
@@ -231,7 +231,7 @@ test_that("meta-regression refuses a covariate that never varies", {
     covariate = "grp", meta_regression = TRUE)
 
   expect_s3_class(res, "diagnosticmetaResults")
-  expect_equal(res$metaregression$rowCount, 0)
+  expect_true(all(is.na(res$metaregression$asDF$estimate)))
 })
 
 test_that("meta-regression still runs when degrees of freedom allow it", {

@@ -20,7 +20,8 @@ timeintervalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             confidence_level = 95,
             show_summary = FALSE,
             show_glossary = FALSE,
-            timezone = "system", ...) {
+            timezone = "system",
+            show_explanations = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -127,6 +128,10 @@ timeintervalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "system",
                     "utc"),
                 default="system")
+            private$..show_explanations <- jmvcore::OptionBool$new(
+                "show_explanations",
+                show_explanations,
+                default=FALSE)
 
             self$.addOption(private$..dx_date)
             self$.addOption(private$..fu_date)
@@ -144,6 +149,7 @@ timeintervalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$.addOption(private$..show_summary)
             self$.addOption(private$..show_glossary)
             self$.addOption(private$..timezone)
+            self$.addOption(private$..show_explanations)
         }),
     active = list(
         dx_date = function() private$..dx_date$value,
@@ -161,7 +167,8 @@ timeintervalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         confidence_level = function() private$..confidence_level$value,
         show_summary = function() private$..show_summary$value,
         show_glossary = function() private$..show_glossary$value,
-        timezone = function() private$..timezone$value),
+        timezone = function() private$..timezone$value,
+        show_explanations = function() private$..show_explanations$value),
     private = list(
         ..dx_date = NA,
         ..fu_date = NA,
@@ -178,7 +185,8 @@ timeintervalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         ..confidence_level = NA,
         ..show_summary = NA,
         ..show_glossary = NA,
-        ..timezone = NA)
+        ..timezone = NA,
+        ..show_explanations = NA)
 )
 
 timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -215,15 +223,18 @@ timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="Getting Started"))
+                title="Getting Started",
+                visible="(length(dx_date) == 0 || length(fu_date) == 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="aboutPanel",
-                title="About This Analysis"))
+                title="About This Analysis",
+                visible="(show_explanations && length(dx_date) > 0 && length(fu_date) > 0)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="personTimeInfo",
-                title="Understanding Person-Time Analysis"))
+                title="Understanding Person-Time Analysis",
+                visible="(show_explanations && length(dx_date) > 0 && length(fu_date) > 0)"))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="qualityCounts",
@@ -381,6 +392,8 @@ timeintervalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   transition, so an interval spanning one comes out an hour short under
 #'   'System Default' and exact under 'UTC'. Choose UTC if you need durations
 #'   unaffected by daylight saving.
+#' @param show_explanations If TRUE, explain what the analysis does, when to
+#'   use it, and what person-time means.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$messages} \tab \tab \tab \tab \tab a html \cr
@@ -419,7 +432,8 @@ timeinterval <- function(
     confidence_level = 95,
     show_summary = FALSE,
     show_glossary = FALSE,
-    timezone = "system") {
+    timezone = "system",
+    show_explanations = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("timeinterval requires jmvcore to be installed (restart may be required)")
@@ -448,7 +462,8 @@ timeinterval <- function(
         confidence_level = confidence_level,
         show_summary = show_summary,
         show_glossary = show_glossary,
-        timezone = timezone)
+        timezone = timezone,
+        show_explanations = show_explanations)
 
     analysis <- timeintervalClass$new(
         options = options,

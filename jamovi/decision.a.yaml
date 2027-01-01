@@ -24,8 +24,7 @@ options:
           R: The data as a data frame. The data frame should contain the variables specified in the 'variables' option.
 
 
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the variable boxes come first; Reference
-    #   Interpretation sits directly below them
+    # The variable boxes come first; Reference Interpretation sits directly below them
     - name: referenceType
       title: Reference interpretation
       type: List
@@ -335,8 +334,8 @@ options:
       title: Validation context
       type: Bool
       default: false
-    # library-audit 2026-12-29 meddecide [LOW] DONE: menus with enhancedROC's choices replace the free
-    #   text; modelVersion, referenceDescription and targetDefinition are removed
+    # Menus with enhancedROC's choices replace the free text; modelVersion, referenceDescription and
+    # targetDefinition are removed
     - name: cohortRole
       title: Cohort role
       type: List

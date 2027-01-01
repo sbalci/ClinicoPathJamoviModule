@@ -67,9 +67,10 @@ specificity. A kappa is an agreement statistic, not this correlation.}
 \item{prevalence}{Prior probability (disease prevalence in the population).
 Requires a value between 0.001 and 0.999.}
 
-\item{showGuidance}{Show the introductory guidance panel and the
-explanation of conditional dependence. Turn this off once you are familiar
-with the analysis to leave only the results.}
+\item{showGuidance}{Show the introductory guidance, the reading of the
+results with a copy-ready summary, and the explanation of conditional
+dependence. Turn this off once you are familiar with the analysis to leave
+only the results.}
 
 \item{fnote}{Add explanatory footnotes to the Test Parameters and
 Co-Testing Results tables, describing what each sensitivity, specificity,

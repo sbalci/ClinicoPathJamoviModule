@@ -23,7 +23,7 @@ items:
       width: 800
       height: 600
       renderFun: .plot
-      # library-audit 2026-09-16 jjstatsplot [LOW] DONE: data-driven render route; .plot() reads self$data instead of storing raw rows in image$state
+      # Data-driven render route; .plot() reads self$data instead of storing raw rows in image$state
       requiresData: true
       clearWith:
         - dep_var
@@ -49,7 +49,7 @@ items:
         - outlier_method
         - log_transform
 
-    # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: native Table with unrounded numeric columns; no HTML <table> markup
+    # Native Table with unrounded numeric columns; no HTML <table> markup
     - name: statistics
       title: Summary Statistics
       type: Table
@@ -93,7 +93,7 @@ items:
           title: Kurtosis
           type: number
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: native Table; explanations are notes, not an Html list
+    # Native Table; explanations are notes, not an Html list
     - name: outliers
       title: Outlier Analysis
       type: Table
@@ -114,7 +114,7 @@ items:
           title: Outliers
           type: integer
 
-    # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: native Table with zto,pvalue formatting; no HTML <table> markup
+    # Native Table with zto,pvalue formatting; no HTML <table> markup
     - name: normality
       title: Normality Tests (Shapiro-Wilk)
       type: Table
@@ -138,7 +138,7 @@ items:
           title: Interpretation
           type: text
 
-    # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: native omnibus Table scaffolded in .init(); no HTML <table> markup
+    # Native omnibus Table scaffolded in .init(); no HTML <table> markup
     - name: comparison
       title: Group Comparison Test
       type: Table
@@ -173,7 +173,7 @@ items:
           type: number
           visible: (effect_size)
 
-    # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: dedicated native Table for post-hoc pairwise comparisons
+    # Dedicated native Table for post-hoc pairwise comparisons
     - name: pairwise
       title: Pairwise Comparisons
       type: Table
@@ -207,6 +207,7 @@ items:
     - name: interpretation
       title: Interpretation Guide
       type: Html
+      visible: (show_interpretation && length(dep_var) > 0 && length(group_var) > 0)
       clearWith:
         - dep_var
         - group_var

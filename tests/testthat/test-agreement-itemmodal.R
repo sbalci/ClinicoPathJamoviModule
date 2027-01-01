@@ -35,7 +35,7 @@ test_that("a single dominant modal category yields one row", {
     res <- agreement(data = df, vars = names(df),
                      itemModalCategoryAgreement = TRUE)
     tab <- res$itemModalAgreementTable$asDF
-    expect_equal(nrow(tab), 1L)
+    expect_equal(sum(!is.na(tab$mean_agreement)), 1L)
     expect_equal(as.character(tab$category[1]), "A")
     expect_equal(tab$n_cases[1], n)
     # 28 cases fully agree (1.0), 2 cases agree 2/3 -> mean below 1
@@ -53,7 +53,7 @@ test_that("2-2 tie cases are excluded from the item-modal table", {
                      itemModalCategoryAgreement = TRUE)
     tab <- res$itemModalAgreementTable$asDF
     # Only category A has a unique mode; the 8 ties are dropped.
-    expect_equal(nrow(tab), 1L)
+    expect_equal(sum(!is.na(tab$mean_agreement)), 1L)
     expect_equal(as.character(tab$category[1]), "A")
     expect_equal(tab$n_cases[1], 12L)
     expect_equal(tab$mean_agreement[1], 1)

@@ -33,7 +33,8 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             comparison_method = "auto",
             adjust_method = "none",
             effect_size = FALSE,
-            log_transform = FALSE, ...) {
+            log_transform = FALSE,
+            show_interpretation = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -231,6 +232,10 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "log_transform",
                 log_transform,
                 default=FALSE)
+            private$..show_interpretation <- jmvcore::OptionBool$new(
+                "show_interpretation",
+                show_interpretation,
+                default=FALSE)
 
             self$.addOption(private$..dep_var)
             self$.addOption(private$..group_var)
@@ -260,6 +265,7 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..adjust_method)
             self$.addOption(private$..effect_size)
             self$.addOption(private$..log_transform)
+            self$.addOption(private$..show_interpretation)
         }),
     active = list(
         dep_var = function() private$..dep_var$value,
@@ -289,7 +295,8 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         comparison_method = function() private$..comparison_method$value,
         adjust_method = function() private$..adjust_method$value,
         effect_size = function() private$..effect_size$value,
-        log_transform = function() private$..log_transform$value),
+        log_transform = function() private$..log_transform$value,
+        show_interpretation = function() private$..show_interpretation$value),
     private = list(
         ..dep_var = NA,
         ..group_var = NA,
@@ -318,7 +325,8 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..comparison_method = NA,
         ..adjust_method = NA,
         ..effect_size = NA,
-        ..log_transform = NA)
+        ..log_transform = NA,
+        ..show_interpretation = NA)
 )
 
 raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -572,6 +580,7 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="interpretation",
                 title="Interpretation Guide",
+                visible="(show_interpretation && length(dep_var) > 0 && length(group_var) > 0)",
                 clearWith=list(
                     "dep_var",
                     "group_var",
@@ -668,6 +677,8 @@ raincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param log_transform Draw the dependent-variable axis on a log10 scale (the
 #'   horizontal axis in the default horizontal orientation; requires all
 #'   positive values).
+#' @param show_interpretation If TRUE, explain how to read a raincloud plot
+#'   and which distribution patterns to look for.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
@@ -717,7 +728,8 @@ raincloud <- function(
     comparison_method = "auto",
     adjust_method = "none",
     effect_size = FALSE,
-    log_transform = FALSE) {
+    log_transform = FALSE,
+    show_interpretation = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("raincloud requires jmvcore to be installed (restart may be required)")
@@ -763,7 +775,8 @@ raincloud <- function(
         comparison_method = comparison_method,
         adjust_method = adjust_method,
         effect_size = effect_size,
-        log_transform = log_transform)
+        log_transform = log_transform,
+        show_interpretation = show_interpretation)
 
     analysis <- raincloudClass$new(
         options = options,

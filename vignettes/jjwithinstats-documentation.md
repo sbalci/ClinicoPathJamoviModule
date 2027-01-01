@@ -61,9 +61,9 @@
 
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
-| `todo` | `Html` | `Analysis Guide` |  |
+| `todo` | `Html` | `Analysis Guide` | `(length(dep1) == 0 || length(dep2) == 0)` |
 | `warnings` | `Html` | `Messages` |  |
-| `interpretation` | `Html` | `Clinical Interpretation` |  |
+| `interpretation` | `Html` | `Clinical Interpretation` | `(showExplanations && length(dep1) > 0 && length(dep2) > 0)` |
 | `explanations` | `Html` | `Explanations` |  |
 | `plot` | `Image` | `Violin Plots` |  |
 | `summary` | `Html` | `Analysis Summary` |  |

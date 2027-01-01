@@ -96,7 +96,8 @@ local({
     r <- pa(data.frame(a = x, b = x, c = y, d = y), vars = letters[1:4],
             performClustering = TRUE, nStyleGroups = 2)
     p <- r$styleGroupProfiles$asDF
-    expect_identical(p$relative_frequency[p$category == "C"], "Higher")
+    # The second group never used C: 0% against 5%.
+    expect_identical(p$relative_frequency[p$category == "C"], c("Higher", "Lower"))
     expect_identical(p$relative_frequency[p$category == "A"], c("Lower", "Higher"))
     expect_identical(p$relative_frequency[p$category == "B"], rep("Similar", 2))
   })

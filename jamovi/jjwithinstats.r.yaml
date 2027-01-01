@@ -46,12 +46,12 @@ items:
     - name:  todo
       title: Analysis Guide
       type:  Html
+      visible: (length(dep1) == 0 || length(dep2) == 0)
 
-    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: messages emit via native jmvcore::Notice instead of Html warnings
     - name: interpretation
       title: Clinical Interpretation
       type: Html
-      visible: (length(dep1) > 0 && length(dep2) > 0)
+      visible: (showExplanations && length(dep1) > 0 && length(dep2) > 0)
       clearWith:
         - dep1
         - dep2
@@ -67,7 +67,7 @@ items:
       clearWith:
         - showExplanations
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE: visibility is declared here, never set in the backend
+    # Visibility is declared here, never set in the backend
     - name: plot
       title: 'Violin Plots'
       type: Image

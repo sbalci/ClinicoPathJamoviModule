@@ -41,7 +41,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Exact numeric p-value from the most recent omnibus evaluation in .run().
         .lastExactP = NA_real_,
 
-        # library-audit 2026-09-16 jjstatsplot [HIGH] DONE: renderers read validity, subtitle and caption from image$state, never private$ caches; export never runs .run()
+        # Renderers read validity, subtitle and caption from image$state, never private$ caches; export never
+        # runs .run()
         # Private fields die with the analysis instance. jmvcore restores results from disk
         # and renders without calling .run() (right-click > Export...), so on that path
         # .inputsValid holds its FALSE initial value and both renderers return before drawing
@@ -101,7 +102,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # them (see .prepareData).
         .data_messages = NULL,
 
-        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
+        # Emit notices via shared native jmvcore::Notice helper
         .addNotice = function(message, type = "INFO") {
             if (is.null(private$.noticesList)) {
                 private$.noticesList <- list()
@@ -2023,8 +2024,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.captionCache <- NULL
             private$.captionUnavailable <- NULL
             private$.lastExactP <- NA_real_
-            # library-audit 2026-12-29 meddecide [MEDIUM] DONE: every reject() comes before the first
-            #   write, so a refused run leaves the previous results for jamovi to grey (guide section 5).
+            # Every reject() comes before the first write, so a refused run leaves the previous results for
+            # jamovi to grey.
             if (!is.null(self$options$dep) && !is.null(self$options$group))
                 private$.validateInputs(emit_notices = FALSE)
 

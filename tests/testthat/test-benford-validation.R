@@ -23,7 +23,9 @@ bf_resolve_pkg <- function() {
 
 bf_pkg <- bf_resolve_pkg()
 bf_ns  <- asNamespace(bf_pkg)
-bf_run <- get("benford", envir = bf_ns, inherits = FALSE)
+bf_plain <- get("benford", envir = bf_ns, inherits = FALSE)
+# The panels are optional; these tests read all of them.
+bf_run <- function(...) bf_plain(..., showReport = TRUE, showDetails = TRUE, showAbout = TRUE, showGuidelines = TRUE)
 
 bf_row <- function(res, stat_name) {
   df <- res$summary$asDF
@@ -187,7 +189,7 @@ test_that("VAL-benford-C06 Mantissa Arc Test L2 and 2nL2 match Rayleigh closed f
 
   expect_equal(unname(r2$plot$state$stats$mantissa.arc.test$statistic), o$L2, tolerance = 1e-8)
   expect_match(bf_row(r2, "Mantissa Arc Test")$value,
-               sprintf("^2nL\u{00B2} = %.2f, df = 2$", o$two_n_L2))
+               sprintf("^L\u{00B2} = %s, 2nL\u{00B2} = %.2f, df = 2$", format(signif(o$L2, 4)), o$two_n_L2))
   expect_equal(unname(r1$plot$state$stats$mantissa.arc.test$statistic), o$L2, tolerance = 1e-12)
   expect_equal(unname(r3$plot$state$stats$mantissa.arc.test$statistic), o$L2, tolerance = 1e-12)
   expect_equal(unname(rc$plot$state$stats$mantissa.arc.test$statistic), o$L2, tolerance = 1e-10)
@@ -646,7 +648,7 @@ test_that("release-review: reused instance keeps its outputs on a refused edit a
 
   df_cur <- benford_test
   ana <- ana_cls$new(
-    options = opt_cls$new(var = "population_size", digits = 2L),
+    options = opt_cls$new(var = "population_size", digits = 2L, showReport = TRUE, showDetails = TRUE),
     data = NULL
   )
   ana$.setReadDatasetHeaderSource(function(vars) {

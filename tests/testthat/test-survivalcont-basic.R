@@ -89,8 +89,7 @@ test_that("survivalcont handles age as continuous variable", {
 })
 
 test_that("survivalcont gives a safe competing-risk handoff", {
-  # The refusal is a jmvcore::reject() now; the instance is run directly so the error panel
-  # filled before the rejection can still be read.
+  # A refused run writes nothing: the reason is in the error, and jamovi keeps the previous results greyed.
   analysis <- run_survivalcont_jamovi(
     data = as.data.frame(survivalcont_compete),
     elapsedtime = "time_months",
@@ -105,7 +104,6 @@ test_that("survivalcont gives a safe competing-risk handoff", {
     awod = "Alive_NED"
   )
   expect_error(analysis$run(), "does not support competing risks", fixed = TRUE)
-  expect_match(analysis$results$errors$content, "Competing risks not available")
   expect_equal(analysis$results$coxTable$rowCount, 0)
 })
 

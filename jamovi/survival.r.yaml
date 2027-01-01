@@ -7,8 +7,8 @@ jrs:   '1.1'
 
 items:
 
-    # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): the options decide here; the code
-    #   overrides it only for an outcome variable that arrives with competing risks
+    # The options decide here; the code overrides it only for an outcome variable that arrives with competing
+    # risks
     - name: cifTable
       title: Observed-time cumulative incidence and follow-up support
       type: Table
@@ -129,7 +129,7 @@ items:
           type: integer
           visible: (show_followup_support)
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: recode counts are a Table (rows from .init());
+    # Recode counts are a Table (rows from .init());
     # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
     - name: eventRecodeTable
       title: 'Outcome Recode'
@@ -933,7 +933,7 @@ items:
 
 
 
-    # library-audit 2026-11-20 jsurvival [HIGH] DONE: the cox.zph test is a Table, as in multisurvival
+    # The cox.zph test is a Table, as in multisurvival
     - name: cox_phTable
       title: 'Proportional Hazards Assumption'
       type: Table

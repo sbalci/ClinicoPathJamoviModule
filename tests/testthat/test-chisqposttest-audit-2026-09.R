@@ -71,19 +71,19 @@ test_that("a mild expected-count violation gets a default-visible warning", {
   expect_false(grepl("Some expected counts are below 5", .native_notice_text(cq(audit_data())), fixed = TRUE))
 })
 
-test_that("test-method labels are whole phrases in the table, export and detail panels", {
+test_that("test-method labels are whole phrases in the table and the detail panel", {
   d <- audit_data()
-  chi <- cq(d, testSelection = "chisquare", showDetailedTables = TRUE, exportResults = TRUE)
+  chi <- cq(d, testSelection = "chisquare", showDetailedTables = TRUE)
   expect_true(all(chi$posthocTable$asDF$test_method == "Chi-square"))
   expect_match(as.character(chi$detailedComparisons$content), "Chi-square test", fixed = TRUE)
-  expect_true(any(chi$exportTable$asDF$interpretation == "Test method: Chi-square"))
 
-  fis <- cq(d, testSelection = "fisher", showDetailedTables = TRUE, exportResults = TRUE)
+  fis <- cq(d, testSelection = "fisher", showDetailedTables = TRUE)
   expect_true(all(startsWith(fis$posthocTable$asDF$test_method, "Fisher's exact")))
   detail <- as.character(fis$detailedComparisons$content)
   expect_match(detail, "Fisher's exact test", fixed = TRUE)
   expect_false(grepl("exact test test", detail, fixed = TRUE))
-  expect_true(any(startsWith(fis$exportTable$asDF$value, "Fisher's exact")))
+  expect_match(fis$posthocTable$notes$fisher$note, "used for every pairwise comparison", fixed = TRUE)
+  expect_match(fis$chisqTable$asDF$stat, "Fisher's exact", fixed = TRUE)
 })
 
 test_that("the Methods sentence is a complete sentence for 2x2 and larger tables", {

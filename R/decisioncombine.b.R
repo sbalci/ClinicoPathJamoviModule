@@ -230,17 +230,39 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                               private$.optionSelected(self$options$test3))
                 if (!selected[1]) return(character(0))
                 if (!selected[2]) return(.("Test 1"))
-                cols <- paste0("test", which(selected), "Variable2")
-                empty <- as.data.frame(stats::setNames(rep(list(character(0)), length(cols)), cols))
                 single <- character(0)
                 for (i in which(selected)) single <- c(single, private$.singleTestLabel(i))
                 strategy <- vapply(private$.strategyDefinitions(sum(selected)), `[[`, "", "label")
-                c(names(private$.patternConditions(empty)), single, strategy)
+                c(private$.patternKeys(which(selected)), single, strategy)
             },
 
-            # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the combination tables' rows follow from
-            #   the selected tests, so they are laid down here (from .init() and at the start of every
-            #   analysis) and .analyzeSinglePattern() fills them with .fillRow() (guide section 6).
+            # The result patterns of the given test slots, named by .patternConditions() on no rows.
+            .patternKeys = function(slots) {
+                cols <- paste0("test", slots, "Variable2")
+                names(private$.patternConditions(as.data.frame(
+                    stats::setNames(rep(list(character(0)), length(cols)), cols))))
+            },
+
+            # Rows of the frequency tables: the two reference classes, and one row per result pattern.
+            .scaffoldFrequencyRows = function() {
+                gold <- self$results$goldFreqTable
+                cross <- self$results$crossTabTable
+                .deleteTableRows(gold)
+                .deleteTableRows(cross)
+                if (!isTRUE(self$options$showFrequency) || !private$.optionSelected(self$options$gold))
+                    return(invisible())
+                .layoutRows(gold, c("Positive", "Negative"),
+                            list(list(level = .("Positive")), list(level = .("Negative"))))
+                selected <- vapply(c("test1", "test2", "test3"), function(n)
+                    private$.optionSelected(self$options[[n]]), logical(1))
+                if (!selected[1] || !selected[2]) return(invisible())
+                patterns <- private$.patternKeys(which(selected))
+                .layoutRows(cross, patterns, lapply(patterns, function(p) list(testCombo = p)))
+            },
+
+            # The combination tables' rows follow from the selected tests, so they are laid down here (from
+            # .init() and at the start of every analysis) and .analyzeSinglePattern() fills them with
+            # .fillRow().
             .scaffoldCombinationRows = function() {
                 comb <- self$results$combinationTable
                 ci <- self$results$combinationTableCI
@@ -314,14 +336,9 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
             },
 
             .clearDynamicResults = function() {
-                for (name in c("combinationTable", "combinationTableCI",
-                               "combinationTableCIRatios", "goldFreqTable",
-                               "crossTabTable")) {
-                    item <- self$results[[name]]
-                    if (item$rowCount > 0) {
-                        .deleteTableRows(item)
-                    }
-                }
+                # Labelled, blank rows, so the tables keep their shape while this runs.
+                private$.scaffoldCombinationRows()
+                private$.scaffoldFrequencyRows()
 
                 for (i in seq_len(3L)) {
                     group <- self$results[[paste0("individualTest", i)]]
@@ -341,9 +358,9 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 # recommendationTable has a fixed one-row schema. Deleting that row makes
                 # the later setRow(rowNo = 1) fail, so clear its cells while preserving the
                 # result structure established by the schema.
-                # library-audit 2026-10-23 meddecide [MEDIUM] DONE: crossTabTable, recommendationTable
-                #   and pairedComparisonTable are never hidden here and shown when filled; their visible:
-                #   bindings decide, and under a validation error jamovi greys them in place (guide section 5).
+                # crossTabTable, recommendationTable and pairedComparisonTable are never hidden here and shown
+                # when filled; their visible: bindings decide, and under a validation error jamovi greys them in
+                # place.
                 # A conditional note must not outlive the condition: without this, a run
                 # whose intervals are all estimable would still show the previous run's
                 # "interval left blank" footnote.
@@ -390,6 +407,7 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
 
             .init = function() {
                 private$.scaffoldCombinationRows()
+                private$.scaffoldFrequencyRows()
                 private$.noticeList <- list()
                 private$.continuityPatterns <- character()
                 private$.zeroSeIntervalPatterns <- character()
@@ -481,8 +499,6 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 private$.rules <- list()
                 private$.missingness <- NULL
                 private$.constantTests <- integer()
-                private$.clearDynamicResults()
-                private$.updateIndividualVisibility()
 
                 # Static educational content: render BEFORE the validation early-returns, so
                 # a user who ticks "About this analysis" while still choosing variables gets
@@ -512,10 +528,14 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 # worded only now that it is known whether the table will be built: after a
                 # failed validation they described a table, and a ranking, that never existed.
                 private$.emitMissingnessNotices(isTRUE(validation_result))
-                if (!validation_result) {
-                    .diagRejectInputErrors(private$.noticeList)
-                    return() # Halt execution if validation failed
-                }
+                # Combination rules require joint complete cases across every selected test.
+                data_prep <- if (isTRUE(validation_result)) private$.prepareData()
+                # A refused run stops here, before anything is cleared, so jamovi greys the previous
+                # results. A choice that is still missing empties them.
+                if (is.null(data_prep)) .diagRejectInputErrors(private$.noticeList)
+                private$.clearDynamicResults()
+                private$.updateIndividualVisibility()
+                if (is.null(data_prep)) return()
 
                 # Each individual test uses its own gold/test complete cases. An optional
                 # co-test must never alter another test's diagnostic estimates.
@@ -526,13 +546,6 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                             private$.analyzeIndividualTest(test_num)
                         }
                     }
-                }
-
-                # Combination rules require joint complete cases across every selected test.
-                data_prep <- private$.prepareData()
-                if (is.null(data_prep)) {
-                    .diagRejectInputErrors(private$.noticeList)
-                    return()
                 }
 
                 # Step 4: Combination analysis
@@ -1067,10 +1080,10 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                         next
                     }
                     body <- if (describe_table) trimws(paste(f$lines, f$consequences)) else f$lines
-                    # library-audit 2026-10-23 meddecide [INFO] DONE: the "gold_joint" sentence no longer
-                    #   says every predictive value can be biased. Verification that depends only on the
-                    #   result pattern leaves an exact pattern's PPV/NPV unbiased (Begg and Greenes 1983);
-                    #   single tests and combined rules pool patterns verified at different rates.
+                    # The "gold_joint" sentence no longer says every predictive value can be biased.
+                    # Verification that depends only on the result pattern leaves an exact pattern's PPV/NPV
+                    # unbiased (Begg and Greenes 1983); single tests and combined rules pool patterns verified
+                    # at different rates.
                     explanation <- c(
                         if ("gold_test" %in% f$kinds) .("If the reference standard was obtained because of these results (partial verification), sensitivity is overstated and specificity understated for a test whose positive results were verified more often, and the reverse when its negative results were, in the combination table and in that test's own table, which also needs the reference standard; its predictive values are not distorted by it. If instead the reference standard was withheld because of disease status itself, sensitivity and specificity are unaffected but the predictive values are distorted. These data cannot tell the two apart. Correcting partial verification (Begg and Greenes 1983) needs the reference standard on a random sample of the cases verified less often."),
                         if ("gold_joint" %in% f$kinds) .("If the reference standard was obtained only after a positive result on some test, or only where the tests disagreed (discrepant resolution), sensitivity and specificity can be biased, in either direction, for every test and rule in the table, and so can the predictive values of each single test and each combined rule. The predictive values of an exact result pattern (a row such as +/-) are not biased by this, provided whether a case was verified depended only on its pattern and no reference result was filled in from the tests. These data cannot tell this from results withheld because of disease status, and a correction needs the reference standard on a random sample of the cases verified less often."),
@@ -2342,23 +2355,14 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                      lower = interval$lower, upper = interval$upper, p = p)
             },
             .populateFrequencyTables = function(data_prep) {
-                # Emptied for the same reason as the combination tables above.
-                .deleteTableRows(self$results$goldFreqTable)
-                .deleteTableRows(self$results$crossTabTable)
-
+                # The rows come from .scaffoldFrequencyRows().
                 # Gold standard frequency
                 goldTable <- self$results$goldFreqTable
-                gold_freq <- table(data_prep$goldVariable2)
+                gold_freq <- table(factor(data_prep$goldVariable2, levels = c("Positive", "Negative")))
                 total <- sum(gold_freq)
 
                 for (level in names(gold_freq)) {
-                    level_label <- if (identical(level, "Positive")) {
-                        .("Positive")
-                    } else {
-                        .("Negative")
-                    }
-                    goldTable$addRow(rowKey = level, values = list(
-                        level = level_label,
+                    goldTable$setRow(rowKey = level, values = list(
                         count = as.integer(gold_freq[level]),
                         percent = as.numeric(gold_freq[level]) / total
                     ))
@@ -2381,8 +2385,7 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     gold_pos <- sum(pattern_data$goldVariable2 == "Positive", na.rm = TRUE)
                     gold_neg <- sum(pattern_data$goldVariable2 == "Negative", na.rm = TRUE)
 
-                    crossTable$addRow(rowKey = pattern_name, values = list(
-                        testCombo = pattern_name,
+                    crossTable$setRow(rowKey = pattern_name, values = list(
                         goldPos = gold_pos,
                         goldNeg = gold_neg,
                         total = gold_pos + gold_neg

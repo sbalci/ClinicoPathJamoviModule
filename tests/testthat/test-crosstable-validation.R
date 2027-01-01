@@ -53,9 +53,9 @@ test_that("C01 C02 gtsummary continuous & categorical summaries match hand arith
   # Oracle: exact hand arithmetic on d_tiny (Treat m=14, sd=sqrt(12.8); Control m=8, sd=sqrt(14); Pos 5/6 vs 1/6)
   d <- val_ct_tiny()
   res_m   <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin"), group = "grp",
-                                         sty = "gtsummary", cont = "mean"))
+                                         sty = "gtsummary", cont = "mean", styledTable = TRUE))
   res_med <- suppressWarnings(crosstable(data = d, vars = "x_cont", group = "grp",
-                                         sty = "gtsummary", cont = "median"))
+                                         sty = "gtsummary", cont = "median", styledTable = TRUE))
   tb_m   <- val_ct_table(res_m$tablestyle3$content)
   tb_med <- val_ct_table(res_med$tablestyle3$content)
   t_col  <- grep("^Treat", names(tb_m), value = TRUE)[1]
@@ -73,9 +73,9 @@ test_that("C03 C04 gtsummary Wilcoxon, KW, Pearson and auto-Fisher p-values matc
   # Oracle: exact hypergeometric Fisher 37/462 (d_tiny x_bin), stats::wilcox.test, stats::kruskal.test, Pearson X^2
   d <- val_ct_tiny()
   res_m   <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"), group = "grp",
-                                         sty = "gtsummary", cont = "mean", pcat = "chisq"))
+                                         sty = "gtsummary", cont = "mean", pcat = "chisq", styledTable = TRUE))
   res_med <- suppressWarnings(crosstable(data = d, vars = "x_cont", group = "grp",
-                                         sty = "gtsummary", cont = "median"))
+                                         sty = "gtsummary", cont = "median", styledTable = TRUE))
   tb_m   <- val_ct_table(res_m$tablestyle3$content)
   tb_med <- val_ct_table(res_med$tablestyle3$content)
 
@@ -90,9 +90,9 @@ test_that("C03 C04 gtsummary Wilcoxon, KW, Pearson and auto-Fisher p-values matc
     cat = factor(c(rep("Yes", 2), rep("No", 18), rep("Yes", 8), rep("No", 12)))
   )
   tb_c <- val_ct_table(suppressWarnings(crosstable(data = d5, vars = "cat", group = "grp",
-                                                   sty = "gtsummary", pcat = "chisq"))$tablestyle3$content)
+                                                   sty = "gtsummary", pcat = "chisq", styledTable = TRUE))$tablestyle3$content)
   tb_f <- val_ct_table(suppressWarnings(crosstable(data = d5, vars = "cat", group = "grp",
-                                                   sty = "gtsummary", pcat = "fisher"))$tablestyle3$content)
+                                                   sty = "gtsummary", pcat = "fisher", styledTable = TRUE))$tablestyle3$content)
   expect_equal(val_ct_num(tb_c[1, "p-value"]),
                round(stats::chisq.test(table(d5$cat, d5$grp), correct = FALSE)$p.value, 3), tolerance = 1e-6)
   expect_equal(val_ct_num(tb_f[1, "p-value"]),
@@ -110,7 +110,7 @@ test_that("C05 gtsummary multiple-testing adjustments match stats::p.adjust exac
   )
   for (meth in c("bonferroni", "holm", "BH", "BY")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"),
-                                       group = "grp", sty = "gtsummary", p_adjust = meth))
+                                       group = "grp", sty = "gtsummary", p_adjust = meth, styledTable = TRUE))
     tb <- val_ct_table(res$tablestyle3$content)
     col_nm <- if (meth %in% c("BH", "BY")) "q-value" else "adjusted p"
     expect_true(col_nm %in% names(tb), info = meth)
@@ -126,9 +126,9 @@ test_that("C08 C09 arsenal ANOVA, Kruskal-Wallis, Pearson and Fisher match hand 
   # Oracle: closed-form ANOVA F = 81/11 (df 1,9), tie-corrected KW, Pearson X^2 = 16/3 & 2.0, Fisher 37/462
   d <- val_ct_tiny()
   rm <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"), group = "grp",
-                                    sty = "arsenal", cont = "mean", pcat = "chisq"))
+                                    sty = "arsenal", cont = "mean", pcat = "chisq", styledTable = TRUE))
   rf <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"), group = "grp",
-                                    sty = "arsenal", cont = "median", pcat = "fisher"))
+                                    sty = "arsenal", cont = "median", pcat = "fisher", styledTable = TRUE))
   tm <- val_ct_table(rm$tablestyle1$content)
   tf <- val_ct_table(rf$tablestyle1$content)
 
@@ -177,7 +177,7 @@ test_that("C14 C15 tangram nejm/lancet/hmisc rank-F & Pearson tests match closed
 
   for (sty in c("nejm", "lancet", "hmisc")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"),
-                                       group = "grp", sty = sty, showSummary = TRUE))
+                                       group = "grp", sty = sty, showSummary = TRUE, styledTable = TRUE))
     tb <- val_ct_table(res$tablestyle4$content)
     ext_p <- function(pat) as.numeric(sub(".*P\\s*=\\s*([0-9.]+).*", "\\1",
                                           tb[grepl(pat, tb[[1]], fixed = TRUE), "Test Statistic"][1]))
@@ -350,9 +350,9 @@ test_that("C09 VAL-crosstable-01 arsenal honours pcat on ordered factors instead
                     levels = c("I", "II", "III"))
   )
   rc <- suppressWarnings(crosstable(data = d_ord, vars = "grade", group = "grp",
-                                    sty = "arsenal", pcat = "chisq", showSummary = TRUE))
+                                    sty = "arsenal", pcat = "chisq", showSummary = TRUE, styledTable = TRUE))
   rf <- suppressWarnings(crosstable(data = d_ord, vars = "grade", group = "grp",
-                                    sty = "arsenal", pcat = "fisher", showSummary = TRUE))
+                                    sty = "arsenal", pcat = "fisher", showSummary = TRUE, styledTable = TRUE))
   expect_equal(trimws(val_ct_table(rc$tablestyle1$content)[1, "p value"]), "< 0.001")
   expect_equal(trimws(val_ct_table(rf$tablestyle1$content)[1, "p value"]), "< 0.001")
   expect_match(val_ct_text(rf$summary$content), "the one variable tested differed")
@@ -377,7 +377,7 @@ test_that("C06 VAL-crosstable-03 logical columns are treated as categorical in g
     grp  = factor(rep(c("A", "B"), each = 20), levels = c("A", "B")),
     flag = c(rep(TRUE, 15), rep(FALSE, 5), rep(TRUE, 5), rep(FALSE, 15))
   )
-  res <- suppressWarnings(crosstable(data = d, vars = "flag", group = "grp", sty = "gtsummary"))
+  res <- suppressWarnings(crosstable(data = d, vars = "flag", group = "grp", sty = "gtsummary", styledTable = TRUE))
   tb  <- val_ct_table(res$tablestyle3$content)
   expect_false(grepl("Mean \\(SD\\)", val_ct_text(res$tablestyle3$content)))
   expect_equal(val_ct_num(tb[tb[[1]] == "flag", "p-value"][1]),
@@ -393,9 +393,9 @@ test_that("C09 C04 VAL-crosstable-04 unused factor levels do not blank arsenal p
   )
   p_pear <- stats::chisq.test(table(droplevels(d$stage), d$grp), correct = FALSE)$p.value
   p_fis  <- stats::fisher.test(table(droplevels(d$stage), d$grp))$p.value
-  ra_c <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "arsenal", pcat = "chisq"))
-  ra_f <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "arsenal", pcat = "fisher"))
-  rg_c <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "gtsummary", pcat = "chisq"))
+  ra_c <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "arsenal", pcat = "chisq", styledTable = TRUE))
+  ra_f <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "arsenal", pcat = "fisher", styledTable = TRUE))
+  rg_c <- suppressWarnings(crosstable(data = d, vars = "stage", group = "grp", sty = "gtsummary", pcat = "chisq", styledTable = TRUE))
   expect_equal(val_ct_num(val_ct_table(ra_c$tablestyle1$content)[1, "p value"]), round(p_pear, 3), tolerance = 1e-6)
   expect_equal(val_ct_num(val_ct_table(ra_f$tablestyle1$content)[1, "p value"]), round(p_fis, 3),  tolerance = 1e-6)
   expect_equal(val_ct_num(val_ct_table(rg_c$tablestyle3$content)[1, "p-value"]), round(p_pear, 3), tolerance = 1e-6)
@@ -436,7 +436,7 @@ test_that("C28 VAL-crosstable-08 large sparse 4x4 Fisher in gtsummary reports va
                    rep("A",15),rep("B",10),rep("C",14),"D"))
   )
   res <- suppressWarnings(crosstable(data = d_big4, vars = "cat", group = "grp",
-                                     sty = "gtsummary", pcat = "chisq"))
+                                     sty = "gtsummary", pcat = "chisq", styledTable = TRUE))
   tb <- val_ct_table(res$tablestyle3$content)
   expect_true(is.finite(val_ct_num(tb[1, "p-value"])) || .native_notice_has(res, "ERROR") || grepl("Fisher|workspace", .native_notice_text(res)))
 })
@@ -459,8 +459,8 @@ test_that("C21 C23 C13 VAL-crosstable-10 missing group rows (excl=FALSE) do not 
     x   = c(rnorm(15, 10, 2), rnorm(15, 12, 2), rnorm(10, 50, 2))
   )
   names(d) <- c("Group Arm", "Tumor Size")
-  rg <- suppressWarnings(crosstable(data = d, vars = "Tumor Size", group = "Group Arm", sty = "gtsummary", showSummary = TRUE))
-  rn <- suppressWarnings(crosstable(data = d, vars = "Tumor Size", group = "Group Arm", sty = "nejm"))
+  rg <- suppressWarnings(crosstable(data = d, vars = "Tumor Size", group = "Group Arm", sty = "gtsummary", showSummary = TRUE, styledTable = TRUE))
+  rn <- suppressWarnings(crosstable(data = d, vars = "Tumor Size", group = "Group Arm", sty = "nejm", styledTable = TRUE))
   expect_match(val_ct_text(rg$summary$content), "Cross table of 30 rows")
   expect_equal(val_ct_num(val_ct_table(rn$tablestyle4$content)[2, "N"]), 30)
   expect_true("Tumor Size" %in% val_ct_table(rg$tablestyle3$content)[[1]])
@@ -478,7 +478,7 @@ test_that("C24 VAL-crosstable-11 finalfit summary preserves unrounded p < 0.05 w
 
 test_that("C01 VAL-crosstable-12 gtsummary column headers include % unit after style_percent(p)", {
   d <- val_ct_tiny()
-  rg <- suppressWarnings(crosstable(data = d, vars = "x_cont", group = "grp", sty = "gtsummary"))
+  rg <- suppressWarnings(crosstable(data = d, vars = "x_cont", group = "grp", sty = "gtsummary", styledTable = TRUE))
   hdr <- paste(names(val_ct_table(rg$tablestyle3$content)), collapse = " | ")
   expect_match(hdr, "\\(50%\\)")
   expect_match(hdr, "\\(100%\\)")
@@ -486,7 +486,7 @@ test_that("C01 VAL-crosstable-12 gtsummary column headers include % unit after s
 
 test_that("C07 VAL-crosstable-14 arsenal prints integer counts without trailing .0", {
   d <- val_ct_tiny()
-  ra <- suppressWarnings(crosstable(data = d, vars = "x_bin", group = "grp", sty = "arsenal"))
+  ra <- suppressWarnings(crosstable(data = d, vars = "x_bin", group = "grp", sty = "arsenal", styledTable = TRUE))
   tb <- val_ct_table(ra$tablestyle1$content)
   expect_equal(trimws(tb[tb[[1]] == "Pos", 2][1]), "5 (83.3%)")
 })
@@ -677,7 +677,7 @@ test_that("gtsummary preserves original variable labels after factor coercion on
     data = d,
     vars = c("Ki-67 Score", "Tumor Status", "High Grade", "<img src=x>"),
     group = "Treatment Arm",
-    sty = "gtsummary"
+    sty = "gtsummary", styledTable = TRUE
   ))
   html <- as.character(res$tablestyle3$content)
   expect_false(.native_notice_has(res, "ERROR"))

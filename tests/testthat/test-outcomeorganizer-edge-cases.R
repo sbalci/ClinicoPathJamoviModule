@@ -53,7 +53,7 @@ test_that("outcomeorganizer handles all censored data", {
     outputTable = TRUE
   )
   expect_s3_class(result, "outcomeorganizerResults")
-  counts <- result$outputTable$asDF
+  counts <- stats::na.omit(result$outputTable$asDF[c("outcome", "count")])
   expect_identical(as.integer(counts$outcome), 0L)
   expect_identical(as.integer(counts$count), nrow(outcomeorganizer_censored))
 })
@@ -170,7 +170,7 @@ test_that("outcomeorganizer handles single observation", {
     outputTable = TRUE
   )
   expect_s3_class(result, "outcomeorganizerResults")
-  counts <- result$outputTable$asDF
+  counts <- stats::na.omit(result$outputTable$asDF[c("outcome", "count")])
   expect_identical(as.integer(counts$outcome), 1L)
   expect_identical(as.integer(counts$count), 1L)
 })

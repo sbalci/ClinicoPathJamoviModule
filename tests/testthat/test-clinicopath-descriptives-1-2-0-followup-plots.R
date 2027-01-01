@@ -240,15 +240,15 @@ test_that("agepyramid: percentage cells hold the unrounded share of the chosen b
 
 # ---- alluvial -----------------------------------------------------------------
 
-test_that("alluvial: the 'Ignored by' sentence names only options moved away from their default", {
+test_that("alluvial: the 'Not used by' sentence names only options moved away from their default", {
   d <- data.frame(a = factor(rep(c("x", "y"), 30)), b = factor(rep(c("p", "p", "q"), 20)))
   al <- function(...) .rel_notice_text(.rel_get("alluvial")(data = d, vars = c("a", "b"), ...))
 
-  expect_no_match(al(), "Ignored by", fixed = TRUE)
-  expect_no_match(al(engine = "ggalluvial"), "Ignored by", fixed = TRUE)
+  expect_no_match(al(), "Not used by", fixed = TRUE)
+  expect_no_match(al(engine = "ggalluvial"), "Not used by", fixed = TRUE)
   expect_match(al(labelNodes = TRUE, curveType = "linear"),
-               "Ignored by the Easy Alluvial engine: Node labels, Curve type.", fixed = TRUE)
-  expect_match(al(engine = "ggalluvial", fill = "last_variable"), "Ignored by the GG Alluvial engine: Fill by.",
+               "Not used by the automatic layout: Node labels, Curve type.", fixed = TRUE)
+  expect_match(al(engine = "ggalluvial", fill = "last_variable"), "Not used by the custom layout: Fill by.",
                fixed = TRUE)
 })
 

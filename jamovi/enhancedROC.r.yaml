@@ -11,8 +11,8 @@ items:
           # Notices are native jmvcore::Notice banners, most severe first, inserted above the
           # results at run time by .renderNativeNotices(); they need no results item (2026-12-19).
 
-          # library-audit 2026-10-23 meddecide [LOW] DONE: help belongs to the empty state; shown only until
-          #   an outcome and a predictor are chosen (decisioncurve's model).
+          # Help belongs to the empty state; shown only until an outcome and a predictor are chosen
+          # (decisioncurve's model).
           - name: instructions
             title: Instructions
             type: Html

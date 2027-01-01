@@ -302,6 +302,14 @@ Checklist:
       cannot be translated (§26). The same holds for a printed object
       (`setContent(paste(capture.output(print(fit)), ...))`): read its fields into `number` columns.
       A method named `...Guide` or `...Explanation` is not exempt when its cells carry values.
+      A package's own layout (gtsummary, finalfit) is an optional extra behind a "Styled table"
+      checkbox, off, beside the native table.
+- [ ] **Only results show by default.** Explanations, assumptions, interpretation and report
+      sentences each have a checkbox, `default: false`. A caution about the user's own data is a
+      notice or a table note, not part of such a panel (`check_always_panels`).
+- [ ] **A cross-tabulation has one column per level of the column variable**, built in `.init()`;
+      never one row per cell (`check_cell_lists`).
+- [ ] **No control that does nothing**, and no "Decimal places" option for tables (§12, §26).
 - [ ] **Every sentence a user reads is the argument of `.()`** — explanation panels, summaries and
       headings included, one sentence per call, values through `{}` placeholders. No `paste()` or
       single-word `ifelse()` splicing across `.()` boundaries (`check_i18n_splices`), and no bare

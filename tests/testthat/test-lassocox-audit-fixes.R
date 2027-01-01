@@ -58,7 +58,10 @@ test_that("provenance includes constants created by complete-case filtering", {
   expect_match(checks, "complete cases: rare")
   provenance <- as.data.frame(a$results$reproducibility)
   expect_equal(provenance$value[provenance$item == "Removed constant design columns"], "rare")
-  expect_equal(as.data.frame(a$results$encoding)$variable, c("x", "z"))
+  # the constant ones keep their row, without a value
+  encoding <- as.data.frame(a$results$encoding)
+  expect_equal(encoding$variable, c("x", "z", "constant", "rare"))
+  expect_equal(!is.na(encoding$selected) & encoding$selected != "", c(TRUE, TRUE, FALSE, FALSE))
 })
 
 test_that("reruns clear notes and recover fixed rows and plot visibility", {

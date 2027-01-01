@@ -109,7 +109,7 @@ test_that("exported upstream code reproduces mixed-factor fitting and missing ro
     expect_match(a$results$rCode$content, "&lt;tag&gt;", fixed = TRUE)
     encoding <- as.data.frame(a$results$encoding)
     expect_equal(encoding$column, clean$encoding$column)
-    expect_equal(sum(encoding$selected == "Yes"), length(fit$selected_vars))
+    expect_equal(sum(encoding$selected %in% "Yes"), length(fit$selected_vars))
     summary <- as.data.frame(a$results$modelSummary)
     expect_equal(summary$value[summary$statistic == "Original Candidate Predictors"], "4")
     path <- a$results$path_plot$state

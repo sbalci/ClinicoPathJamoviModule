@@ -65,4 +65,37 @@ options:
           jamovi: >
             Number of first digits to analyze (1-3)
 
+    - name: showReport
+      title: "Report sentence"
+      type: Bool
+      default: false
+      description:
+          R: >
+            If TRUE, write the result in one sentence, with what to consider next.
+
+    - name: showDetails
+      title: "Detailed text output"
+      type: Bool
+      default: false
+      description:
+          R: >
+            If TRUE, also show the results as plain text. It repeats the values of the
+            tables.
+
+    - name: showAbout
+      title: "About this analysis"
+      type: Bool
+      default: false
+      description:
+          R: >
+            If TRUE, explain Benford's Law, the tests and the wording of the assessment.
+
+    - name: showGuidelines
+      title: "Analysis guidelines"
+      type: Bool
+      default: false
+      description:
+          R: >
+            If TRUE, list what the data should fulfil and how to choose the number of digits.
+
 ...

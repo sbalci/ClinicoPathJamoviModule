@@ -174,7 +174,7 @@ options:
               and the step-by-step Study Explanation. The sample size, the warnings and the main
               caveats are always shown.
           R: >
-              If TRUE, adds the Methodology panel to the Notes and shows the Study Explanation.
+              If TRUE, shows the Methodology and Study Explanation panels.
 
     - name: showSummary
       title: kappaSize package summary

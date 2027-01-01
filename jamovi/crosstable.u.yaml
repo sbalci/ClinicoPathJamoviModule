@@ -30,6 +30,8 @@ children:
         children:
           - type: ComboBox
             name: sty
+          - type: CheckBox
+            name: styledTable
       - type: LayoutBox
         margin: large
         children:

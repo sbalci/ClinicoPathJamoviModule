@@ -179,7 +179,7 @@ test_that("comparator mode stops when a test has no determinate pair", {
   a <- rc_analysis(referenceType = "consensus", excludeIndeterminate = TRUE, data = d)
   a$init()
   expect_error(a$run(), "No Determinate Cases", fixed = TRUE)
-  expect_equal(a$results$comparatorMetrics$rowCount, 0)
+  expect_no_values(a$results$comparatorMetrics)
 })
 
 test_that("comparator strata follow the factor level order and count missing strata", {
@@ -196,7 +196,7 @@ test_that("the reference or a compared test cannot be the stratifier", {
     a <- rc_analysis(referenceType = "consensus", stratify = s)
     a$init()
     expect_error(a$run(), "Stratifier Reused", fixed = TRUE)
-    expect_equal(a$results$comparatorMetrics$rowCount, 0)
+    expect_no_values(a$results$comparatorMetrics)
   }
 })
 

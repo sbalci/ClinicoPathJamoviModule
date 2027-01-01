@@ -336,8 +336,9 @@ test_that("survival rejects Inf time, guards strata==explanatory, and handles 0-
     calibration_curves = TRUE, rcs_analysis = TRUE, rcs_variable = "age",
     bootstrapValidation = TRUE, bootstrapValN = 50
   ))
-  expect_equal(a_same$results$coxTable$rowCount, 0L)
-  expect_equal(a_same$results$ageAdjustedCoxTable$rowCount, 0L)
+  # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
+  expect_true(all(a_same$results$coxTable$asDF$HR_univariable %in% c("", NA)))
+  expect_true(all(a_same$results$ageAdjustedCoxTable$asDF$hr_unadjusted %in% c("", NA)))
 })
 
 test_that("survival handles spaced calibration covariates, strata NA reference drop, all-tied cox.zph, and Preformatted <", {
@@ -391,7 +392,8 @@ test_that("survival handles spaced calibration covariates, strata NA reference d
   ))
   age_df <- a_drop$results$ageAdjustedCoxTable$asDF
   # .rocLabel neutralizes "<Group" to "< Group" in table cells
-  expect_equal(sum(age_df$variable == "Risk < Group"), 1L)
+  # The level that became the reference keeps a blank row; one level has a hazard ratio.
+  expect_equal(sum(age_df$variable == "Risk < Group" & !age_df$hr_unadjusted %in% c("", NA)), 1L)
   expect_true("High" %in% age_df$levels)
 
   # C3: all-tied event times with ph_cox = TRUE must not crash

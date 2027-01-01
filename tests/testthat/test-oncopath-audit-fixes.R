@@ -131,7 +131,7 @@ test_that("real Fisher workspace failures are distinct from absent outcome contr
     expect_match(.native_notice_text(r), "for DCR could not be computed", fixed = TRUE)
     expect_match(audit_notes(r$groupComparisonTest), "FEXACT", fixed = TRUE)
     expect_false(grepl("every patient", audit_notes(r$groupComparisonTest), fixed = TRUE))
-    expect_equal(r$groupComparisonTest$rowCount, 0)
+    expect_true(all(is.na(r$groupComparisonTest$asDF$p_value)))   # both tests keep a blank row
   }
 })
 

@@ -59,6 +59,29 @@
        omitted = omitted)
 }
 
+# One row per group, time point and state. All three are known before the calculation, so .init() lays
+# the rows out and .populateObservedCif() fills them.
+.observedCifStates <- function(translate) {
+  . <- translate
+  # The report keeps English keys; the row label is what the user reads.
+  c("Event-free" = .("Event-free"), "Event of interest" = .("Event of interest"),
+    "Competing event(s)" = .("Competing event(s)"))
+}
+.observedCifKey <- function(group, time, state) paste(group, time, state, sep = "|")
+
+.layoutObservedCif <- function(table, groups, cutpoints) {
+  . <- .callerTranslator(parent.frame())
+  states <- .observedCifStates(.)
+  rows <- expand.grid(state = names(states),
+                      time = sort(unique(cutpoints[is.finite(cutpoints) & cutpoints >= 0])),
+                      group = as.character(groups), stringsAsFactors = FALSE)
+  if (nrow(rows) == 0 || nrow(rows) > 200) return(invisible(table))
+  .layoutRows(table, .observedCifKey(rows$group, rows$time, rows$state),
+              lapply(seq_len(nrow(rows)), function(i) list(
+                group = .rocLabel(rows$group[i], note = FALSE), time = rows$time[i],
+                cause = unname(states[rows$state[i]]))))
+}
+
 .populateObservedCif <- function(table, time, status, cutpoints, group = NULL,
                                  conf.type = "log-log",
                                  extend_exhausted = FALSE) {
@@ -66,19 +89,28 @@
   result <- .observedCifReport(time, status, cutpoints, group,
                                conf.type = conf.type,
                                extend_exhausted = extend_exhausted)
-  # The report keeps English keys; the row label is what the user reads.
-  cause_label <- c("Event-free" = .("Event-free"), "Event of interest" = .("Event of interest"),
-                   "Competing event(s)" = .("Competing event(s)"))
+  cause_label <- .observedCifStates(.)
+  filled <- character()
   for (i in seq_len(nrow(result$table))) {
     row <- as.list(result$table[i, ])
+    key <- .observedCifKey(row$group, row$time, row$cause)
     row$group <- .rocLabel(row$group, note = FALSE)
     row$cause <- unname(cause_label[as.character(row$cause)])
-    table$addRow(rowKey = i, values = row)
+    .fillRow(table, key, row)
+    filled <- c(filled, key)
     # A probability of exactly 0 or 1 has no interval; a numeric NA would be drawn as "NaN".
-    .footnoteMissingCells(table, i, row[c("lower", "upper")],
+    .footnoteMissingCells(table, key, row[c("lower", "upper")],
                           .("No confidence interval: the estimate is exactly 0% or 100% at this time."))
   }
+  for (key in setdiff(unlist(table$rowKeys), filled)) {
+    observed <- any(startsWith(key, paste0(unique(as.character(group)), "|")))
+    for (col in c("estimate", "lower", "upper", "n_risk", "n_events", "n_censored"))
+      table$setCell(rowKey = key, col = col, value = "")
+    table$addFootnote(rowKey = key, col = "estimate",
+      if (is.null(group) || observed) .("Beyond the observed follow-up of this group.")
+      else .("No patients remain in this group after exclusions."))
+  }
   table$setNote("estimand", .("Aalen\u2013Johansen estimates within each group's observed follow-up. Event-free probability and both cumulative incidences sum to one. Competing events are pooled according to the selected outcome mapping. Risk counts are just before the stated time; event and censoring counts are cumulative through that time. Event-free rows count all terminal events. Boundary confidence intervals are unavailable. A late plateau does not establish cure."))
-  table$setNote("support", if (length(result$omitted)) .pasteT(.("Time points beyond observed follow-up were omitted for: {omitted}."), omitted = paste(.rocLabel(result$omitted, note = TRUE), collapse = ", ")) else NULL)
+  table$setNote("support", if (length(result$omitted)) .pasteT(.("Time points beyond observed follow-up have no estimate for: {omitted}."), omitted = paste(.rocLabel(result$omitted, note = TRUE), collapse = ", ")) else NULL)
   invisible(result)
 }

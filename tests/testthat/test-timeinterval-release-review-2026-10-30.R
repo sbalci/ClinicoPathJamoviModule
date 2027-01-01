@@ -38,7 +38,7 @@ test_that("TI-1: explicit ymdhms is refused on text that is not year-first", {
     x <- fmt(as.POSIXct("2019-02-15 08:00", tz = "UTC") + (1:20) * 86400, "%d/%m/%Y %H:%M")
     a <- ti(x, x, time_format = "ymdhms")
     expect_match(a$err, "ymdhms", fixed = TRUE)
-    expect_match(a$err, "cannot have the date format used", fixed = TRUE)
+    expect_match(a$err, "do not match the selected format", fixed = TRUE)
 })
 
 test_that("TI-1: a day-first column keeps its mixed-order check when it carries a time", {

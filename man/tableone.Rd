@@ -12,7 +12,9 @@ tableone(
   showSummary = FALSE,
   showAbout = FALSE,
   showReportSentence = FALSE,
-  nonnormal = FALSE
+  nonnormal = FALSE,
+  showDataQuality = FALSE,
+  styledTable = FALSE
 )
 }
 \arguments{
@@ -32,18 +34,22 @@ and tabulation; literal text categories such as NA or Unknown remain
 unchanged.}
 
 \item{sty}{Specify the descriptive table style using "t1", "t2", "t3", or
-"t4". "t1" (Standard medical format; tableone) reports mean (SD), or median
-(Q1, Q3) when nonnormal is TRUE, and categorical N (percent); only the
-second level of binary factors is displayed. "t2" (Publication-ready
-descriptives; gtsummary) reports median (Q1, Q3) for continuous variables
-and may treat numeric variables with fewer than 10 distinct values as
-categorical. "t3" (Comprehensive descriptive table; arsenal) reports mean
-(SD) and range. "t4" (Simple frequency tables; janitor) tabulates factors,
-characters and logicals with at most 20 recorded categories; numeric
-measurements are skipped. Convert numeric category codes with factor()
-before using "t4". Omitted variables do not enter listwise exclusion or
-supplementary summaries. Dichotomous "t2" rows explicitly name the counted
-level. "t4" does not display unused factor levels.}
+"t4". "t1" (Standard medical format) reports mean (SD), or median (Q1, Q3)
+when nonnormal is TRUE, and categorical N (percent); only the second level
+of binary factors is displayed. "t2" (Publication-ready descriptives)
+reports median (Q1, Q3) for continuous variables and may treat numeric
+variables with fewer than 10 distinct values as categorical. "t3"
+(Comprehensive descriptive table) reports mean (SD) and range. "t4" (Simple
+frequency tables) tabulates factors, characters and logicals with at most
+20 recorded categories; numeric measurements are skipped. Convert numeric
+category codes with factor() before using "t4". Omitted variables do not
+enter listwise exclusion or supplementary summaries. Dichotomous "t2" rows
+explicitly name the counted level. "t4" lists a factor level without
+observations with a count of 0. The results are the tables standardTable
+(t1), publicationTable (t2), comprehensiveTable (t3) and frequencyTable
+(t4); "t1" to "t3" give the number and proportion of missing values of each
+variable in columns of their own. The styled versions in tablestyle1 to
+tablestyle4 are empty unless styledTable is TRUE.}
 
 \item{excl}{Exclude every case missing any variable included in the
 selected table style (listwise deletion). All retained variables then use
@@ -59,21 +65,36 @@ it, and how to interpret results.}
 \item{showReportSentence}{Generate a copy-ready sentence summarizing the
 table for manuscript reporting.}
 
-\item{nonnormal}{Applies only to the 'tableone' style. When TRUE,
-continuous variables are summarized as median (Q1, Q3) instead of mean
-(SD), which is the appropriate summary for right-skewed measurements such
-as Ki-67 index, tumor size or marker concentrations. Categorical variables
-are unaffected.}
+\item{nonnormal}{Applies only to the Standard medical format ("t1"). When
+TRUE, continuous variables are summarized as median (Q1, Q3) instead of
+mean (SD), which is the appropriate summary for right-skewed measurements
+such as Ki-67 index, tumor size or marker concentrations. Categorical
+variables are unaffected.}
+
+\item{showDataQuality}{Show the data quality panel (result
+\code{assumptions}): the all-clear for sample size, missing data and case
+loss, or advice on how variables are stored. Warnings that change how the
+table must be read are notices and appear whether or not the panel is
+shown.}
+
+\item{styledTable}{When TRUE, the journal-style version of the table is
+added below it: printed text in tablestyle1 for "t1", HTML in tablestyle2
+to tablestyle4 for "t2" to "t4". It holds the same values as the table
+above it. When FALSE these results are empty and are not computed.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
+\code{results$standardTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle1} \tab \tab \tab \tab \tab a preformatted \cr
+\code{results$publicationTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+\code{results$comprehensiveTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
 \code{results$frequencyTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$about} \tab \tab \tab \tab \tab a html \cr
@@ -81,16 +102,17 @@ A results object containing:
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 
-\code{results$frequencyTable$asDF}
+\code{results$standardTable$asDF}
 
-\code{as.data.frame(results$frequencyTable)}
+\code{as.data.frame(results$standardTable)}
 }
 \description{
 Generate an overall-cohort descriptive Table One for clinicopathological
-research. Four output styles are available. This analysis does not stratify
-by group or compute p-values, confidence intervals or standardized mean
-differences. Each row is treated as one case; check for repeated records
-before interpreting counts as patients.
+research. Four output styles are available. Each fills a table; Styled
+table adds the journal-style version of the same table below it. This
+analysis does not stratify by group or compute p-values, confidence
+intervals or standardized mean differences. Each row is treated as one
+case; check for repeated records before interpreting counts as patients.
 }
 \examples{
 \donttest{

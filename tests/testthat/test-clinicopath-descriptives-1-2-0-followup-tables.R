@@ -113,7 +113,18 @@ test_that("crosstable: a measurement with few distinct non-integer values stays 
 
     # gtsummary: mean (SD) and the rank test for the dose; the grade codes stay categories.
     res <- .rel_get("crosstable")(data = d, vars = c("dose", "grade"), group = "arm",
-                                  sty = "gtsummary")
+                                  sty = "gtsummary", styledTable = TRUE)
+    df <- res$gtsummaryTable$asDF
+    dose_row <- which(df$label %in% "dose")
+    grade_row <- which(df$label %in% "grade")
+    expect_identical(res$gtsummaryTable$getColumn("g1")$title, "A")
+    expect_identical(as.character(df$levels[dose_row]), "Mean (SD)")
+    expect_identical(as.character(df$g1[dose_row]), sprintf("%.2f (%.2f)", mean(a), stats::sd(a)))
+    expect_equal(df$p[dose_row], stats::wilcox.test(dose ~ arm, data = d, exact = FALSE)$p.value, tolerance = 1e-10)
+    expect_identical(as.character(df$levels[grade_row]), "1")
+    expect_equal(df$p[grade_row], grade_p, tolerance = 1e-10)
+    expect_false("0.25" %in% df$levels)
+    # the styled version reads the same
     rows <- .fu_rows(res$tablestyle3$content)
     header <- rows[[1]]
     dose_cells <- .fu_row(rows, "dose")
@@ -129,7 +140,14 @@ test_that("crosstable arsenal: a small-scale variable is not printed as 0.0 (0.0
     d <- .fu_trial()
     a <- d$arm == "A"
     res <- .rel_get("crosstable")(data = d, vars = c("age", "marker"), group = "arm",
-                                  sty = "arsenal")
+                                  sty = "arsenal", styledTable = TRUE)
+    df <- res$arsenalTable$asDF
+    expect_identical(res$arsenalTable$getColumn("g1")$title, "A")
+    expect_identical(as.character(df$levels[df$label %in% c("age", "marker")]), rep("Mean (SD)", 2))
+    expect_identical(as.character(df$g1[df$label %in% "age"]), sprintf("%.1f (%.1f)", mean(d$age[a]), stats::sd(d$age[a])))
+    expect_identical(as.character(df$g1[df$label %in% "marker"]),
+                     sprintf("%.6f (%.6f)", mean(d$marker[a]), stats::sd(d$marker[a])))
+    expect_equal(df$p[df$label %in% "marker"], stats::anova(stats::lm(marker ~ arm, data = d))[["Pr(>F)"]][1], tolerance = 1e-10)
     rows <- .fu_rows(res$tablestyle1$content)
     age_cells <- .fu_row(rows, "age", below = TRUE)
     marker_cells <- .fu_row(rows, "marker", below = TRUE)
@@ -142,7 +160,12 @@ test_that("crosstable arsenal: a small-scale variable is not printed as 0.0 (0.0
     expect_match(.fu_row(rows, "marker")[5], sprintf("%.3f", p), fixed = TRUE)
 
     res <- .rel_get("crosstable")(data = d, vars = c("age", "marker"), group = "arm",
-                                  sty = "arsenal", cont = "median")
+                                  sty = "arsenal", cont = "median", styledTable = TRUE)
+    df <- res$arsenalTable$asDF
+    expect_identical(as.character(df$levels[df$label %in% c("age", "marker")]), rep("Median", 2))
+    expect_identical(as.character(df$g1[df$label %in% "marker"]), sprintf("%.6f", stats::median(d$marker[a])))
+    expect_identical(as.character(df$g1[df$label %in% "age"]), sprintf("%.1f", stats::median(d$age[a])))
+    expect_equal(df$p[df$label %in% "marker"], stats::kruskal.test(marker ~ arm, data = d)$p.value, tolerance = 1e-10)
     rows <- .fu_rows(res$tablestyle1$content)
     expect_identical(.fu_row(rows, "marker", below = TRUE)[2],
                      sprintf("%.6f", stats::median(d$marker[a])))
@@ -156,7 +179,12 @@ test_that("crosstable gtsummary: a small-scale variable is not printed as 0.00 (
     d <- .fu_trial()
     a <- d$arm == "A"
     res <- .rel_get("crosstable")(data = d, vars = c("age", "marker"), group = "arm",
-                                  sty = "gtsummary")
+                                  sty = "gtsummary", styledTable = TRUE)
+    df <- res$gtsummaryTable$asDF
+    expect_identical(res$gtsummaryTable$getColumn("g1")$title, "A")
+    expect_identical(as.character(df$g1[df$label %in% "age"]), sprintf("%.2f (%.2f)", mean(d$age[a]), stats::sd(d$age[a])))
+    expect_identical(as.character(df$g1[df$label %in% "marker"]),
+                     sprintf("%.6f (%.6f)", mean(d$marker[a]), stats::sd(d$marker[a])))
     rows <- .fu_rows(res$tablestyle3$content)
     col <- grep("^A", rows[[1]])
     expect_identical(.fu_row(rows, "age")[col],
@@ -190,7 +218,12 @@ test_that("crosstable NEJM, Lancet and Hmisc: the legend says what the F statist
     expect_false(identical(sprintf("%.2f", rank_f), sprintf("%.2f", kw)))
     for (sty in c("nejm", "lancet", "hmisc")) {
         res <- do.call(.rel_get("crosstable"),
-                       list(data = d, vars = c("age", "sex"), group = "arm", sty = sty))
+                       list(data = d, vars = c("age", "sex"), group = "arm", sty = sty, styledTable = TRUE))
+        df <- res$tangramTable$asDF
+        expect_equal(df$statistic[df$label %in% "age"], rank_f, tolerance = 1e-10, info = sty)
+        note <- .fu_note(res$tangramTable, "tests")
+        expect_match(note, "one-way analysis of variance on the ranks", fixed = TRUE, info = sty)
+        expect_match(note, "Pearson's chi-square test without continuity correction", fixed = TRUE, info = sty)
         text <- .fu_text(res$tablestyle4$content)
         # The table prints the rank-ANOVA F, not the Wilcoxon or Kruskal-Wallis statistic.
         expect_match(text, sprintf("=%.2f, P=", rank_f), fixed = TRUE, info = sty)
@@ -249,7 +282,7 @@ test_that("chisqposttest counts mode: the missing-value notice counts observatio
     expect_match(notice, "1 of 9 rows of the frequency data (11.1%)", fixed = TRUE)
     expect_match(notice, sprintf("describes the %d observations counted in the remaining 8 rows", kept),
                  fixed = TRUE)
-    expect_equal(sum(res$contingencyTable$asDF$observed), kept)
+    expect_equal(sum(chisq_wide(res$contingencyTable, "observed")), kept)
 
     # Raw rows are observations, and are still called rows.
     raw <- agg[rep(1:8, agg$n[1:8]), c("g", "y")]
@@ -265,17 +298,16 @@ test_that("chisqposttest: observed counts are whole-number cells, with no decima
     counts <- table(d$g, d$y)
     res <- .rel_get("chisqposttest")(data = d, rows = "g", cols = "y", posthoc = "bonferroni",
                                      showDetailedTables = TRUE)
-    cells <- res$contingencyTable
-    observed <- lapply(cells$rowKeys, function(key) cells$getCell(rowKey = key, "observed")$value)
+    observed <- chisq_wide(res$contingencyTable, "observed")
     # jamovi prints an integer cell as it is and formats a double cell ("56.0").
-    expect_true(all(vapply(observed, is.integer, logical(1))))
-    expect_identical(unlist(observed), as.integer(t(counts)))
+    expect_true(is.integer(observed))
+    expect_identical(as.vector(observed), as.vector(unclass(counts)))
     pair <- res$pairwiseCells
-    first <- pair$rowKeys[[1]]
-    for (col in c("observed", "rowTotal", "colTotal", "total"))
-        expect_true(is.integer(pair$getCell(rowKey = first, col)$value), info = col)
-    expect_identical(pair$getCell(rowKey = first, "rowTotal")$value, 20L)
-    expect_identical(pair$getCell(rowKey = first, "total")$value, 40L)
+    counted <- grep("^([0-9]+|total)\\[observed\\]$", names(pair$columns), value = TRUE)
+    for (key in pair$rowKeys[1:3]) for (col in counted)
+        expect_true(is.integer(pair$getCell(rowKey = key, col)$value), info = paste(key, col))
+    expect_identical(pair$getCell(rowKey = pair$rowKeys[[1]], "total[observed]")$value, 20L)
+    expect_identical(pair$getCell(rowKey = pair$rowKeys[[3]], "total[observed]")$value, 40L)
 })
 
 test_that("chisqposttest and tableone: the welcome text does not name a module the user may not have", {
@@ -290,7 +322,10 @@ test_that("chisqposttest and tableone: the welcome text does not name a module t
 
 test_that("crosstable NEJM: the grouping variable is not captioned as the dependent variable, and the heading is not repeated", {
     d <- .fu_trial()
-    res <- .rel_get("crosstable")(data = d, vars = c("age", "sex"), group = "arm", sty = "nejm")
+    res <- .rel_get("crosstable")(data = d, vars = c("age", "sex"), group = "arm", sty = "nejm",
+                                  styledTable = TRUE)
+    expect_gt(res$tangramTable$rowCount, 2)
+    for (col in res$tangramTable$columns) expect_no_match(paste(col$title, col$superTitle), "Dependent", fixed = TRUE)
     html <- paste(res$tablestyle4$content, collapse = " ")
     expect_true(grepl("<table", html, fixed = TRUE))
     expect_false(grepl("Dependent", html, fixed = TRUE))
