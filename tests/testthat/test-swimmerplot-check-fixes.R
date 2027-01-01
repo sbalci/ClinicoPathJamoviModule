@@ -126,7 +126,7 @@ test_that("ORR and DCR divide by all patients, as RECIST 1.1 4.9.1 requires", {
 
   # the interval must use the SAME denominator as its own point estimate
   ci <- stats::binom.test(4, 12)$conf.int * 100
-  expect_equal(orr[[3]][1], sprintf("%.1f - %.1f", ci[1], ci[2]))
+  expect_equal(c(orr$ci_lower[1], orr$ci_upper[1]), as.numeric(ci[1:2]), tolerance = 1e-8)
 })
 
 
@@ -323,7 +323,7 @@ test_that("an inestimable reverse KM says so, instead of 'no censoring informati
   expect_match(row[[1]][1], "reverse Kaplan-Meier not estimable", fixed = TRUE)
   expect_false(grepl("no censoring information", row[[1]][1], fixed = TRUE))
   # the reason is now shown rather than computed and discarded
-  expect_true(nchar(row[[5]][1]) > nchar("Plain median of the observed durations"))
+  expect_true(nchar(row$clinical_interpretation[1]) > nchar("Plain median of the observed durations"))
 })
 
 
@@ -857,7 +857,9 @@ test_that("a half-reached follow-up interval is reported, not discarded", {
   a <- r$advancedMetrics$asDF
   row <- a[grepl("Follow-up Time", a[[1]]), , drop = FALSE]
   expect_equal(as.numeric(row$metric_value[1]), 28)
-  expect_equal(as.character(row$confidence_interval[1]), "22.00 - NR")
+  expect_equal(as.numeric(row$ci_lower[1]), 22)
+  expect_identical(r$advancedMetrics$getCell(rowKey = "median_followup", col = "ci_upper")$value, "")
+  expect_match(r$advancedMetrics$notes$open_limit$note, "upper confidence limit .* was not reached")
   expect_match(sw_strip(r$copyReadyReport$content), "95% CI 22.00 - NR", fixed = TRUE)
 })
 

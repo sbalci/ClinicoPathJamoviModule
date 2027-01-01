@@ -656,7 +656,7 @@ test_that("ORR/DCR use the RECIST-evaluable denominator with matching CIs and di
     # 2026-10-19, R46, it withholds the rates - see the release-profile tests.)
     ci <- stats::binom.test(4, 10)$conf.int * 100
     expect_equal(orr$metric_value, 40)
-    expect_equal(orr$confidence_interval, sprintf("%.1f - %.1f", ci[1], ci[2]))
+    expect_equal(c(orr$ci_lower, orr$ci_upper), as.numeric(ci))
     nt <- paste(.native_notice_text(r), collapse = "")
     expect_match(nt, "computed over all 10 patients")
     # copy-ready text agrees and contains no literal placeholders

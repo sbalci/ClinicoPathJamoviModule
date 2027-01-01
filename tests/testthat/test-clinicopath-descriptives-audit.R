@@ -4505,3 +4505,27 @@ test_that("checkdata reports the state of the outlier screening in table notes a
     expect_false(grepl("<div style|background-color", r$noOutliers$content), info = var)
   }
 })
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE (same class): the options decide the columns of the
+# flagged-observations table, so .init() adds them and the run keeps them.
+test_that("outlierdetection lays out the columns of its table before the run", {
+  skip_if(!exists("outlierdetectionClass"))
+  set.seed(1)
+  d <- data.frame(a = c(rnorm(60), 9), b = c(rnorm(60), 8), c = c(rnorm(60), -7))
+  make <- function(data, ...) outlierdetectionClass$new(data = data,
+    options = outlierdetectionOptions$new(vars = names(d), show_outlier_table = TRUE, ...))
+  columns <- function(a) lapply(Filter(function(x) x$visible, a$results$outlier_table$columns),
+                                function(x) c(x$name, x$title, x$type))
+  for (case in list(list(method_category = "univariate", univariate_methods = "iqr"),
+                    list(method_category = "multivariate", multivariate_methods = "mahalanobis"),
+                    list(method_category = "composite"))) {
+    empty <- do.call(make, c(list(d[0, ]), case))
+    empty$init()
+    laid_out <- columns(empty)
+    expect_gte(length(laid_out), 4L)
+    a <- do.call(make, c(list(d), case))
+    suppressWarnings(suppressMessages(a$run()))
+    expect_gt(a$results$outlier_table$rowCount, 0)
+    expect_identical(columns(a), laid_out, info = case$method_category)
+  }
+})

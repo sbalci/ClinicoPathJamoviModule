@@ -42,8 +42,8 @@ test_that("R46: complete/partial remission are CR/PR; NE and missing stay non-re
     ci <- stats::binom.test(2, 6)$conf.int * 100
     expect_equal(sp_rate(r, "Objective Response Rate"), 2 / 6 * 100)
     m <- r$advancedMetrics$asDF
-    expect_equal(m$confidence_interval[grepl("Objective", m$metric_name)],
-                 sprintf("%.1f - %.1f", ci[1], ci[2]))
+    expect_equal(unlist(m[grepl("Objective", m$metric_name), c("ci_lower", "ci_upper")], use.names = FALSE),
+                 as.numeric(ci))
 })
 
 test_that("R51: group tests do not post a second ORR counting notice", {

@@ -1980,3 +1980,26 @@ test_that("swimmerplot drops the units note together with the summary it describ
   a$.__enclos_env__$private$.resetSummaryTable()
   expect_null(a$results$summary$notes$units)
 })
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE (same class): an interval is two number columns, and a
+# limit that was not reached is a blank cell with a note, not the letters "NR".
+test_that("swimmerplot gives the confidence limits as numbers", {
+  audit_skip_unloaded("swimmerplot")
+  d <- data.frame(id = paste0("P", 1:12), s = 0, e = c(5, 8, 12, 15, 18, 20, 22, 25, 28, 30, 33, 36),
+                  cens = c(1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0), resp = factor(rep(c("CR", "PR", "SD", "PD"), 3)))
+  a <- oncopath_run("swimmerplot", d, patientID = "id", startTime = "s", endTime = "e", censorVar = "cens",
+                    responseVar = "resp", personTimeAnalysis = TRUE, responseAnalysis = TRUE)
+  tab <- a$results$advancedMetrics
+  cell <- function(key, col) tab$getCell(rowKey = key, col = col)$value
+  km <- summary(survival::survfit(survival::Surv(d$e, 1 - d$cens) ~ 1))$table
+  expect_equal(cell("median_followup", "ci_lower"), unname(km[["0.95LCL"]]))
+  expect_identical(cell("median_followup", "ci_upper"), "")
+  expect_match(tab$notes$open_limit$note, "was not reached")
+  ci <- stats::binom.test(6, 12)$conf.int * 100
+  expect_equal(c(cell("orr", "ci_lower"), cell("orr", "ci_upper")), as.numeric(ci))
+  expect_identical(cell("iqr", "ci_lower"), "")
+  # With every patient followed to the end both limits exist or none does: the note goes.
+  d$cens <- 1
+  oncopath_rerun(a, d)
+  expect_null(tab$notes$open_limit)
+})

@@ -21,7 +21,8 @@ test_that("one-day observation periods survive conversion to years in tables and
     expect_equal(result$eventMarkerTable$asDF$median_time, expected)
     metrics <- result$advancedMetrics$asDF
     expect_equal(metrics$metric_value[c(1, 3)], c(1, 3) * expected)
-    expect_match(metrics$confidence_interval[1], "^0\\.00274 - NR$")
+    expect_equal(as.numeric(metrics$ci_lower[1]), expected)
+    expect_true(is.na(metrics$ci_upper[1]))
     expect_match(result$interpretation$content, "0.00274 years", fixed = TRUE)
     expect_match(result$copyReadyReport$content, "0.00274 years", fixed = TRUE)
     expect_match(result$copyReadyReport$content, "0.00822 years", fixed = TRUE)

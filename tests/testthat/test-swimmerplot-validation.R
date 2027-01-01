@@ -26,9 +26,7 @@ val_adv <- function(df, key) {
 ci_adv <- function(df, key) {
     r <- df[gsub('^"|"$', "", rownames(df)) == key, , drop = FALSE]
     if (nrow(r) != 1L) stop(sprintf("key '%s' matched %d rows", key, nrow(r)))
-    ci_str <- as.character(r$confidence_interval[1])
-    if (is.na(ci_str) || !nzchar(ci_str) || identical(ci_str, "<NA>")) return(c(NA_real_, NA_real_))
-    as.numeric(strsplit(ci_str, "\\s*-\\s*")[[1]])
+    as.numeric(c(r$ci_lower[1], r$ci_upper[1]))
 }
 df_hand <- data.frame(
     id = c("P1", "P2", "P3", "P4"),
@@ -85,10 +83,10 @@ test_that("C06-C15 RECIST 1.1 response rates and Clopper-Pearson CIs match hand 
 
     am <- r$advancedMetrics$asDF
     expect_equal(val_adv(am, "orr"), 50.0)
-    expect_equal(ci_adv(am, "orr"), c(6.8, 93.2))
+    expect_equal(round(ci_adv(am, "orr"), 1), c(6.8, 93.2))
 
     expect_equal(val_adv(am, "dcr"), 75.0)
-    expect_equal(ci_adv(am, "dcr"), c(19.4, 99.4))
+    expect_equal(round(ci_adv(am, "dcr"), 1), c(19.4, 99.4))
 })
 
 test_that("C16 Reverse Kaplan-Meier median follow-up equals hand-calculated 30.0", {
@@ -138,10 +136,10 @@ test_that("B01-B07 Reference parity with survival::survfit and stats::binom.test
     bt_dcr <- stats::binom.test(9, 10, conf.level = 0.95)
 
     expect_equal(val_adv(am, "orr"), 70.0)
-    expect_equal(ci_adv(am, "orr"), as.numeric(round(bt_orr$conf.int * 100, 1)))
+    expect_equal(ci_adv(am, "orr"), as.numeric(bt_orr$conf.int * 100))
 
     expect_equal(val_adv(am, "dcr"), 90.0)
-    expect_equal(ci_adv(am, "dcr"), as.numeric(round(bt_dcr$conf.int * 100, 1)))
+    expect_equal(ci_adv(am, "dcr"), as.numeric(bt_dcr$conf.int * 100))
 })
 
 test_that("B08 Datetime interval person-time matches lubridate sum", {

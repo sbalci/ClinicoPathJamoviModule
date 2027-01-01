@@ -257706,3 +257706,9 @@ msgstr "Grafiğin X ekseni (bağımlı değişken) log10 ölçeğini kullanır; 
 
 msgid "The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values."
 msgstr "Grafiğin Y ekseni log10 ölçeğini kullanır; özet istatistikler, aykırı değer analizi, normallik testleri ve grup karşılaştırmaları özgün (dönüştürülmemiş) ölçekte hesaplanır. Kutu ve bıyıklar log10 değerlerinden çizilir; bu nedenle, seçilen aykırı değer kuralını özgün değerlere uygulayan aykırı değer işaretleriyle uyuşmaları gerekmez."
+
+msgid "The upper confidence limit of the median follow-up time was not reached."
+msgstr "Medyan takip süresinin üst güven sınırına ulaşılamadı."
+
+msgid "The lower confidence limit of the median follow-up time could not be estimated."
+msgstr "Medyan takip süresinin alt güven sınırı kestirilemedi."

@@ -290,11 +290,12 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             rows <- private$.exclusionRows()
             .layoutRows(self$results$exclusion_summary, names(rows), rows)
             private$.layoutMethodComparison()
+            private$.layoutOutlierColumns()
         },
 
-        # One row per method the category combines, in the order of the flag columns. A single
+        # Flag columns of the methods the category combines, in the order of the results. A single
         # variable leaves out the multivariate methods.
-        .layoutMethodComparison = function() {
+        .combinedFlagColumns = function() {
             n_vars <- length(unique(self$options$vars))
             methods <- if (n_vars > 0L) switch(self$options$method_category,
                 composite = c("zscore_robust", "iqr", "mahalanobis"),
@@ -302,7 +303,42 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (n_vars == 1L) methods <- intersect(methods, c("zscore_robust", "iqr", "ci"))
             all_columns <- private$.methodColumns()
             order <- c("zscore_robust", "iqr", "ci", "mahalanobis", "mcd", "ics", "optics", "lof", "mahalanobis_robust")
-            columns <- names(all_columns)[match(intersect(order, methods), all_columns)]
+            names(all_columns)[match(intersect(order, methods), all_columns)]
+        },
+
+        # The options decide the columns of the flagged-observations table, so they are there from the start.
+        .plannedOutlierColumns = function() {
+            if (length(self$options$vars) == 0L) return(character(0))
+            category <- self$options$method_category
+            all_columns <- private$.methodColumns()
+            flags <- switch(category,
+                univariate = names(all_columns)[match(self$options$univariate_methods, all_columns)],
+                multivariate = names(all_columns)[match(self$options$multivariate_methods, all_columns)],
+                private$.combinedFlagColumns())
+            c("Row", rbind(sub("^Outlier_", "Distance_", flags), flags), "Proportion_Outlier",
+              if (category != "multivariate") "Driven by")
+        },
+
+        .layoutOutlierColumns = function() {
+            for (raw_col in private$.plannedOutlierColumns())
+                self$results$outlier_table$addColumn(name = make.names(raw_col), title = private$.outlierColumnTitle(raw_col),
+                    type = if (startsWith(raw_col, "Distance_") || raw_col == "Proportion_Outlier") "number"
+                        else if (startsWith(raw_col, "Outlier_")) "integer" else "text")
+        },
+
+        .outlierColumnTitle = function(raw_col) {
+            if (startsWith(raw_col, "Outlier_"))
+                return(.pasteT(.("Flagged by {method}"), method = private$.methodTitle(raw_col)))
+            if (startsWith(raw_col, "Distance_"))
+                return(.pasteT(.("Score for {method}"),
+                    method = private$.methodTitle(sub("^Distance_", "Outlier_", raw_col))))
+            switch(raw_col, Row = .("Row"), "Driven by" = .("Driven by"),
+                   Proportion_Outlier = .("Proportion flagged"), .descriptivesCellText(raw_col))
+        },
+
+        # One row per method the category combines.
+        .layoutMethodComparison = function() {
+            columns <- private$.combinedFlagColumns()
             .layoutRows(self$results$method_comparison, columns,
                         lapply(columns, function(x) list(method = private$.methodTitle(x))))
         },
@@ -330,10 +366,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 .deleteTableRows(tbl)
                 for (k in names(tbl$notes)) tbl$setNote(k, NULL)
             }
-            # Hide any dynamically added outlier_table columns so a run never
-            # leaves stale column headers from an earlier method visible.
+            # Hide the columns this run did not plan, so no header from an earlier method stays visible.
             ot <- self$results$outlier_table
-            for (cn in names(ot$columns)) {
+            for (cn in setdiff(names(ot$columns), make.names(private$.plannedOutlierColumns()))) {
                 ot$getColumn(cn)$setVisible(FALSE)
             }
             es <- self$results$exclusion_summary
@@ -2489,15 +2524,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     } else {
                         "text"
                     }
-                    col_title <- if (startsWith(raw_col, "Outlier_")) {
-                        .pasteT(.("Flagged by {method}"), method = private$.methodTitle(raw_col))
-                    } else if (startsWith(raw_col, "Distance_")) {
-                        key <- sub("^Distance_", "Outlier_", raw_col)
-                        .pasteT(.("Score for {method}"), method = private$.methodTitle(key))
-                    } else {
-                        switch(raw_col, Row = .("Row"), "Driven by" = .("Driven by"),
-                               Proportion_Outlier = .("Proportion flagged"), .descriptivesCellText(raw_col))
-                    }
+                    col_title <- private$.outlierColumnTitle(raw_col)
                     if (ck %in% existing) {
                         col_obj <- tbl$getColumn(ck)
                         col_obj$setTitle(col_title)

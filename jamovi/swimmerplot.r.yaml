@@ -287,9 +287,14 @@ items:
           - name: metric_value
             title: "Value"
             type: number
-          - name: confidence_interval
-            title: "95% CI"
-            type: text
+          - name: ci_lower
+            title: Lower
+            superTitle: "95% CI"
+            type: number
+          - name: ci_upper
+            title: Upper
+            superTitle: "95% CI"
+            type: number
           - name: metric_unit
             title: "Unit"
             type: text

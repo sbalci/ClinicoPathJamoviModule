@@ -2664,7 +2664,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 if (key %in% scaffolded)
                     self$results$advancedMetrics$setRow(rowKey = key, values = private$.tableValues(list(
                         metric_name = advanced_labels[[key]], metric_value = NA_real_,
-                        confidence_interval = NA_character_, metric_unit = NA_character_,
+                        ci_lower = "", ci_upper = "", metric_unit = NA_character_,
                         clinical_interpretation = NA_character_)))
         },
 
@@ -3486,6 +3486,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             want_resp <- isTRUE(self$options$responseAnalysis) &&
                          !is.null(self$options$responseVar)
             self$results$advancedMetrics$setNote("bor_rule", NULL)
+            self$results$advancedMetrics$setNote("open_limit", NULL)
             if (!want_pt && !want_resp) return()
 
             patient_summary <- stats$patient_summary
@@ -3500,8 +3501,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 list(
                     key = "median_followup",
                     value = private$.timeValue(stats$median_followup_km),
-                    ci = private$.followUpCIText(stats$median_followup_ci_lower,
-                                                 stats$median_followup_ci_upper),
+                    ci = as.numeric(c(stats$median_followup_ci_lower %||% NA_real_,
+                                      stats$median_followup_ci_upper %||% NA_real_)),
                     unit = private$.timeUnitWord(),
                     interpretation = if (identical(stats$median_followup_method, "reverse_km"))
                         .("Reverse Kaplan-Meier estimate (Schemper & Smith 1996): event and censoring roles are swapped, so this estimates how long patients would have been observed. The plain median of observed durations is the median time to event-or-censoring and understates follow-up when events are common. The interval is survfit's default log transformation, not the log-log (Brookmeyer-Crowley) interval some trial reports use; the two differ materially with heavy censoring. Response-rate rows in this column instead carry exact binomial (Clopper-Pearson) intervals.")
@@ -3526,21 +3527,21 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 list(
                     key = "iqr",
                     value = private$.timeValue(stats$q3_duration - stats$q1_duration),
-                    ci = NA_character_,
+                    ci = c(NA_real_, NA_real_),
                     unit = private$.timeUnitWord(),
                     interpretation = .("Middle 50% of follow-up duration range")
                 ),
                 list(
                     key = "person_time",
                     value = private$.timeValue(stats$total_person_time),
-                    ci = NA_character_,
+                    ci = c(NA_real_, NA_real_),
                     unit = sprintf(.("%s (cumulative)"), private$.timeUnitWord()),
                     interpretation = .("Total observation time across all patients")
                 ),
                 list(
                     key = "followup_density",
                     value = if (isTRUE(stats$total_person_time > 0)) round(n_patients_summary / stats$total_person_time * 100, 3) else NA_real_,
-                    ci = NA_character_,
+                    ci = c(NA_real_, NA_real_),
                     unit = sprintf(.("per 100 %s"), private$.timeUnitWord()),
                     interpretation = .("Number of patients per 100 units of observation time, i.e. 100 divided by the mean person-time per patient. It is not an event rate. Note it divides by person-time (the union of treatment episodes), not by Mean Duration, which spans first start to last end and so includes any gaps.")
                 )
@@ -3594,8 +3595,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     n_eval <- rates$n_all
 
                     # Calculate exact binomial 95% confidence intervals
-                    orr_ci <- NA_character_
-                    dcr_ci <- NA_character_
+                    orr_ci <- dcr_ci <- c(NA_real_, NA_real_)
 
                     if (!is.na(orr) && n_eval > 0) {
                         orr_test <- tryCatch({
@@ -3603,9 +3603,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         }, error = function(e) NULL)
 
                         if (!is.null(orr_test)) {
-                            orr_ci <- sprintf("%.1f - %.1f",
-                                            orr_test$conf.int[1] * 100,
-                                            orr_test$conf.int[2] * 100)
+                            orr_ci <- as.numeric(orr_test$conf.int) * 100
                         }
                     }
 
@@ -3615,9 +3613,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         }, error = function(e) NULL)
 
                         if (!is.null(dcr_test)) {
-                            dcr_ci <- sprintf("%.1f - %.1f",
-                                            dcr_test$conf.int[1] * 100,
-                                            dcr_test$conf.int[2] * 100)
+                            dcr_ci <- as.numeric(dcr_test$conf.int) * 100
                         }
                     }
 
@@ -3646,12 +3642,19 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # metric whose row was not scaffolded from aborting the analysis in setRow().
             labels <- private$.advancedMetricLabels()
             labels[["median_followup"]] <- private$.medianFollowUpLabel(stats$median_followup_method)
+            # A limit that does not exist is a blank cell; the note says why, when the other one does.
+            limit <- function(x) if (is.finite(x)) x else ""
             for (metric in metrics) {
                 if (!metric$key %in% names(labels)) next
+                if (sum(is.finite(metric$ci)) == 1L)
+                    self$results$advancedMetrics$setNote("open_limit", if (is.finite(metric$ci[1]))
+                        .("The upper confidence limit of the median follow-up time was not reached.")
+                    else .("The lower confidence limit of the median follow-up time could not be estimated."))
                 self$results$advancedMetrics$setRow(rowKey = metric$key, values = private$.tableValues(list(
                     metric_name = labels[[metric$key]],
                     metric_value = metric$value,
-                    confidence_interval = metric$ci,
+                    ci_lower = limit(metric$ci[1]),
+                    ci_upper = limit(metric$ci[2]),
                     metric_unit = metric$unit,
                     clinical_interpretation = metric$interpretation
                 )))
