@@ -23,10 +23,11 @@ lassocox_edge_run <- function(data, ...) {
   a$results
 }
 
-# The per-check rows (Status, Check, Value, Detail) are the suitabilityChecks Table, one line
-# per row here; the suitabilityReport Html keeps the overall verdict and the recommendations.
+# Include both the concise rows and the full explanations shown below them.
 lassocox_edge_checks <- function(results) {
-  paste(do.call(paste, as.data.frame(results$suitabilityChecks)), collapse = "\n")
+  table <- results$suitabilityChecks
+  paste(c(do.call(paste, table$asDF), vapply(table$notes, function(x) x$note, "")),
+        collapse = "\n")
 }
 
 lassocox_edge_valid <- function(result) {

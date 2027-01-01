@@ -5,11 +5,9 @@ library(testthat)
 
 bf_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 
-# The narrative verdict lives in the summary table's Assessment row; the
-# reportSentence panel carries only the headline plus the recommendation.
+# The assessment note carries the full narrative below the compact summary.
 bf_assessment <- function(res) {
-  df <- res$summary$asDF
-  df$interpretation[df$statistic == "Assessment"]
+  res$summary$notes$assessment$note
 }
 bf_finding <- function(res) {
   df <- res$summary$asDF

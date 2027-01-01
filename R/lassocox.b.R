@@ -1935,18 +1935,21 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 checks$epv <- list(
                     color = "green", label = .("Events-Per-Variable"),
                     value = sprintf("%.1f (nEvents=%d, p=%d)", epv, n_events, p),
+                    summary = .("More events per encoded column"),
                     detail = .("Higher event information per encoded candidate column. This descriptive ratio is not a sample-size guarantee and does not establish stable selection.")
                 )
             } else if (epv >= 5) {
                 checks$epv <- list(
                     color = "yellow", label = .("Events-Per-Variable"),
                     value = sprintf("%.1f (nEvents=%d, p=%d)", epv, n_events, p),
+                    summary = .("Limited events per encoded column"),
                     detail = .("Limited event information per encoded candidate column. Penalization enables fitting but does not make selection or performance reliable.")
                 )
             } else {
                 checks$epv <- list(
                     color = "red", label = .("Events-Per-Variable"),
                     value = sprintf("%.1f (nEvents=%d, p=%d)", epv, n_events, p),
+                    summary = .("Very few events per encoded column"),
                     detail = .("Very low event information per encoded candidate column. Expect unstable selection and optimistic apparent performance; consider reducing prespecified candidates or collecting more outcome information.")
                 )
             }
@@ -1958,24 +1961,28 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 checks$regularization <- list(
                     color = "green", label = .("Regularization Need"),
                     value = sprintf("p=%d, n=%d (ratio=%.2f)", p, n, p / n),
+                    summary = .("High dimensionality favors penalization"),
                     detail = .("High-dimensional setting where an unpenalized full Cox model is unlikely to be stable. Penalization is appropriate, but rigorous internal validation remains necessary.")
                 )
             } else if (p <= 5 && epv >= 20) {
                 checks$regularization <- list(
                     color = "green", label = .("Regularization Need"),
                     value = sprintf("p=%d, EPV=%.0f", p, epv),
+                    summary = .("Low-dimensional with ample events"),
                     detail = .("Low-dimensional with ample events. LASSO is valid but standard Cox regression may suffice.")
                 )
             } else if (p <= 10 && epv >= 20) {
                 checks$regularization <- list(
                     color = "green", label = .("Regularization Need"),
                     value = sprintf("p=%d, EPV=%.0f", p, epv),
+                    summary = .("Moderate dimensionality with ample events"),
                     detail = .("Moderate dimensionality with ample events. LASSO is valid, and standard Cox regression (Multivariable Survival in ClinicoPath) may also be considered.")
                 )
             } else {
                 checks$regularization <- list(
                     color = "green", label = .("Regularization Need"),
                     value = sprintf("p=%d, n=%d", p, n),
+                    summary = .("Penalization may be useful"),
                     detail = .("Penalized regression is a reasonable candidate approach for this data dimension; this check does not establish sample-size adequacy.")
                 )
             }
@@ -1985,6 +1992,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 color = if (n < 20 || n_events < 10) "red" else "neutral",
                 label = .("Sample Size"),
                 value = sprintf("n=%d, events=%d, p=%d", n, n_events, p),
+                summary = .("Check sample size for the planned model"),
                 detail = .("Sample-size adequacy cannot be determined from total n or a universal EPV cutoff. Use a prediction-model sample-size calculation based on outcome frequency, candidate parameters, anticipated model fit, and target optimism.")
             )
 
@@ -1993,6 +2001,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 checks$event_rate <- list(
                     color = "green", label = .("Event Rate"),
                     value = sprintf("%.1f%% (%d/%d)", event_rate * 100, n_events, n),
+                    summary = .("Both outcomes represented"),
                     detail = .("Event and censoring observations are both represented; adequacy still depends on absolute counts and model complexity.")
                 )
             } else if ((event_rate >= 0.10 && event_rate < 0.20) ||
@@ -2000,12 +2009,14 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 checks$event_rate <- list(
                     color = "yellow", label = .("Event Rate"),
                     value = sprintf("%.1f%% (%d/%d)", event_rate * 100, n_events, n),
+                    summary = .("Outcome imbalance"),
                     detail = .("Outcome imbalance may make folds and performance estimates unstable; inspect absolute event and censoring counts.")
                 )
             } else {
                 checks$event_rate <- list(
                     color = "red", label = .("Event Rate"),
                     value = sprintf("%.1f%% (%d/%d)", event_rate * 100, n_events, n),
+                    summary = .("Extreme outcome imbalance"),
                     detail = .("Extreme outcome imbalance provides limited information for one outcome state and may destabilize cross-validation.")
                 )
             }
@@ -2034,8 +2045,10 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 color = if (pct_missing > 20) "red" else if (length(issues)) "yellow" else "green",
                 label = .("Data Quality"),
                 value = if (length(issues)) .fmt(
-                    .("{n} rows excluded; {constants} constant predictors or columns removed"),
+                    .("Rows excluded = {n}, constants removed = {constants}"),
                     n = n_missing, constants = n_constant) else .("No issues"),
+                summary = if (length(issues)) .("Review exclusions and constants")
+                    else .("Complete data with no constant predictors."),
                 detail = if (length(issues)) paste(issues, collapse = " ")
                     else .("Complete data with no constant predictors."))
 
@@ -2068,6 +2081,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     list(
                         color = "yellow", label = .("Pairwise Correlations"),
                         value = .("Not computed"),
+                        summary = .("Over 500 encoded columns"),
                         detail = .("Pairwise correlation diagnostics are limited to 500 encoded columns to bound memory and computation. The fitted model still uses every retained column."))
                 } else if (ncol(data$X) >= 2 && length(unique(col_origin)) >= 2) {
                     cor_matrix <- cor(data$X, use = "pairwise.complete.obs")
@@ -2104,24 +2118,28 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                         list(
                             color = "green", label = .("Multicollinearity"),
                             value = sprintf("Max |r| = %.2f", max_cor),
+                            summary = .("Below the pairwise warning threshold"),
                             detail = paste0(.("No pairwise correlation reaches the warning threshold; this does not rule out multivariable linear dependencies."), pair_text)
                         )
                     } else if (max_cor < 0.9) {
                         list(
                             color = "yellow", label = .("Multicollinearity"),
                             value = sprintf("Max |r| = %.2f", max_cor),
+                            summary = .("Moderate collinearity"),
                             detail = paste0(.("Moderate collinearity. LASSO may select one of several correlated columns, and that choice can be unstable. Consider Elastic Net if retaining correlated predictors is important."), pair_text)
                         )
                     } else if (max_cor < 0.99) {
                         list(
                             color = "yellow", label = .("Multicollinearity"),
                             value = sprintf("Max |r| = %.2f", max_cor),
+                            summary = .("High collinearity"),
                             detail = paste0(.("High collinearity. Strongly recommend Elastic Net or Ridge regression."), pair_text)
                         )
                     } else {
                         list(
                             color = "red", label = .("Multicollinearity"),
                             value = sprintf("Max |r| = %.2f", max_cor),
+                            summary = .("Near-perfect collinearity"),
                             detail = paste0(.("Near-perfect collinearity detected. Remove redundant variables before analysis."), pair_text)
                         )
                     }
@@ -2129,12 +2147,14 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     list(
                         color = "green", label = .("Multicollinearity"),
                         value = .("N/A (single factor)"),
+                        summary = .("No between-predictor comparison"),
                         detail = .("Only one categorical predictor supplied (represented by multiple mutually exclusive indicator columns); between-predictor collinearity is not applicable.")
                     )
                 } else {
                     list(
                         color = "green", label = .("Multicollinearity"),
                         value = .("N/A (single column)"),
+                        summary = .("No second column to compare"),
                         detail = .("Only one predictor column; collinearity not applicable.")
                     )
                 }
@@ -2142,6 +2162,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 list(
                     color = "yellow", label = .("Multicollinearity"),
                     value = .("Could not compute"),
+                    summary = .("Correlation unavailable"),
                     detail = .("The correlation summary could not be computed. This is an unavailable diagnostic, not evidence that collinearity is absent.")
                 )
             })
@@ -2156,6 +2177,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 return(list(
                     color = "yellow", label = .("Proportional Hazards"),
                     value = .("Not assessable (empty model)"),
+                    summary = .("No selected predictor effects"),
                     detail = .("The selected lambda retained no predictor columns, so there is no fitted predictor effect for a Schoenfeld-residual diagnostic.")
                 ))
             }
@@ -2190,6 +2212,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     list(
                         color = "green", label = .("Proportional Hazards"),
                         value = .fmt(.("Selected-refit test {p}"), p = .pValueText(global_p)),
+                        summary = .("No evidence of violation in the refit"),
                         detail = .("No evidence of non-proportional hazards in an exploratory unpenalized refit of the selected encoded columns. Limited power and post-selection use mean that this does not prove the assumption.")
                     )
                 } else {
@@ -2197,6 +2220,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                         color = if (global_p < 0.01) "red" else "yellow",
                         label = .("Proportional Hazards"),
                         value = .fmt(.("Selected-refit test {p}"), p = .pValueText(global_p)),
+                        summary = .("Possible violation in the refit"),
                         detail = .("The exploratory selected-variable refit shows evidence of non-proportional hazards. The Cox effect estimates and selection may be misspecified; investigate time-varying effects or a prespecified alternative model.")
                     )
                 }
@@ -2204,6 +2228,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 list(
                     color = "yellow", label = .("Proportional Hazards"),
                     value = .("Could not assess"),
+                    summary = .("Diagnostic unavailable"),
                     detail = .("The selected-variable Schoenfeld-residual diagnostic could not be computed. This is an unavailable diagnostic, not evidence that proportional hazards holds.")
                 )
             })
@@ -2216,7 +2241,15 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     red = .("Concern"), .("Not determined")), character(1)),
                 check = vapply(checks, function(x) x$label, character(1)),
                 value = vapply(checks, function(x) as.character(x$value), character(1)),
-                detail = vapply(checks, function(x) x$detail, character(1))))
+                detail = vapply(checks, function(x) x$summary, character(1))))
+
+            # Only notes wrap in jamovi. Keep each explanation next to its check name.
+            for (key in names(checks)) {
+                check <- checks[[key]]
+                self$results$suitabilityChecks$setNote(key,
+                    paste0("<b>", .rocLabel(check$label), ".</b> ", .rocLabel(check$detail)),
+                    init = FALSE)
+            }
 
             # A verdict that asks for attention is a notice; the panel keeps the all-clear.
             if (overall != "green")

@@ -8383,26 +8383,26 @@ survivalClass <- if (requireNamespace('jmvcore'))
             ,
             .remarkItems = function() {
                 list(
-                    c(.("Introduction"), .("State the marker examined, the study objectives, and any pre-specified hypotheses.")),
-                    c(.("Patients"), .("Describe the characteristics (for example, disease stage or co-morbidities) of the study patients, including their source and inclusion and exclusion criteria.")),
-                    c(.("Patients"), .("Describe treatments received and how chosen (for example, randomized or rule-based).")),
-                    c(.("Specimen characteristics"), .("Describe type of biological material used (including control samples) and methods of preservation and storage.")),
-                    c(.("Assay methods"), .("Specify the assay method used and provide (or reference) a detailed protocol, including specific reagents or kits used, quality control procedures, reproducibility assessments, quantitation methods, and scoring and reporting protocols. Specify whether and how assays were performed blinded to the study endpoint.")),
-                    c(.("Study design"), .("State the method of case selection, including whether prospective or retrospective and whether stratification or matching (for example, by stage of disease or age) was used. Specify the time period from which cases were taken, the end of the follow-up period, and the median follow-up time.")),
-                    c(.("Study design"), .("Precisely define all clinical endpoints examined.")),
-                    c(.("Study design"), .("List all candidate variables initially examined or considered for inclusion in models.")),
-                    c(.("Study design"), .("Give rationale for sample size; if the study was designed to detect a specified effect size, give the target power and effect size.")),
-                    c(.("Statistical analysis methods"), .("Specify all statistical methods, including details of any variable selection procedures and other model-building issues, how model assumptions were verified, and how missing data were handled.")),
-                    c(.("Statistical analysis methods"), .("Clarify how marker values were handled in the analyses; if relevant, describe methods used for cutpoint determination.")),
-                    c(.("Data"), .("Describe the flow of patients through the study, including the number of patients included in each stage of the analysis (a diagram may be helpful) and reasons for dropout. Specifically, both overall and for each subgroup extensively examined report the number of patients and the number of events.")),
-                    c(.("Data"), .("Report distributions of basic demographic characteristics (at least age and sex), standard (disease-specific) prognostic variables, and tumor marker, including numbers of missing values.")),
-                    c(.("Analysis and presentation"), .("Show the relation of the marker to standard prognostic variables.")),
-                    c(.("Analysis and presentation"), .("Present univariable analyses showing the relation between the marker and outcome, with the estimated effect (for example, hazard ratio and survival probability). Preferably provide similar analyses for all other variables being analyzed. For the effect of a tumor marker on a time-to-event outcome, a Kaplan-Meier plot is recommended.")),
-                    c(.("Analysis and presentation"), .("For key multivariable analyses, report estimated effects (for example, hazard ratio) with confidence intervals for the marker and, at least for the final model, all other variables in the model.")),
-                    c(.("Analysis and presentation"), .("Among reported results, provide estimated effects with confidence intervals from an analysis in which the marker and standard prognostic variables are included, regardless of their statistical significance.")),
-                    c(.("Analysis and presentation"), .("If done, report results of further investigations, such as checking assumptions, sensitivity analyses, and internal validation.")),
-                    c(.("Discussion"), .("Interpret the results in the context of the pre-specified hypotheses and other relevant studies; include a discussion of limitations of the study.")),
-                    c(.("Discussion"), .("Discuss implications for future research and clinical value."))
+                    c(.("Introduction"), .("Marker and hypotheses"), .("State the marker examined, the study objectives, and any pre-specified hypotheses.")),
+                    c(.("Patients"), .("Eligibility and patient characteristics"), .("Describe the characteristics (for example, disease stage or co-morbidities) of the study patients, including their source and inclusion and exclusion criteria.")),
+                    c(.("Patients"), .("Treatment allocation"), .("Describe treatments received and how chosen (for example, randomized or rule-based).")),
+                    c(.("Specimen characteristics"), .("Specimen handling"), .("Describe type of biological material used (including control samples) and methods of preservation and storage.")),
+                    c(.("Assay methods"), .("Assay protocol and blinding"), .("Specify the assay method used and provide (or reference) a detailed protocol, including specific reagents or kits used, quality control procedures, reproducibility assessments, quantitation methods, and scoring and reporting protocols. Specify whether and how assays were performed blinded to the study endpoint.")),
+                    c(.("Study design"), .("Case selection and follow-up"), .("State the method of case selection, including whether prospective or retrospective and whether stratification or matching (for example, by stage of disease or age) was used. Specify the time period from which cases were taken, the end of the follow-up period, and the median follow-up time.")),
+                    c(.("Study design"), .("Clinical endpoints"), .("Precisely define all clinical endpoints examined.")),
+                    c(.("Study design"), .("Candidate variables"), .("List all candidate variables initially examined or considered for inclusion in models.")),
+                    c(.("Study design"), .("Sample size and power"), .("Give rationale for sample size; if the study was designed to detect a specified effect size, give the target power and effect size.")),
+                    c(.("Statistical analysis methods"), .("Models, assumptions and missing data"), .("Specify all statistical methods, including details of any variable selection procedures and other model-building issues, how model assumptions were verified, and how missing data were handled.")),
+                    c(.("Statistical analysis methods"), .("Marker values and cutpoints"), .("Clarify how marker values were handled in the analyses; if relevant, describe methods used for cutpoint determination.")),
+                    c(.("Data"), .("Patient flow and event counts"), .("Describe the flow of patients through the study, including the number of patients included in each stage of the analysis (a diagram may be helpful) and reasons for dropout. Specifically, both overall and for each subgroup extensively examined report the number of patients and the number of events.")),
+                    c(.("Data"), .("Distributions and missing values"), .("Report distributions of basic demographic characteristics (at least age and sex), standard (disease-specific) prognostic variables, and tumor marker, including numbers of missing values.")),
+                    c(.("Analysis and presentation"), .("Marker and prognostic variables"), .("Show the relation of the marker to standard prognostic variables.")),
+                    c(.("Analysis and presentation"), .("Univariable effects"), .("Present univariable analyses showing the relation between the marker and outcome, with the estimated effect (for example, hazard ratio and survival probability). Preferably provide similar analyses for all other variables being analyzed. For the effect of a tumor marker on a time-to-event outcome, a Kaplan-Meier plot is recommended.")),
+                    c(.("Analysis and presentation"), .("Multivariable estimates and intervals"), .("For key multivariable analyses, report estimated effects (for example, hazard ratio) with confidence intervals for the marker and, at least for the final model, all other variables in the model.")),
+                    c(.("Analysis and presentation"), .("Adjustment for prognostic variables"), .("Among reported results, provide estimated effects with confidence intervals from an analysis in which the marker and standard prognostic variables are included, regardless of their statistical significance.")),
+                    c(.("Analysis and presentation"), .("Further investigations"), .("If done, report results of further investigations, such as checking assumptions, sensitivity analyses, and internal validation.")),
+                    c(.("Discussion"), .("Interpretation and limitations"), .("Interpret the results in the context of the pre-specified hypotheses and other relevant studies; include a discussion of limitations of the study.")),
+                    c(.("Discussion"), .("Future research and clinical value"), .("Discuss implications for future research and clinical value."))
                 )
             }
             ,
@@ -8464,22 +8464,47 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     if (has_calibration) .("Calibration here is apparent, on the data used to fit the model, and is not validation.")),
                     collapse = " ")
 
-                self$results$remarkChecklist$setContent(private$.generateRemarkGuide(reported, notes))
+                brief <- notes
+                if (nchar(notes[1]) > 48L) brief[1] <- .("Marker named below")
+                brief[7] <- .("Define the outcome in the manuscript")
+                brief[10] <- .fmt(.("{n} of {total} rows used"),
+                                  n = nrow(mydata), total = nrow(self$data))
+                brief[11] <- .("Describe any cutpoint selection")
+                brief[12] <- .("Group counts in the median survival table")
+                brief[15] <- if (reported[15]) .("Ratios, probabilities and curve shown")
+                    else if (competing) .("Cumulative incidence shown instead")
+                    else .("Some outputs are missing")
+                brief[16] <- if (reported[16]) .("Marker and age included")
+                    else .("Use Multivariable Survival")
+                brief[17] <- .("Include standard prognostic variables")
+                brief[18] <- if (has_calibration) .("Apparent calibration is not validation")
+                    else if (reported[18]) paste(further, collapse = ", ") else notes[18]
+
+                self$results$remarkChecklist$setContent(
+                    private$.generateRemarkGuide(reported, notes, brief))
             },
 
-            .fillRemarkItems = function(status, notes) {
+            .fillRemarkItems = function(status, notes, brief = notes) {
                 items <- private$.remarkItems()
                 .fillDeclaredTable(self$results$remarkItems, data.frame(number = seq_along(items),
                     section = vapply(items, function(x) x[1], character(1)),
                     item = vapply(items, function(x) x[2], character(1)),
-                    status = status, note = notes))
+                    status = status, note = brief))
+                # Numbered notes wrap below the table. Keep every published item in
+                # full, including any run-specific qualification behind the short note.
+                for (i in seq_along(items)) {
+                    text <- items[[i]][3]
+                    if (nzchar(notes[i])) text <- paste(text, .rocLabel(notes[i]))
+                    self$results$remarkItems$setNote(paste0("item", i),
+                        paste0("<b>", i, ".</b> ", text), init = FALSE)
+                }
                 self$results$remarkItems$setNote("reference",
                     "Altman DG et al. BMC Med 2012;10:51 (doi:10.1186/1741-7015-10-51), Table 1; McShane LM et al. JNCI 2005;97(16):1180-1184.")
             },
 
-            .generateRemarkGuide = function(reported, notes) {
+            .generateRemarkGuide = function(reported, notes, brief) {
                 private$.fillRemarkItems(ifelse(reported, .("Reported in this output"),
-                                                .("Report in the manuscript")), notes)
+                                                .("Report in the manuscript")), notes, brief)
                 paste0(
                     "<p>",
                     .("REMARK: Altman DG et al. (2012); McShane LM et al. (2005)."),

@@ -258,3 +258,99 @@ test_that("long reader-study tables survive save/load with declared comparator a
   }
   expect_equal(a$results$readerTransitionMatrix$rowCount, 72)
 })
+
+test_that("style-group intervals are conditional and unavailable cells serialize as missing", {
+  local_jamovi_protobuf()
+  missing_cell <- RProtoBuf::P("jamovi.coms.ResultsCell.Other")$MISSING
+  # Only one positive case. Resampling often leaves the first group and its
+  # reference constant, while other groups still have estimable intervals.
+  ratings <- function(n) factor(rep(c("P", "N"), c(n, 12L - n)))
+  d <- data.frame(a = ratings(1), b = ratings(1), c = ratings(2), z = ratings(3),
+                  ref = ratings(1))
+  a <- pa_lifecycle_new(d, vars = names(d)[1:4], referenceStandard = "ref",
+    performClustering = TRUE, bootstrap = FALSE, bootstrapSamples = 100,
+    bootstrapCIType = "percentile", seed = 42)
+  table <- a$results$referenceComparison
+  interval_option <- a$options$option("bootstrap")
+  for (bootstrap in c(FALSE, TRUE, FALSE)) {
+    interval_option$value <- bootstrap
+    # irr also computes an unused asymptotic SE on these sparse draws.
+    withCallingHandlers(a$run(), warning = function(w) {
+      if (identical(conditionCall(w), quote(sqrt(varkappa)))) invokeRestart("muffleWarning")
+    })
+    expect_equal(table$rowCount, 3L)
+    expect_equal(table$asDF$kappa_vs_reference[1], 1)
+    for (name in c("ci_lower", "ci_upper")) {
+      column <- table$getColumn(name)
+      expect_identical(column$visible, bootstrap)
+      cells <- column$asProtoBuf()$cells
+      blank <- vapply(cells, function(x) x$has("o") && x$o == missing_cell, logical(1))
+      expect_identical(blank, c(TRUE, !bootstrap, !bootstrap))
+      if (bootstrap) {
+        expect_true(all(vapply(cells[2:3], function(x) x$has("d") && is.finite(x$d), logical(1))))
+      }
+    }
+  }
+})
+
+test_that("reference exclusions appear only while cases lack a classification", {
+  d <- data.frame(a = c("P", "N", "ND", "N"), b = c("P", "N", "P", "P"),
+                  ref = c("P", "N", "N", "P"))
+  a <- pa_lifecycle_new(d, vars = c("a", "b"), readerWorkflow = "binary",
+    referenceStandard = "ref", referenceAccuracy = TRUE, referencePositive = "P",
+    referenceNegative = "N", readerPositive = "P", readerNegative = "N",
+    readerNondiagnostic = TRUE, readerNondiagnosticLevel = "ND")
+  table <- a$results$readerReferenceExclusions
+  a$run()
+  expect_false(table$visible)
+  expect_equal(table$rowCount, 0L)
+  p <- a$.__enclos_env__$private
+  p$.data$ref <- c("P", "N", NA, "I")
+  reference_option <- a$options$option("referenceAccuracy")
+  for (assess in c(TRUE, FALSE, TRUE)) {
+    reference_option$value <- assess
+    p$.readerRun()
+    expect_identical(table$visible, assess)
+    expect_equal(table$rowCount, if (assess) 2L else 0L)
+    if (assess) {
+      expect_equal(table$asDF$n, c(1, 1))
+      expect_setequal(table$asDF$value, c("(missing)", "I"))
+    }
+  }
+  p$.data$ref <- d$ref
+  p$.readerRun()
+  expect_false(table$visible)
+  expect_equal(table$rowCount, 0L)
+})
+
+test_that("compact comparison headings keep reference and reader signs in the right order", {
+  d <- data.frame(ref = rep(c("P", "P", "N", "N"), 1:4),
+                  a = rep(c("P", "N", "N", "P"), 1:4))
+  d$b <- d$ref
+  a <- pa_lifecycle_new(d, vars = c("a", "b"), readerWorkflow = "binary",
+    referenceStandard = "ref", referencePositive = "P", referenceNegative = "N",
+    readerPositive = "P", readerNegative = "N")
+  a$run()
+  table <- a$results$readerAccuracyTable
+  fields <- c("tp", "fn", "tn", "fp")
+  expect_equal(unlist(table$asDF[1, fields], use.names = FALSE), 1:4)
+  headers <- vapply(fields, function(x) table$getColumn(x)$title, "", USE.NAMES = FALSE)
+  expect_identical(headers, c("+/+", "+/-", "-/-", "-/+"))
+  for (field in fields) {
+    expect_identical(table$getColumn(field)$superTitle, "Reference / reader")
+  }
+  expect_true(any(grepl("reference first", table$notes$counts$note)))
+})
+
+test_that("a compact consensus groups identical ratings only for jointly rated cases", {
+  d <- data.frame(A = c("High", "Low", "High", "Low"), B = c("Low", "High", "High", "Low"),
+                  C = c("High", NA, "High", "Low"), D = c("Low", "Low", "High", "Low"))
+  d[] <- lapply(d, factor)
+  names(d)[4] <- "D, E"
+  a <- pa_lifecycle_new(d, vars = names(d), consensus = TRUE, show_consensus_table = TRUE)
+  a$run()
+  result <- a$results$consensusTable$asDF
+  expect_equal(result$n_agreeing, c(2, 4, 4))
+  expect_identical(result$rater_scores, c('A, C: High | B, "D, E": Low',
+    'A, B, C, "D, E": High', 'A, B, C, "D, E": Low'))
+})

@@ -323,8 +323,14 @@ test_that("a risk group exhausted before t has observed survival 0, not a blank"
 
 test_that("REMARK has the 20 published items and reports only what ran", {
     d <- .rr_data()
-    h <- .rr_txt(.rr_ss(d, remark_checklist = TRUE)$remarkItems)
-    expect_equal(.rr_ss(d, remark_checklist = TRUE)$remarkItems$rowCount, 20)
+    table <- .rr_ss(d, remark_checklist = TRUE)$remarkItems
+    expect_equal(table$rowCount, 20)
+    expect_lt(sum(vapply(table$asDF, function(x) max(nchar(x), na.rm = TRUE), integer(1))), 180L)
+    expect_true(all(nzchar(table$asDF$item)))
+    expect_true(all(paste0("item", 1:20) %in% names(table$notes)))
+    h <- .rr_notes(table)
+    expect_match(h, "Specify whether and how assays were performed blinded", fixed = TRUE)
+    expect_match(h, "Complete-case analysis: 300 of 300 rows were used.", fixed = TRUE)
     expect_match(h, "Discuss implications for future research and clinical value.", fixed = TRUE)
     expect_match(h, "Give rationale for sample size", fixed = TRUE)
 
@@ -332,7 +338,7 @@ test_that("REMARK has the 20 published items and reports only what ran", {
 
     # apparent calibration is not validation
     r <- .rr_ss(d, remark_checklist = TRUE, calibration_curves = TRUE, calibration_timepoint = 30)
-    expect_match(.rr_txt(r$remarkItems), "is not validation", fixed = TRUE)
+    expect_match(.rr_notes(r$remarkItems), "is not validation", fixed = TRUE)
     expect_equal(ticks(r), 0)
 
     # the plot, the hazard ratios and the probabilities together make item 15
@@ -347,7 +353,7 @@ test_that("REMARK has the 20 published items and reports only what ran", {
     # nothing Cox-based under competing risks
     r <- .rr_cr(.rr_cr_data(), remark_checklist = TRUE, sc = TRUE)
     expect_equal(ticks(r), 0)
-    expect_match(.rr_txt(r$remarkItems), "cumulative incidence", fixed = TRUE)
+    expect_match(.rr_notes(r$remarkItems), "cumulative incidence", fixed = TRUE)
 })
 
 test_that("time-zero rows are disclosed by the models that drop them", {

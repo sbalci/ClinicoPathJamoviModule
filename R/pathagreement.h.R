@@ -2344,12 +2344,14 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="ci_lower", 
                         `title`="Conditional CI Lower", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="zto", 
+                        `visible`="(bootstrap)"),
                     list(
                         `name`="ci_upper", 
                         `title`="Conditional CI Upper", 
                         `type`="number", 
-                        `format`="zto"),
+                        `format`="zto", 
+                        `visible`="(bootstrap)"),
                     list(
                         `name`="accuracy_level", 
                         `title`="Accuracy Level", 
@@ -2653,27 +2655,31 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="integer"),
                     list(
                         `name`="tp", 
-                        `title`="Positive match", 
+                        `superTitle`="Reference / reader", 
+                        `title`="+/+", 
                         `type`="integer"),
                     list(
                         `name`="fn", 
-                        `title`="Reference positive, reader negative", 
+                        `superTitle`="Reference / reader", 
+                        `title`="+/-", 
                         `type`="integer"),
                     list(
                         `name`="tn", 
-                        `title`="Negative match", 
+                        `superTitle`="Reference / reader", 
+                        `title`="-/-", 
                         `type`="integer"),
                     list(
                         `name`="fp", 
-                        `title`="Reference negative, reader positive", 
+                        `superTitle`="Reference / reader", 
+                        `title`="-/+", 
                         `type`="integer"),
                     list(
                         `name`="numerator", 
-                        `title`="Numerator", 
+                        `title`="Num.", 
                         `type`="integer"),
                     list(
                         `name`="denominator", 
-                        `title`="Denominator", 
+                        `title`="Denom.", 
                         `type`="integer"),
                     list(
                         `name`="metric", 

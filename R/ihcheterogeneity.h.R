@@ -453,32 +453,32 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="loa_lower", 
                         `title`="Lower", 
-                        `superTitle`="95% Limits of Agreement", 
+                        `superTitle`="95% LoA", 
                         `type`="number"),
                     list(
                         `name`="loa_upper", 
                         `title`="Upper", 
-                        `superTitle`="95% Limits of Agreement", 
+                        `superTitle`="95% LoA", 
                         `type`="number"),
                     list(
                         `name`="loa_lower_lcl", 
                         `title`="Lower", 
-                        `superTitle`="95% CI of Lower Limit", 
+                        `superTitle`="Lower LoA, 95% CI", 
                         `type`="number"),
                     list(
                         `name`="loa_lower_ucl", 
                         `title`="Upper", 
-                        `superTitle`="95% CI of Lower Limit", 
+                        `superTitle`="Lower LoA, 95% CI", 
                         `type`="number"),
                     list(
                         `name`="loa_upper_lcl", 
                         `title`="Lower", 
-                        `superTitle`="95% CI of Upper Limit", 
+                        `superTitle`="Upper LoA, 95% CI", 
                         `type`="number"),
                     list(
                         `name`="loa_upper_ucl", 
                         `title`="Upper", 
-                        `superTitle`="95% CI of Upper Limit", 
+                        `superTitle`="Upper LoA, 95% CI", 
                         `type`="number"),
                     list(
                         `name`="p_value", 
@@ -487,7 +487,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                         `format`="zto,pvalue"),
                     list(
                         `name`="effect_size", 
-                        `title`="Hedges' g (paired)", 
+                        `title`="Hedges' g", 
                         `type`="number"),
                     list(
                         `name`="slope", 

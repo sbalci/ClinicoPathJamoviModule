@@ -105,8 +105,8 @@
 # ==============================================
 
 
-new_version: "1.2.3"
-new_date: "2026-12-27"
+new_version: "1.2.4"
+new_date: "2027-01-01"
 quick: false
 TEST: false
 jjstatsplot: false

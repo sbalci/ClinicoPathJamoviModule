@@ -2382,32 +2382,28 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results$addAdminTime$setValues(as.numeric(private$.adminTime))
             }
 
-            # Same gate as addAdminTime above: isNotFilled() only, never
-            # self$options$addOutcome (unreachable from the R wrapper).
+            # jamovi sends the title even when the column is already synchronized.
+            # Set it on every run so display changes cannot restore the static varTitle.
+            # A single event level among several may only capture a subset of deaths.
+            label <- if (!is.null(private$.causeFactor)) {
+                .("competing risks")
+            } else if (!self$options$multievent && analysistype %in% c("os", "rfs", "pfs", "dfs") &&
+                       length(rc$censored_labels) >= 2L) {
+                rc$event_label
+            } else {
+                switch(analysistype,
+                       os = .("overall survival"),
+                       cause = .("cause-specific survival"),
+                       compete = .("competing risks"),
+                       rfs = .("recurrence-free survival"),
+                       pfs = .("progression-free survival"),
+                       dfs = .("disease-free survival"),
+                       ttp = .("time to progression"),
+                       multistate = .("multistate"),
+                       analysistype)
+            }
+            self$results$addOutcome$setTitle(sprintf(.("Recoded Outcome (%s)"), label))
             if (self$results$addOutcome$isNotFilled()) {
-                # The .r.yaml varTitle is a STATIC string. It used to interpolate
-                # `{analysistype}`, which substitutes the List option's raw KEY, so
-                # the column landed in the user's spreadsheet called "Recoded Outcome
-                # for os Survival Analysis". Name it properly here, where the human
-                # label is available.
-                #
-                # With one Event Level on a multi-level outcome the column may miss
-                # deaths, so it is named for what it holds, not for the endpoint.
-                self$results$addOutcome$setTitle(sprintf(
-                    .("Recoded Outcome (%s)"),
-                    if (!is.null(private$.causeFactor)) .("competing risks")
-                    else if (!self$options$multievent && analysistype %in% c('os', 'rfs', 'pfs', 'dfs') &&
-                        length(rc$censored_labels) >= 2L) rc$event_label
-                    else switch(analysistype,
-                           os = .("overall survival"),
-                           cause = .("cause-specific survival"),
-                           compete = .("competing risks"),
-                           rfs = .("recurrence-free survival"),
-                           pfs = .("progression-free survival"),
-                           dfs = .("disease-free survival"),
-                           ttp = .("time to progression"),
-                           multistate = .("multistate"),
-                           analysistype)))
                 self$results$addOutcome$setRowNums(.rn_out)
                 # Rebuild the labels from the FINAL status vector.
                 #

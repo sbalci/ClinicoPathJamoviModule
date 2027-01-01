@@ -1915,6 +1915,8 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # Populate comparison table with all test results
             .populateComparisonTable = function(test_results) {
                 comparisonTable <- self$results$comparisonTable
+                comparisonTable$setNote("abbreviations",
+                    jmvcore::.("PPV and NPV are the positive and negative predictive values. LR+ and LR- are the positive and negative likelihood ratios."))
                 comparisonTable$setNote(
                     "interpretation_scope",
                     jmvcore::.("Qualitative performance labels are illustrative summaries of the observed sample only. They are not clinical guides, validated decision rules, or recommendations for patient care.")
@@ -2003,12 +2005,13 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     .fillRow(comparisonTable,
                         rowKey = paste0(row_key, "_interp"),
                         values = list(
-                            test = paste0("  \u{2192} ", clinical_interpretation,
-                                if (nzchar(lr_suffix)) paste0(" ", lr_suffix) else ""),
+                            test = paste0("  \u{2192} ", jmvcore::.("Interpretation")),
                             n = "", excluded = "", excludedRate = "",
                             Sens = "", Spec = "", AccurT = "", PPV = "", NPV = "", LRP = "", LRN = ""
                         )
                     )
+                    comparisonTable$addFootnote(rowKey = paste0(row_key, "_interp"), col = "test",
+                        note = trimws(paste(clinical_interpretation, lr_suffix)))
                     comparisonTable$addFormat(rowKey = paste0(row_key, "_interp"), col = "test", format = jmvcore::Cell.END_GROUP)
 
                     # Add footnotes if requested

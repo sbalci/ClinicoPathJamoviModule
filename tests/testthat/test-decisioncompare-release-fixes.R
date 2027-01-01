@@ -162,3 +162,13 @@ test_that("IR2-05: the extra-level error names the current checkbox title", {
     expect_match(r$error, "Select 'Selected positive and negative levels only'", fixed = TRUE)
     expect_false(grepl("Exclude other observed levels", r$error, fixed = TRUE))
 })
+
+test_that("interpretations stay attached to the correct test without widening the name column", {
+    obj <- rf_dc(rf_2x2(30, 15, 20, 35), fnote = FALSE)
+    expect_null(obj$error)
+    tb <- obj$res$comparisonTable
+    expect_lt(max(nchar(tb$asDF$test)), 60)
+    expect_match(paste(tb$getCell(rowKey = "test_1_interp", col = "test")$footnotes,
+                       collapse = " "), "neither sensitivity nor specificity")
+    expect_equal(rf_row(obj$res)$Sens, 30 / 50)
+})

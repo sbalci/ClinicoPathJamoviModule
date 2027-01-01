@@ -116,3 +116,36 @@ test_that("the diagnostic labels pass through the active translator", {
   expect_equal(as.character(analysis$results$diagnosticsTable$asDF$check),
                c("mapped-coding", "mapped-hierarchy", "mapped-cutoff"))
 })
+
+test_that("a display change preserves a synchronized recoded column's title and values", {
+  jsurv_local_engine()
+  lookup <- function(name) get(name, envir = asNamespace(oo25_package()), inherits = FALSE)
+  for (type in c("os", "compete")) {
+    saved <- NULL
+    expected <- if (type == "os") "overall survival" else "competing risks"
+    for (diagnostics in c(TRUE, FALSE, TRUE)) {
+      args <- oo25_options(admin = FALSE, hierarchy = FALSE)
+      args$analysistype <- type
+      args$diagnostics <- diagnostics
+      options <- do.call(lookup("outcomeorganizerOptions")$new, args)
+      output <- options$option("addOutcome")
+      output$value <- list(value = TRUE, synced = if (is.null(saved)) list() else list("1"))
+      model <- lookup("outcomeorganizerClass")$new(
+        options = options, data = oo25_data(), datasetId = "1", analysisId = 2L
+      )
+      model$init()
+      if (!is.null(saved)) {
+        model$results$addOutcome$fromProtoBuf(saved, "diagnostics", character())
+      }
+      model$postInit()
+      model$run()
+      item <- jsurv_engine_results(model)$addOutcome
+      column <- item$outputs$outputs[[1L]]
+      expect_identical(column$title, sprintf("Recoded Outcome (%s)", expected))
+      expect_false(column$stale)
+      # Only the initial run sends data. Subsequent responses still send a title.
+      expect_identical(column$incData, is.null(saved))
+      saved <- item
+    }
+  }
+})

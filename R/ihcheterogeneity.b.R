@@ -1819,7 +1819,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 bias_table$setNote("fieller", .("The CIs of the percentage difference are Fieller intervals for the ratio of means, which allow for the uncertainty in the comparison mean."))
                 if (!has_reference)
                     bias_table$setNote("pairwise", if (!is.null(coverage)) coverage else .("Without a reference every pair of regions is compared, and each difference is a percentage of the mean of the two regions; the regions are judged to agree only when every pair is ruled out."))
-                bias_table$setNote("loa_ci", .("The CIs of the limits of agreement use the approximate standard error of Bland & Altman (1999), SD x sqrt(1/n + 1.96^2 / (2(n - 1))); they are wide in small samples."))
+                bias_table$setNote("loa_ci", .("Hedges' g uses paired measurements. Confidence intervals for the limits of agreement (LoA) use the approximate standard error of Bland & Altman (1999), SD x sqrt(1/n + 1.96^2 / (2(n - 1))). They are wide in small samples."))
                 bias_table$setNote("loa", if (has_reference)
                     .("Mean difference = region minus reference. Limits of agreement (Bland & Altman 1986): 95% of individual differences are expected between these bounds if the differences are roughly normal.")
                   else

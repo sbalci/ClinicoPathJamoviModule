@@ -261,7 +261,8 @@ test_that("pairwise Cohen analyses use pair-specific available cases", {
     expect_equal(dimnames(frequency_totals)[[1]], c("r1", "r2", "r3"))
     expect_match(
         result$raterFrequencyTables$frequencyTable$notes$denominator$note,
-        "non-missing ratings"
+        "each rater's observed ratings as the denominator",
+        fixed = TRUE
     )
     for (row in seq_len(nrow(observed))) {
         pair <- strsplit(observed$rater_pair[row], " vs ", fixed = TRUE)[[1]]

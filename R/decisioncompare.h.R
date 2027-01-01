@@ -817,21 +817,21 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `format`="pc"),
                     list(
                         `name`="PPV", 
-                        `title`="Positive Predictive Value", 
+                        `title`="PPV", 
                         `type`="number", 
                         `format`="pc"),
                     list(
                         `name`="NPV", 
-                        `title`="Negative Predictive Value", 
+                        `title`="NPV", 
                         `type`="number", 
                         `format`="pc"),
                     list(
                         `name`="LRP", 
-                        `title`="Positive Likelihood Ratio", 
+                        `title`="LR+", 
                         `type`="number"),
                     list(
                         `name`="LRN", 
-                        `title`="Negative Likelihood Ratio", 
+                        `title`="LR-", 
                         `type`="number")),
                 clearWith=list(
                     "referenceType",

@@ -3487,6 +3487,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                          !is.null(self$options$responseVar)
             self$results$advancedMetrics$setNote("bor_rule", NULL)
             self$results$advancedMetrics$setNote("open_limit", NULL)
+            self$results$advancedMetrics$setNote("followup", NULL)
+            self$results$advancedMetrics$setNote("density", NULL)
             if (!want_pt && !want_resp) return()
 
             patient_summary <- stats$patient_summary
@@ -3646,6 +3648,22 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             limit <- function(x) if (is.finite(x)) x else ""
             for (metric in metrics) {
                 if (!metric$key %in% names(labels)) next
+                # Native table cells stay on one line. Keep the method and any
+                # fallback reason visible together in the wrapping table note.
+                if (metric$key == "median_followup") {
+                    self$results$advancedMetrics$setNote("followup",
+                        .fmt(.("Follow-up. {detail}"), detail = metric$interpretation), init = FALSE)
+                    metric$interpretation <- if (identical(stats$median_followup_method, "reverse_km"))
+                        .("Potential follow-up with event and censoring roles reversed")
+                    else switch(stats$median_followup_reason_code %||% "",
+                        no_censoring = .("Median time to event because no patient was censored"),
+                        no_censoring_known = .("Median observed time for all patients, including those with no recorded status"),
+                        .("Median observed time to event or censoring. See the follow-up note."))
+                } else if (metric$key == "followup_density") {
+                    self$results$advancedMetrics$setNote("density",
+                        .fmt(.("Follow-up density. {detail}"), detail = metric$interpretation), init = FALSE)
+                    metric$interpretation <- .("Patients per 100 units of person-time. Do not interpret as an event rate.")
+                }
                 if (sum(is.finite(metric$ci)) == 1L)
                     self$results$advancedMetrics$setNote("open_limit", if (is.finite(metric$ci[1]))
                         .("The upper confidence limit of the median follow-up time was not reached.")

@@ -1127,23 +1127,29 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                              stat2nl = "2nL\u{00B2}",
                              stat = sprintf("%.2f", 2 * interpretation$n_used * interpretation$mat_statistic),
                              df = interpretation$mat_df),
-                interpretation = .fmt(.("p-value {p}. Supplementary: this test examines the mantissa distribution rather than the leading digits, and the Assessment row is not based on it. On data that follow Benford's Law it reaches p below 0.05 about once in twenty runs, like any other test, so a small p-value here alongside a chi-square p-value that is not small is an ordinary result rather than a contradiction."),
+                interpretation = .fmt(.("p-value {p}. Supplementary test, excluded from the assessment."),
                                       p = private$.fmtPEq(interpretation$mat_pvalue))
             ))
+            self$results$summary$setNote("mantissa",
+                .("The Mantissa Arc Test examines the mantissa distribution. Under Benford's Law, its p-value can fall below 0.05 about once in twenty runs. Its result can differ from the leading-digit chi-square test."),
+                init = FALSE)
 
             # Row 5: Flagged observations (top-2 deviating bins; descriptive only)
             self$results$summary$setRow(rowKey = 5L, values = list(
                 value = sprintf("%d (%.1f%%)", interpretation$n_suspects, interpretation$suspicion_rate),
                 interpretation = .fmt(
-                    .("Observations with leading digits {bins}, the two bins that deviate most from Benford's Law. The law expects {pct} of the observations there. This is bin membership, not a count of outliers."),
+                    .("Digits {bins} have the largest deviations. Expected share {pct}. Counts include all values in these bins."),
                     bins = interpretation$top_bins, pct = sprintf("%.1f%%", interpretation$top_expected))
             ))
 
             # Row 6: Evidence-based clinical assessment
             self$results$summary$setRow(rowKey = 6L, values = list(
                 value = interpretation$finding,
-                interpretation = interpretation$clinical_interpretation
+                interpretation = .("See the assessment note for how the data limit interpretation of MAD and the chi-square test.")
             ))
+            self$results$summary$setNote("assessment",
+                .fmt(.("Assessment. {detail}"), detail = interpretation$clinical_interpretation),
+                init = FALSE)
         },
 
         .run = function() {

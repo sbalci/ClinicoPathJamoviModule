@@ -32,10 +32,11 @@ run_lassocox <- function(...) {
   do.call(lassocox, list(...))
 }
 
-# The per-check rows (Status, Check, Value, Detail) are the suitabilityChecks Table, one line
-# per row here; the suitabilityReport Html keeps the overall verdict and the recommendations.
+# Include both the concise rows and the full explanations shown below them.
 suitability_checks_text <- function(res) {
-  paste(do.call(paste, res$suitabilityChecks$asDF), collapse = "\n")
+  table <- res$suitabilityChecks
+  paste(c(do.call(paste, table$asDF), vapply(table$notes, function(x) x$note, "")),
+        collapse = "\n")
 }
 
 get_kv <- function(df, key_col, val_col, key) {
@@ -291,6 +292,7 @@ test_that("VAL-lassocox-01: suitabilityReport Multicollinearity Check 5 must not
                       outcomeLevel = "Dead", censorLevel = "Alive",
                       explanatory = c("grade", "x1"), suitabilityCheck = TRUE)
   txt <- suitability_checks_text(res)
+  expect_match(res$suitabilityChecks$notes$collinearity$note, "Top correlated encoded-column pairs")
   expect_match(txt, "Multicollinearity Max \\|r\\| = ")
   expect_false(grepl("gradeG2 (&|&amp;) gradeG3 \\(r=0\\.00\\)", txt))
 

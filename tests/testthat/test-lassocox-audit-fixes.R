@@ -21,10 +21,11 @@ lassocox_audit_analysis <- function(data = lassocox_audit_data(), ...) {
     datasetId = "1", analysisId = 1L)
 }
 
-# The per-check rows (Status, Check, Value, Detail) are the suitabilityChecks Table, one line
-# per row here; the suitabilityReport Html keeps the overall verdict and the recommendations.
+# Include both the concise rows and the full explanations shown below them.
 lassocox_audit_checks <- function(a) {
-  paste(do.call(paste, as.data.frame(a$results$suitabilityChecks)), collapse = "\n")
+  table <- a$results$suitabilityChecks
+  paste(c(do.call(paste, table$asDF), vapply(table$notes, function(x) x$note, "")),
+        collapse = "\n")
 }
 
 test_that("Cox comparison is invariant to predictor names that resemble responses", {
@@ -52,8 +53,13 @@ test_that("provenance includes constants created by complete-case filtering", {
   a$run()
   expect_true(.native_notice_has(a$results, "WARNING", "Removed constant explanatory variables: constant"))
   expect_true(.native_notice_has(a$results, "WARNING", "Removed design columns constant in complete cases: rare"))
+  table <- a$results$suitabilityChecks
+  expect_lt(sum(vapply(table$asDF, function(x) max(nchar(x), na.rm = TRUE), integer(1))), 150L)
+  expect_length(table$notes, 7L)
+  expect_match(table$notes$data_quality$note, "complete cases: rare", fixed = TRUE)
+  expect_match(table$notes$sample_size$note, "prediction-model sample-size calculation")
   checks <- lassocox_audit_checks(a)
-  expect_match(checks, "Caution Data Quality 3 rows excluded; 2 constant")
+  expect_match(checks, "Caution Data Quality Rows excluded = 3, constants removed = 2")
   expect_match(checks, "candidate predictors: constant")
   expect_match(checks, "complete cases: rare")
   provenance <- as.data.frame(a$results$reproducibility)
@@ -379,9 +385,7 @@ test_that("correlation details escape special predictor names exactly once", {
     explanatory = c("marker & {x}", "copy <z>", "noise"),
     showModelComparison = FALSE)
   a$run()
-  # The pair names are in a table cell now. The client parses a cell as HTML but shows
-  # entities literally, so a cell is never entity-escaped: "&" stays as typed and a "<"
-  # that would open a tag is broken with a space (.rocLabel()).
+  # Pair names stay readable in the note without opening an HTML tag.
   checks <- lassocox_audit_checks(a)
   expect_false(grepl("&amp;", checks, fixed = TRUE))
   expect_false(grepl("&lt;", checks, fixed = TRUE))

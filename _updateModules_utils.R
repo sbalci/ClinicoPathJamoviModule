@@ -944,7 +944,13 @@ install_module_verified <- function(module_dir, pkg) {
     unlink(list.files(vdir, "^00LOCK", full.names = TRUE), recursive = TRUE, force = TRUE)
   old <- setwd(module_dir)
   on.exit(setwd(old), add = TRUE)
-  jmvtools::install()
+  if (identical(pkg, "jjstatsplot")) {
+    # ggstatsplot needs paletteer's lazy data. Check the JMO before installation.
+    source("scripts/build_jmo.R", local = TRUE)
+    build_jjstatsplot(install = TRUE)
+  } else {
+    jmvtools::install()
+  }
   after <- jmo_of()
   if (!length(after)) stop("no .jmo produced for ", pkg, call. = FALSE)
   newest <- after[which.max(file.mtime(after))]

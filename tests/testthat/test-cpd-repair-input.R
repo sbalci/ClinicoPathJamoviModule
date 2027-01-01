@@ -52,3 +52,18 @@ test_that("clearing and restoring variables preserves selected input and compute
     }
   }
 })
+
+test_that("the Benford and MCAR tables keep long explanations in wrapping notes", {
+  b <- .cpd_input_get("benford")(data = data.frame(x = 10^seq(0, 5, length.out = 500)),
+                                 var = "x", digits = 1)$summary
+  expect_lte(max(nchar(b$asDF$interpretation)), 150)
+  expect_match(b$notes$assessment$note, "sampling noise")
+  expect_match(b$notes$mantissa$note, "mantissa")
+  check <- .cpd_input_get("checkdata")
+  d <- data.frame(x = rep(c(NA_real_, 1:8), 5))
+  on <- check(data = d, var = "x", showPatterns = TRUE, mcarTest = TRUE)$patterns
+  off <- check(data = d, var = "x", showPatterns = TRUE, mcarTest = FALSE)$patterns
+  expect_match(on$notes$mcar$note, "Multi-Variable Visual Quality")
+  expect_null(off$notes$mcar)
+  expect_lt(nchar(on$asDF$description[grepl("MCAR", on$asDF$pattern)]), 120)
+})

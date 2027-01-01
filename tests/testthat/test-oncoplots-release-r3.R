@@ -161,3 +161,18 @@ test_that("ordinary numeric labels and calendar labels retain their meaning", {
   expect_error(swimmerplot(d, patientID = "id", startTime = "start", endTime = "end"),
                "calendar dates")
 })
+
+test_that("follow-up methods and gaps are explained below the compact metrics table", {
+  d <- data.frame(id = letters[1:10], start = 0, end = 1:10, status = rep(0:1, 5))
+  swim <- plot_r3_get("swimmerplot")
+  run <- function(...) swim(data = d, patientID = "id", startTime = "start", endTime = "end",
+                            personTimeAnalysis = TRUE, ...)$advancedMetrics
+  estimated <- run(censorVar = "status", censorCoding = "one_event_01")
+  observed <- run()
+  for (tab in list(estimated, observed)) {
+    expect_lt(max(nchar(tab$asDF$clinical_interpretation)), 100)
+    expect_match(tab$notes$density$note, "gaps")
+  }
+  expect_match(estimated$notes$followup$note, "Schemper")
+  expect_false(grepl("Schemper", observed$notes$followup$note))
+})

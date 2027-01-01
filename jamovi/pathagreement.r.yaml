@@ -1186,10 +1186,12 @@ items:
           title: 'Conditional CI Lower'
           type: number
           format: zto
+          visible: (bootstrap)
         - name: ci_upper
           title: 'Conditional CI Upper'
           type: number
           format: zto
+          visible: (bootstrap)
         - name: accuracy_level
           title: 'Accuracy Level'
           type: text
@@ -1387,22 +1389,26 @@ items:
         title: Excluded
         type: integer
       - name: tp
-        title: Positive match
+        superTitle: Reference / reader
+        title: '+/+'
         type: integer
       - name: fn
-        title: Reference positive, reader negative
+        superTitle: Reference / reader
+        title: '+/-'
         type: integer
       - name: tn
-        title: Negative match
+        superTitle: Reference / reader
+        title: '-/-'
         type: integer
       - name: fp
-        title: Reference negative, reader positive
+        superTitle: Reference / reader
+        title: '-/+'
         type: integer
       - name: numerator
-        title: Numerator
+        title: Num.
         type: integer
       - name: denominator
-        title: Denominator
+        title: Denom.
         type: integer
       - name: metric
         title: Metric

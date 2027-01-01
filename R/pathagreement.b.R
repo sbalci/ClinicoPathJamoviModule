@@ -138,6 +138,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 layout <- .paReaderLayout(o, prepared)
                 if (first_pass) for (name in c("cutoffDisagreementCases", "readerMapping", "readerReferenceExclusions"))
                     layout[[name]] <- integer(0)
+                self$results$readerReferenceExclusions$setVisible(
+                    length(layout$readerReferenceExclusions) > 0L
+                )
                 for (name in names(layout)) {
                     table <- self$results[[name]]
                     .deleteTableRows(table)
@@ -221,6 +224,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         table$setRow(rowKey = as.character(i), values = values)
                     }
                 }
+                self$results$readerAccuracyTable$setNote("counts",
+                    .("The four counts show the reference first and the reader second. + means positive and - means negative. For example, +/- counts a positive reference with a negative reading. Num. and Denom. are the numerator and denominator of the metric."))
                 self$results$readerAccuracyTable$setNote("population",
                     .("Available-case comparison uses that reader and the reference. Shared-case comparison requires every selected reading and the reference. Ordinary binary estimates exclude nondiagnostic, missing and unmapped calls. PPA/NPA in comparator mode condition on the reference classification; they do not establish disease status."))
                 self$results$cutoffAgreementTable$setNote("population",
@@ -1747,19 +1752,36 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         agreement_level <- consensus_results$agreement_levels[i]
                         n_agreeing <- consensus_results$n_agreeing[i]
 
-                        # Format individual rater scores
                         case_scores <- private$.rowLabels(private$.data_matrix, i)
-                        rater_scores_text <- paste(paste(private$.rater_names, case_scores, sep = ": "), collapse = ", ")
 
                         consensus_table$setRow(rowKey = i, values = list(
                             case_id = case_id,
                             consensus_score = if (is.na(consensus_score)) .("No consensus") else as.character(consensus_score),
                             agreement_level = agreement_level,
                             n_agreeing = n_agreeing,
-                            rater_scores = rater_scores_text
+                            rater_scores = private$.formatRaterScores(case_scores)
                         ))
                     }
                 }
+            },
+
+            # Consensus uses complete cases. Group exact labels in first-rater order
+            # and quote delimiters so a single reader named "A, B" stays distinct.
+            .formatRaterScores = function(scores) {
+                label <- function(x) {
+                    quote <- grepl('[,:|"]|^\\s|\\s$', x)
+                    x[quote] <- encodeString(x[quote], quote = '"')
+                    x
+                }
+                raters <- label(private$.rater_names)
+                if (length(scores) < 4L || !anyDuplicated(scores)) {
+                    return(paste(paste(raters, label(scores), sep = ": "), collapse = ", "))
+                }
+                ratings <- unique(scores)
+                readers <- vapply(ratings, function(x) {
+                    paste(raters[scores == x], collapse = ", ")
+                }, "")
+                paste(paste(readers, label(ratings), sep = ": "), collapse = " | ")
             },
 
             # Labels of the consensus summary rows, by row key.
@@ -6929,9 +6951,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     }, numeric(1))) * 100
                     table$setRow(rowKey = k, values = list(
                         style_group = .fmt(.("Group {group}"), group = k),
-                        kappa_vs_reference = kappas[k],
-                        agreement_percent = agreement / 100, ci_lower = intervals[1, k],
-                        ci_upper = intervals[2, k], accuracy_level = private$.interpretKappa(kappas[k])
+                        kappa_vs_reference = if (is.finite(kappas[k])) kappas[k],
+                        agreement_percent = agreement / 100,
+                        ci_lower = if (is.finite(intervals[1, k])) intervals[1, k],
+                        ci_upper = if (is.finite(intervals[2, k])) intervals[2, k],
+                        accuracy_level = private$.interpretKappa(kappas[k])
                     ))
                 }
                 table$setNote("note", note)

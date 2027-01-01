@@ -2273,9 +2273,14 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     .("Document missing data pattern")
                 }
+                description <- missing_patterns[[pattern_name]]
+                if (pattern_name == "mcar_not_applicable") {
+                    self$results$patterns$setNote("mcar", description, init = FALSE)
+                    description <- .("Little's test is multivariate and cannot be computed for one variable.")
+                }
                 self$results$patterns$addRow(rowKey=self$results$patterns$rowCount + 1, values=list(
                     pattern=pattern_label,
-                    description=missing_patterns[[pattern_name]],
+                    description=description,
                     recommendation=miss_rec
                 ))
             }
