@@ -1897,7 +1897,33 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         } else if (method == "any_positive") {
                             private$.runAnyPositive(boot_data)
                         } else if (method == "bayesian") {
-                            private$.runBayesian(boot_data, start_par = warm_start, allow_opposite = can_align)
+                            keep <- vapply(boot_data, function(x) length(unique(x)) > 1, logical(1))
+                            if (sum(keep) < 3L) {
+                                NULL
+                            } else if (all(keep)) {
+                                private$.runBayesian(boot_data, start_par = warm_start, allow_opposite = can_align)
+                            } else {
+                                warm_sub <- if (!is.null(warm_start) && length(warm_start) == (1L + 2L * n_tests)) {
+                                    c(warm_start[1L],
+                                      warm_start[1L + which(keep)],
+                                      warm_start[1L + n_tests + which(keep)])
+                                } else {
+                                    NULL
+                                }
+                                fit <- private$.runBayesian(boot_data[keep], start_par = warm_sub,
+                                                            allow_opposite = can_align)
+                                if (isTRUE(fit$estimable)) {
+                                    value <- vapply(boot_data[!keep], `[`, numeric(1), 1L)
+                                    full_sens <- full_spec <- numeric(n_tests)
+                                    full_sens[keep] <- fit$sensitivities
+                                    full_spec[keep] <- fit$specificities
+                                    full_sens[!keep] <- value
+                                    full_spec[!keep] <- 1 - value
+                                    fit$sensitivities <- full_sens
+                                    fit$specificities <- full_spec
+                                }
+                                fit
+                            }
                         } else {
                             NULL
                         }

@@ -229,6 +229,84 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
     plot + ggplot2::labs(subtitle = res$expression[[1]])
 }
 
+# Clamp Wilcox & Tian (2011) explanatory measure xi and its bootstrap CI to [0, 1]
+# on a single ggplot or patchwork (WRS2::t1way does not clamp bootstrap bounds above 1.0).
+.jjClampXiExpr <- function(expr, digits = 2L) {
+    if (is.null(expr)) return(NULL)
+    ex <- if (is.expression(expr)) expr[[1]] else expr
+    if (!is.call(ex) || length(ex) < 6L) return(expr)
+    s <- paste(deparse(ex), collapse = " ")
+    if (!grepl("widehat(xi)", s, fixed = TRUE)) return(expr)
+    fmt <- function(v) formatC(v, format = "f", digits = digits)
+    tryCatch({
+        est <- suppressWarnings(as.numeric(ex[[4]][[3]]))
+        lo  <- suppressWarnings(as.numeric(ex[[5]][[3]][[3]]))
+        hi  <- suppressWarnings(as.numeric(ex[[6]][[2]]))
+        if (is.finite(est) && (est < 0 || est > 1))
+            ex[[4]][[3]] <- fmt(min(max(est, 0), 1))
+        if (is.finite(lo) && (lo < 0 || lo > 1))
+            ex[[5]][[3]][[3]] <- fmt(min(max(lo, 0), 1))
+        if (is.finite(hi) && (hi < 0 || hi > 1))
+            ex[[6]][[2]] <- fmt(min(max(hi, 0), 1))
+        if (is.expression(expr)) as.expression(ex) else ex
+    }, error = function(e) expr)
+}
+
+.jjClampXiPanel <- function(plot, digits = 2L) {
+    if (is.null(plot) || !inherits(plot, "gg")) return(plot)
+    sub_df <- .jjGetPlotStat(plot, "subtitle_df")
+    if (is.null(sub_df) || nrow(sub_df) != 1L || !"estimate" %in% names(sub_df)) return(plot)
+    expr <- if ("expression" %in% names(sub_df)) sub_df$expression[[1]] else plot$labels$subtitle
+    s <- paste(deparse(expr), collapse = " ")
+    if (!grepl("widehat(xi)", s, fixed = TRUE)) return(plot)
+    if ("estimate" %in% names(sub_df) && is.finite(sub_df$estimate[1]))
+        sub_df$estimate[1] <- min(max(sub_df$estimate[1], 0), 1)
+    if ("conf.low" %in% names(sub_df) && is.finite(sub_df$conf.low[1]))
+        sub_df$conf.low[1] <- min(max(sub_df$conf.low[1], 0), 1)
+    if ("conf.high" %in% names(sub_df) && is.finite(sub_df$conf.high[1]))
+        sub_df$conf.high[1] <- min(max(sub_df$conf.high[1], 0), 1)
+    new_expr <- .jjClampXiExpr(expr, digits = digits)
+    if ("expression" %in% names(sub_df)) sub_df$expression[[1]] <- new_expr
+    .jjSetPlotStat(plot, "subtitle_df", sub_df)
+    plot + ggplot2::labs(subtitle = .jjClampXiExpr(plot$labels$subtitle, digits = digits))
+}
+
+.jjClampXiPlot <- function(plot, digits = 2L) {
+    if (is.null(plot)) return(plot)
+    if (inherits(plot, "patchwork")) {
+        for (i in seq_len(length(plot$patches$plots) + 1L))
+            plot[[i]] <- .jjClampXiPanel(plot[[i]], digits = digits)
+        return(plot)
+    }
+    .jjClampXiPanel(plot, digits = digits)
+}
+
+# Relabel [unadj.] -> ["GH-adj."] on Games-Howell brackets after forwarding
+# p.adjust.method = "none" so studentized-range p-values are not double-adjusted.
+.jjRelabelGamesHowellPanel <- function(plot) {
+    if (is.null(plot) || !inherits(plot, "gg")) return(plot)
+    sig_idx <- which(vapply(plot$layers, function(l) inherits(l$geom, "GeomSignif"), logical(1)))
+    if (length(sig_idx) == 0L) return(plot)
+    idx <- sig_idx[1]
+    sp <- plot$layers[[idx]]$stat_params
+    if (!is.null(sp$annotations)) {
+        sp$annotations <- gsub("italic(p)[unadj.]", 'italic(p)["GH-adj."]',
+                               sp$annotations, fixed = TRUE)
+        plot$layers[[idx]]$stat_params <- sp
+    }
+    plot
+}
+
+.jjRelabelGamesHowellPlot <- function(plot) {
+    if (is.null(plot)) return(plot)
+    if (inherits(plot, "patchwork")) {
+        for (i in seq_len(length(plot$patches$plots) + 1L))
+            plot[[i]] <- .jjRelabelGamesHowellPanel(plot[[i]])
+        return(plot)
+    }
+    .jjRelabelGamesHowellPanel(plot)
+}
+
 # Keep ordinary report precision, but retain small signed measurements and
 # distinguish values that would otherwise have the same two-decimal label.
 .jjMeasurementText <- function(values, unavailable) {

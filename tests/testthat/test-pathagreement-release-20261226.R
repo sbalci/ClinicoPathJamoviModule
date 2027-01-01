@@ -45,7 +45,7 @@ local({
     d$ref <- d$a
     r <- pa(d, vars = c("a", "b", "c"), referenceStandard = "ref", referenceType = "disease",
             pathologyContext = TRUE, raterBiasAnalysis = TRUE, showInlineComments = TRUE)
-    expect_equal(r$diagnosticAccuracyTable$asDF$accuracy, c(100, 60, 60))
+    expect_equal(r$diagnosticAccuracyTable$asDF$accuracy, c(1, 0.6, 0.6))
     bias <- r$raterBiasTable$asDF
     expect_equal(bias$bias_score, c(0.4, 0, 0))
     expect_match(bias$tendency[1], "Uses 'A' less often than peers", fixed = TRUE)

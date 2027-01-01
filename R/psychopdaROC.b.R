@@ -3392,7 +3392,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               none <- rep(NA_real_, ncol(depVarsData))
               fill_paired(none, none)
               fill_overall(NA, NA, NA)
-              for (key in grep(paste0(st$label, " ::: "), delongTable$rowKeys, fixed = TRUE, value = TRUE))
+              rk <- unlist(delongTable$rowKeys)
+              failed_keys <- if (is.null(st$label)) rk else rk[startsWith(rk, paste0(st$label, " ::: "))]
+              for (key in failed_keys)
                 private$.rowFailed("delongComparisonTable", key, private$.pairedMinimum())
               next
             }

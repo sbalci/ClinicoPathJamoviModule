@@ -2341,23 +2341,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     x = !!rlang::sym(x_col),
                     y = !!rlang::sym(prepared_data$dep),
                     type = prepared_data$distribution,
+                    p.adjust.method = if (identical(prepared_data$distribution, "p")) "none" else "holm",
                     xlab = prepared_data$group
                 ))
                 return(private$.pooledAKP(plot, prepared_data, x_col, prepared_data$dep))
             },
 
-            # Robust, two groups: the pooled-SD AKP in place of statsExpressions' first-group-SD
-            # value, which changed with the level order (module audit 2026-12-21).
+            # Robust, two groups: pooled-SD AKP (order-invariant up to sign).
+            # Robust, 3+ groups: clamp Wilcox-Tian xi and its CI to [0, 1].
+            # Parametric: relabel Games-Howell brackets [unadj.] -> ["GH-adj."].
             .pooledAKP = function(plot, prepared_data, x, y) {
+                if (identical(prepared_data$distribution, "p"))
+                    return(.jjRelabelGamesHowellPlot(plot))
                 if (!identical(prepared_data$distribution, "r")) return(plot)
                 seed <- suppressWarnings(as.integer(self$options$seed))
                 if (length(seed) != 1L || is.na(seed)) seed <- 42L
                 if (inherits(plot, "patchwork")) {
                     for (i in seq_len(length(plot$patches$plots) + 1L))
                         plot[[i]] <- .jjPooledAKPPlot(plot[[i]], x, y, seed)
-                    return(plot)
+                    return(.jjClampXiPlot(plot))
                 }
-                .jjPooledAKPPlot(plot, x, y, seed)
+                .jjClampXiPlot(.jjPooledAKPPlot(plot, x, y, seed))
             },
             
             # Build the subtitle and its extract_stats() row from one calculation.
@@ -2510,6 +2514,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     x = !!rlang::sym(cat_col),
                     y = !!rlang::sym(x_var),
                     type = prepared_data$distribution,
+                    p.adjust.method = if (identical(prepared_data$distribution, "p")) "none" else "holm",
                     xlab = y_var
                 ))
                 plot <- private$.pooledAKP(plot, prepared_data, cat_col, x_var)
@@ -2526,29 +2531,102 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Checkpoint before expensive plot generation
                 private$.checkpoint()
 
-                plot_data <- prepared_data$data
+                plot_data <- droplevels(prepared_data$data)
                 x_col <- prepared_data$group
                 if (identical(x_col, "g") && !(".grp_" %in% names(plot_data))) {
                     plot_data[[".grp_"]] <- plot_data[["g"]]
                     x_col <- ".grp_"
                 }
 
+                # Inspect complete-case subjects x conditions matrix to prevent
+                # effectsize::rank_biserial() sign flip on constant negative differences
+                # and recover Friedman when Kendall's W == 1 crashes boot.ci().
+                within_const <- FALSE
+                friedman_w1 <- NULL
+                subj_col <- prepared_data$subject_id
+                y_col <- prepared_data$dep
+                if (!is.null(subj_col) && subj_col %in% names(plot_data) &&
+                    x_col %in% names(plot_data) && y_col %in% names(plot_data)) {
+                    g_fac <- droplevels(as.factor(plot_data[[x_col]]))
+                    id_fac <- droplevels(as.factor(plot_data[[subj_col]]))
+                    y_num <- plot_data[[y_col]]
+                    k <- nlevels(g_fac)
+                    if (k >= 2L && is.numeric(y_num)) {
+                        mat <- tapply(y_num, list(id_fac, g_fac), function(v) v[1L])
+                        mat <- mat[stats::complete.cases(mat), , drop = FALSE]
+                        if (nrow(mat) >= 2L && ncol(mat) == k) {
+                            rank_test <- identical(prepared_data$distribution, "np")
+                            contrasts <- utils::combn(k, 2L, function(pair) {
+                                d <- mat[, pair[1]] - mat[, pair[2]]
+                                if (rank_test && k > 2L) return(all(sign(d) == sign(d[1])))
+                                scale <- max(10 * abs(mean(d)), abs(mat[, pair]))
+                                diff(range(d)) <= .Machine$double.eps * scale
+                            })
+                            unchanged <- all(mat == mat[, 1L])
+                            if (rank_test && k > 2L) {
+                                if (unchanged) {
+                                    within_const <- TRUE
+                                } else if (all(contrasts)) {
+                                    friedman_w1 <- list(fit = stats::friedman.test(mat), n = nrow(mat), k = k)
+                                }
+                            } else if (unchanged || all(contrasts)) {
+                                within_const <- TRUE
+                            }
+                        }
+                    }
+                }
+
+                suppress_sub <- within_const || !is.null(friedman_w1)
                 plot <- ggstatsplot::ggwithinstats(
                     data = plot_data,
                     x = !!rlang::sym(x_col),
-                    y = !!rlang::sym(prepared_data$dep),
+                    y = !!rlang::sym(y_col),
                     type = prepared_data$distribution,
-                    subject.id = !!rlang::sym(prepared_data$subject_id),
-                    xlab = prepared_data$group
+                    subject.id = !!rlang::sym(subj_col),
+                    xlab = prepared_data$group,
+                    results.subtitle = !suppress_sub
                 )
+                if (within_const) {
+                    .jjSetPlotStat(plot, "subtitle_df", NULL)
+                    private$.addNotice(
+                        "WARNING",
+                        .("Paired differences are constant"),
+                        .("Every subject has essentially the same difference across conditions, so test statistics and effect sizes (including rank-biserial correlation) are withheld.")
+                    )
+                    return(plot)
+                }
+                if (!is.null(friedman_w1)) {
+                    ft <- friedman_w1$fit
+                    sub_df <- data.frame(
+                        statistic = unname(ft$statistic),
+                        df.error = unname(ft$parameter),
+                        p.value = ft$p.value,
+                        estimate = 1,
+                        conf.low = NA_real_,
+                        conf.high = NA_real_,
+                        n.obs = friedman_w1$n,
+                        method = "Friedman rank sum test",
+                        effectsize = "Kendall's W",
+                        stringsAsFactors = FALSE
+                    )
+                    sub_expr <- bquote(list(
+                        chi["Friedman"]^2 * "(" * .(friedman_w1$k - 1L) * ")" ==
+                            .(formatC(unname(ft$statistic), digits = 2L, format = "f")),
+                        italic(p) == .(format.pval(ft$p.value, digits = 3L, eps = 0)),
+                        widehat(italic("W"))["Kendall"] == 1,
+                        .(.("Bootstrap interval unavailable")), italic(n)["pairs"] == .(friedman_w1$n)))
+                    sub_df$expression <- list(sub_expr)
+                    .jjSetPlotStat(plot, "subtitle_df", sub_df)
+                    plot <- plot + ggplot2::labs(subtitle = sub_expr)
+                    return(plot)
+                }
                 # Robust, 3+ conditions: statsExpressions 2.1.1 computes the AKP average on one
                 # value per condition (see fixRobustPairedAKP). Correct the table that
                 # extract_stats() and the result sentence read, then the subtitle drawn from it.
                 sub_df <- .jjGetPlotStat(plot, "subtitle_df")
                 if (identical(prepared_data$distribution, "r") && !is.null(sub_df) &&
                     nrow(sub_df) == 1L && "estimate" %in% names(sub_df)) {
-                    fixed <- fixRobustPairedAKP(sub_df, plot_data, x_col, prepared_data$dep,
-                                                prepared_data$subject_id)
+                    fixed <- fixRobustPairedAKP(sub_df, plot_data, x_col, y_col, subj_col)
                     if (!identical(fixed$estimate, sub_df$estimate)) {
                         .jjSetPlotStat(plot, "subtitle_df", fixed)
                         plot <- plot + ggplot2::labs(subtitle = fixed$expression[[1]])
@@ -2713,11 +2791,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             x_col <- ".grp_"
                         }
                         plot <- withBaseFormulaChar(ggstatsplot::grouped_ggbetweenstats(
-                            data = grp_plot_data,
-                            x = !!rlang::sym(x_col),
+                            data = grp_plot_data, x = !!rlang::sym(x_col),
                             y = !!rlang::sym(prepared_data$dep),
                             grouping.var = !!rlang::sym(prepared_data$grvar),
                             type = prepared_data$distribution,
+                            p.adjust.method = if (identical(prepared_data$distribution, "p")) "none" else "holm",
                             xlab = prepared_data$group
                         ))
                         plot <- private$.pooledAKP(plot, prepared_data, x_col, prepared_data$dep)
@@ -2781,7 +2859,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         
                         # Filter data for this level
                         level_data <- prepared_data
-                        level_data$data <- grouped_data[which(as.character(grvar_col) == level), , drop = FALSE]
+                        level_data$data <- droplevels(grouped_data[which(as.character(grvar_col) == level), , drop = FALSE])
                         level_data$grvar <- NULL  # Remove grvar to avoid recursion
 
                         # Skip thin panels (< 2 complete observations) without posting

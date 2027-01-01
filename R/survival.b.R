@@ -1777,14 +1777,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 # Same reason as RMST above: the exported survival estimates come
                 # from a survfit built on the 0/1/2 status, which Surv() silently
                 # inverts.
-                if (private$.isCompetingRisk()) {
-                    private$.addNotice(
-                        "WARNING",
-                        .("Survival data export skipped (competing risks)"),
-                        .competingRiskUnavailable(.("Exported survival estimates"), self)
-                    )
-                } else {
-                    private$.exportSurvivalData(results)
+                if (isTRUE(self$options$export_survival_data)) {
+                    if (private$.isCompetingRisk()) {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Survival data export skipped (competing risks)"),
+                            .competingRiskUnavailable(.("Exported survival estimates"), self)
+                        )
+                    } else {
+                        private$.exportSurvivalData(results)
+                    }
                 }
                 private$.checkpoint()  # Add checkpoint here
 
@@ -2288,7 +2290,18 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                     km_fit <- survival::survfit(formula, data = mydata, conf.type = "log-log")
 
-                    km_fit_median_df <- summary(km_fit)
+                    grp_max <- if (!is.null(myfactor) && myfactor %in% names(mydata)) {
+                        tapply(mydata[[mytime]], droplevels(as.factor(mydata[[myfactor]])),
+                               function(x) suppressWarnings(max(x, na.rm = TRUE)))
+                    } else {
+                        suppressWarnings(max(mydata[[mytime]], na.rm = TRUE))
+                    }
+                    common_tau <- suppressWarnings(min(grp_max[is.finite(grp_max)]))
+                    km_fit_median_df <- if (is.finite(common_tau) && common_tau > 0) {
+                        summary(km_fit, rmean = common_tau)
+                    } else {
+                        summary(km_fit)
+                    }
 
 
 
@@ -2387,11 +2400,12 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 medianTable$setNote("time_unit", if (!isTRUE(self$options$tint)) sprintf(
                     .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and labels results and default plot axes accordingly; time points you enter are read in that unit as typed. If that is not the unit of your data, change "Time Type in Output".'),
                     .timeUnitWord(self$options$timetypeoutput), .rocLabel(self$options$elapsedtime, note = TRUE)))
-                # summary.survfit() restricts every group's mean at the longest follow-up of any
-                # group, so a group followed for less time is carried forward at its last estimate.
+                # Restrict every group's mean to the shortest group's longest follow-up
+                # (the common horizon reached by every group) instead of carrying a
+                # shorter-followed censored arm flat across unobserved time.
                 medianTable$setNote("rmean", if (!private$.isCompetingRisk()) .fmt(
-                    .("Restricted mean: mean survival time up to {tau}, the longest follow-up in any group. A group followed for a shorter time is carried forward at its last estimate; the RMST table uses a horizon every group reaches."),
-                    tau = base::format(signif(max(results$cleanData[[results$name1time]], na.rm = TRUE), 6), trim = TRUE)))
+                    .("Restricted mean: mean survival time up to {tau}, the shortest group's longest follow-up (the common horizon reached by every group, matching the RMST table)."),
+                    tau = base::format(signif(if (exists("common_tau") && is.finite(common_tau) && common_tau > 0) common_tau else max(results$cleanData[[results$name1time]], na.rm = TRUE), 6), trim = TRUE)))
                 medianTable$setNote("ci_method", if (!private$.isCompetingRisk())
                     .("Confidence intervals use the complementary log-log transformation with Greenwood's variance, as in Single Arm Survival."))
 
@@ -3722,6 +3736,12 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 if (any(!estimable & !no_events))
                     self$results$pairwiseTable$setNote("unavailable",
                         .("Blank p-values indicate comparisons excluded from the adjustment because the test could not be estimated. Check for non-overlapping risk sets or tied event times."))
+                self$results$pairwiseTable$setNote(
+                    "unstratified",
+                    if (isTRUE(self$options$stratified_cox) && !is.null(self$options$strata_variable))
+                        .("Pairwise comparisons are unstratified and do not adjust for the stratification variable used in the Cox model.")
+                    else NULL
+                )
 
                 ## Pairwise Table ----
 

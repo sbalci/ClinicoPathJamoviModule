@@ -2436,8 +2436,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 km_fit <- survival::survfit(formula, data = mydata, conf.type = "log-log")
 
-
-                km_fit_median_df <- summary(km_fit)
+                grp_max <- tapply(mydata[[mytime]], droplevels(as.factor(mydata[[mycontexpl]])),
+                                  function(x) suppressWarnings(max(x, na.rm = TRUE)))
+                common_tau <- suppressWarnings(min(grp_max[is.finite(grp_max)]))
+                km_fit_median_df <- if (is.finite(common_tau) && common_tau > 0) {
+                    summary(km_fit, rmean = common_tau)
+                } else {
+                    summary(km_fit)
+                }
 
                 results1html <-
                     as.data.frame(km_fit_median_df$table) %>%
@@ -2456,13 +2462,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 medianTable <- self$results$medianTable
                 private$.landmarkNote(self$results$medianTable, results)
                 medianTable$setNote("cimethod", private$.medianCiNote())
-                max_obs_time <- max(mydata[[mytime]], na.rm = TRUE)
-                if (is.finite(max_obs_time)) {
+                if (is.finite(common_tau) && common_tau > 0) {
                     medianTable$setNote(
                         "rmean_horizon",
                         .fmt(
-                            .("Restricted mean survival time (rmean) in this table is integrated up to the longest observed follow-up ({max} {unit}, survival::survfit default). For RMST at a prespecified or common group horizon (tau), see the Restricted Mean Survival Time table."),
-                            max = round(max_obs_time, 2),
+                            .("Restricted mean survival time (rmean) in this table is integrated up to {max} {unit}, the shortest group's longest follow-up (the common horizon reached by every group). For RMST at a custom horizon (tau), see the Restricted Mean Survival Time table."),
+                            max = round(common_tau, 2),
                             unit = .timeUnitWord(self$options$timetypeoutput)
                         )
                     )

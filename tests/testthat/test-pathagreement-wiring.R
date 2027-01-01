@@ -39,7 +39,7 @@ test_that("reference and case IDs stay aligned with arbitrary row names", {
   )
   private <- analysis$.__enclos_env__$private
   expect_equal(private$.referenceStandardValues(), data$reference[-2])
-  expect_equal(analysis$results$diagnosticAccuracyTable$asDF$accuracy[1], 100)
+  expect_equal(analysis$results$diagnosticAccuracyTable$asDF$accuracy[1], 1)
   expect_equal(analysis$results$consensusTable$asDF$case_id, data$case_id[-2])
   expect_equal(analysis$results$caseDifficultyTable$asDF$case_id, data$case_id[-2])
   expect_true(all(analysis$results$outlierTable$asDF$case_id %in% data$case_id[-2]))

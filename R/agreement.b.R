@@ -14423,13 +14423,17 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             z_alpha <- qnorm(c(alpha / 2, 1 - alpha / 2))
                             denom_lower <- 1 - a_hat * (z0 + z_alpha[1])
                             denom_upper <- 1 - a_hat * (z0 + z_alpha[2])
-                            if (abs(denom_lower) < 1e-10 || abs(denom_upper) < 1e-10) {
+                            if (!is.finite(denom_lower) || !is.finite(denom_upper) ||
+                                denom_lower <= 1e-10 || denom_upper <= 1e-10) {
                                 return(pct_ci(obs_val, boot_dist))
                             }
                             adj_lower <- pnorm(z0 + (z0 + z_alpha[1]) / denom_lower)
                             adj_upper <- pnorm(z0 + (z0 + z_alpha[2]) / denom_upper)
                             adj_lower <- max(adj_lower, 0.001)
                             adj_upper <- min(adj_upper, 0.999)
+                            if (!is.finite(adj_lower) || !is.finite(adj_upper) || adj_lower >= adj_upper) {
+                                return(pct_ci(obs_val, boot_dist))
+                            }
                             ci <- quantile(boot_dist, probs = c(adj_lower, adj_upper), na.rm = TRUE)
                             list(lower = ci[1], upper = ci[2], se = boot_se, bias = boot_bias, method = "BCa")
                         }
@@ -16260,7 +16264,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             #    irrCAC). One all-missing case forces the correct branch; it holds no pair,
             #    so it adds nothing to the coincidence matrix.
             .krippAlpha = function(m, method) {
-                if (length(unique(m[!is.na(m)])) < 2) return(NA_real_)
+                obs <- m[!is.na(m)]
+                if (length(unique(obs)) < 2) return(NA_real_)
+                if (identical(method, "ratio") && any(obs < 0)) return(NA_real_)
                 val <- irr::kripp.alpha(cbind(t(m), NA), method = method)$value
                 if (length(val) != 1L || !is.finite(val)) NA_real_ else val
             },
@@ -17404,9 +17410,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         single_category <- length(unique(obs_vals)) < 2
                         ratio_invalid <- identical(self$options$krippMethod, "ratio") &&
                             !single_category &&
-                            (length(alpha_val) != 1L || !is.finite(alpha_val)) &&
-                            any(obs_vals <= 0)
-                        if (length(alpha_val) == 1L && !is.finite(alpha_val)) {
+                            (any(obs_vals < 0) ||
+                                ((length(alpha_val) != 1L || !is.finite(alpha_val)) && any(obs_vals <= 0)))
+                        if (ratio_invalid || (length(alpha_val) == 1L && !is.finite(alpha_val))) {
                             alpha_val <- NA_real_
                         }
                         krippTable <- self$results$krippTableGroup$krippTable

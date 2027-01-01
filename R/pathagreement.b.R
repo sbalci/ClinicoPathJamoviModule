@@ -2857,7 +2857,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 any_unpredicted <- FALSE
                 safe_macro <- function(v) {
                     v <- v[is.finite(v)]
-                    if (length(v) == 0L) NA_real_ else mean(v) * 100
+                    if (length(v) == 0L) NA_real_ else mean(v)
                 }
 
                 out <- list()
@@ -2866,7 +2866,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     rater <- as.character(dm[[i]])[ok]
                     g <- gold_chr[ok]
 
-                    accuracy <- mean(rater == g) * 100
+                    accuracy <- mean(rater == g)
                     per_cat <- vapply(cats, function(cat) {
                         tp <- sum(rater == cat & g == cat)
                         fp <- sum(rater == cat & g != cat)
@@ -6799,7 +6799,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
-                tab <- table(as.character(char_data), clusters)
+                ok <- !is.na(char_data) & !is.na(clusters)
+                tab <- table(as.character(char_data[ok]), as.character(clusters[ok]))
                 if (nrow(tab) < 2 || ncol(tab) < 2) {
                     return(NULL)
                 }

@@ -611,8 +611,14 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     return(NULL)
                 }
             }
-            if (identical(opts$typestatistics, "robust"))
+            if (identical(opts$typestatistics, "robust")) {
                 res <- private$.robustAKPAtLevel(res, long_data, opts)
+                if (is.null(res)) {
+                    private$.subtitleSuppressed <- TRUE
+                    private$.subtitleFallback <- .("the robust effect size confidence interval is not finite for these tied data")
+                    return(NULL)
+                }
+            }
             res$expression[[1]]
         },
 
@@ -639,15 +645,23 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             pairs <- utils::combn(ncol(m), 2L)
             alpha <- 1 - opts$conflevel
-            ilow <- round(alpha / 2 * nboot)
             per_pair <- apply(pairs, 2L, function(p) {
                 d <- m[, p[1]] - m[, p[2]]
-                b <- sort(replicate(nboot, akp(sample(d, replace = TRUE))))
-                c(akp(d), b[ilow + 1L], b[nboot - ilow])
+                b_raw <- replicate(nboot, akp(sample(d, replace = TRUE)))
+                b <- sort(b_raw[is.finite(b_raw)])
+                n_fin <- length(b)
+                if (n_fin < max(50L, ceiling(0.5 * nboot)))
+                    return(c(akp(d), NA_real_, NA_real_))
+                ilow <- round(alpha / 2 * n_fin)
+                lo_idx <- max(1L, ilow + 1L)
+                hi_idx <- min(n_fin, n_fin - ilow)
+                if (lo_idx > hi_idx) return(c(akp(d), NA_real_, NA_real_))
+                c(akp(d), b[lo_idx], b[hi_idx])
             })
             est <- mean(per_pair[1, ])
             ci <- rowMeans(per_pair[2:3, , drop = FALSE])
-            if (!all(is.finite(c(est, ci))) || abs(est - res$estimate[1]) > 1e-6) return(res)
+            if (!all(is.finite(c(est, ci)))) return(NULL)
+            if (abs(est - res$estimate[1]) > 1e-6) return(res)
             res_new <- res
             res_new$conf.low[1]   <- ci[1]
             res_new$conf.high[1]  <- ci[2]

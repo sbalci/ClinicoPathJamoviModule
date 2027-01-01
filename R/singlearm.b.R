@@ -2998,10 +2998,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # sorts; it does not filter, which is why this survived the unit fixes.
         # Person-time genuinely cannot accrue past the last observation, so
         # unlike .supportedCutpoints() this filter is unconditional.
+        orig_cuts <- time_intervals
+        orig_labels <- private$.intervalLabels(orig_cuts)
         .max_fu <- suppressWarnings(max(mydata[[mytime]], na.rm = TRUE))
         if (is.finite(.max_fu)) {
-          .dropped <- time_intervals[time_intervals >= .max_fu]
-          time_intervals <- time_intervals[time_intervals < .max_fu]
+          .dropped <- orig_cuts[orig_cuts >= .max_fu]
           if (length(.dropped) > 0)
             private$.addNotice("INFO", sprintf(
               .("Person-time interval boundaries %s are at or beyond the longest observed follow-up (%s %s), so no person-time can accrue past them. They were omitted rather than producing an empty or negative interval."),
@@ -3010,10 +3011,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               .timeUnitWord(self$options$timetypeoutput)))
         }
 
-        if (length(time_intervals) > 0) {
-          # Create time intervals with slightly extended upper bound to capture all events
-          # Example: if intervals are [12, 36, 60], breaks = [0, 12, 36, 60, max_time*1.1]
-          breaks <- c(0, time_intervals, max(mydata[[mytime]]) * 1.1)
+        if (is.finite(.max_fu) && .max_fu > 0) {
+          # Keep the pre-laid-out interval slots aligned with orig_cuts so that
+          # dropping upper cutpoints never relabels "36-60" as "36+" beside "60+"
+          # and never leaves "0-12" blank when all follow-up is below 12.
+          breaks <- c(0, orig_cuts, .max_fu * 1.1)
 
           # Strategy for interval-specific person-time calculation:
           # - First interval [0, t1]: All patients enter at time 0 (standard analysis)
@@ -3024,6 +3026,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           for (i in seq_len(length(breaks) - 1L)) {
             start_time <- breaks[i]
             end_time <- breaks[i+1]
+
+            if (start_time >= .max_fu) {
+              next
+            }
 
             if (i == 1) {
               # First interval [0, end_time]: All patients enter at time 0
@@ -3086,7 +3092,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
               # Add to personTimeTable
               .fillRow(person_table, i + 1L, list(
-                interval=private$.intervalLabels(time_intervals)[i],
+                interval=orig_labels[i],
                 events=events_in_interval,
                 person_time=person_time_in_interval,
                 rate=interval_rate,

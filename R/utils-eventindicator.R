@@ -139,8 +139,17 @@
         # NA, and naOmit then deleted those patients -- silently shrinking the
         # denominator and inflating the event rate.
         unmapped <- setdiff(observed_chr, as.character(selected))
-        if (length(unmapped) > 0)
-            return(fail(.pasteT(.("Outcome level(s) not assigned to any category: {unmapped}. Assign every level of '{outcomeName}' to one of: {titles}. Unassigned levels would otherwise be dropped from the analysis."), unmapped = paste(unmapped, collapse = ", "), outcomeName = outcome_name, titles = paste(titles[!filled], collapse = ", "))))
+        if (length(unmapped) > 0) {
+            if (any(!filled)) {
+                return(fail(.pasteT(.("Outcome level(s) not assigned to any category: {unmapped}. Assign every level of '{outcomeName}' to one of: {titles}. Unassigned levels would otherwise be dropped from the analysis."),
+                    unmapped = paste(unmapped, collapse = ", "),
+                    outcomeName = outcome_name,
+                    titles = paste(titles[!filled], collapse = ", "))))
+            }
+            return(fail(.pasteT(.("Outcome level(s) not assigned to any category: {unmapped}. All four event categories are already assigned; recode or filter extra levels of '{outcomeName}' before running a multi-event survival analysis."),
+                unmapped = paste(unmapped, collapse = ", "),
+                outcomeName = outcome_name)))
+        }
 
         # Codes per analysis type. "dfs" is the only one in which Alive with
         # Disease counts as an event -- which is what disease-free survival means.

@@ -1829,7 +1829,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             title = jmvcore::.("Positive Level May Be Inverted"),
                             content = .fmt(jmvcore::.("{test} classifies worse than chance in this sample, beyond sampling variation: Youden's J = {youden} (Agresti-Caffo 95% CI {lower} to {upper}). Its sensitivity and specificity add up to less than 1, the signature of a reversed positive level. Check the level chosen as positive for {test} and for the reference before interpreting or ranking these results."),
                                 test = test_label, youden = j_text(Sens + Spec - 1),
-                                lower = j_text(p1 - p0 - half), upper = j_text(p1 - p0 + half))
+                                lower = j_text(max(-1, p1 - p0 - half)), upper = j_text(min(1, p1 - p0 + half)))
                         )
                     }
                 }
@@ -2228,6 +2228,17 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
+                stratTable$setNote(
+                    "sample_accuracy",
+                    if (isTRUE(self$options$pp) && !is.na(self$options$pprob)) {
+                        .fmt(
+                            jmvcore::.("PPV and NPV in every subgroup use the single supplied population prevalence ({prior}), which may not match each subgroup's own prevalence. Overall accuracy and OPA are computed at each subgroup's observed sample prevalence."),
+                            prior = paste0(private$.pctAdaptive(self$options$pprob), "%")
+                        )
+                    } else {
+                        NULL
+                    }
+                )
                 stratTable$setNote("not_estimable", if (any_blank)
                     jmvcore::.("A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV). PPV and NPV are also blank in a subgroup with only one reference class, where they would be 0 or 1 whatever the test does."))
                 if (!any_cases) {

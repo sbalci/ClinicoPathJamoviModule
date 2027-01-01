@@ -1023,9 +1023,10 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             vtree_prunebelow <- prunebelow
             vtree_follow <- follow
 
-            # (1) Protect unique reserved column names in pattern_mode
+            # (1) Protect unique reserved column names in pattern_mode (including summaryvar)
             if (pattern_mode) {
-                for (vn in unique(vtree_vars)) {
+                reserved_candidates <- unique(c(vtree_vars, if (is.character(vtree_sum_col) && nzchar(vtree_sum_col)) vtree_sum_col))
+                for (vn in reserved_candidates) {
                     if (vn %in% c("pattern", "sequence")) {
                         safe_nm <- make.unique(c(names(vtree_data), paste0("vt_col_", vn)))[ncol(vtree_data) + 1L]
                         names(vtree_data)[names(vtree_data) == vn] <- safe_nm

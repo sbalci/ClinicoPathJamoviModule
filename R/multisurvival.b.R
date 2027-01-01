@@ -3420,19 +3420,31 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                  dropped = paste(time_intervals[beyond], collapse = ", "),
                  max = sprintf("%.2f", max_followup), unit = .timeUnitWord(self$options$timetypeoutput)))
         }
+        orig_cuts <- sort(unique(time_intervals[usable]))
         valid_intervals <- usable & !beyond
         time_intervals <- sort(unique(time_intervals[valid_intervals]))
 
         laid_out <- grep("^int_", unlist(table$rowKeys), value = TRUE)
         filled <- character(0)
-        if (length(time_intervals) > 0) {
-          # Create time intervals
-          breaks <- c(0, time_intervals, max_followup)
+        if (length(orig_cuts) > 0 && is.finite(max_followup) && max_followup > 0) {
+          # Walk every pre-laid-out interval slot (plus the tail beyond the last
+          # cutpoint when follow-up reaches past it) so follow-up shorter than
+          # the first cutpoint still fills the first interval (e.g., 0-12).
+          breaks <- if (length(time_intervals) == length(orig_cuts)) {
+            c(0, orig_cuts, max_followup)
+          } else {
+            c(0, orig_cuts)
+          }
 
           # Loop through intervals
-          for (i in 1:(length(breaks)-1)) {
+          for (i in seq_len(length(breaks) - 1L)) {
             start_time <- breaks[i]
-            end_time <- breaks[i+1]
+            raw_end <- breaks[i + 1L]
+
+            if (start_time >= max_followup) {
+              next
+            }
+            end_time <- min(raw_end, max_followup)
 
             # Add checkpoint for responsiveness
             if (i %% 5 == 0) {

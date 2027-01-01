@@ -1435,6 +1435,21 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is_rare <- 100 * as.numeric(freq_table) < rare_threshold_pct * n_complete - 1e-9
                 rare_categories <- sum(is_rare)
 
+                # Reset any prior dynamic rows (rare_categories / dominance_warning)
+                # so repeated .run() calls never append duplicate row keys.
+                dist_tbl <- self$results$distribution
+                dyn_keys <- c("rare_categories", "dominance_warning")
+                if (any(dyn_keys %in% unlist(dist_tbl$rowKeys))) {
+                    .deleteTableRows(dist_tbl)
+                    cat_metrics <- c(
+                        num_categories=.("Number of Categories"),
+                        modal_category=.("Modal Category (frequency)"),
+                        balance_index=.("Category Balance Index (Entropy)"))
+                    for (key in names(cat_metrics)) {
+                        dist_tbl$addRow(rowKey=key, values=list(metric=cat_metrics[[key]]))
+                    }
+                }
+
                 self$results$distribution$setRow(rowKey="num_categories", values=list(
                     value=n_categories,
                     interpretation=ifelse(n_categories <= 5, .("Manageable number of categories"),

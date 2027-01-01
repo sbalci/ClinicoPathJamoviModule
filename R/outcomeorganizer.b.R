@@ -660,6 +660,36 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 private$.noteRecurrenceLevels(recurrence_outcome, recurrence_level)
 
+                # Only progression counts as an event; warn if vital status is missing
+                # or has unrecognized levels on non-progressing rows (where TTP keeps
+                # the row censored based on recurrence alone, unlike rfs/pfs/dfs).
+                vital_col <- input_mydata[[self$options$outcome]]
+                non_prog_mask <- !is.na(recurrence_outcome) & recurrence_outcome != recurrence_level
+                n_vital_na <- sum(is.na(vital_col) & non_prog_mask)
+                unrec_levels <- character(0)
+                if (isTRUE(self$options$multievent)) {
+                    sel_ev <- c(self$options$dod, self$options$dooc, self$options$awd, self$options$awod)
+                    sel_ev <- sel_ev[!is.null(sel_ev) & nzchar(as.character(sel_ev))]
+                    obs_v <- unique(as.character(vital_col[!is.na(vital_col)]))
+                    unrec_levels <- setdiff(obs_v, as.character(sel_ev))
+                }
+                n_vital_unrec <- if (length(unrec_levels) > 0) {
+                    sum(as.character(vital_col) %in% unrec_levels & non_prog_mask, na.rm = TRUE)
+                } else 0L
+                if (n_vital_na > 0 || n_vital_unrec > 0) {
+                    private$.addNotice(
+                        "WARNING",
+                        .("TTP ignores missing or unassigned vital status"),
+                        .fmt(
+                            .("TTP defines status from '{rec}' alone: {n_na} non-progressing row(s) with missing '{out}' and {n_unrec} with unassigned level(s) are retained as censored (0). Verify follow-up status for these rows; other survival endpoints exclude or reject them."),
+                            rec = self$options$recurrence,
+                            out = self$options$outcome,
+                            n_na = n_vital_na,
+                            n_unrec = n_vital_unrec
+                        )
+                    )
+                }
+
                 # Only progression counts as an event
                 mydata[["myoutcome"]] <- ifelse(
                     test = recurrence_outcome == recurrence_level,
