@@ -461,11 +461,11 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     paste0(
                         "<h4 style='color: inherit;'>", jmvcore::htmlEscape(.("Quick Start")),
                         "</h4><ol>",
-                        step(.("Gold Standard (Reference Test)"),
+                        step(.("Reference Standard (Gold Standard)"),
                              .("Choose the reference-standard variable that defines disease status in this analysis (e.g., biopsy result, final diagnosis)")),
                         step(.("Disease present level"),
                              .("Choose which level indicates disease is present")),
-                        step(.("Test 1 (Required)"),
+                        step(.("Test 1"),
                              .("Choose the diagnostic test you want to evaluate")),
                         step(.("Positive level"),
                              .("Choose which level represents a positive test result")),

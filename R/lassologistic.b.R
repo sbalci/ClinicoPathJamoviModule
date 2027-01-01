@@ -169,7 +169,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         "<p>", .("Penalized logistic regression for automatic feature selection in binary classification."), "</p>",
                         "<h5>", .("Required inputs:"), "</h5>",
                         "<ul>",
-                        "<li><strong>", .("Binary Outcome"), "</strong>: ", .("Categorical variable with two levels (e.g., PanNET G3 vs PanNEC)"), "</li>",
+                        "<li><strong>", .("Outcome Variable"), "</strong>: ", .("Categorical variable with two levels (e.g., PanNET G3 vs PanNEC)"), "</li>",
                         "<li><strong>", .("Explanatory Variables"), "</strong>: ", .("At least 2 candidate predictors"), "</li>",
                         "</ul>",
                         "<h5>", .("Features:"), "</h5>",

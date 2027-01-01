@@ -33,7 +33,7 @@
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | Required in R | One independent observation per row |
-| `outcome` | `Variable` | Required in R | Binary outcome |
+| `outcome` | `Variable` | Required in R | Outcome Variable |
 | `outcomeLevel` | `Level` | Required in R | Explicit event; pass `NULL` for numeric 0/1 |
 | `explanatory` | `Variables` | Required in R | At least two candidate predictors |
 | `patientID` | `Variable` | `NULL` | Optional check for duplicate/missing patient IDs |

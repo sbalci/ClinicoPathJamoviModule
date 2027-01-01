@@ -118,7 +118,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Statistical test type'
+      title: 'Type of statistic'
       type: List
       options:
         - title: Parametric (Welch t-test or Welch ANOVA)
@@ -143,7 +143,7 @@ options:
             Bayes factors and posterior effect estimates.
 
     - name: effsizetype
-      title: 'Effect size measure'
+      title: 'Parametric effect size'
       type: List
       options:
         - title: Uncorrected - Cohen's d with 2 groups, eta-squared with 3+
@@ -199,7 +199,7 @@ options:
             JZS Bayes factors across all pairs.
 
     - name: padjustmethod
-      title: 'Multiple comparison adjustment'
+      title: 'P-value adjustment method'
       type: List
       options:
         - title: Holm (Games-Howell for parametric, 3+ groups)
@@ -263,7 +263,7 @@ options:
             based on your variables.
 
     - name: xtitle
-      title: X-axis label (values)
+      title: 'X-axis label'
       type: String
       default: ''
       description:
@@ -272,7 +272,7 @@ options:
             Leave blank to use variable name.
 
     - name: ytitle
-      title: Y-axis label (groups)
+      title: 'Y-axis label'
       type: String
       default: ''
       description:
@@ -364,7 +364,7 @@ options:
             for the parameter given the data, model and prior.
 
     - name: k
-      title: Statistical precision (decimal places)
+      title: 'Decimal places'
       type: Integer
       default: 2
       min: 0

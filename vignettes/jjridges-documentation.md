@@ -33,7 +33,7 @@
 | `binwidth` | `Number` | `1` | Histogram Bin Width |
 | `add_boxplot` | `Bool` | `FALSE` | Boxplot inside |
 | `add_points` | `Bool` | `FALSE` | Add data points |
-| `point_alpha` | `Number` | `0.3` | Point Transparency |
+| `point_alpha` | `Number` | `0.3` | Point transparency (0 = invisible, 1 = solid) |
 | `add_quantiles` | `Bool` | `FALSE` | Quantile lines |
 | `quantiles` | `String` | `0.25, 0.5, 0.75` | Quantile Values |
 | `add_mean` | `Bool` | `FALSE` | Mean line |
@@ -58,13 +58,13 @@
 | `plot_title` | `String` | `` | Plot Title |
 | `plot_subtitle` | `String` | `` | Plot Subtitle |
 | `plot_caption` | `String` | `` | Plot Caption |
-| `x_label` | `String` | `` | X Axis Label |
-| `y_label` | `String` | `` | Y Axis Label |
+| `x_label` | `String` | `` | X-axis label |
+| `y_label` | `String` | `` | Y-axis label |
 | `add_sample_size` | `Bool` | `FALSE` | Sample sizes |
 | `add_density_values` | `Bool` | `FALSE` | Density values |
 | `custom_annotations` | `String` | `` | Custom Annotations |
-| `width` | `Number` | `800` | Plot Width |
-| `height` | `Number` | `600` | Plot Height |
+| `width` | `Number` | `800` | Plot width (pixels) |
+| `height` | `Number` | `600` | Plot height (pixels) |
 | `clinicalPreset` | `List` | `custom` | Clinical Preset |
 | `showAboutPanel` | `Bool` | `FALSE` | About panel |
 | `showAssumptions` | `Bool` | `FALSE` | Statistical assumptions |

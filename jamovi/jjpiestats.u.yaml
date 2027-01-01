@@ -16,7 +16,7 @@ children:
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: 'Grouping Variable: (Optional)'
+        label: 'Grouping Variable (Optional)'
         children:
           - type: VariablesListBox
             name: group
@@ -47,7 +47,7 @@ children:
           change: ./jjpiestats.events::onChange_clinicalpreset
       - type: CheckBox
         name: showexplanations
-        label: Clinical guidance
+        label: 'Explanations'
   - type: CollapseBox
     label: Statistical Analysis
     collapsed: true
@@ -86,7 +86,7 @@ children:
             children:
               - type: TextBox
                 name: conflevel
-                label: Confidence level (0.50-0.99)
+                label: 'Confidence level'
                 format: number
               - type: TextBox
                 name: ratio
@@ -162,7 +162,7 @@ children:
                 label: Analysis summary
               - type: CheckBox
                 name: showAssumptions
-                label: Assumptions & warnings
+                label: 'Assumptions'
               - type: CheckBox
                 name: showInterpretation
                 label: Interpretation guide

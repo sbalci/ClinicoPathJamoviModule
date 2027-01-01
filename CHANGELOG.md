@@ -5,6 +5,22 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2027-01-01, evening — leftovers of the jsurvival review
+
+### A deleted helper still had a caller
+
+- **Failure mode.** The OncoPath review work (`7aec33e71`, 2026-12-31) deleted `R/utils-notices.R` once no released analysis used it.
+  `wsiaccuracy`, a test analysis, still called both of its functions, so it stopped with "could not find function" from 31 December on.
+- **Detection signal.** Its own 16 tests, which nobody ran because the analysis is not in any released module.
+- **Prevention rule.** Before deleting a helper, search all of `R/` in the umbrella for its functions, not only the module.
+
+### A text filled with "..." instead of a number
+
+- **Failure mode.** `jmvcore::format(text, list(n = 3))` takes the list as one value. The agreement guide showed "..." for the
+  number of raters, and placeholders with an underscore (`{min_n}`) stayed in the text as they were.
+- **Detection signal.** The test that forbids calling `jmvcore::format` directly, which had been failing for seven files.
+- **Prevention rule.** Use `.fmt(text, n = value)`. A test that is allowed to stay red hides the next fault.
+
 ## 2027-01-01, later — jsurvival review (round 15)
 
 ### The main results were text inside native tables

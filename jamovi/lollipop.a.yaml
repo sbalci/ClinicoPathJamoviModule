@@ -120,7 +120,7 @@ options:
             How to sort the lollipops in the chart.
 
     - name: orientation
-      title: 'Chart orientation'
+      title: 'Plot orientation'
       type: List
       options:
         - title: Vertical
@@ -266,7 +266,7 @@ options:
             Custom label for the y-axis.
 
     - name: title
-      title: 'Chart title'
+      title: 'Plot title'
       type: String
       default: ''
       description:
@@ -274,7 +274,7 @@ options:
             Custom title for the plot.
 
     - name: width
-      title: 'Plot width'
+      title: 'Plot width (pixels)'
       type: Integer
       default: 800
       min: 300
@@ -284,7 +284,7 @@ options:
             Width of the plot in pixels.
 
     - name: height
-      title: 'Plot height'
+      title: 'Plot height (pixels)'
       type: Integer
       default: 600
       min: 300

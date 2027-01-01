@@ -149,7 +149,7 @@ options:
       
     # Disease Prevalence
     - name: prevalence
-      title: Disease prevalence
+      title: 'Disease prevalence (between 0 and 1)'
       type: Number
       default: 0.10
       min: 0.001

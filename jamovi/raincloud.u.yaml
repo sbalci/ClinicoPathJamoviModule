@@ -23,7 +23,7 @@ children:
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Faceting Variable (Optional)
+        label: 'Facet Variable (Optional)'
         children:
           - type: VariablesListBox
             name: facet_var

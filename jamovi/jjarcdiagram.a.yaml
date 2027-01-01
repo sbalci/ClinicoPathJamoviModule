@@ -324,7 +324,7 @@ options:
             Optional title to display above the arc diagram. Leave empty for no title.
 
     - name: showSummary
-      title: Copy-ready summary
+      title: 'Analysis summary'
       type: Bool
       default: true
       description:
@@ -332,7 +332,7 @@ options:
             Whether to display a natural-language summary paragraph suitable for copying into reports or publications. Includes network overview, key findings, and grouping information.
 
     - name: showAssumptions
-      title: Assumptions & guidelines
+      title: 'Assumptions'
       type: Bool
       default: true
       description:

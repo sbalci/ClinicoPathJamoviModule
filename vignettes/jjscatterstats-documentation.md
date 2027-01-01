@@ -33,9 +33,9 @@
 | `showRugPlot` | `Bool` | `FALSE` | Rug plot |
 | `marginalType` | `List` | `none` | Marginal Plot Type |
 | `smoothMethod` | `List` | `lm` | Smooth Method |
-| `typestatistics` | `List` | `parametric` | Statistical Test Type |
+| `typestatistics` | `List` | `parametric` | Type of statistic |
 | `seed` | `Integer` | `20250101` | Random seed |
-| `mytitle` | `String` | `` | Title |
+| `mytitle` | `String` | `` | Plot title |
 | `xtitle` | `String` | `` | X-Title |
 | `ytitle` | `String` | `` | Y-Title |
 | `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
@@ -50,8 +50,8 @@
 | `pointalpha` | `Number` | `0.4` | Point Transparency |
 | `smoothlinesize` | `Number` | `1.5` | Smooth Line Size |
 | `smoothlinecolor` | `String` | `blue` | Smooth Line Color |
-| `plotwidth` | `Integer` | `600` | Plot Width |
-| `plotheight` | `Integer` | `450` | Plot Height |
+| `plotwidth` | `Integer` | `600` | Plot width (pixels) |
+| `plotheight` | `Integer` | `450` | Plot height (pixels) |
 | `addGGPubrPlot` | `Bool` | `FALSE` | Publication-ready plot (ggpubr) |
 | `ggpubrPalette` | `List` | `jco` | ggpubr Color Palette |
 | `ggpubrAddCorr` | `Bool` | `FALSE` | Correlation coefficient (ggpubr) |

@@ -1242,7 +1242,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             private$.testResult(
                 method, statistic = test_result$statistic, p = test_result$p.value,
                 stat_title = .("W"), show_df1 = FALSE,
-                stat_footnote = jmvcore::format(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode),
+                stat_footnote = .fmt(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode),
                 es_footnote = .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented."),
                 details = .fmt(.("W = {w} ({mode})"), w = round(private$.safeNum(test_result$statistic), 4), mode = w_mode))
         },
@@ -1281,7 +1281,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
             variance_note <- NULL
             if (variances$unequal) {
-                variance_note <- jmvcore::format(
+                variance_note <- .fmt(
                     .("Equal variances are doubtful (Brown-Forsythe {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
                     p = private$.fmtPClause(variances$bf_p)
                 )
@@ -1313,7 +1313,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             private$.testResult(
                 method, statistic = kw_result$statistic, df1 = kw_result$parameter, p = kw_result$p.value,
                 stat_title = "\u03c7\u00b2",
-                variance_note = if (variances$unequal) jmvcore::format(
+                variance_note = if (variances$unequal) .fmt(
                     .("Group variances appear unequal (Brown-Forsythe {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
                     p = private$.fmtPClause(variances$bf_p)
                 ),
@@ -1336,7 +1336,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             if (test_key %in% c("ttest", "wilcoxon") && n_groups != 2) {
                 return(private$.writeUntestable(
                     .("Not testable (selected test requires two groups)"),
-                    jmvcore::format(
+                    .fmt(
                         .("The selected test (t-test or Wilcoxon) requires exactly two groups, but the grouping variable has {n} levels. Choose ANOVA or Kruskal-Wallis, or use Automatic selection."),
                         n = n_groups
                     )
@@ -1398,12 +1398,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 comp_tbl$setNote("variance", result$variance_note, init = FALSE)
             if (self$options$comparison_method == "auto") {
                 auto_note <- if (n_groups == 2) {
-                    jmvcore::format(
+                    .fmt(
                         .("{method} was selected automatically from the normality check (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
                         method = result$method
                     )
                 } else {
-                    jmvcore::format(
+                    .fmt(
                         .("{method} was selected automatically from the normality and equal-variance checks: Welch's ANOVA or ANOVA when every group passes Shapiro-Wilk at alpha = 0.05 divided by the number of tested groups (0.005 divided by it when the Brown-Forsythe test is significant at 0.05), otherwise Kruskal-Wallis. Data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance."),
                         method = result$method
                     )
@@ -1478,7 +1478,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             )
             pw_tbl$setNote(
                 "adjust",
-                jmvcore::format(
+                .fmt(
                     .("P-values adjusted using the {method} method ({posthoc})."),
                     method = adjust_label,
                     posthoc = pw_method_label

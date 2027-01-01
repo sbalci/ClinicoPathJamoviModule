@@ -33,9 +33,9 @@
 | `indep` | `Bool` | `FALSE` | Assume conditional independence |
 | `cond_dep_pos` | `Number` | `0.05` | Correlation (phi) among subjects with disease |
 | `cond_dep_neg` | `Number` | `0.05` | Correlation (phi) among subjects without disease |
-| `prevalence` | `Number` | `0.1` | Disease prevalence |
+| `prevalence` | `Number` | `0.1` | Disease prevalence (between 0 and 1) |
 | `showGuidance` | `Bool` | `TRUE` | Guidance and explanations |
-| `fnote` | `Bool` | `FALSE` | Footnotes |
+| `fnote` | `Bool` | `FALSE` | Explanatory footnotes |
 | `fagan` | `Bool` | `FALSE` | Fagan nomogram |
 | `preset` | `List` | `custom` | Worked example |
 

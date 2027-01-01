@@ -39,7 +39,7 @@
 | `testNegative` | `Level` | `NULL` | Test negative level |
 | `excludeIndeterminate` | `Bool` | `FALSE` | Exclude other observed levels |
 | `pp` | `Bool` | `FALSE` | Known population prevalence |
-| `pprob` | `Number` | `0.3` | Population disease prevalence |
+| `pprob` | `Number` | `0.3` | Disease prevalence (between 0 and 1) |
 | `od` | `Bool` | `FALSE` | Raw data tables |
 | `fnote` | `Bool` | `FALSE` | Explanatory footnotes |
 | `ci` | `Bool` | `FALSE` | 95 percent confidence intervals |

@@ -80,7 +80,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
 
 <p><strong>Where the inputs come from matters:</strong> sensitivity and specificity measured in a case-control design (clear-cut cases against healthy controls), in a study that checked only some results against the reference standard, or in a population with a different spectrum of disease are often optimistic (spectrum and verification bias). Take both tests\' sensitivity and specificity, and any dependence value, from the same population and the same reference standard where you can: figures from two separate studies do not describe the pair tested together. Indeterminate or invalid results (an unsatisfactory smear, an invalid PCR) are outside this calculation.</p>
 
-<p><strong>Tip:</strong> Enable "Detailed footnotes" for explanations of each metric. Enable "Fagan nomogram" for a visual of the probability update \u2014 note that the nomogram plots the <em>parallel rule</em> (positive if either test is positive, negative only if both are negative), so its positive arm corresponds to the "Either Test Positive" row of the results table, not to "Both Tests Positive".</p>
+<p><strong>Tip:</strong> Enable "Explanatory footnotes" for explanations of each metric. Enable "Fagan nomogram" for a visual of the probability update \u2014 note that the nomogram plots the <em>parallel rule</em> (positive if either test is positive, negative only if both are negative), so its positive arm corresponds to the "Either Test Positive" row of the results table, not to "Both Tests Positive".</p>
 </div>'))
 
                 self$results$instructions$setContent(instructions)
@@ -638,7 +638,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 testParamsTable$setNote("typical_ranges", .("Worth checking: if a test's sensitivity plus specificity is below 1, a positive result makes disease less likely, which usually means its sensitivity and specificity (or its positive and negative categories) have been entered the wrong way round. Prevalence should be the pre-test probability in the population you are testing, not the figure from the study that validated the test."))
 
                 # LR+ and LR- are the two headings most often misread, and their definitions
-                # used to sit behind the off-by-default "Detailed footnotes" checkbox, so the
+                # used to sit behind the off-by-default "Explanatory footnotes" checkbox, so the
                 # default run showed seven column headings with no definition of any of them.
                 # The bands are a convention (Jaeschke et al. 1994; Deeks and Altman 2004 give only
                 # the outer 10 / 0.1 band), so they are named as one rather than stated as fact.

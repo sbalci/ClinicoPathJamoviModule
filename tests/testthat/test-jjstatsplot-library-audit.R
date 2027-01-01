@@ -3113,3 +3113,52 @@ test_that("explanations wait for their checkbox, start-up help leaves, and cauti
   expect_false(audit_run("jjcorrmat", d, dep = c("y", "y2", "y3"))$results$todo$visible)
   expect_true(audit_run("jjcorrmat", d, dep = "y")$results$todo$visible)
 })
+
+# The same option has the same name in every analysis that offers it. A name that differs on purpose is not listed.
+test_that("options shared by several analyses have one name", {
+  root <- testthat::test_path("..", "..")
+  skip_if_not(dir.exists(file.path(root, "jamovi")), "source tree not available")
+  shown <- function(analysis, option) {
+    options <- yaml::read_yaml(file.path(root, "jamovi", paste0(analysis, ".a.yaml")))$options
+    title <- Filter(function(o) identical(o$name, option), options)[[1]]$title
+    walk <- function(x) {
+      if (!is.list(x)) return()
+      if (identical(x$name, option) && !is.null(x$label) && !identical(x$type, "RadioButton")) title <<- x$label
+      for (child in x) walk(child)
+    }
+    walk(yaml::read_yaml(file.path(root, "jamovi", paste0(analysis, ".u.yaml"))))
+    title
+  }
+  same <- list(
+    addGGPubrPlot = c("Publication-ready plot", "jjbetweenstats", "jjhistostats", "jjscatterstats", "jjwithinstats"),
+    centralityplotting = c("Central tendency lines", "jjdotplotstats", "jjwithinstats"),
+    centralitytype = c("Central tendency measure", "jjbetweenstats", "jjdotchart", "jjdotplotstats", "jjhistostats", "jjwithinstats"),
+    conflevel = c("Confidence level", "jjbarstats", "jjbetweenstats", "jjdotchart", "jjdotplotstats", "jjpiestats", "jjscatterstats", "jjwithinstats"),
+    k = c("Decimal places", "jjbetweenstats", "jjcorrmat", "jjdotchart", "jjdotplotstats", "jjscatterstats", "jjwithinstats"),
+    effsizetype = c("Parametric effect size", "jjbetweenstats", "jjdotplotstats", "jjwithinstats"),
+    ggpubrPalette = c("Color palette", "jjbetweenstats", "jjscatterstats", "jjwithinstats"),
+    height = c("Plot height (pixels)", "jjridges", "linechart", "lollipop"),
+    width = c("Plot width (pixels)", "jjridges", "linechart", "lollipop"),
+    plotheight = c("Plot height (pixels)", "jjbetweenstats", "jjcorrmat", "jjdotchart", "jjdotplotstats", "jjhistostats", "jjscatterstats", "jjwithinstats"),
+    plotwidth = c("Plot width (pixels)", "jjbetweenstats", "jjcorrmat", "jjdotchart", "jjdotplotstats", "jjhistostats", "jjscatterstats", "jjwithinstats"),
+    orientation = c("Plot orientation", "jjsegmentedtotalbar", "lollipop", "raincloud"),
+    padjustmethod = c("P-value adjustment method", "jjbetweenstats", "jjcorrmat", "jjdotplotstats", "jjwithinstats"),
+    point_alpha = c("Point transparency (0 = invisible, 1 = solid)", "advancedraincloud", "hullplot", "jjridges"),
+    showAssumptions = c("Assumptions", "jjarcdiagram", "jjbarstats", "jjpiestats", "jjridges"),
+    show_interpretation = c("Interpretation guide", "advancedraincloud", "hullplot", "raincloud"),
+    showSummary = c("Analysis summary", "jjarcdiagram", "jjbarstats", "jjpiestats", "jjscatterstats", "statsplot2"),
+    show_statistics = c("Summary statistics", "advancedraincloud", "hullplot", "raincloud"),
+    showexplanations = c("Explanations", "jjbarstats", "jjbetweenstats", "jjcorrmat", "jjpiestats"),
+    typestatistics = c("Type of statistic", "jjbarstats", "jjbetweenstats", "jjcorrmat", "jjdotchart", "jjdotplotstats", "jjhistostats", "jjpiestats", "jjscatterstats", "jjwithinstats"),
+    xtitle = c("X-axis label", "jjbetweenstats", "jjdotchart", "jjdotplotstats", "jjscatterstats", "jjwithinstats"),
+    ytitle = c("Y-axis label", "jjbetweenstats", "jjdotchart", "jjdotplotstats", "jjscatterstats", "jjwithinstats"),
+    x_label = c("X-axis label", "advancedraincloud", "hullplot", "jjridges", "raincloud"),
+    y_label = c("Y-axis label", "advancedraincloud", "hullplot", "jjridges", "raincloud"),
+    mytitle = c("Plot title", "jjbetweenstats", "jjdotchart", "jjdotplotstats", "jjscatterstats", "jjwithinstats", "jwaffle"),
+    plot_title = c("Plot title", "advancedraincloud", "hullplot", "jjridges", "jjsegmentedtotalbar", "raincloud"),
+    title = c("Plot title", "jjcorrmat", "jjhistostats", "linechart", "lollipop")
+  )
+  for (option in names(same)) for (analysis in same[[option]][-1]) {
+    expect_identical(shown(analysis, option), same[[option]][1], info = paste(analysis, option))
+  }
+})

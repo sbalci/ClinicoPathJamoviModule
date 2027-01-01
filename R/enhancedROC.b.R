@@ -100,7 +100,7 @@ enhancedROCClass <- R6::R6Class(
         .seedText = function() {
             s <- self$options$seed
             if (is.null(s) || !is.finite(s)) s <- 0
-            base::format(s, scientific = FALSE, trim = TRUE)   # jmvcore::format() masks format() here
+            base::format(s, scientific = FALSE, trim = TRUE)   # jmvcore masks format() here
         },
 
         # Initialize notice collection list

@@ -3363,3 +3363,30 @@ test_that("explanations wait for their checkbox and the cautions do not", {
   expect_false(short$methodology$visible)
   expect_gt(length(banners(short)), 0)
 })
+
+# The same option has the same name in every analysis that offers it. A name that differs on purpose is not listed.
+test_that("options shared by several analyses have one name", {
+  root <- testthat::test_path("..", "..")
+  skip_if_not(dir.exists(file.path(root, "jamovi")), "source tree not available")
+  shown <- function(analysis, option) {
+    options <- yaml::read_yaml(file.path(root, "jamovi", paste0(analysis, ".a.yaml")))$options
+    title <- Filter(function(o) identical(o$name, option), options)[[1]]$title
+    walk <- function(x) {
+      if (!is.list(x)) return()
+      if (identical(x$name, option) && !is.null(x$label) && !identical(x$type, "RadioButton")) title <<- x$label
+      for (child in x) walk(child)
+    }
+    walk(yaml::read_yaml(file.path(root, "jamovi", paste0(analysis, ".u.yaml"))))
+    title
+  }
+  same <- list(
+    fagan = c("Fagan nomogram", "cotest", "decision", "decisioncalculator"),
+    fnote = c("Explanatory footnotes", "cotest", "decision", "decisioncalculator", "decisioncompare"),
+    kappa0 = c("Anticipated kappa (\u03ba\u2080)", "kappaSizeCI", "kappaSizeFixedN"),
+    pprob = c("Disease prevalence (between 0 and 1)", "decision", "decisioncalculator", "decisioncompare"),
+    prevalence = c("Disease prevalence (between 0 and 1)", "cotest", "enhancedROC", "sequentialtests")
+  )
+  for (option in names(same)) for (analysis in same[[option]][-1]) {
+    expect_identical(shown(analysis, option), same[[option]][1], info = paste(analysis, option))
+  }
+})

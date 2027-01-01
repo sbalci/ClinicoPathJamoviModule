@@ -98,7 +98,7 @@ options:
           Categorical variable for grouping. Each group will have its own raincloud visualization.
 
     - name: facet_var
-      title: Faceting Variable (Optional)
+      title: 'Facet Variable (Optional)'
       type: Variable
       default: NULL
       suggested:
@@ -216,7 +216,7 @@ options:
           Transparency level for data point dots.
 
     - name: orientation
-      title: Plot Orientation
+      title: 'Plot orientation'
       type: List
       options:
         - title: "Vertical"
@@ -301,7 +301,7 @@ options:
           Custom title for the raincloud plot.
 
     - name: x_label
-      title: X-Axis Label
+      title: 'X-axis label'
       type: String
       default: ""
       description:
@@ -310,7 +310,7 @@ options:
           orientation). If empty, uses the variable name.
 
     - name: y_label
-      title: Y-Axis Label
+      title: 'Y-axis label'
       type: String
       default: ""
       description:

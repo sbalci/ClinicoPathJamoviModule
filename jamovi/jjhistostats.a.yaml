@@ -68,7 +68,7 @@ options:
             lab values). Each variable will show its distribution shape and statistical properties.
 
     - name: grvar
-      title: 'Split by (optional)'
+      title: 'Split By (Optional)'
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
@@ -393,7 +393,7 @@ options:
             Caption text to display at the bottom of the plot.
 
     - name: centralitytype
-      title: Centrality measure
+      title: 'Central tendency measure'
       type: List
       options:
         - title: Default (follows test type)
@@ -484,7 +484,7 @@ options:
 # Plot Size Configuration ----
 
     - name: plotwidth
-      title: Plot width
+      title: 'Plot width (pixels)'
       type: Integer
       default: 600
       min: 300
@@ -494,7 +494,7 @@ options:
             Width of each plot in pixels. Default is 600.
 
     - name: plotheight
-      title: Plot height
+      title: 'Plot height (pixels)'
       type: Integer
       default: 450
       min: 300
@@ -504,7 +504,7 @@ options:
             Height of each plot in pixels. Default is 450.
 
     - name: addGGPubrPlot
-      title: Publication-ready histogram
+      title: 'Publication-ready plot'
       type: Bool
       default: false
       description:

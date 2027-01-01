@@ -260,7 +260,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 chk(has_x, .("Category Variable (X-axis):"), self$options$x_var),
                 chk(has_y, .("Value Variable (Y-axis):"), self$options$y_var),
                 chk(has_fill, .("Segment Variable (Fill):"), self$options$fill_var),
-                chk(has_facet, .("Panel Variable (Optional):"), self$options$facet_var),
+                chk(has_facet, .("Facet Variable (Optional):"), self$options$facet_var),
                 "</ul>",
                 "<p style='margin: 0; font-size: 13px; color: inherit;'>",
                 .("Select the three required variables in the left panel to compute composition tables and clinical summaries; tick 'Plot' to render the chart."),

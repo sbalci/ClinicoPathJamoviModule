@@ -45,7 +45,7 @@
 | `showLegend` | `Bool` | `FALSE` | Legend |
 | `labelSize` | `Number` | `0.8` | Label Size |
 | `plotTitle` | `String` | `` | Plot Title |
-| `showSummary` | `Bool` | `TRUE` | Copy-ready summary |
+| `showSummary` | `Bool` | `TRUE` | Analysis summary |
 | `showAssumptions` | `Bool` | `TRUE` | Assumptions & guidelines |
 | `showGlossary` | `Bool` | `FALSE` | Glossary |
 

@@ -15,7 +15,7 @@ children:
             name: dep
             isTarget: true
       - type: TargetLayoutBox
-        label: Split by (optional)
+        label: 'Split By (Optional)'
         children:
           - type: VariablesListBox
             name: grvar

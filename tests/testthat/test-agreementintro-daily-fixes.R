@@ -76,3 +76,10 @@ testthat::test_that('AGI-D03 wide condition and occasion IDs require complete va
     testthat::expect_equal(nrow(r$recommendations$asDF),0,info=paste(role,kind))
   }
 })
+
+# jmvcore::format() read the count list(n = ...) as one value and printed "..." for the number.
+testthat::test_that('the suggested rater count is shown as a number', {
+  notes <- daily_guide(daily_fixture())$inspectionNotes$content
+  testthat::expect_match(notes, 'distinct reader IDs: 2. Confirm', fixed = TRUE)
+  testthat::expect_false(grepl('{n}', notes, fixed = TRUE))
+})

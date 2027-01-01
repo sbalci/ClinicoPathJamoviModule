@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Binary Outcome
+        label: 'Outcome Variable'
         children:
           - type: VariablesListBox
             name: outcome
@@ -25,7 +25,7 @@ children:
             name: explanatory
             isTarget: true
       - type: TargetLayoutBox
-        label: Patient ID (Optional Duplicate Check)
+        label: 'Patient ID'
         children:
           - type: VariablesListBox
             name: patientID

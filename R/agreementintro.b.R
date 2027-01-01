@@ -98,7 +98,7 @@ agreementintroClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Cl
         }
         suggestions <- character()
         if (length(profile$facts$raters)) suggestions <- c(suggestions,
-          jmvcore::format(tr("suggest_raters"), list(n = profile$facts$raters)))
+          .fmt(tr("suggest_raters"), n = profile$facts$raters))
         if (isTRUE(profile$facts$incomplete)) suggestions <- c(suggestions, tr("suggest_missing"))
         if (isTRUE(profile$facts$clustered)) suggestions <- c(suggestions, tr("suggest_cluster"))
         self$results$inspectionNotes$setContent(private$.panel(c(tr("inspection_scope"), suggestions,

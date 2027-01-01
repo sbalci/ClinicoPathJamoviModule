@@ -485,7 +485,7 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param dep The continuous variable to summarize across complete finite
 #'   observations within each group. Each group is reduced to one point on the
 #'   chart - its mean, median, 20 percent trimmed mean, or kernel mode, matching
-#'   the Statistical test selected below.
+#'   the Type of statistic selected below.
 #' @param group The clustering or unit variable (for example laboratory,
 #'   center, or rater). Every observed non-missing level contributes one equally
 #'   weighted point (weight 1/k), and the number of groups k is the sample size
@@ -558,8 +558,8 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   Reference Value line, which is always drawn and labeled in the caption).
 #' @param centralitytype Which center to use for the optional second line,
 #'   when 'Center line across plotted points' is ticked. It affects that line
-#'   ONLY - the plotted points always follow the Statistical test. Leave it
-#'   matching your Statistical test unless you have a specific reason.
+#'   ONLY - the plotted points always follow the Type of statistic. Leave it
+#'   matching your Type of statistic unless you have a specific reason.
 #' @param originaltheme Use the original ggstatsplot theme rather than
 #'   jamovi's default.
 #' @param mytitle Main title for the plot. Leave blank for no title.

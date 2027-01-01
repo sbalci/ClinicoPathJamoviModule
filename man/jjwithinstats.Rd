@@ -71,8 +71,8 @@ improving, declining, or stable over time.}
 \item{centralitytype}{.}
 
 \item{clinicalpreset}{Display scenario-specific methodological checklist
-notes in Messages without overriding Statistical test type, or select
-Custom for no preset guidance.}
+notes in Messages without overriding Type of statistic, or select Custom
+for no preset guidance.}
 
 \item{typestatistics}{Parametric: Assumes normal distribution, most
 powerful when appropriate.  Nonparametric: Rank-based tests; the

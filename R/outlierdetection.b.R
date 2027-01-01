@@ -919,7 +919,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 raw_pct <- if (n_analyzed > 0) n_outliers / n_analyzed * 100 else 0
                 pct_label <- if (n_outliers > 0 && raw_pct < 0.05) "&lt;0.1%" else sprintf("%.1f%%", raw_pct)
 
-                private$.accumulateMessage(jmvcore::format(
+                private$.accumulateMessage(.fmt(
                     if (n_outliers == 1L)
                         .("Analysis Complete: {count} observations analyzed, {flagged} outlier detected ({pct}) using {method}.")
                     else

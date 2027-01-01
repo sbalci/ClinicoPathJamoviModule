@@ -291,7 +291,7 @@ options:
             Show detailed explanations of the analysis, including assumptions,
             interpretation, and a copy-ready report.
     - name: plotwidth
-      title: Plot width
+      title: 'Plot width (pixels)'
       type: Integer
       default: 600
       min: 300
@@ -301,7 +301,7 @@ options:
             Width of the correlation matrix plot in pixels. Default is 600.
 
     - name: plotheight
-      title: Plot height
+      title: 'Plot height (pixels)'
       type: Integer
       default: 450
       min: 300

@@ -760,7 +760,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.addNotice(
                     "WARNING",
                     .("Pairwise comparisons disabled for high-cardinality table"),
-                    jmvcore::format(.("The contingency table generates {} pairwise comparisons, exceeding the safety threshold of 500. Pairwise comparisons were disabled to avoid computational freezing and extreme multiple-testing penalties. Please bin continuous variables or group factor levels."), total_comparisons)
+                    .fmt(.("The contingency table generates {} pairwise comparisons, exceeding the safety threshold of 500. Pairwise comparisons were disabled to avoid computational freezing and extreme multiple-testing penalties. Please bin continuous variables or group factor levels."), total_comparisons)
                 )
                 return(list())
             }

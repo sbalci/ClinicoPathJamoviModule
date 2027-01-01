@@ -41,7 +41,7 @@ retains `mapresamples` for compatibility with saved analyses.
 | `group` | `Variable` | `NULL` | Groups (one point each; clustering unit) |
 | `grvar` | `Variable` | `NULL` | Split By (Optional stratification variable) |
 | `testvalue` | `Number` | `0` | Reference Value tested against the $k$ group summaries |
-| `typestatistics` | `List` | `parametric` | Statistical Test (`parametric`, `nonparametric`, `robust`, `bayes`) |
+| `typestatistics` | `List` | `parametric` | Type of statistic (`parametric`, `nonparametric`, `robust`, `bayes`) |
 | `conflevel` | `Number` | `0.95` | Confidence Level (`0.50` to `0.999`) |
 | `k` | `Integer` | `2` | Decimal Places (plot annotation, `0` to `5`) |
 | `resultssubtitle` | `Bool` | `TRUE` | Statistical results in plot |
@@ -50,8 +50,8 @@ retains `mapresamples` for compatibility with saved analyses.
 | `centralitytype` | `List` | `parametric` | Central Tendency Measure (`parametric`, `nonparametric`, `robust`, `bayes`) |
 | `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `mytitle` | `String` | `''` | Plot Title |
-| `xtitle` | `String` | `''` | X-axis Label (Measurement) |
-| `ytitle` | `String` | `''` | Y-axis Label (Groups) |
+| `xtitle` | `String` | `''` | X-axis label |
+| `ytitle` | `String` | `''` | Y-axis label |
 | `plotwidth` | `Integer` | `650` | Plot Width (pixels, `300` to `1200`) |
 | `plotheight` | `Integer` | `450` | Plot Height (pixels, `300` to `800`) |
 | `seed` | `Integer` | `20250101` | Random seed for bootstrap intervals and stochastic tests |

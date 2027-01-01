@@ -21,7 +21,7 @@ This document maps every feature and option of `jjhistostats` (`version: 1.1.7`,
 | **Input Variables** | | | | |
 | Dataset | `data` | — | All outputs | `.prepareData`, `.validateInputs` |
 | Continuous variables | `dep` | Variables | All 9 outputs | `.init`, `.validateInputs`, `.prepareData`, `.run`, all `.plot*` |
-| Grouping factor | `grvar` | Split by (optional) | `plot2`, `ggpubrPlot2`, `todo` | `.init`, `.validateInputs`, `.generateClinicalWarnings`, `.plot2`, `.plotGGPubr2` |
+| Grouping factor | `grvar` | Split By (Optional) | `plot2`, `ggpubrPlot2`, `todo` | `.init`, `.validateInputs`, `.generateClinicalWarnings`, `.plot2`, `.plotGGPubr2` |
 | **Clinical Presets** | | | | |
 | Preset selector | `clinicalPreset` | Clinical preset | `plot`, `plot2`, `todo`, `interpretation` | `.applyClinicalPreset`, `.option` (JS: `onChange_clinicalPreset`) |
 | **Statistical Analysis** | | | | |
@@ -45,7 +45,7 @@ This document maps every feature and option of `jjhistostats` (`version: 1.1.7`,
 | Bin opacity | `binalpha` | Bin transparency | `plot`, `plot2` | `.validateInputs`, `.prepareAesthetics` |
 | **Centrality Line** | | | | |
 | Centrality line toggle | `centralityline` | Centrality line | `plot`, `plot2` | `.prepareOptions`, `.generateSingleHistogram` |
-| Centrality estimator | `centralitytype` | Centrality measure | `plot`, `plot2` | `.prepareOptions`, `.generateSingleHistogram` |
+| Centrality estimator | `centralitytype` | Central tendency measure | `plot`, `plot2` | `.prepareOptions`, `.generateSingleHistogram` |
 | Centrality line color | `centralitylinecolor` | Centrality line color | `plot`, `plot2` | `.prepareAesthetics` |
 | Centrality line width | `centralitylinewidth` | Centrality line width | `plot`, `plot2` | `.validateInputs`, `.prepareAesthetics` |
 | Centrality line pattern | `centralitylinetype` | Centrality line type | `plot`, `plot2` | `.prepareAesthetics` |
@@ -54,11 +54,11 @@ This document maps every feature and option of `jjhistostats` (`version: 1.1.7`,
 | Plot title | `title` | Plot title | `plot`, `plot2` | `.prepareOptions`, `.generateSingleHistogram` |
 | Plot subtitle (when stats off) | `subtitle` | Plot subtitle | `plot`, `plot2`, `todo` | `.prepareOptions`, `.generateSingleHistogram`, `.generateClinicalWarnings` |
 | Plot caption | `caption` | Plot caption | `plot`, `plot2`, `todo` | `.prepareOptions`, `.generateSingleHistogram`, `.generateClinicalWarnings` |
-| Panel width (px) | `plotwidth` | Plot width | `plot`, `plot2`, `ggpubrPlot` | `.init` |
-| Panel height (px) | `plotheight` | Plot height | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` | `.init` |
+| Panel width (px) | `plotwidth` | Plot width (pixels) | `plot`, `plot2`, `ggpubrPlot` | `.init` |
+| Panel height (px) | `plotheight` | Plot height (pixels) | `plot`, `plot2`, `ggpubrPlot`, `ggpubrPlot2` | `.init` |
 | Original `ggstatsplot` theme | `originaltheme` | ggstatsplot theme | `plot`, `plot2` | `.cleanGgtheme`, `.generateSingleHistogram` |
 | **Publication-Ready Plots** | | | | |
-| Enable `ggpubr` histogram | `addGGPubrPlot` | Publication-ready histogram | `ggpubrPlot`, `ggpubrPlot2` | `.init`, `.plotGGPubr`, `.plotGGPubr2` |
+| Enable `ggpubr` histogram | `addGGPubrPlot` | Publication-ready plot | `ggpubrPlot`, `ggpubrPlot2` | `.init`, `.plotGGPubr`, `.plotGGPubr2` |
 | `ggpubr` fill color | `ggpubrPalette` | Fill color | `ggpubrPlot`, `ggpubrPlot2` | `.plotGGPubr`, `.plotGGPubr2` |
 | Density curve overlay | `ggpubrAddDensity` | Density curve | `ggpubrPlot`, `ggpubrPlot2` | `.plotGGPubr`, `.plotGGPubr2` (sets `y = "density"`) |
 | Mean vertical line | `ggpubrAddMean` | Mean line | `ggpubrPlot`, `ggpubrPlot2` | `.plotGGPubr`, `.plotGGPubr2` |

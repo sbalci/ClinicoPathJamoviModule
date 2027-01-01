@@ -22,14 +22,14 @@
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | `NULL` |  |
-| `counts` | `Variable` | `NULL` | Counts (Optional) |
+| `counts` | `Variable` | `NULL` | Frequency Counts (Optional) |
 | `groups` | `Variable` | `NULL` | Groups |
 | `facet` | `Variable` | `NULL` | Facet By (Optional) |
 | `rows` | `Integer` | `10` | Number of Rows |
 | `flip` | `Bool` | `FALSE` | Flip chart |
 | `color_palette` | `List` | `default` | Color Palette |
 | `show_legend` | `Bool` | `TRUE` | Legend |
-| `mytitle` | `String` | `` | Title |
+| `mytitle` | `String` | `` | Plot title |
 | `legendtitle` | `String` | `` | Legend Title |
 | `showSummaries` | `Bool` | `FALSE` | Analysis summary |
 | `showExplanations` | `Bool` | `FALSE` | Explanations |

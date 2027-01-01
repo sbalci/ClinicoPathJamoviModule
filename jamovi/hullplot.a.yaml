@@ -164,7 +164,7 @@ options:
           because point size is then mapped to that variable's values.
 
     - name: point_alpha
-      title: Point transparency
+      title: 'Point transparency (0 = invisible, 1 = solid)'
       type: Number
       min: 0
       max: 1
@@ -256,7 +256,7 @@ options:
           hull boundary.
 
     - name: show_statistics
-      title: Group statistics
+      title: 'Summary statistics'
       type: Bool
       default: false
       description:

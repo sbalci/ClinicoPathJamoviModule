@@ -19,7 +19,7 @@ options:
             The data as a data frame.
 
     - name: counts
-      title: Counts (Optional)
+      title: 'Frequency Counts (Optional)'
       type: Variable
       suggested: [ continuous ]
       permitted: [ numeric ]
@@ -98,7 +98,7 @@ options:
             Whether to display the legend (enabled by default so categories are identifiable).
 
     - name: mytitle
-      title: Title
+      title: 'Plot title'
       type: String
       default: ''
       description:

@@ -66,7 +66,7 @@ options:
             category. Must be a factor variable.
 
     - name: group
-      title: 'Grouping Variable: (Optional)'
+      title: 'Grouping Variable (Optional)'
       type: Variable
       suggested: [ ordinal, nominal ]
       permitted: [ factor ]
@@ -207,7 +207,7 @@ options:
             Number of decimal places for percentage labels.
 
     - name: conflevel
-      title: Confidence Level
+      title: 'Confidence level'
       type: Number
       default: 0.95
       min: 0.50
@@ -263,7 +263,7 @@ options:
             be changed individually. From R, set those options directly.
 
     - name: showexplanations
-      title: Clinical explanations
+      title: 'Explanations'
       type: Bool
       default: false
       description:
@@ -287,7 +287,7 @@ options:
       default: false
       description:
           R: >
-            Display the optional analysis guide. Also enabled by Clinical explanations.
+            Display the optional analysis guide. Also enabled by Explanations.
 
     - name: showReport
       title: Copy-ready report
@@ -295,7 +295,7 @@ options:
       default: false
       description:
           R: >
-            Display the optional report template. Also enabled by Clinical explanations.
+            Display the optional report template. Also enabled by Explanations.
 
     - name: showSummary
       title: Analysis summary
@@ -307,7 +307,7 @@ options:
             suitable for copying into reports and publications.
 
     - name: showAssumptions
-      title: Assumptions & warnings
+      title: 'Assumptions'
       type: Bool
       default: false
       description:

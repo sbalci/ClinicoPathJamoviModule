@@ -26,7 +26,7 @@
 | `x_var` | `Variable` | `NULL` | Category Variable (X-axis) |
 | `y_var` | `Variable` | `NULL` | Value Variable (Y-axis) |
 | `fill_var` | `Variable` | `NULL` | Segment Variable (Fill) |
-| `facet_var` | `Variable` | `NULL` | Panel Variable (Optional) |
+| `facet_var` | `Variable` | `NULL` | Facet Variable (Optional) |
 | `show_plot` | `Bool` | `FALSE` | Plot |
 | `plot_type` | `List` | `stacked` | Plot Type |
 | `chart_style` | `List` | `clinical` | Chart Style (includes `jamovi` global theme) |
@@ -35,9 +35,9 @@
 | `percentage_format` | `List` | `integer` | Percentage Format |
 | `show_counts` | `Bool` | `FALSE` | Raw counts |
 | `label_threshold` | `Number` | `5` | Min Segment Size for Labels (percent) |
-| `orientation` | `List` | `vertical` | Bar Orientation |
+| `orientation` | `List` | `vertical` | Plot orientation |
 | `sort_categories` | `List` | `none` | Sort Categories |
-| `plot_title` | `String` | `` | Plot Title |
+| `plot_title` | `String` | `` | Plot title |
 | `x_title` | `String` | `` | X-axis Title |
 | `y_title` | `String` | `Percentage` | Y-axis Title |
 | `legend_title` | `String` | `` | Legend Title |

@@ -28,18 +28,18 @@
 | `dep4` | `Variable` | `NULL` | Fourth Measurement (Optional) |
 | `pointpath` | `Bool` | `FALSE` | Point path |
 | `centralitypath` | `Bool` | `FALSE` | Centrality path |
-| `centralityplotting` | `Bool` | `FALSE` | Average values |
-| `centralitytype` | `List` | `parametric` | Centrality Type |
+| `centralityplotting` | `Bool` | `FALSE` | Central tendency lines |
+| `centralitytype` | `List` | `parametric` | Central tendency measure |
 | `clinicalpreset` | `List` | `custom` | Clinical Analysis Preset |
-| `typestatistics` | `List` | `parametric` | Statistical Test Type |
+| `typestatistics` | `List` | `parametric` | Type of statistic |
 | `pairwisecomparisons` | `Bool` | `FALSE` | Compare each time point pair |
 | `pairwisedisplay` | `List` | `significant` | Pairwise Display |
-| `padjustmethod` | `List` | `holm` | Adjustment Method |
+| `padjustmethod` | `List` | `holm` | P-value adjustment method |
 | `effsizetype` | `List` | `biased` | Effect Size Needed for Parametric Tests |
 | `violin` | `Bool` | `TRUE` | Violin plot |
 | `boxplot` | `Bool` | `TRUE` | Box plot |
 | `point` | `Bool` | `TRUE` | Points |
-| `mytitle` | `String` | `Within Group Comparison` | Title |
+| `mytitle` | `String` | `Within Group Comparison` | Plot title |
 | `xtitle` | `String` | `` | X-Title |
 | `ytitle` | `String` | `` | Y-Title |
 | `originaltheme` | `Bool` | `FALSE` | Add GGStatsPlot layer |
@@ -47,8 +47,8 @@
 | `bfmessage` | `Bool` | `FALSE` | Bayes factor message |
 | `conflevel` | `Number` | `0.95` | Confidence Level |
 | `k` | `Integer` | `2` | Decimal Places |
-| `plotwidth` | `Integer` | `650` | Plot Width |
-| `plotheight` | `Integer` | `450` | Plot Height |
+| `plotwidth` | `Integer` | `650` | Plot width (pixels) |
+| `plotheight` | `Integer` | `450` | Plot height (pixels) |
 | `addGGPubrPlot` | `Bool` | `FALSE` | Add ggpubr plot variant |
 | `ggpubrPlotType` | `List` | `boxplot` | ggpubr Plot Type |
 | `ggpubrPalette` | `List` | `jco` | ggpubr Color Palette |

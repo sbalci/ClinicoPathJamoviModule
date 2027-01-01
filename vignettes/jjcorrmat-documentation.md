@@ -44,8 +44,8 @@
 | `subtitle` | `String` | `` | Plot Subtitle |
 | `caption` | `String` | `` | Plot Caption |
 | `showexplanations` | `Bool` | `FALSE` | Explanations |
-| `plotwidth` | `Integer` | `600` | Plot Width |
-| `plotheight` | `Integer` | `450` | Plot Height |
+| `plotwidth` | `Integer` | `600` | Plot width (pixels) |
+| `plotheight` | `Integer` | `450` | Plot height (pixels) |
 
 ## 3. Results Definition (`.r.yaml`)
 

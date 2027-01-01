@@ -23,7 +23,7 @@
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | `NULL` |  |
 | `dep` | `Variable` | `NULL` | Dependent Variable |
-| `group` | `Variable` | `NULL` | Grouping Variable: (Optional) |
+| `group` | `Variable` | `NULL` | Grouping Variable (Optional) |
 | `grvar` | `Variable` | `NULL` | Split By (Optional) |
 | `typestatistics` | `List` | `parametric` | Type of Statistic |
 | `seed` | `Integer` | `20250101` | Random seed |
@@ -33,12 +33,12 @@
 | `paired` | `Bool` | `FALSE` | Paired/Repeated measures |
 | `label` | `List` | `percentage` | Label Display |
 | `digits` | `Integer` | `2` | Decimal Digits |
-| `conflevel` | `Number` | `0.95` | Confidence Level |
+| `conflevel` | `Number` | `0.95` | Confidence level |
 | `proportiontest` | `Bool` | `FALSE` | Proportion test |
 | `bfmessage` | `Bool` | `FALSE` | Bayes factor message |
 | `messages` | `Bool` | `FALSE` | Console messages |
 | `clinicalpreset` | `List` | `custom` | Clinical Analysis Preset |
-| `showexplanations` | `Bool` | `FALSE` | Clinical explanations |
+| `showexplanations` | `Bool` | `FALSE` | Explanations |
 | `resultssubtitle` | `Bool` | `FALSE` | Statistical results |
 | `showSummary` | `Bool` | `FALSE` | Analysis summary |
 | `showAssumptions` | `Bool` | `FALSE` | Assumptions & warnings |

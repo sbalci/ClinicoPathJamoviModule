@@ -31,7 +31,7 @@
 | `test2_spec` | `Number` | `0.98` | Specificity |
 | `test2_cost` | `Number` | `0` | Illustrative Unit Cost |
 | `strategy` | `List` | `serial_positive` | Testing Strategy |
-| `prevalence` | `Number` | `0.1` | Disease Prevalence |
+| `prevalence` | `Number` | `0.1` | Disease prevalence (between 0 and 1) |
 | `population_size` | `Integer` | `1000` | Illustrative Population Size |
 | `show_explanation` | `Bool` | `FALSE` | Explanations |
 | `show_formulas` | `Bool` | `FALSE` | Calculation formulas |

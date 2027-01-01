@@ -22,7 +22,7 @@
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `data` | `Data` | `NULL` |  |
-| `gold` | `Variable` | `NULL` | Gold Standard (Reference Test) |
+| `gold` | `Variable` | `NULL` | Reference Standard (Gold Standard) |
 | `goldPositive` | `Level` | `NULL` | Disease present level |
 | `test1` | `Variable` | `NULL` | Test 1 (Required) |
 | `test1Positive` | `Level` | `NULL` | Test 1 Positive Level |

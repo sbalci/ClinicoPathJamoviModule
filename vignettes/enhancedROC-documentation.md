@@ -96,7 +96,7 @@
 | `imbalanceThreshold` | `Number` | `3` | Imbalance Threshold |
 | `showImbalanceWarning` | `Bool` | `FALSE` | Imbalance warning |
 | `recommendPRC` | `Bool` | `FALSE` | Recommend PRC for imbalanced data |
-| `prevalence` | `Number` | `0.1` | Disease prevalence |
+| `prevalence` | `Number` | `0.1` | Disease prevalence (between 0 and 1) |
 | `useObservedPrevalence` | `Bool` | `TRUE` | Use observed prevalence |
 | `clinicalContext` | `List` | `general` | Clinical Context |
 | `clinicalPresets` | `List` | `custom` | Clinical Presets |

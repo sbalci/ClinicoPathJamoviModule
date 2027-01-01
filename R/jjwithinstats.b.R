@@ -679,7 +679,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "laboratory" = if (isTRUE(self$options$centralityplotting))
                     .("Laboratory values (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Robust' to reduce the influence of outliers common in clinical laboratory values.")
                 else
-                    .("Laboratory values (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Robust' to reduce the influence of outliers common in clinical laboratory values, and enable 'Average values' to see the overall trend."),
+                    .("Laboratory values (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Robust' to reduce the influence of outliers common in clinical laboratory values, and enable 'Central tendency lines' to see the overall trend."),
                 NULL)
             if (!is.null(guidance))
                 private$.accumulateMessage(list(type = "INFO", content = .fmt(guidance, test = cur_test)))

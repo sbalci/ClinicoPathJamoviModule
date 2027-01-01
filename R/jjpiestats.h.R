@@ -513,9 +513,9 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and confidence intervals for categorical association tests. Provides
 #'   detailed statistical summary.
 #' @param showAbout Display the optional analysis guide. Also enabled by
-#'   Clinical explanations.
+#'   Explanations.
 #' @param showReport Display the optional report template. Also enabled by
-#'   Clinical explanations.
+#'   Explanations.
 #' @param showSummary Display natural-language summary paragraph with key
 #'   findings suitable for copying into reports and publications.
 #' @param showAssumptions Display statistical assumptions panel with detected

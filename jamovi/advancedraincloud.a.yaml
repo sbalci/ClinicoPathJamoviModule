@@ -151,7 +151,7 @@ options:
           Size of individual data points.
 
     - name: point_alpha
-      title: Point transparency
+      title: 'Point transparency (0 = invisible, 1 = solid)'
       type: Number
       min: 0
       max: 1
@@ -254,7 +254,7 @@ options:
           If TRUE, performs statistical tests between groups.
 
     - name: show_interpretation
-      title: Usage guide
+      title: 'Interpretation guide'
       type: Bool
       default: false
       description:

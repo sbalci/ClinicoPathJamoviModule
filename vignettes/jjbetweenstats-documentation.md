@@ -31,11 +31,11 @@
 | `seed` | `Integer` | `20250101` | Random seed (`1`–`2147483647`) for jitter, bootstrap CIs, and MCMC |
 | `pairwisecomparisons` | `Bool` | `FALSE` | Pairwise comparisons |
 | `pairwisedisplay` | `List` | `significant` | Pairwise display (`significant`, `non-significant`, `everything`) |
-| `padjustmethod` | `List` | `holm` | Adjustment method (`holm`, `hochberg`, `hommel`, `bonferroni`, `BH`, `BY`, `fdr`, `none`) |
+| `padjustmethod` | `List` | `holm` | P-value adjustment method (`holm`, `hochberg`, `hommel`, `bonferroni`, `BH`, `BY`, `fdr`, `none`) |
 | `effsizetype` | `List` | `biased` | Parametric effect size (`biased`, `unbiased`, `eta`, `omega`) |
 | `mytitle` | `String` | `Between Group Comparison` | Plot title |
-| `xtitle` | `String` | `""` | X-axis title |
-| `ytitle` | `String` | `""` | Y-axis title |
+| `xtitle` | `String` | `""` | X-axis label |
+| `ytitle` | `String` | `""` | Y-axis label |
 | `originaltheme` | `Bool` | `FALSE` | `ggstatsplot` default theme |
 | `resultssubtitle` | `Bool` | `FALSE` | Statistical results subtitle and auto-filled report numbers |
 | `bfmessage` | `Bool` | `FALSE` | Bayes factor caption ($\log_e(\text{BF}_{01})$ on 2-group parametric plot) |
@@ -43,13 +43,13 @@
 | `conflevel` | `Number` | `0.95` | Confidence or credible level (`0.5`–`0.999`) |
 | `varequal` | `Bool` | `FALSE` | Equal variances |
 | `multiEndpointCorrection` | `List` | `none` | Multiple endpoint guidance (`none`, `bonferroni`, `holm`, `fdr`) |
-| `plotwidth` | `Integer` | `650` | Plot width (`300`–`1200` px) |
-| `plotheight` | `Integer` | `450` | Plot height (`300`–`800` px) |
+| `plotwidth` | `Integer` | `650` | Plot width (pixels) (`300`–`1200` px) |
+| `plotheight` | `Integer` | `450` | Plot height (pixels) (`300`–`800` px) |
 | `colorblindSafe` | `Bool` | `FALSE` | Colorblind-safe palette (Viridis) |
 | `showexplanations` | `Bool` | `FALSE` | Explanations and guides |
 | `addGGPubrPlot` | `Bool` | `FALSE` | Publication-ready companion plot |
 | `ggpubrPlotType` | `List` | `boxplot` | Companion plot type (`boxplot`, `violin`, `boxviolin`) |
-| `ggpubrPalette` | `List` | `jco` | Companion color palette (`jamovi`, `jco`, `npg`, `aaas`, `lancet`, `jama`, `nejm`, `grey`, `default`) |
+| `ggpubrPalette` | `List` | `jco` | Color palette (`jamovi`, `jco`, `npg`, `aaas`, `lancet`, `jama`, `nejm`, `grey`, `default`) |
 | `ggpubrAddStats` | `Bool` | `FALSE` | Companion statistical comparisons |
 | `ggpubrAddPoints` | `Bool` | `FALSE` | Individual data points |
 

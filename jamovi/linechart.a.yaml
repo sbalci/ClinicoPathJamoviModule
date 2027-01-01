@@ -200,7 +200,7 @@ options:
             Custom label for the y-axis.
 
     - name: title
-      title: 'Plot Title'
+      title: 'Plot title'
       type: String
       default: ''
       description:
@@ -208,7 +208,7 @@ options:
             Custom title for the plot.
 
     - name: width
-      title: 'Plot Width'
+      title: 'Plot width (pixels)'
       type: Integer
       default: 800
       min: 300
@@ -218,7 +218,7 @@ options:
             Width of the plot in pixels.
 
     - name: height
-      title: 'Plot Height'
+      title: 'Plot height (pixels)'
       type: Integer
       default: 600
       min: 300

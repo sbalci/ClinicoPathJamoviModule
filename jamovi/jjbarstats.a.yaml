@@ -91,7 +91,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Type of Statistic'
+      title: 'Type of statistic'
       type: List
       options:
         - title: Frequentist (chi-squared)
@@ -219,7 +219,7 @@ options:
             the statistical results subtitle switched on.
 
     - name: conflevel
-      title: Confidence Level
+      title: 'Confidence level'
       type: Number
       default: 0.95
       min: 0.50
@@ -262,7 +262,7 @@ options:
             tests); the R function leaves those options as given.
 
     - name: showexplanations
-      title: Clinical explanations
+      title: 'Explanations'
       type: Bool
       default: false
       description:
@@ -280,7 +280,7 @@ options:
             suitable for copying into reports and publications.
 
     - name: showAssumptions
-      title: Assumptions & warnings
+      title: 'Assumptions'
       type: Bool
       default: true
       description:

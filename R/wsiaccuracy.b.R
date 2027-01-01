@@ -191,7 +191,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
 
             if (!(truth_var %in% names(df))) {
                 jmvcore::reject(
-                    jmvcore::format(
+                    .fmt(
                         .("Reference variable '{var}' was not found in the dataset."),
                         var = truth_var
                     ),
@@ -201,7 +201,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
             missing_preds <- setdiff(pred_vars, names(df))
             if (length(missing_preds) > 0L) {
                 jmvcore::reject(
-                    jmvcore::format(
+                    .fmt(
                         .("Predicted variable(s) not found in the dataset: {vars}."),
                         vars = paste(missing_preds, collapse = ", ")
                     ),
@@ -214,7 +214,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
             if (!is.null(cluster_var)) {
                 if (!(cluster_var %in% names(df))) {
                     jmvcore::reject(
-                        jmvcore::format(
+                        .fmt(
                             .("Cluster variable '{var}' was not found in the dataset."),
                             var = cluster_var
                         ),
@@ -250,7 +250,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 private$.addNotice(
                     "INFO",
                     .("Blank reference labels excluded"),
-                    jmvcore::format(
+                    .fmt(
                         .("{n} blank or whitespace-only entries in '{var}' were treated as missing."),
                         n = truth_norm$n_blank,
                         var = truth_var
@@ -277,7 +277,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Reference selected as prediction"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' is identical to the reference variable '{truth}'; perfect agreement metrics are tautological."),
                             model = model_name,
                             truth = truth_var
@@ -290,7 +290,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "INFO",
                         .("Blank predictions excluded"),
-                        jmvcore::format(
+                        .fmt(
                             .("{n} blank or whitespace-only entries in '{model}' were treated as missing."),
                             n = pred_norm$n_blank,
                             model = model_name
@@ -309,7 +309,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 if (n_complete == 0L) {
                     if (length(pred_vars) == 1L) {
                         jmvcore::reject(
-                            jmvcore::format(
+                            .fmt(
                                 .("No complete observation pairs remain for '{model}' after excluding missing values."),
                                 model = model_name
                             ),
@@ -325,7 +325,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Model skipped: no complete cases"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' has 0 complete pairs with '{truth}' and was skipped."),
                             model = model_name,
                             truth = truth_var
@@ -341,7 +341,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("NIR test assumes independent observations"),
-                        jmvcore::format(
+                        .fmt(
                             .("For '{model}', repeated slide/patient IDs were detected. Do not interpret p (Acc > Maj) as valid inference for correlated rows; cluster bootstrap does not adjust this binomial p-value. Use cluster-aware inference for correlated observations."),
                             model = model_name
                         )
@@ -350,7 +350,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 if (length(unique(truth_cc)) < 2L) {
                     if (length(pred_vars) == 1L) {
                         jmvcore::reject(
-                            jmvcore::format(
+                            .fmt(
                                 .("Only one reference class remains in complete cases for '{model}'; at least two ground-truth classes are required."),
                                 model = model_name
                             ),
@@ -360,7 +360,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Model skipped: single reference class"),
-                        jmvcore::format(
+                        .fmt(
                             .("Complete cases for '{model}' contain only one reference class and were skipped."),
                             model = model_name
                         )
@@ -653,7 +653,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
             if (clustered) {
                 tbl$setNote(
                     "boot_method",
-                    jmvcore::format(
+                    .fmt(
                         .("{pct}% percentile bootstrap intervals resampled across whole clusters ({b} replicates, seed = {seed})."),
                         pct = ci_pct,
                         b = as.integer(round(self$options$bootstrapSamples)),
@@ -663,7 +663,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
             } else {
                 tbl$setNote(
                     "boot_method",
-                    jmvcore::format(
+                    .fmt(
                         .("{pct}% percentile bootstrap intervals resampled across independent observations ({b} replicates, seed = {seed})."),
                         pct = ci_pct,
                         b = as.integer(round(self$options$bootstrapSamples)),
@@ -682,7 +682,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "INFO",
                         .("Missing observations excluded"),
-                        jmvcore::format(
+                        .fmt(
                             .("For '{model}', {excluded} of {total} rows ({pct}%) were excluded due to missing reference, predicted, or cluster values; {n} complete pairs were evaluated."),
                             model = model_name,
                             excluded = res$excluded,
@@ -697,7 +697,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "INFO",
                         .("Unused reference factor levels"),
-                        jmvcore::format(
+                        .fmt(
                             .("For '{model}', defined reference level(s) with zero observed cases ({levels}) were excluded from K = {k} and the random baseline (1/K = {rnd})."),
                             model = model_name,
                             levels = paste(res$unused_truth_levels, collapse = ", "),
@@ -711,7 +711,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Predicted labels absent from ground truth"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' predicted label(s) not present in ground truth: {extra}. Check for label typos, capitalization mismatches, or out-of-set predictions; see Per-Class table rows with Support = 0."),
                             model = model_name,
                             extra = paste(res$extra_pred_classes, collapse = ", ")
@@ -723,7 +723,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "STRONG_WARNING",
                         .("No matching class labels"),
-                        jmvcore::format(
+                        .fmt(
                             .("None of the predicted labels in '{model}' ({pred_lv}) match the reference classes ({truth_lv}). Verify label coding and capitalization before interpreting metrics."),
                             model = model_name,
                             pred_lv = paste(res$pred_classes, collapse = ", "),
@@ -734,7 +734,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "STRONG_WARNING",
                         .("Single-class collapse detected"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' predicted '{top}' for 100.0% of cases (Accuracy {acc} vs. Majority Baseline {maj}; Balanced Accuracy {bacc} vs. random baseline {rnd}; MCC {mcc}). Raw accuracy overstates diagnostic performance on this cohort."),
                             model = model_name,
                             top = res$top_pred_class,
@@ -749,7 +749,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "STRONG_WARNING",
                         .("Majority-class collapse warning"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' assigned {share}% of predictions to '{top}' while failing on minority classes or baseline-adjusted discrimination (Balanced Accuracy {bacc} vs. random baseline {rnd}; MCC {mcc}). Raw accuracy ({acc}) overstates diagnostic performance."),
                             model = model_name,
                             share = sprintf("%.1f", res$top_pred_share * 100),
@@ -764,7 +764,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Near-chance or below-chance discrimination"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' achieved Balanced Accuracy {bacc} vs. random baseline {rnd} (gain {gain}; MCC {mcc}), within or below the configured {margin} margin without single-class collapse."),
                             model = model_name,
                             bacc = sprintf("%.3f", res$bacc),
@@ -778,7 +778,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "WARNING",
                         .("Unpredicted reference classes"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' never predicted the following reference class(es): {missing}. Overall accuracy ({acc}) may mask complete failure on rare categories."),
                             model = model_name,
                             missing = paste(res$zero_pred_truth, collapse = ", "),
@@ -789,7 +789,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "INFO",
                         .("Imbalanced cohort benchmark"),
-                        jmvcore::format(
+                        .fmt(
                             .("'{model}' exceeds the random baseline (Balanced Accuracy {bacc} vs. {rnd}; MCC {mcc}) with no class collapse detected. Because majority prevalence is {maj}%, prioritize Balanced Accuracy, Macro-F1, and MCC over raw accuracy."),
                             model = model_name,
                             bacc = sprintf("%.3f", res$bacc),
@@ -804,7 +804,7 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                     private$.addNotice(
                         "INFO",
                         .("Small minority class support"),
-                        jmvcore::format(
+                        .fmt(
                             .("For '{model}', the smallest reference class has only {min_n} cases; percentile bootstrap intervals can be wide or discrete."),
                             model = model_name,
                             min_n = res$min_support
@@ -862,8 +862,8 @@ wsiaccuracyClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class
                 x_label = if (length(valid_models) > 1L) .("Model") else .("Metric"),
                 legend_title = .("Metric"),
                 baseline_caption = .("Per-model baselines: dashed = majority class; dotted = random (1/K). Models with missing predictions may evaluate different cohorts."),
-                maj_label = jmvcore::format(.("Majority baseline ({val})"), val = sprintf("%.2f", maj_ref)),
-                rnd_label = jmvcore::format(.("Random baseline 1/K ({val})"), val = sprintf("%.2f", rnd_ref))
+                maj_label = .fmt(.("Majority baseline ({val})"), val = sprintf("%.2f", maj_ref)),
+                rnd_label = .fmt(.("Random baseline 1/K ({val})"), val = sprintf("%.2f", rnd_ref))
             )
             image$setState(plot_state)
         },

@@ -39,7 +39,7 @@ children:
             itemDropBehaviour: overwrite
             label: Segments (e.g., Response Type)
       - type: TargetLayoutBox
-        label: Panel Variable (Optional)
+        label: 'Facet Variable (Optional)'
         children:
           - type: VariablesListBox
             name: facet_var
@@ -100,7 +100,7 @@ children:
             label: Color palette
           - type: ComboBox
             name: orientation
-            label: Bar orientation
+            label: 'Plot orientation'
           - type: ComboBox
             name: sort_categories
             label: Sort categories
@@ -175,7 +175,7 @@ children:
           - type: TextBox
             name: plot_title
             format: string
-            label: Chart title
+            label: 'Plot title'
             width: largest
           - type: TextBox
             name: x_title

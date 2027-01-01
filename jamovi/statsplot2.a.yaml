@@ -140,7 +140,7 @@ options:
 
 
     - name: showSummary
-      title: Result sentence
+      title: 'Analysis summary'
       type: Bool
       default: false
       description:

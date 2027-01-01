@@ -100,7 +100,7 @@ options:
         jamovi: Select variable to define bar segments and colors.
 
     - name: facet_var
-      title: "Panel Variable (Optional)"
+      title: 'Facet Variable (Optional)'
       type: Variable
       suggested: [nominal, ordinal]
       permitted: [factor]
@@ -228,7 +228,7 @@ options:
         jamovi: Only show labels for segments above this percentage threshold.
 
     - name: orientation
-      title: "Bar Orientation"
+      title: 'Plot orientation'
       type: List
       options:
         - title: "Vertical"
@@ -258,7 +258,7 @@ options:
         jamovi: Sort categories by different criteria.
 
     - name: plot_title
-      title: "Plot Title"
+      title: 'Plot title'
       type: String
       default: ""
       description:

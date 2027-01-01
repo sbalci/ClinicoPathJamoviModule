@@ -43,7 +43,7 @@ options:
           R: The data as a data frame.
 
     - name: gold
-      title: Gold standard (reference test)
+      title: 'Reference Standard (Gold Standard)'
       type: Variable
       default: NULL
       suggested: [ nominal ]
@@ -75,7 +75,7 @@ options:
             listing the levels found. The argument has no default; pass the level.
 
     - name: test1
-      title: Test 1 (required)
+      title: 'Test 1'
       type: Variable
       default: NULL
       suggested: [ nominal ]

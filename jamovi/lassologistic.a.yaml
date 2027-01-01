@@ -26,7 +26,7 @@ options:
           R: The data as a data frame, with one independent observation per row.
 
     - name: outcome
-      title: 'Binary outcome'
+      title: 'Outcome Variable'
       type: Variable
       suggested: [ ordinal, nominal ]
       permitted: [ factor, numeric ]
@@ -335,7 +335,7 @@ options:
         R: Compare the selected penalized model with unpenalized logistic refits.
 
     - name: patientID
-      title: Patient ID (optional duplicate check)
+      title: 'Patient ID'
       type: Variable
       default: NULL
       suggested: [ nominal, id ]

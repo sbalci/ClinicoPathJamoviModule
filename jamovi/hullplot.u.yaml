@@ -108,17 +108,17 @@ children:
         children:
           - type: TextBox
             name: plot_title
-            label: Plot title (leave empty for default)
+            label: 'Plot title'
             format: string
             width: largest
           - type: TextBox
             name: x_label
-            label: X-axis label (leave empty for variable name)
+            label: 'X-axis label'
             format: string
             width: largest
           - type: TextBox
             name: y_label
-            label: Y-axis label (leave empty for variable name)
+            label: 'Y-axis label'
             format: string
             width: largest
 
@@ -135,7 +135,7 @@ children:
             label: 95% data ellipses around groups
           - type: CheckBox
             name: show_statistics
-            label: Group statistics table (means, sample sizes)
+            label: 'Summary statistics'
           - type: CheckBox
             name: outlier_detection
             label: Within-group outliers (IQR method)

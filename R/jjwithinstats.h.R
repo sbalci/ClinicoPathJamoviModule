@@ -698,8 +698,8 @@ jjwithinstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   improving, declining, or stable over time.
 #' @param centralitytype .
 #' @param clinicalpreset Display scenario-specific methodological checklist
-#'   notes in Messages without overriding Statistical test type, or select
-#'   Custom for no preset guidance.
+#'   notes in Messages without overriding Type of statistic, or select Custom
+#'   for no preset guidance.
 #' @param typestatistics Parametric: Assumes normal distribution, most
 #'   powerful when appropriate.  Nonparametric: Rank-based tests; the
 #'   two-measurement location-shift interpretation assumes symmetric paired

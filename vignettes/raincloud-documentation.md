@@ -24,7 +24,7 @@
 | `data` | `Data` | `NULL` |  |
 | `dep_var` | `Variable` | `NULL` | Dependent Variable |
 | `group_var` | `Variable` | `NULL` | Grouping Variable |
-| `facet_var` | `Variable` | `NULL` | Faceting Variable (Optional) |
+| `facet_var` | `Variable` | `NULL` | Facet Variable (Optional) |
 | `color_var` | `Variable` | `NULL` | Color Variable (Optional) |
 | `show_violin` | `Bool` | `TRUE` | Half-violin (density) |
 | `show_boxplot` | `Bool` | `TRUE` | Box plot |
@@ -35,12 +35,12 @@
 | `dots_size` | `Number` | `1.2` | Dots Size |
 | `alpha_violin` | `Number` | `0.7` | Violin Transparency |
 | `alpha_dots` | `Number` | `0.8` | Dots Transparency |
-| `orientation` | `List` | `horizontal` | Plot Orientation |
+| `orientation` | `List` | `horizontal` | Plot orientation |
 | `color_palette` | `List` | `clinical` | Color Palette |
 | `plot_theme` | `List` | `clinical` | Plot Theme |
 | `plot_title` | `String` | `Raincloud Plot - Distribution Visualization` | Plot Title |
-| `x_label` | `String` | `` | X-Axis Label |
-| `y_label` | `String` | `` | Y-Axis Label |
+| `x_label` | `String` | `` | X-axis label |
+| `y_label` | `String` | `` | Y-axis label |
 | `show_statistics` | `Bool` | `FALSE` | Summary statistics |
 | `show_outliers` | `Bool` | `FALSE` | Highlight outliers |
 | `outlier_method` | `List` | `iqr` | Outlier Detection Method |

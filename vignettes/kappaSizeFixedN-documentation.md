@@ -22,7 +22,7 @@
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `outcome` | `List` | `2` | Number of outcome levels |
-| `kappa0` | `Number` | `0.6` | kappa0 |
+| `kappa0` | `Number` | `0.6` | Anticipated kappa (κ₀) |
 | `props` | `String` | `0.20, 0.80` | Expected proportion of cases in each category |
 | `raters` | `List` | `2` | raters |
 | `alpha` | `Number` | `0.05` | alpha |

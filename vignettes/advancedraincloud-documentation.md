@@ -31,7 +31,7 @@
 | `likert_mode` | `Bool` | `FALSE` | Likert scale mode |
 | `show_longitudinal` | `Bool` | `FALSE` | Longitudinal connections |
 | `point_size` | `Number` | `1.5` | Point Size |
-| `point_alpha` | `Number` | `0.7` | Point Transparency |
+| `point_alpha` | `Number` | `0.7` | Point transparency (0 = invisible, 1 = solid) |
 | `violin_alpha` | `Number` | `0.7` | Violin Transparency |
 | `boxplot_width` | `Number` | `0.1` | Boxplot Width |
 | `jitter_seed` | `Number` | `42` | Jitter Seed |
@@ -41,7 +41,7 @@
 | `y_label` | `String` | `` | Y-Axis Label |
 | `show_statistics` | `Bool` | `FALSE` | Summary statistics |
 | `show_comparisons` | `Bool` | `FALSE` | Group comparisons |
-| `show_interpretation` | `Bool` | `FALSE` | Usage guide |
+| `show_interpretation` | `Bool` | `FALSE` | Interpretation guide |
 | `show_clinical_cutoff` | `Bool` | `FALSE` | Clinical cutoff line |
 | `clinical_cutoff` | `Number` | `0` | Clinical Cutoff Value |
 | `show_reference_range` | `Bool` | `FALSE` | Reference range band |

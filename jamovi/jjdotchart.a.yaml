@@ -29,7 +29,7 @@ options:
             The continuous variable to summarize across complete finite
             observations within each group. Each group is reduced to one point on
             the chart - its mean, median, 20 percent trimmed mean, or kernel
-            mode, matching the Statistical test selected below.
+            mode, matching the Type of statistic selected below.
           ui: >
             Continuous outcome variable summarized to one value per group (mean,
             median, 20 percent trimmed mean, or kernel mode).
@@ -83,7 +83,7 @@ options:
             that the k group summaries are tested against.
 
     - name: typestatistics
-      title: 'Statistical test'
+      title: 'Type of statistic'
       type: List
       options:
         - title: Parametric (one-sample t-test)
@@ -135,7 +135,7 @@ options:
             and subtitle effect-size intervals.
 
     - name: k
-      title: Decimal places (plot annotation)
+      title: 'Decimal places'
       type: Integer
       default: 2
       min: 0
@@ -310,8 +310,8 @@ options:
           R: >
             Which center to use for the optional second line, when 'Center line
             across plotted points' is ticked. It affects that line ONLY - the
-            plotted points always follow the Statistical test. Leave it matching
-            your Statistical test unless you have a specific reason.
+            plotted points always follow the Type of statistic. Leave it matching
+            your Type of statistic unless you have a specific reason.
           ui: >
             Location estimator used for the optional solid blue center line across
             the k plotted group summaries.
@@ -338,7 +338,7 @@ options:
             Custom main plot title (leave blank for none).
 
     - name: xtitle
-      title: X-axis label (measurement)
+      title: 'X-axis label'
       type: String
       default: ''
       description:
@@ -350,7 +350,7 @@ options:
             variable name).
 
     - name: ytitle
-      title: Y-axis label (groups)
+      title: 'Y-axis label'
       type: String
       default: ''
       description:

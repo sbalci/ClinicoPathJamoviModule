@@ -28,7 +28,7 @@ children:
             isTarget: true
             itemDropBehaviour: emptyspace
       - type: TargetLayoutBox
-        label: Patient Identifier
+        label: 'Patient ID'
         children:
         - type: VariablesListBox
           name: patientID

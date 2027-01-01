@@ -38,7 +38,7 @@ All 40 non-data `.a.yaml` options bind 1:1 to controls in `jamovi/jjhistostats.u
 | CollapseBox / Section | UI Control (`type`, `name`) | Label / Title | Binds to Option | Defaults & Constraints | Enable / Event Rules |
 |---|---|---|---|---|---|
 | Top (`VariableSupplier`) | `VariablesListBox` `dep` | Variables | `dep` | `Variables`, `suggested: [continuous]`, `permitted: [numeric]` | Required target |
-| Top (`VariableSupplier`) | `VariablesListBox` `grvar` | Split by (optional) | `grvar` | `Variable`, `default: NULL`, `maxItemCount: 1`, `permitted: [factor]` | Optional target |
+| Top (`VariableSupplier`) | `VariablesListBox` `grvar` | Split By (Optional) | `grvar` | `Variable`, `default: NULL`, `maxItemCount: 1`, `permitted: [factor]` | Optional target |
 | Analysis Options | `ComboBox` `clinicalPreset` | Clinical preset | `clinicalPreset` | `custom` \| `lab_values` \| `biomarkers` \| `patient_chars` \| `pathology_scores` | `change: onChange_clinicalPreset` |
 | Analysis Options | `ComboBox` `typestatistics` | Type of statistic | `typestatistics` | `parametric` \| `nonparametric` \| `robust` \| `bayes` | `change: onChange_typestatistics` |
 | Analysis Options | `TextBox` `seed` | Random seed | `seed` | `Integer`, `default: 20250101` | Always enabled |
@@ -58,7 +58,7 @@ All 40 non-data `.a.yaml` options bind 1:1 to controls in `jamovi/jjhistostats.u
 | Histogram | `TextBox` `bincolor` | Bin border color | `bincolor` | `String`, `default: 'black'` | Always enabled |
 | Histogram | `TextBox` `binalpha` | Bin transparency | `binalpha` | `Number`, `default: 0.7`, `[0, 1]` | `change: onChange_binalpha` |
 | Centrality Line | `CheckBox` `centralityline` | Centrality line | `centralityline` | `Bool`, `default: false` | Gates centrality controls |
-| Centrality Line | `ComboBox` `centralitytype` | Centrality measure | `centralitytype` | `default` \| `parametric` \| `nonparametric` \| `robust` \| `bayes` | `enable: (centralityline)` |
+| Centrality Line | `ComboBox` `centralitytype` | Central tendency measure | `centralitytype` | `default` \| `parametric` \| `nonparametric` \| `robust` \| `bayes` | `enable: (centralityline)` |
 | Centrality Line | `TextBox` `centralitylinecolor` | Centrality line color | `centralitylinecolor` | `String`, `default: 'blue'` | `enable: (centralityline)` |
 | Centrality Line | `TextBox` `centralitylinewidth` | Centrality line width | `centralitylinewidth` | `Number`, `default: 1`, `[0.1, 5]` | `enable: (centralityline)`, `change: onChange_centralitylinewidth` |
 | Centrality Line | `ComboBox` `centralitylinetype` | Centrality line type | `centralitylinetype` | `solid` \| `dashed` \| `dotted` \| `dotdash` \| `longdash` \| `twodash` | `enable: (centralityline)` |
@@ -66,10 +66,10 @@ All 40 non-data `.a.yaml` options bind 1:1 to controls in `jamovi/jjhistostats.u
 | Plot Labels | `TextBox` `subtitle` | Plot subtitle | `subtitle` | `String`, `default: ''` | `enable: (!resultssubtitle)` |
 | Plot Labels | `TextBox` `caption` | Plot caption | `caption` | `String`, `default: ''` | Always enabled |
 | Plot Labels | `TextBox` `xlab` | X-axis label | `xlab` | `String`, `default: ''` | Always enabled |
-| Plot Size and Theme | `TextBox` `plotwidth` | Plot width | `plotwidth` | `Integer`, `default: 600`, `[300, 1200]` | `change: onChange_plotwidth` |
-| Plot Size and Theme | `TextBox` `plotheight` | Plot height | `plotheight` | `Integer`, `default: 450`, `[300, 800]` | `change: onChange_plotheight` |
+| Plot Size and Theme | `TextBox` `plotwidth` | Plot width (pixels) | `plotwidth` | `Integer`, `default: 600`, `[300, 1200]` | `change: onChange_plotwidth` |
+| Plot Size and Theme | `TextBox` `plotheight` | Plot height (pixels) | `plotheight` | `Integer`, `default: 450`, `[300, 800]` | `change: onChange_plotheight` |
 | Plot Size and Theme | `CheckBox` `originaltheme` | ggstatsplot theme | `originaltheme` | `Bool`, `default: false` | Always enabled |
-| Publication-Ready Plots (ggpubr) | `CheckBox` `addGGPubrPlot` | Publication-ready histogram | `addGGPubrPlot` | `Bool`, `default: false` | Gates ggpubr histogram options |
+| Publication-Ready Plots (ggpubr) | `CheckBox` `addGGPubrPlot` | Publication-ready plot | `addGGPubrPlot` | `Bool`, `default: false` | Gates ggpubr histogram options |
 | Publication-Ready Plots (ggpubr) | `TextBox` `ggpubrPalette` | Fill color | `ggpubrPalette` | `String`, `default: '#0073C2FF'` | `enable: (addGGPubrPlot)` |
 | Publication-Ready Plots (ggpubr) | `CheckBox` `ggpubrAddDensity` | Density curve | `ggpubrAddDensity` | `Bool`, `default: false` | `enable: (addGGPubrPlot)` |
 | Publication-Ready Plots (ggpubr) | `CheckBox` `ggpubrAddMean` | Mean line | `ggpubrAddMean` | `Bool`, `default: false` | `enable: (addGGPubrPlot)` |

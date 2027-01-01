@@ -75,7 +75,7 @@ the unset internal option state, not optional arguments in the R wrapper.
 | `pp` | `Bool` | `FALSE` | Prior probability (prevalence) |
 | `pprob` | `Number` | `0.3` | Prior probability (prevalence); bounds 1e-9 to 1 − 1e-9 |
 | `od` | `Bool` | `FALSE` | Original data |
-| `fnote` | `Bool` | `FALSE` | Footnotes |
+| `fnote` | `Bool` | `FALSE` | Explanatory footnotes |
 | `ci` | `Bool` | `FALSE` | 95 percent CI |
 | `plot` | `Bool` | `FALSE` | Comparison plot |
 | `excludeIndeterminate` | `Bool` | `FALSE` | Exclude other observed levels (FALSE: extra levels stop the analysis) |

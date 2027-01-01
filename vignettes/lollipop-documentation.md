@@ -42,8 +42,8 @@
 | `xlabel` | `String` | `` | X-axis Label |
 | `ylabel` | `String` | `` | Y-axis Label |
 | `title` | `String` | `` | Plot Title |
-| `width` | `Integer` | `800` | Plot Width |
-| `height` | `Integer` | `600` | Plot Height |
+| `width` | `Integer` | `800` | Plot width (pixels) |
+| `height` | `Integer` | `600` | Plot height (pixels) |
 
 ## 3. Results Definition (`.r.yaml`)
 

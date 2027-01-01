@@ -172,7 +172,7 @@ options:
 
     # Prior probability (prevalence)
     - name: prevalence
-      title: Disease prevalence
+      title: 'Disease prevalence (between 0 and 1)'
       type: Number
       default: 0.10
       min: 0.001
@@ -195,7 +195,7 @@ options:
             Turn this off once you are familiar with the analysis to leave only the results.
 
     - name: fnote
-      title: Footnotes
+      title: 'Explanatory footnotes'
       type: Bool
       default: false
       description:

@@ -434,7 +434,7 @@ options:
 
     # Clinical Context
     - name: prevalence
-      title: 'Disease prevalence'
+      title: 'Disease prevalence (between 0 and 1)'
       type: Number
       default: 0.1
       min: 0.000000001
@@ -1039,7 +1039,7 @@ options:
         Values between 0 and 1 are not taken as probabilities unless this says so. Frozen-model
         validation uses the same setting.
     - name: patientID
-      title: Patient identifier
+      title: 'Patient ID'
       type: Variable
       default: null
       suggested:

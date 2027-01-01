@@ -29,15 +29,15 @@
 | `dep` | `Variable` | `NULL` | Dependent Variable (continuous numeric) |
 | `group` | `Variable` | `NULL` | Grouping Variable (categorical factor) |
 | `grvar` | `Variable` | `NULL` | Split By (Optional stratification factor) |
-| `typestatistics` | `List` | `parametric` | Statistical Test Type (`parametric`, `nonparametric`, `robust`, `bayes`) |
-| `effsizetype` | `List` | `biased` | Effect Size Measure (`biased`, `unbiased`, `eta`, `omega`; parametric only) |
+| `typestatistics` | `List` | `parametric` | Type of statistic (`parametric`, `nonparametric`, `robust`, `bayes`) |
+| `effsizetype` | `List` | `biased` | Parametric effect size (`biased`, `unbiased`, `eta`, `omega`; parametric only) |
 | `pairwisedisplay` | `List` | `significant` | Pairwise Comparisons (`significant`, `all`, `none`; 3+ groups) |
-| `padjustmethod` | `List` | `holm` | Multiple Comparison Adjustment (`holm`, `fdr`, `bonferroni`, `none`) |
+| `padjustmethod` | `List` | `holm` | P-value adjustment method (`holm`, `fdr`, `bonferroni`, `none`) |
 | `centralityplotting` | `Bool` | `FALSE` | Central tendency lines |
 | `centralitytype` | `List` | `parametric` | Central Tendency Measure (`parametric`, `nonparametric`, `robust`, `bayes`) |
 | `mytitle` | `String` | `''` | Plot Title |
-| `xtitle` | `String` | `''` | X-axis Label (Values) |
-| `ytitle` | `String` | `''` | Y-axis Label (Groups) |
+| `xtitle` | `String` | `''` | X-axis label |
+| `ytitle` | `String` | `''` | Y-axis label |
 | `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `colorpalette` | `List` | `jamovi` | Color Palette (`jamovi`, `okabeito`, `viridis`, `dark2`) |
 | `resultssubtitle` | `Bool` | `FALSE` | Statistical results in plot |

@@ -24,7 +24,7 @@ children:
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Counts (Optional)
+        label: 'Frequency Counts (Optional)'
         children:
           - type: VariablesListBox
             name: counts
@@ -76,7 +76,7 @@ children:
               - type: TextBox
                 name: mytitle
                 format: string
-                label: Chart title
+                label: 'Plot title'
                 width: largest
               - type: TextBox
                 name: legendtitle

@@ -26,7 +26,7 @@
 | `FP` | `Number` | `30` | False Positive (FP) |
 | `FN` | `Number` | `20` | False Negative (FN) |
 | `pp` | `Bool` | `FALSE` | Known population prevalence |
-| `pprob` | `Number` | `0.3` | Prior Probability (prevalence) |
+| `pprob` | `Number` | `0.3` | Disease prevalence (between 0 and 1) |
 | `fnote` | `Bool` | `FALSE` | Explanatory footnotes |
 | `ci` | `Bool` | `FALSE` | 95 percent confidence intervals |
 | `fagan` | `Bool` | `FALSE` | Fagan nomogram plot |

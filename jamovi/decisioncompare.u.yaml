@@ -49,7 +49,7 @@ children:
             name: test2Negative
             enable: (test2)
       - type: TargetLayoutBox
-        label: Test 3
+        label: 'Test 3 (Optional)'
         children:
           - type: VariablesListBox
             name: test3
@@ -113,7 +113,7 @@ children:
         enable: (referenceType:legacy || referenceType:disease)
       - type: TextBox
         name: pprob
-        label: Population disease prevalence
+        label: 'Disease prevalence (between 0 and 1)'
         format: number
         enable: ((pp) && (referenceType:legacy || referenceType:disease))
   - type: CollapseBox

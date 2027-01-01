@@ -38,7 +38,7 @@ jjdotchart(
 \item{dep}{The continuous variable to summarize across complete finite
 observations within each group. Each group is reduced to one point on the
 chart - its mean, median, 20 percent trimmed mean, or kernel mode, matching
-the Statistical test selected below.}
+the Type of statistic selected below.}
 
 \item{group}{The clustering or unit variable (for example laboratory,
 center, or rater). Every observed non-missing level contributes one equally
@@ -127,8 +127,8 @@ Reference Value line, which is always drawn and labeled in the caption).}
 
 \item{centralitytype}{Which center to use for the optional second line,
 when 'Center line across plotted points' is ticked. It affects that line
-ONLY - the plotted points always follow the Statistical test. Leave it
-matching your Statistical test unless you have a specific reason.}
+ONLY - the plotted points always follow the Type of statistic. Leave it
+matching your Type of statistic unless you have a specific reason.}
 
 \item{originaltheme}{Use the original ggstatsplot theme rather than
 jamovi's default.}

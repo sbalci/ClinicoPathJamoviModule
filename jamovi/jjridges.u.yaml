@@ -83,7 +83,7 @@ children:
             label: Data points
           - type: TextBox
             name: point_alpha
-            label: Point transparency
+            label: 'Point transparency (0 = invisible, 1 = solid)'
             format: number
             enable: (add_points)
           - type: CheckBox
@@ -234,11 +234,11 @@ children:
         children:
           - type: TextBox
             name: x_label
-            label: X axis label
+            label: 'X-axis label'
             format: string
           - type: TextBox
             name: y_label
-            label: Y axis label
+            label: 'Y-axis label'
             format: string
   - type: CollapseBox
     label: Annotations
@@ -267,11 +267,11 @@ children:
         children:
           - type: TextBox
             name: width
-            label: Plot width
+            label: 'Plot width (pixels)'
             format: number
           - type: TextBox
             name: height
-            label: Plot height
+            label: 'Plot height (pixels)'
             format: number
   - type: CollapseBox
     label: Help & Guidance
@@ -294,7 +294,7 @@ children:
             label: About panel
           - type: CheckBox
             name: showAssumptions
-            label: Statistical assumptions
+            label: 'Assumptions'
   - type: LayoutBox
     margin: large
     children:

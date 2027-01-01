@@ -31,14 +31,14 @@
 | `hull_alpha` | `Number` | `0.3` | Hull Transparency |
 | `show_labels` | `Bool` | `TRUE` | Group labels |
 | `point_size` | `Number` | `2` | Point Size |
-| `point_alpha` | `Number` | `0.7` | Point Transparency |
+| `point_alpha` | `Number` | `0.7` | Point transparency (0 = invisible, 1 = solid) |
 | `color_palette` | `List` | `default` | Color Palette |
 | `plot_theme` | `List` | `minimal` | Plot Theme |
 | `plot_title` | `String` | `Hull Plot - Group Visualization` | Plot Title |
 | `x_label` | `String` | `` | X-Axis Label |
 | `y_label` | `String` | `` | Y-Axis Label |
 | `hull_expand` | `Number` | `0.05` | Hull Boundary Expansion |
-| `show_statistics` | `Bool` | `FALSE` | Group statistics |
+| `show_statistics` | `Bool` | `FALSE` | Summary statistics |
 | `outlier_detection` | `Bool` | `FALSE` | Outlier detection |
 | `confidence_ellipses` | `Bool` | `FALSE` | Add confidence ellipses |
 | `show_summary` | `Bool` | `FALSE` | Natural language summary |

@@ -178,7 +178,7 @@ options:
             Show individual data points below ridges as jittered points.
 
     - name: point_alpha
-      title: Point Transparency
+      title: 'Point transparency (0 = invisible, 1 = solid)'
       type: Number
       min: 0.0
       max: 1.0
@@ -480,7 +480,7 @@ options:
             Caption for data source or notes.
 
     - name: x_label
-      title: X Axis Label
+      title: 'X-axis label'
       type: String
       default: ''
       description:
@@ -488,7 +488,7 @@ options:
             Custom label for X axis.
 
     - name: y_label
-      title: Y Axis Label
+      title: 'Y-axis label'
       type: String
       default: ''
       description:
@@ -525,7 +525,7 @@ options:
 
     # Export Options
     - name: width
-      title: Plot Width
+      title: 'Plot width (pixels)'
       type: Number
       min: 400
       max: 1200
@@ -535,7 +535,7 @@ options:
             Width of the plot in pixels.
 
     - name: height
-      title: Plot Height
+      title: 'Plot height (pixels)'
       type: Number
       min: 400
       max: 1200
@@ -617,7 +617,7 @@ options:
             and clinical examples.
 
     - name: showAssumptions
-      title: Statistical assumptions
+      title: 'Assumptions'
       type: Bool
       default: false
       description:

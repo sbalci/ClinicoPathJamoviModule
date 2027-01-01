@@ -46,7 +46,7 @@ children:
             label: Sort order
           - type: ComboBox
             name: orientation
-            label: Chart orientation
+            label: 'Plot orientation'
       - type: LayoutBox
         margin: large
         children:
@@ -116,7 +116,7 @@ children:
           - type: TextBox
             name: title
             format: string
-            label: Chart title
+            label: 'Plot title'
       - type: LayoutBox
         margin: large
         children:
@@ -138,8 +138,8 @@ children:
           - type: TextBox
             name: width
             format: number
-            label: Width (pixels)
+            label: 'Plot width (pixels)'
           - type: TextBox
             name: height
             format: number
-            label: Height (pixels)
+            label: 'Plot height (pixels)'

@@ -26,7 +26,7 @@
 | `group` | `Variable` | `NULL` | Grouping Variable |
 | `grvar` | `Variable` | `NULL` | Split By (Optional) |
 | `counts` | `Variable` | `NULL` | Counts (Optional) |
-| `typestatistics` | `List` | `parametric` | Type of Statistic |
+| `typestatistics` | `List` | `parametric` | Type of statistic |
 | `seed` | `Integer` | `20250101` | Random seed |
 | `originaltheme` | `Bool` | `FALSE` | ggstatsplot theme |
 | `palette` | `List` | `Dark2` | Color palette (`Dark2`, `Set2`, `Paired`, `gdoc`) |
@@ -37,10 +37,10 @@
 | `digitsperc` | `Integer` | `0` | Percentage Decimal Digits |
 | `proportiontest` | `Bool` | `FALSE` | Proportion test |
 | `bfmessage` | `Bool` | `FALSE` | Bayes factor message |
-| `conflevel` | `Number` | `0.95` | Confidence Level |
+| `conflevel` | `Number` | `0.95` | Confidence level |
 | `ratio` | `String` | `` | Expected Proportions (Optional) |
 | `clinicalpreset` | `List` | `custom` | Clinical Analysis Preset |
-| `showexplanations` | `Bool` | `FALSE` | Clinical explanations |
+| `showexplanations` | `Bool` | `FALSE` | Explanations |
 | `showSummary` | `Bool` | `TRUE` | Analysis summary |
 | `showAssumptions` | `Bool` | `TRUE` | Assumptions & warnings |
 | `showInterpretation` | `Bool` | `FALSE` | Interpretation guide |

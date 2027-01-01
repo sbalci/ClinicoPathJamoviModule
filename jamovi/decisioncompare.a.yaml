@@ -187,7 +187,7 @@ options:
     # For the third test
 
     - name: test3
-      title: Test 3 (optional)
+      title: 'Test 3 (Optional)'
       type: Variable
       default: NULL
       suggested: [ nominal ]
@@ -239,7 +239,7 @@ options:
             Enable custom prior probability (prevalence) for predictive value calculations.
 
     - name: pprob
-      title: Population disease prevalence
+      title: 'Disease prevalence (between 0 and 1)'
       type: Number
       default: 0.300
       min: 0.000000001
@@ -261,7 +261,7 @@ options:
             Boolean selection whether to show frequency tables. Default is 'false'.
 
     - name: fnote
-      title: Footnotes
+      title: 'Explanatory footnotes'
       type: Bool
       default: false
       description:

@@ -93,7 +93,7 @@ options:
 
 
     - name: pprob
-      title: Prior probability (prevalence)
+      title: 'Disease prevalence (between 0 and 1)'
       type: Number
       default: 0.300
       min: 0.000000001
@@ -132,7 +132,7 @@ options:
 
 
     - name: fagan
-      title: "Fagan nomogram plot"
+      title: 'Fagan nomogram'
       type: Bool
       default: false
       description:

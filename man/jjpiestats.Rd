@@ -115,10 +115,10 @@ and confidence intervals for categorical association tests. Provides
 detailed statistical summary.}
 
 \item{showAbout}{Display the optional analysis guide. Also enabled by
-Clinical explanations.}
+Explanations.}
 
 \item{showReport}{Display the optional report template. Also enabled by
-Clinical explanations.}
+Explanations.}
 
 \item{showSummary}{Display natural-language summary paragraph with key
 findings suitable for copying into reports and publications.}
