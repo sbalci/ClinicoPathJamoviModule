@@ -27,7 +27,7 @@ test_that("digits that do not parse under the text format keep the warned serial
     # 44000 is no DDMMYY/YYMMDD reading, so it stays a serial, with the misuse notice.
     r <- dtc(data.frame(v = c(44000, 44100, 45123)), datetime_format = "ymd")
     expect_equal(converted(r)[1], "2020-06-18 00:00:00")
-    expect_match(strip_html(r$notices$content), "this column is numeric", fixed = TRUE)
+    expect_match(strip_html(.native_notice_text(r)), "this column is numeric", fixed = TRUE)
 })
 
 test_that("a far-future result on the numeric-serial path is warned and never graded Excellent", {
@@ -37,13 +37,13 @@ test_that("a far-future result on the numeric-serial path is warned and never gr
     # Since the 2026-11-23 audit a column with some values outside the serial-date range is
     # questioned by the range warning first, and the implausible-year notice is skipped once a
     # magnitude guard has spoken. Either one is the warning this test is about.
-    expect_match(strip_html(r$notices$content),
+    expect_match(strip_html(.native_notice_text(r)),
                  "Numeric Column May Not Be Dates|Implausible Dates Detected")
     expect_false(grepl("Excellent", strip_html(r$qualityAssessment$content), fixed = TRUE))
 
     # genuine 2020-2023 serials stay clean
     ok <- dtc(data.frame(v = c(43900, 44200, 44800, 45100)), datetime_format = "auto")
-    expect_false(grepl("Implausible", strip_html(ok$notices$content), fixed = TRUE))
+    expect_false(grepl("Implausible", strip_html(.native_notice_text(ok)), fixed = TRUE))
     expect_match(strip_html(ok$qualityAssessment$content), "Excellent", fixed = TRUE)
 })
 
@@ -62,10 +62,11 @@ test_that("panels and notices are blanked with a non-empty Html on the welcome p
     an <- datetimeconverterClass$new(options = o,
         data = data.frame(v = c("2020-01-01", "not a date", "2020-03-01")))
     suppressWarnings(an$run())
-    expect_true(nzchar(gsub("<[^>]*>", "", an$results$notices$content)))
+    expect_true(nzchar(gsub("<[^>]*>", "", .native_notice_text(an$results))))
     o$.__enclos_env__$private$..datetime_var$.__enclos_env__$private$.value <- NULL
     suppressWarnings(an$.__enclos_env__$private$.run())
     for (item in c("formatInfo", "qualityMetrics", "previewTable", "componentPreview",
-                   "qualityAssessment", "nlSummary", "notices"))
+                   "qualityAssessment", "nlSummary"))
         expect_identical(an$results[[item]]$content, "<div></div>", info = item)
+    expect_identical(.native_notice_text(an$results), "")
 })

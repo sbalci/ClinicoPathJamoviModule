@@ -20,14 +20,14 @@ count_fixed <- function(pattern, x) lengths(regmatches(x, gregexpr(pattern, x, f
 
 test_that("an unsupported RMST horizon is reported once when findcut is on", {
     r <- run_sc(findcut = TRUE, rmst_analysis = TRUE, rmst_tau = 500)
-    msgs <- paste(r$warnings$content, r$errors$content, r$strongWarnings$content)
+    msgs <- .native_notice_text(r)
     expect_equal(count_fixed("Unsupported RMST horizon", msgs), 1L)
 })
 
 test_that("ignored survival time points are reported, once, and the valid ones kept", {
     r <- run_sc(findcut = TRUE, multiple_cutoffs = TRUE, cutp = "-5, 12, abc, 24")
-    expect_equal(count_fixed("Some survival time points were ignored", r$warnings$content), 1L)
-    expect_match(r$warnings$content, "2 of the entries", fixed = TRUE)
+    expect_equal(count_fixed("Some survival time points were ignored", .native_notice_text(r)), 1L)
+    expect_true(.native_notice_has(r, "WARNING", "2 of the entries"))
     expect_setequal(unique(r$multipleSurvTable$asDF$time_point), c(12, 24))
 })
 

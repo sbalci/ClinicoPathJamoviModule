@@ -58,7 +58,7 @@ options:
               The explanatory variables to be used in the analysis.
 
     - name: outcome
-      title: Binary Outcome
+      title: 'Outcome'
       type: Variable
       default: null
       suggested: [ ordinal, nominal ]
@@ -170,6 +170,15 @@ options:
               Use Firth penalized likelihood logistic regression. This is recommended
               when there is separation (zero cells), small sample sizes, or low events-per-variable.
 
+    - name: combinedText
+      title: Ratio, interval and p-value in one column
+      type: Bool
+      default: false
+      description:
+          R: >
+              Also show each odds ratio with its confidence interval and p-value as one text column
+              per model, beside the number columns.
+
 
 # Nomogram ----
 
@@ -185,7 +194,7 @@ options:
             generated when Firth penalized regression is selected.
 
     - name: showExplanations
-      title: "Educational explanations"
+      title: 'Analysis explanations'
       type: Bool
       default: false
       description:

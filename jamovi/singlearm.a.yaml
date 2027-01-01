@@ -64,7 +64,7 @@ options:
 
 
     - name: tint
-      title: Using dates to calculate survival time
+      title: Survival time from dates
       type: Bool
       default: false
       description: >-
@@ -165,7 +165,7 @@ options:
         This is useful for competing risk analysis when there are multiple event types.
 
     - name: analysistype
-      title: 'Survival type'
+      title: 'Analysis type'
       type: List
       options:
         - title: Overall
@@ -202,7 +202,7 @@ options:
 
     # number-list: open-ended
     - name: cutp
-      title: Cutpoints
+      title: Time points for table
       type: String
       default: '12, 36, 60'
       description: >-
@@ -375,7 +375,7 @@ options:
         types (e.g., death due to disease, death due to other causes).
 
     - name: ci95
-      title: '95 percent CI'
+      title: '95% confidence intervals'
       type: Bool
       default: false
       description: >-
@@ -383,7 +383,7 @@ options:
         standard analysis or cumulative incidence in a competing-risk analysis.
 
     - name: risktable
-      title: Risktable
+      title: Risk table
       type: Bool
       default: false
       description: >-
@@ -392,7 +392,7 @@ options:
         restricted to observed follow-up. The all-event table also reports cumulative counts.
 
     - name: censored
-      title: Censored
+      title: Censored observations
       type: Bool
       default: false
       description: >-
@@ -403,7 +403,7 @@ options:
         display option is not available on the competing-risk CIF plot.
 
     - name: medianline
-      title: Median line
+      title: 'Median survival line'
       type: List
       options:
         - title: None
@@ -423,7 +423,7 @@ options:
 
 
     - name: person_time
-      title: "Calculate person-time metrics"
+      title: Person-time metrics
       type: Bool
       default: false
       description: >-

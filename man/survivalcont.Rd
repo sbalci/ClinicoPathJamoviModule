@@ -52,7 +52,8 @@ survivalcont(
   loglog = FALSE,
   showExplanations = FALSE,
   showSummaries = FALSE,
-  seed = 12345
+  seed = 12345,
+  combinedText = FALSE
 )
 }
 \arguments{
@@ -263,6 +264,10 @@ not needed.}
 
 \item{seed}{Random seed used to select candidate combinations when the
 minimum-P-value search space is too large for exhaustive evaluation.}
+
+\item{combinedText}{Add text columns to the Cox table that give the hazard
+ratio, its 95 percent confidence interval and the p-value together, ready
+to paste into a manuscript. The number columns are always shown.}
 }
 \value{
 A results object containing:
@@ -270,11 +275,6 @@ A results object containing:
 \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$clinicalWarnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$errors} \tab \tab \tab \tab \tab a html \cr
-\code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 \code{results$coxSummary} \tab \tab \tab \tab \tab a html \cr
 \code{results$coxTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$stratifiedCoxTable} \tab \tab \tab \tab \tab a table \cr

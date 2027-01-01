@@ -96,8 +96,8 @@ testthat::test_that("rows the cut-off cannot reach are disclosed, not silently e
     a <- run_outcomeorganizer_obj(
         d, outcome = "st", outcomeLevel = "Dead", followupTime = "ft",
         adminCensoring = TRUE, adminDate = "cut", outputTable = TRUE)
-    notices <- paste(a$results$warnings$content, a$results$strongWarnings$content,
-                     a$results$infoMessages$content)
+    notices <- paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "STRONG_WARNING"),
+                     .native_notice_of(a$results, "INFO"))
 
     testthat::expect_match(notices, "4 patient\\(s\\) were left untouched")
     testthat::expect_match(notices, "only part of the cohort")
@@ -119,7 +119,7 @@ testthat::test_that("the scale-mismatch message prescribes something the GUI all
     a <- run_outcomeorganizer_obj(
         d, outcome = "st", outcomeLevel = "Dead", followupTime = "ft",
         adminCensoring = TRUE, adminDate = "cut", outputTable = TRUE)
-    notices <- paste(a$results$warnings$content, a$results$strongWarnings$content)
+    notices <- paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "STRONG_WARNING"))
 
     testthat::expect_false(grepl("Supply both as dates", notices))
     testthat::expect_match(notices, "accepts numeric columns only")
@@ -154,7 +154,7 @@ testthat::test_that("non-positive follow-up times are reported", {
     a <- run_outcomeorganizer_obj(
         d, outcome = "st", outcomeLevel = "Dead", followupTime = "ft",
         adminCensoring = TRUE, adminDate = "cut", outputTable = TRUE)
-    notices <- paste(a$results$warnings$content, a$results$strongWarnings$content)
+    notices <- paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "STRONG_WARNING"))
 
     testthat::expect_match(notices, "NEGATIVE follow-up")
     testthat::expect_match(notices, "follow-up time of zero")
@@ -174,7 +174,7 @@ testthat::test_that("swapped DATE interval columns are caught", {
         intervalStart = "L", intervalEnd = "R", outputTable = TRUE)
 
     testthat::expect_match(
-        paste(a$results$warnings$content, a$results$strongWarnings$content),
+        paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "STRONG_WARNING")),
         "later than their interval end|run backwards")
 })
 
@@ -188,7 +188,7 @@ testthat::test_that("interval endpoints on different scales are refused", {
         intervalStart = "L", intervalEnd = "R", outputTable = TRUE)
 
     testthat::expect_match(
-        paste(a$results$warnings$content, a$results$strongWarnings$content),
+        paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "STRONG_WARNING")),
         "not on the same scale")
 })
 
@@ -206,24 +206,16 @@ testthat::test_that("the Summary does not imply interval columns were written ba
     testthat::expect_match(a$results$summary$content, "interval2")
 })
 
-testthat::test_that("severity names are normalised so strong warnings stay strong", {
-    # .addHtmlMessage switched on "strongWarning" while every caller wrote
-    # "strong_warning", so both of them fell through to the ordinary warning
-    # bucket. switch() has no unmatched-value signal, so it was silent.
+testthat::test_that("each message keeps the severity it was raised with", {
+    # A severity misspelt at the call used to fall through to an ordinary warning in silence.
     a <- run_outcomeorganizer_obj(
         data.frame(a = 1), outcome = NULL, outcomeLevel = NULL)
-    add <- a$.__enclos_env__$private$.addHtmlMessage
-
-    for (spelling in c("strong_warning", "strongWarning", "STRONG_WARNING"))
-        add(spelling, "t", "m")
-    testthat::expect_equal(
-        length(gregexpr("<div", a$results$strongWarnings$content)[[1]]), 3L)
-
-    # and the ordinary buckets still route correctly
-    add("warning", "t", "m"); add("info", "t", "m"); add("error", "t", "m")
-    testthat::expect_true(nzchar(a$results$warnings$content))
-    testthat::expect_true(nzchar(a$results$infoMessages$content))
-    testthat::expect_true(nzchar(a$results$errors$content))
+    add <- a$.__enclos_env__$private$.addNotice
+    add("INFO", "t", "a"); add("WARNING", "t", "b"); add("ERROR", "t", "c"); add("STRONG_WARNING", "t", "d")
+    testthat::expect_equal(.native_notice_types(a), c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))
+    testthat::expect_equal(.native_notice_of(a, "STRONG_WARNING"), "t: d")
+    body <- paste(deparse(get("outcomeorganizerClass", asNamespace("ClinicoPath"))$private_methods), collapse = "\n")
+    testthat::expect_false(grepl('addNotice\\(\\s*"(strong_?warning|warning|info|error)"', body))
 })
 
 testthat::test_that("the glossary's RFS definition matches what RFS computes", {
@@ -285,16 +277,16 @@ testthat::test_that("a mostly-missing outcome column is reported where the user 
         dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD",
         outputTable = TRUE)
 
-    testthat::expect_match(a$results$strongWarnings$content,
+    testthat::expect_match(.native_notice_of(a$results, "STRONG_WARNING"),
                            "Most rows have no usable outcome")
-    testthat::expect_match(a$results$strongWarnings$content, "Only 4 of 12")
-    testthat::expect_match(a$results$strongWarnings$content,
+    testthat::expect_match(.native_notice_of(a$results, "STRONG_WARNING"), "Only 4 of 12")
+    testthat::expect_match(.native_notice_of(a$results, "STRONG_WARNING"),
                            "denominator is smaller")
     # it must NOT blame the level selections: both coders reject an unassigned
     # level outright, so everything observed here is mapped
     testthat::expect_false(
         grepl("do not match the values actually present",
-              a$results$strongWarnings$content))
+              .native_notice_of(a$results, "STRONG_WARNING")))
 })
 
 testthat::test_that("an unassigned outcome level is refused before anything is dropped", {

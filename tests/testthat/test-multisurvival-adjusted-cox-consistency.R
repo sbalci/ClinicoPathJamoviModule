@@ -70,7 +70,7 @@ skip_if(is.null(.msacc_ns), "multisurvival not available in this distribution")
                explanatory = c("stage", "grade", "treatment"),
                contexpl = c("age", "performance_status"),
                dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
-               ac = TRUE, adjexplanatory = "stage", ac_summary = TRUE),
+               ac = TRUE, adjexplanatory = "stage", ac_summary = TRUE, combinedText = TRUE),
           list(...))))
 }
 
@@ -140,7 +140,7 @@ test_that("an ordinal covariate in contexpl is one linear-trend row in BOTH tabl
 
     # And the user is told which specification was fitted, rather than it being
     # decided silently by a third-party default.
-    expect_match(.msacc_text(res$infoMessages$content),
+    expect_match(.native_notice_text(res),
                  "performance_status \\(3 distinct values\\)")
 })
 

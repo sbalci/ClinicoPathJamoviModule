@@ -27,9 +27,9 @@ test_that("a yy-mm-dd month-start column is not read day-first", {
     r <- ti_run(d, dx_date = "s", fu_date = "e", output_unit = "months", time_basis = "standardized")
     sm <- strip_html(r$summary$content)
     expect_match(sm, "Date format used: ymd", fixed = TRUE)
-    expect_match(sm, sprintf("Mean time: %s", round(mean(truth), 2)), fixed = TRUE)
+    expect_equal(.ti_cell(r, "mean"), mean(truth))
     # the tie survives demotion, so the user is still asked to verify
-    msg <- strip_html(r$messages$content)
+    msg <- strip_html(.native_notice_text(r))
     expect_match(msg, "Auto-detection is ambiguous", fixed = TRUE)
     expect_false(grepl("narrowest range of years", msg, fixed = TRUE))
 })
@@ -58,18 +58,18 @@ test_that("text after the date is flagged, not silently dropped", {
     # Was: "2020-03-01abc" parsed as 2020-03-01 with no word to the user.
     d <- data.frame(s = c("2020-01-15", "2020-03-01abc", rep("2020-04-01", 3)),
                     e = rep("2021-01-01", 5), stringsAsFactors = FALSE)
-    msg <- strip_html(ti_run(d, dx_date = "s", fu_date = "e", output_unit = "days")$messages$content)
+    msg <- strip_html(.native_notice_text(ti_run(d, dx_date = "s", fu_date = "e", output_unit = "days")))
     expect_match(msg, "1 date value(s) have text after the date, for example \"2020-03-01abc\"",
                  fixed = TRUE)
 
     # a month NAME ending a ydm value, and AM/PM / zone markers, are not trailing text
     ydm <- data.frame(s = c("2020-15-March", "2020-01-April"), e = c("2021-15-March", "2021-01-May"))
-    expect_false(grepl("text after the date", strip_html(ti_run(
-        ydm, dx_date = "s", fu_date = "e", time_format = "ydm")$messages$content), fixed = TRUE))
+    expect_false(grepl("text after the date", strip_html(.native_notice_text(ti_run(
+        ydm, dx_date = "s", fu_date = "e", time_format = "ydm"))), fixed = TRUE))
     hms <- data.frame(s = c("2020-03-01 10:30:00 PM", "2020-03-02 12:30:00 PM"),
                       e = c("2020-03-05 10:00:00Z", "2020-03-06 10:00:00 UTC"))
-    expect_false(grepl("text after the date", strip_html(ti_run(
-        hms, dx_date = "s", fu_date = "e", time_format = "ymdhms")$messages$content), fixed = TRUE))
+    expect_false(grepl("text after the date", strip_html(.native_notice_text(ti_run(
+        hms, dx_date = "s", fu_date = "e", time_format = "ymdhms"))), fixed = TRUE))
 })
 
 test_that("the copy-ready sentence says the interval is observed and defines the unit", {

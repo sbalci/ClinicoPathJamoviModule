@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Outcome Variable
+        label: Outcome
         children:
           - type: VariablesListBox
             name: outcome

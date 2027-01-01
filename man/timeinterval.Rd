@@ -123,13 +123,13 @@ use it, and what person-time means.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$messages} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$aboutPanel} \tab \tab \tab \tab \tab a html \cr
 \code{results$personTimeInfo} \tab \tab \tab \tab \tab a html \cr
 \code{results$qualityCounts} \tab \tab \tab \tab \tab a table \cr
 \code{results$qualityAssessment} \tab \tab \tab \tab \tab a html \cr
 \code{results$caveatsPanel} \tab \tab \tab \tab \tab a html \cr
+\code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$nlSummary} \tab \tab \tab \tab \tab a html \cr
 \code{results$glossaryPanel} \tab \tab \tab \tab \tab a html \cr

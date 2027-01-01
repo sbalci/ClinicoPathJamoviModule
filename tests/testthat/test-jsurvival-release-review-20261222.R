@@ -137,7 +137,7 @@ test_that("an Excel serial time in a daylight-saving gap is left empty with the 
   char <- rr22_values(res$corrected_datetime_char)
   expect_true(is.na(char[1]))                         # 2024-03-10 02:30 does not exist in New York
   expect_equal(unname(char[2:3]), c("2024-03-10 00:00:00", "2024-03-11 00:00:00"))
-  txt <- rr22_html(res)
+  txt <- paste(rr22_html(res), .native_notice_text(res))
   expect_true(grepl("does not exist in the", txt, fixed = TRUE))
   expect_false(grepl("always use UTC regardless", txt, fixed = TRUE))
 })
@@ -233,7 +233,7 @@ test_that("timeinterval treats Unix epoch input as settled dates, not an ambiguo
   d <- data.frame(dx = start, fu = start + 86400 * (100 + (0:39) * 5))
   res <- rr22_fn("timeinterval")(data = d, dx_date = "dx", fu_date = "fu",
                                  output_unit = "days", show_summary = TRUE)
-  txt <- rr22_html(res)
+  txt <- paste(rr22_html(res), .native_notice_text(res))
   expect_match(txt, "read as Unix epoch seconds", fixed = TRUE)
   expect_false(grepl("Clinical Summary withheld", txt, fixed = TRUE))
   expect_false(grepl("order of their day, month and year is unproven", txt, fixed = TRUE))
@@ -269,13 +269,12 @@ test_that("multisurvival fits the HR table from the hierarchical model when only
     explanatory = c("sexf", "ecog"), contexpl = "age",
     interactions = list(c("sexf", "ecog", "age")))
   tab <- res$fittedTable$asDF
-  terms <- as.character(tab$column1)
+  terms <- as.character(tab$variable)
   for (tm in c("ecogECOG1+:age", "sexfFemale:age", "sexfFemale:ecogECOG1+"))
     expect_true(tm %in% terms, info = tm)
   # The main-effect HR is the one from the hierarchical Cox fit (sexf * ecog * age).
   fit <- survival::coxph(survival::Surv(time, status2 == "Dead") ~ sexf * ecog * age, data = d)
-  hr <- sprintf("%.2f", exp(coef(fit)[["ecogECOG1+"]]))
-  expect_match(as.character(tab$column5[which(tab$column2 == "ECOG1+")]), paste0("^", hr, " "))
+  expect_equal(tab$multi_hr[which(tab$level == "ECOG1+")], exp(coef(fit)[["ecogECOG1+"]]))
 })
 
 test_that("multisurvival nomogram keeps rms scale axes when another column cleans to their names", {

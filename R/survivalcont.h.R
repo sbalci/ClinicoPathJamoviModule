@@ -52,7 +52,8 @@ survivalcontOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             loglog = FALSE,
             showExplanations = FALSE,
             showSummaries = FALSE,
-            seed = 12345, ...) {
+            seed = 12345,
+            combinedText = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -329,6 +330,10 @@ survivalcontOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 "seed",
                 seed,
                 default=12345)
+            private$..combinedText <- jmvcore::OptionBool$new(
+                "combinedText",
+                combinedText,
+                default=FALSE)
 
             self$.addOption(private$..elapsedtime)
             self$.addOption(private$..tint)
@@ -381,6 +386,7 @@ survivalcontOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$.addOption(private$..showExplanations)
             self$.addOption(private$..showSummaries)
             self$.addOption(private$..seed)
+            self$.addOption(private$..combinedText)
         }),
     active = list(
         elapsedtime = function() private$..elapsedtime$value,
@@ -433,7 +439,8 @@ survivalcontOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         loglog = function() private$..loglog$value,
         showExplanations = function() private$..showExplanations$value,
         showSummaries = function() private$..showSummaries$value,
-        seed = function() private$..seed$value),
+        seed = function() private$..seed$value,
+        combinedText = function() private$..combinedText$value),
     private = list(
         ..elapsedtime = NA,
         ..tint = NA,
@@ -485,7 +492,8 @@ survivalcontOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         ..loglog = NA,
         ..showExplanations = NA,
         ..showSummaries = NA,
-        ..seed = NA)
+        ..seed = NA,
+        ..combinedText = NA)
 )
 
 survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -495,11 +503,6 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         eventRecodeTable = function() private$.items[["eventRecodeTable"]],
         eventRecodeInfo = function() private$.items[["eventRecodeInfo"]],
         todo = function() private$.items[["todo"]],
-        clinicalWarnings = function() private$.items[["clinicalWarnings"]],
-        errors = function() private$.items[["errors"]],
-        strongWarnings = function() private$.items[["strongWarnings"]],
-        warnings = function() private$.items[["warnings"]],
-        infoMessages = function() private$.items[["infoMessages"]],
         coxSummary = function() private$.items[["coxSummary"]],
         coxTable = function() private$.items[["coxTable"]],
         stratifiedCoxTable = function() private$.items[["stratifiedCoxTable"]],
@@ -629,31 +632,6 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 title="To Do"))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="clinicalWarnings",
-                title="Clinical Assumptions and Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="errors",
-                title="Critical Errors",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="strongWarnings",
-                title="Strong Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="infoMessages",
-                title="Information",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
                 name="coxSummary",
                 title="`Cox Regression Summary and Table - ${contexpl}`",
                 visible="(showSummaries)",
@@ -687,7 +665,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Table$new(
                 options=options,
                 name="coxTable",
-                title="`Cox Table- ${contexpl}`",
+                title="`Cox Table - ${contexpl}`",
                 rows=0,
                 columns=list(
                     list(
@@ -703,13 +681,34 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `title`="all", 
                         `type`="text"),
                     list(
+                        `name`="hr", 
+                        `title`="HR", 
+                        `type`="number"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
                         `name`="HR_univariable", 
                         `title`="HR (Unadjusted)", 
-                        `type`="text"),
+                        `type`="text", 
+                        `visible`="(combinedText)"),
                     list(
                         `name`="HR_multivariable", 
                         `title`="HR (One-Predictor Model)", 
-                        `type`="text")),
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 clearWith=list(
                     "sc",
                     "endplot",
@@ -1458,7 +1457,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
-                title="`Cumulative Events  - ${contexpl} Grouped with New Cut-Off`",
+                title="`Cumulative Events - ${contexpl} Grouped with New Cut-Off`",
                 width=600,
                 height=450,
                 renderFun=".plot2",
@@ -1497,7 +1496,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot3",
-                title="`Cumulative Hazard  - ${contexpl} Grouped with New Cut-Off`",
+                title="`Cumulative Hazard - ${contexpl} Grouped with New Cut-Off`",
                 width=600,
                 height=450,
                 renderFun=".plot3",
@@ -1536,7 +1535,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot6",
-                title="`KMunicate-Style Plot  - ${contexpl} Grouped with New Cut-Off`",
+                title="`KMunicate-Style Plot - ${contexpl} Grouped with New Cut-Off`",
                 width=600,
                 height=450,
                 renderFun=".plot6",
@@ -2258,16 +2257,14 @@ survivalcontBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   not needed.
 #' @param seed Random seed used to select candidate combinations when the
 #'   minimum-P-value search space is too large for exhaustive evaluation.
+#' @param combinedText Add text columns to the Cox table that give the hazard
+#'   ratio, its 95 percent confidence interval and the p-value together, ready
+#'   to paste into a manuscript. The number columns are always shown.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$clinicalWarnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$errors} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$coxSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$coxTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$stratifiedCoxTable} \tab \tab \tab \tab \tab a table \cr
@@ -2364,7 +2361,8 @@ survivalcont <- function(
     loglog = FALSE,
     showExplanations = FALSE,
     showSummaries = FALSE,
-    seed = 12345) {
+    seed = 12345,
+    combinedText = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("survivalcont requires jmvcore to be installed (restart may be required)")
@@ -2434,7 +2432,8 @@ survivalcont <- function(
         loglog = loglog,
         showExplanations = showExplanations,
         showSummaries = showSummaries,
-        seed = seed)
+        seed = seed,
+        combinedText = combinedText)
 
     analysis <- survivalcontClass$new(
         options = options,

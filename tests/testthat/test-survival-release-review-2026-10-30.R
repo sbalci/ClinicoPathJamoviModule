@@ -69,7 +69,9 @@ test_that("an ordered explanatory gives one labelled HR per level", {
     u <- d
     u$grp <- factor(u$grp, ordered = FALSE)
     expect_equal(ct$Levels, c("A", "B", "C"))
-    expect_equal(ct$HR_univariable, .rr_ss(u)$coxTable$asDF$HR_univariable)
+    expect_true(all(is.finite(ct$hr[-1])))
+    cols <- c("hr", "lower", "upper", "p")
+    expect_equal(ct[cols], .rr_ss(u)$coxTable$asDF[cols])
 })
 
 test_that("a level emptied by exclusions is dropped and the new reference is named", {
@@ -79,13 +81,13 @@ test_that("a level emptied by exclusions is dropped and the new reference is nam
     ct <- r$coxTable$asDF
     # A keeps its row, without an estimate
     expect_true(is.na(ct$all[ct$Levels == "A"]) || ct$all[ct$Levels == "A"] == "")
-    expect_false(any(grepl("NA (NA", ct$HR_univariable, fixed = TRUE)))
+    expect_true(is.na(ct$hr[ct$Levels == "A"]))
     expect_match(.rr_notes(r$coxTable), "relative to B")
     expect_false(grepl("reference group (A)", paste(r$coxSummary$content, collapse = " "), fixed = TRUE))
 
     q <- d[!is.na(d$time), ]
     truth <- summary(coxph(Surv(time, ev == "Dead") ~ droplevels(grp), q))$conf.int[1, 1]
-    expect_equal(as.numeric(sub(" .*", "", ct$HR_univariable[ct$Levels == "C"])), truth, tolerance = .01)
+    expect_equal(ct$hr[ct$Levels == "C"], truth)
 })
 
 test_that("the landmark keeps T > L only and every time-based table says so", {
@@ -137,7 +139,7 @@ test_that("placeholder dates are refused and unreadable dates reported", {
     d$fu[1:10] <- "not a date"
     r <- .rr_run(d, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "ev", outcomeLevel = "Dead",
                  explanatory = "grp", timetypedata = "ymd")
-    expect_match(.rr_txt(r$warnings), "10 of 600 dates could not be read", fixed = TRUE)
+    expect_match(.native_notice_text(r), "10 of 600 dates could not be read", fixed = TRUE)
 })
 
 test_that("survival table: interval events named, running total in the sentence, zero kept", {
@@ -227,7 +229,7 @@ test_that("competing risks: no median survival text, and the estimands are named
     r <- .rr_cr(.rr_cr_data(), showSummaries = TRUE)
     expect_false(grepl("Median survival", .rr_txt(r$copyReadySentencesExplanation)))
     expect_false(grepl("median survival", paste(r$medianSummary$content, collapse = " ")))
-    msg <- .rr_txt(r$infoMessages)
+    msg <- .native_notice_text(r)
     expect_match(msg, "cause-specific hazard, the event rate", fixed = TRUE)
     expect_match(msg, "subdistribution hazard", fixed = TRUE)
     expect_match(msg, "censors competing events", fixed = TRUE)
@@ -326,7 +328,7 @@ test_that("REMARK has the 20 published items and reports only what ran", {
     expect_match(h, "Discuss implications for future research and clinical value.", fixed = TRUE)
     expect_match(h, "Give rationale for sample size", fixed = TRUE)
 
-    ticks <- function(res) sum(res$remarkItems$asDF[[4]] == "Reported in this output")
+    ticks <- function(res) sum(res$remarkItems$asDF$status == "Reported in this output")
 
     # apparent calibration is not validation
     r <- .rr_ss(d, remark_checklist = TRUE, calibration_curves = TRUE, calibration_timepoint = 30)

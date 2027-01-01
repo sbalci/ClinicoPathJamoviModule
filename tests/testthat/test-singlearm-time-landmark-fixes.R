@@ -45,9 +45,9 @@ test_that("events at time zero are retained instead of rejecting the analysis", 
     expect_equal(res$medianTable$getCell(rowNo = 1, "records")$value, 4)
     expect_equal(res$survTable$getCell(rowNo = 1, "time")$value, 0)
     expect_equal(res$survTable$getCell(rowNo = 1, "surv")$value, 0.75)
-    expect_false(grepl("strictly positive", strip_html(res$errors$content),
+    expect_false(grepl("strictly positive", strip_html(.native_notice_of(res, "ERROR")),
                        fixed = TRUE))
-    expect_match(strip_html(res$warnings$content), "follow-up time zero")
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))), "follow-up time zero")
 })
 
 test_that("Kaplan-Meier boundary intervals are not displayed as exact certainty", {
@@ -133,7 +133,7 @@ test_that("requested time points beyond the longest follow-up are omitted, not e
     # The requested rows stay; those beyond the follow-up are blank.
     expect_equal(vapply(1:3, function(i) nzchar(res$survTable$getCell(rowNo = i, "surv")$value), NA), c(TRUE, FALSE, FALSE))
     expect_equal(res$survTable$getCell(rowNo = 1, "time")$value, 2)
-    expect_match(strip_html(res$warnings$content),
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))),
                  "beyond the longest follow-up")
 })
 
@@ -152,7 +152,7 @@ test_that("cutpoints are used as entered under a non-month unit, with a note", {
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", timetypeoutput = "years")
 
-    info <- strip_html(res$info$content)
+    info <- strip_html(.native_notice_of(res, "INFO"))
     expect_match(info, "exactly as entered")
     expect_match(info, "1, 3, 5")               # says what to type instead
     expect_false(grepl("Enter your own values", info))
@@ -160,7 +160,7 @@ test_that("cutpoints are used as entered under a non-month unit, with a note", {
     # 12/36/60 years all lie past the 5-year follow-up, whose longest
     # observation is censored, so nothing can be estimated there.
     expect_length(shown_values(res$survTable, "time"), 0)
-    expect_match(strip_html(res$warnings$content), "beyond the longest follow-up")
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))), "beyond the longest follow-up")
 })
 
 
@@ -275,15 +275,9 @@ test_that("data completeness is measured before incomplete rows are removed", {
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", advancedDiagnostics = TRUE)
 
-    vals <- vapply(1:res$dataQualityTable$rowCount,
-                   function(i) res$dataQualityTable$getCell(rowNo = i, "value")$value,
-                   character(1))
-    metrics <- vapply(1:res$dataQualityTable$rowCount,
-                      function(i) res$dataQualityTable$getCell(rowNo = i, "metric")$value,
-                      character(1))
-    completeness <- vals[grepl("Completeness", metrics)]
-    expect_length(completeness, 2)
-    expect_true(all(completeness == "75%"))
+    completeness <- vapply(c("time_complete", "outcome_complete"), function(key)
+        res$dataQualityTable$getCell(rowKey = key, col = "percentage")$value, numeric(1))
+    expect_equal(unname(completeness), c(0.75, 0.75))
 })
 
 
@@ -299,13 +293,7 @@ test_that("median follow-up uses reverse Kaplan-Meier, not the median observed t
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", advancedDiagnostics = TRUE)
 
-    metrics <- vapply(1:res$dataQualityTable$rowCount,
-                      function(i) res$dataQualityTable$getCell(rowNo = i, "metric")$value,
-                      character(1))
-    vals <- vapply(1:res$dataQualityTable$rowCount,
-                   function(i) res$dataQualityTable$getCell(rowNo = i, "value")$value,
-                   character(1))
-    reported <- as.numeric(sub(" .*$", "", vals[grepl("Median Follow-up|Median Observed", metrics)]))
+    reported <- round(res$dataQualityTable$getCell(rowKey = "median_followup", col = "time")$value, 1)
 
     expected <- summary(survival::survfit(
         survival::Surv(d$time, as.integer(d$status == "Alive")) ~ 1))$table[["median"]]

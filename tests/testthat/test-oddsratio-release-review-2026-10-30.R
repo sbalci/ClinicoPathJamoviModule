@@ -9,19 +9,21 @@ rr_or <- function(d, expl, pos = "Y", neg = "N", dp = NULL, pl = NULL, nl = NULL
   suppressWarnings(do.call(ClinicoPath::oddsratio, c(
     list(data = d, explanatory = expl, outcome = "y", outcomeLevel = pos,
          outcomeNegativeLevel = neg, diagnosticPredictor = dp, predictorLevel = pl,
-         predictorNegativeLevel = nl), list(...))))
+         predictorNegativeLevel = nl, combinedText = TRUE), list(...))))
 }
 
-# Native finalfit result grid; first row retains the display headers.
+# The finalfit grid (labels, counts and the text columns); first row retains the display headers.
 rr_table <- function(res) {
   tb <- res$fittedTable
-  headers <- vapply(tb$columns, function(x) x$title, character(1))
-  cells <- as.matrix(tb$asDF)
+  grid <- c("variable", "level", "outcome_negative", "outcome_positive", "OR_univariable", "OR_multivariable")
+  headers <- vapply(tb$columns[grid], function(x) x$title, character(1))
+  cells <- as.matrix(tb$asDF[grid])
   cells[is.na(cells)] <- ""
   unname(rbind(headers, cells))
 }
 rr_txt <- function(x) gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(x, collapse = " ")))
-rr_notices <- function(res, item = "strongWarnings") rr_txt(res[[item]]$content)
+rr_notices <- function(res, type = "STRONG_WARNING")
+  rr_txt(vapply(.native_notices(res)[.native_notice_types(res) %in% type], function(n) n$content, ""))
 
 # a,b = Y,N in arm P; c,d = Y,N in arm A
 rr_2x2 <- function(a, b, c, d) data.frame(
@@ -71,7 +73,7 @@ test_that("F1: complete separation is caught at any unit and in both directions"
   for (unit in c(1, 100, 1000, 1e6)) for (rising in c(TRUE, FALSE)) {
     res <- rr_or(rr_cut(unit, rising), "m")
     expect_identical(rr_table(res)[2, 5], NE)
-    expect_true(nzchar(res$strongWarnings$content))
+    expect_true(nzchar(rr_notices(res)))
   }
 })
 
@@ -141,7 +143,7 @@ test_that("F1: no nomogram from a separated model, and Hosmer-Lemeshow says why"
   d$age <- 40 + (seq_len(nrow(d)) %% 37)
   res <- rr_or(d, c("x", "age"), dp = "x", pl = "P", nl = "A", showNomogram = TRUE)
   expect_null(res$plot_nomogram$state)
-  expect_match(rr_txt(res$nomogram$content), "Prediction nomogram not generated", fixed = TRUE)
+  expect_match(rr_notices(res, "WARNING"), "Prediction nomogram not generated", fixed = TRUE)
   expect_match(rr_txt(res$text2$content), "not applicable (separation)", fixed = TRUE)
 })
 
@@ -174,10 +176,10 @@ test_that("F3: a per-unit OR too large to print says so, and gives the OR per SD
   d <- rr_finite()
   res <- rr_or(d, "frac")
   expect_identical(rr_table(res)[2, 5], "too extreme to print")
-  expect_match(rr_notices(res, "warnings"), "This is not separation", fixed = TRUE)
+  expect_match(rr_notices(res, "WARNING"), "This is not separation", fixed = TRUE)
   g <- glm(y ~ frac, binomial, d)
   per_sd <- exp(coef(g)[["frac"]] * sd(d$frac))
-  expect_match(rr_notices(res, "infoMessages"), sprintf("units) is %.3g", per_sd), fixed = TRUE)
+  expect_match(rr_notices(res, "INFO"), sprintf("units) is %.3g", per_sd), fixed = TRUE)
   expect_identical(res$plot$state$excludedFitIds, "frac")
   expect_identical(res$plot$state$extremeLabels, "frac")
   expect_length(res$plot$state$excludedLabels, 0L)
@@ -286,13 +288,13 @@ test_that("F5: a per-unit OR that rounds to 1.00 (1.00-1.00) gets the OR per SD"
   res <- rr_or(d, "platelets")
   expect_match(rr_table(res)[2, 5], "^1\\.00 \\(1\\.00-1\\.00")
   g <- glm(y ~ platelets, binomial, d)
-  expect_match(rr_notices(res, "infoMessages"),
+  expect_match(rr_notices(res, "INFO"),
                sprintf("units) is %.3g", exp(coef(g)[[2]] * sd(pl))), fixed = TRUE)
 })
 
 test_that("F5: an ordinary numeric predictor gets no such note", {
   res <- rr_or(rr_finite(), "frac1000")
-  expect_false(grepl("per one unit is unreadable", rr_notices(res, "infoMessages"), fixed = TRUE))
+  expect_false(grepl("per one unit is unreadable", rr_notices(res, "INFO"), fixed = TRUE))
 })
 
 test_that("F6: the univariable column's sample is stated, and Firth reports Missing", {
@@ -327,8 +329,12 @@ test_that("F9: an infinite likelihood ratio names the cell that is actually empt
     y = factor(c(rep("Y", tp + fn), rep("N", fp + tn)), levels = c("N", "Y")),
     t = factor(c(rep("P", tp), rep("A", fn), rep("P", fp), rep("A", tn)), levels = c("A", "P")),
     k = seq_len(tp + fn + fp + tn) + .5)
-  neg <- rr_txt(rr_or(mk(5, 5, 10, 0), "k", dp = "t", pl = "P", nl = "A", showNomogram = TRUE)$diagnosticMetrics$content)
-  expect_match(neg, "Negative LR: infinite (no true negatives)", fixed = TRUE)
-  pos <- rr_txt(rr_or(mk(5, 5, 0, 10), "k", dp = "t", pl = "P", nl = "A", showNomogram = TRUE)$diagnosticMetrics$content)
-  expect_match(pos, "Positive LR: infinite (no false positives)", fixed = TRUE)
+  cell <- function(d, key) rr_or(d, "k", dp = "t", pl = "P", nl = "A", showNomogram = TRUE)$diagnosticTable$
+    getCell(rowKey = key, col = "est")
+  neg <- cell(mk(5, 5, 10, 0), "negative_lr")
+  expect_identical(neg$value, "")
+  expect_match(neg$footnotes, "infinite (no true negatives)", fixed = TRUE)
+  pos <- cell(mk(5, 5, 0, 10), "positive_lr")
+  expect_identical(pos$value, "")
+  expect_match(pos$footnotes, "infinite (no false positives)", fixed = TRUE)
 })

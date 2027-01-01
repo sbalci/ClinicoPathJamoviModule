@@ -21,10 +21,11 @@ lms_html <- function(res) {
   out <- character()
   walk <- function(x) {
     if (inherits(x, "Html") && is.character(x$content)) out <<- c(out, x$content)
+    if (inherits(x, "Notice") && x$visible) out <<- c(out, x$content)
     if (inherits(x, "Group")) for (it in x$items) walk(it)
   }
   for (it in res$items) walk(it)
-  gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(out, collapse = " ")))
+  gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(c(out, .native_notice_text(res)), collapse = " ")))
 }
 
 # Run an analysis with a pseudo-translation: each msgid in `map` is replaced by

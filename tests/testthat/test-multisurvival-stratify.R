@@ -50,12 +50,12 @@ quiet <- function(expr) { sink(tempfile()); on.exit(sink()); suppressWarnings(fo
     quiet(do.call(get("multisurvival", envir = .ms_ns, inherits = FALSE),
                   c(list(data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
                          explanatory = expl, contexpl = "age",
-                         dod = NULL, dooc = NULL, awd = NULL, awod = NULL), list(...))))
+                         dod = NULL, dooc = NULL, awd = NULL, awod = NULL, combinedText = TRUE), list(...))))
 }
 
-# Split the kable HTML the analysis emits into per-row character vectors.
+# The text cells of the main table, one character vector per row.
 .ms_cells <- function(table) {
-    d <- table$asDF
+    d <- table$asDF[c("variable", "level", "all", "HR_univariable", "HR_multivariable")]
     lapply(seq_len(nrow(d)), function(i) unname(as.character(d[i, ])))
 }
 

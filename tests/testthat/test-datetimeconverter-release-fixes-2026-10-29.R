@@ -14,7 +14,7 @@ dtc_notices <- function(data, var, ...) {
     an <- datetimeconverterClass$new(
         options = datetimeconverterOptions$new(datetime_var = var, ...), data = data)
     quietly(an$run())
-    strip_html(an$results$notices$content)
+    strip_html(.native_notice_text(an$results))
 }
 
 test_that("text after the date is flagged, not silently dropped", {

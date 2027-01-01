@@ -66,7 +66,7 @@ test_that("survival copy-ready median sentences retain estimable confidence limi
 
 test_that("survival copy-ready text contains its estimated Cox hazard ratio", {
   r <- .sv_validation_run(.sv_validation_data(), showSummaries = TRUE)
-  expect_true(any(r$coxTable$asDF$HR_univariable != "-"))
+  expect_true(any(is.finite(r$coxTable$asDF$hr)))
   expect_match(r$copyReadySentencesExplanation$content, "Cox regression estimated", fixed = TRUE)
   expect_match(r$copyReadySentencesExplanation$content,"grp: A vs B",fixed=TRUE)
   expect_match(r$copyReadySentencesExplanation$content,"N = 120 observations",fixed=TRUE)

@@ -77,7 +77,7 @@ test_that("a CIF crossing 50% only at the last observed time is not a median", {
   expect_equal(sum(d$time_months >= cif$time[j]), 1L) # one subject at risk
 
   expect_true(is.na(r$medianTable$asDF$median))
-  msg <- strip_html(r$warnings$content)
+  msg <- strip_html(.native_notice_of(r, c("STRONG_WARNING", "WARNING")))
   expect_match(msg, "only at the very last observed time")
   expect_match(msg, "1 subject\\(s\\) still at risk")
   # and the narrative must not assert a median
@@ -100,7 +100,7 @@ test_that("competing-risks all-censored cohort populates survTable without survf
   expect_equal(r$survTable$rowCount, 2L)
   expect_equal(r$survTable$asDF$surv, c(0, 0))
   expect_equal(r$survTable$asDF$n.risk, c(7L, 5L))
-  expect_false(grepl("Unable to perform competing risk analysis", strip_html(r$errors$content), fixed = TRUE))
+  expect_false(grepl("Unable to perform competing risk analysis", strip_html(.native_notice_of(r, "ERROR")), fixed = TRUE))
   expect_match(strip_html(r$survTableSummary$content), "of the 8 subjects were still at risk")
 })
 
@@ -117,7 +117,7 @@ test_that("cifTable is cleared across reruns and invalid transitions, and riskta
   an$run()
   n1 <- an$results$cifTable$rowCount
   expect_gt(n1, 0L)
-  expect_false(grepl("does not display the numbers-at-risk panel", strip_html(an$results$info$content), fixed = TRUE))
+  expect_false(grepl("does not display the numbers-at-risk panel", strip_html(.native_notice_of(an$results, "INFO")), fixed = TRUE))
 
   # Re-run idempotency
   an$run()
@@ -144,7 +144,7 @@ test_that("a CIF median attained inside follow-up is still reported", {
 
   expect_equal(r$medianTable$asDF$median, cif$time[j])
   expect_false(grepl("only at the very last observed time",
-                     strip_html(r$warnings$content)))
+                     strip_html(.native_notice_of(r, c("STRONG_WARNING", "WARNING")))))
 })
 
 test_that("the Kaplan-Meier median path is untouched by the guard", {
@@ -161,17 +161,17 @@ test_that("the Kaplan-Meier median path is untouched by the guard", {
 
 test_that("user-facing messages go through .() and still render in English", {
   src <- readLines(testthat::test_path("..", "..", "R", "singlearm.b.R"), warn = FALSE)
-  calls <- grep("private\\$\\.(addInfo|addWarning|addError)\\(", src)
+  calls <- grep("private\\$\\.addNotice\\(", src)
   unwrapped <- Filter(function(i) {
     chunk <- paste(src[i:min(i + 5, length(src))], collapse = "\n")
     !grepl("\\.\\(\\s*['\"]", substr(chunk, 1, 220))
   }, calls)
-  # exactly four pass-throughs remain, and each is translated at its source
+  # exactly five pass-throughs remain, and each is translated at its source
   # rather than at the call: user_msg (a .() switch in .safeExecute), the
-  # role_errors vector (.() at assignment), .recodeCaveats(), and res$error from the shared
+  # role_errors vector (.() at assignment), .recodeCaveats(), .multiEventPending(), and res$error from the shared
   # .defineEventIndicator() in utils-eventindicator.R -- the only genuinely
   # untranslated one, tracked for a module-wide pass.
-  expect_equal(length(unwrapped), 4L)
+  expect_equal(length(unwrapped), 5L)
 
   # no paste0-glued fragments left inside a notice call
   glued <- Filter(function(i) grepl("paste0\\($", trimws(src[i])), calls)
@@ -186,7 +186,7 @@ test_that("user-facing messages go through .() and still render in English", {
   grDevices::png(f, width = 600, height = 400)
   invisible(try(r$plot$.render(width = 600, height = 400, ppi = 72), silent = TRUE))
   grDevices::dev.off()
-  expect_match(strip_html(r$errors$content), "Plot end time must be a finite positive number")
+  expect_match(strip_html(.native_notice_of(r, "ERROR")), "Plot end time must be a finite positive number")
 })
 
 test_that(".() works wherever the analysis actually calls it", {
@@ -196,8 +196,8 @@ test_that(".() works wherever the analysis actually calls it", {
   expect_silent(do.call(ClinicoPath::singlearm, sa_rr_args(person_time = TRUE)))
   expect_silent(do.call(ClinicoPath::singlearm, sa_rr_args(baseline_hazard = TRUE)))
   r <- do.call(ClinicoPath::singlearm, sa_rr_args(cutp = "abc, -5, 12"))
-  expect_match(strip_html(r$warnings$content), "non-numeric value")
-  expect_match(strip_html(r$warnings$content), "finite and zero or positive")
+  expect_match(strip_html(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))), "non-numeric value")
+  expect_match(strip_html(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))), "finite and zero or positive")
 })
 
 # --- dead code --------------------------------------------------------------

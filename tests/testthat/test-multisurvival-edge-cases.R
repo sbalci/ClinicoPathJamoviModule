@@ -23,7 +23,7 @@ test_that("multisurvival handles missing values in time variable", {
   )
 
   expect_s3_class(result, "multisurvivalResults")
-  expect_match(as.character(result$infoMessages$content), "excluded from the model")
+  expect_match(.native_notice_text(result), "excluded from the model")
 })
 
 test_that("multisurvival handles missing values in outcome variable", {
@@ -42,8 +42,8 @@ test_that("multisurvival handles missing values in outcome variable", {
   # second time as missing time/covariates in the completion notice.
   recode <- result$eventRecodeTable$asDF
   expect_equal(recode$n[recode$category == "Excluded (missing outcome)"], 5L)
-  expect_match(as.character(result$infoMessages$content), "195 observations")
-  expect_false(grepl("A further 5 row", as.character(result$infoMessages$content), fixed = TRUE))
+  expect_match(.native_notice_text(result), "195 observations")
+  expect_false(grepl("A further 5 row", .native_notice_text(result), fixed = TRUE))
 })
 
 test_that("multisurvival handles missing values in explanatory variables", {
@@ -74,8 +74,7 @@ test_that("multisurvival handles all censored data", {
     explanatory = "treatment"
   )
 
-  expect_true(result$errors$visible)
-  expect_match(as.character(result$errors$content), "No events observed")
+  expect_true(.native_notice_has(result, "ERROR", "No events observed"))
 })
 
 test_that("multisurvival handles all events (no censoring)", {
@@ -120,8 +119,7 @@ test_that("multisurvival handles zero survival time", {
   )
 
   expect_s3_class(result, "multisurvivalResults")
-  expect_true(result$warnings$visible)
-  expect_match(as.character(result$warnings$content), "Zero survival times")
+  expect_true(.native_notice_has(result, "WARNING", "Zero survival times"))
 })
 
 test_that("multisurvival handles negative survival time", {
@@ -187,11 +185,7 @@ test_that("multisurvival handles perfect separation", {
 
   expect_s3_class(result, "multisurvivalResults")
   expect_false(result$todo$visible)
-  expect_true(result$warnings$visible)
-  expect_match(
-    as.character(result$warnings$content),
-    "Moderate event count|events per variable"
-  )
+  expect_true(.native_notice_has(result, "WARNING", "Moderate event count|events per variable", fixed = FALSE))
 })
 
 test_that("multisurvival handles single event in group", {
@@ -221,7 +215,7 @@ test_that("multisurvival handles single event in group", {
 
   # Should complete, and tell the reader the estimate is not usable
   expect_s3_class(result, "multisurvivalResults")
-  expect_match(as.character(result$strongWarnings$content), "Cox model convergence problem")
+  expect_match(.native_notice_text(result), "Cox model convergence problem")
 })
 
 test_that("multisurvival handles duplicate time-event pairs", {
@@ -273,7 +267,7 @@ test_that("multisurvival handles rare event outcome", {
   )
 
   expect_s3_class(result, "multisurvivalResults")
-  expect_match(as.character(result$strongWarnings$content), "Low event count")
+  expect_match(.native_notice_text(result), "Low event count")
 })
 
 test_that("multisurvival handles extreme age values", {
@@ -342,9 +336,9 @@ test_that("multisurvival handles invalid date formats", {
   )
 
   expect_s3_class(result, "multisurvivalResults")
-  expect_true(result$todo$visible || result$infoMessages$visible)
+  expect_true(result$todo$visible || length(.native_notices(result)) > 0)
   expect_match(
-    paste(result$todo$content, result$infoMessages$content),
+    paste(result$todo$content, .native_notice_text(result)),
     "(?i)invalid|missing|excluded|date"
   )
 })

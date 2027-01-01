@@ -57,6 +57,7 @@ multisurvival(
   show_survmetrics = FALSE,
   survmetrics_timepoints = "12, 24, 36, 60",
   survmetrics_show_plots = FALSE,
+  combinedText = FALSE,
   showExplanations = FALSE,
   showSummaries = TRUE
 )
@@ -281,6 +282,10 @@ times.}
 \item{survmetrics_show_plots}{Display a plot of the IPCW Brier score across
 follow-up time.}
 
+\item{combinedText}{Also show each hazard ratio with its confidence
+interval and p-value as one text cell, ready to paste into a manuscript.
+The number columns are always shown.}
+
 \item{showExplanations}{Display detailed explanations for each analysis
 component to help interpret the statistical methods and results.}
 
@@ -295,10 +300,6 @@ A results object containing:
 \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$errors} \tab \tab \tab \tab \tab a html \cr
-\code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 \code{results$fittedTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$text2} \tab \tab \tab \tab \tab a html \cr
@@ -354,6 +355,7 @@ A results object containing:
 \code{results$nomogramExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$personTimeExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$stratifiedAnalysisExplanation} \tab \tab \tab \tab \tab a html \cr
+\code{results$medianFollowUpExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$survivalPlotsExplanation} \tab \tab \tab \tab \tab a html \cr
 }
 

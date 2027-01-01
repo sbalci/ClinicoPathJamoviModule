@@ -6,15 +6,6 @@ jrs:   '1.1'
 items:
     # timezone belongs in every clearWith below: it changes the PARSED VALUE,
     # not just the wording (a date with no time is midnight in the selected zone).
-    - name: notices
-      title: Important Information
-      type: Html
-      clearWith:
-         - datetime_var
-         - datetime_format
-         - timezone
-         - two_digit_year
-
     - name: welcome
       title: 'Getting Started'
       type: Html
@@ -32,7 +23,18 @@ items:
       title: Parsing Counts
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: metric
+          title: Metric
+          type: text
+        - name: count
+          title: Count
+          type: integer
+        - name: percentage
+          title: Percentage of all observations
+          type: number
+          format: pc
+      visible: (length(datetime_var) > 0)
       clearWith:
          - datetime_var
          - datetime_format
@@ -52,7 +54,20 @@ items:
       title: Conversion Values
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: row
+          title: Row
+          type: integer
+        - name: original
+          title: Original Value
+          type: text
+        - name: converted
+          title: Converted DateTime
+          type: text
+        - name: status
+          title: Status
+          type: text
+      visible: (length(datetime_var) > 0)
       clearWith:
          - datetime_var
          - datetime_format
@@ -78,7 +93,54 @@ items:
       title: Extracted Component Values
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: row
+          title: Row
+          type: integer
+        - name: year
+          title: Year
+          type: integer
+          visible: (extract_year || year_out)
+        - name: month
+          title: Month
+          type: integer
+          visible: (extract_month || month_out)
+        - name: monthname
+          title: Month Name
+          type: text
+          visible: (extract_monthname || monthname_out)
+        - name: day
+          title: Day
+          type: integer
+          visible: (extract_day || day_out)
+        - name: hour
+          title: Hour
+          type: integer
+          visible: (extract_hour || hour_out)
+        - name: minute
+          title: Minute
+          type: integer
+          visible: (extract_minute || minute_out)
+        - name: second
+          title: Second
+          type: number
+          visible: (extract_second || second_out)
+        - name: dayname
+          title: Day Name
+          type: text
+          visible: (extract_dayname || dayname_out)
+        - name: weeknum
+          title: 'Week #'
+          type: integer
+          visible: (extract_weeknum || weeknum_out)
+        - name: quarter
+          title: Quarter
+          type: integer
+          visible: (extract_quarter || quarter_out)
+        - name: dayofyear
+          title: Day of Year
+          type: integer
+          visible: (extract_dayofyear || dayofyear_out)
       visible: (extract_year || extract_month || extract_monthname || extract_day || extract_hour || extract_minute || extract_second || extract_dayname || extract_weeknum || extract_quarter || extract_dayofyear || year_out || month_out || monthname_out || day_out || hour_out || minute_out || second_out || dayname_out || weeknum_out || quarter_out || dayofyear_out)
 
     # qualityAssessment and nlSummary carry no clearWith on purpose: jmvcore defaults to

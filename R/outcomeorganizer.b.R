@@ -37,94 +37,21 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # TRUE until .startResults() has run: messages are held back, because a refused
         # run must not show its warnings over the previous results.
         .checking = FALSE,
-        .heldMessages = list(),
+        .noticeList = list(),
 
-        # Notice management helpers ----
-        # Notices render to dedicated Html outputs (errors / strongWarnings /
-        # warnings / infoMessages) for multi-line rich HTML formatting.
-        # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-        #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
-        .addNotice = function(type, message, name = NULL) {
-            # jmvcore::NoticeType constants: ERROR=0, STRONG_WARNING=1, WARNING=2, INFO=3
-            type_str <- switch(
-                as.character(type),
-                "0" = "error",
-                "1" = "strongWarning",
-                "2" = "warning",
-                "3" = "info",
-                "warning"
-            )
-            title <- switch(
-                type_str,
-                "error" = .("Error"),
-                "strongWarning" = .("Strong warning"),
-                "warning" = .("Warning"),
-                "info" = .("Information"),
-                .("Notice")
-            )
-            private$.addHtmlMessage(type_str, title, message)
-        },
-
-        .addHtmlMessage = function(type, title, message) {
-            if (private$.checking) {
-                private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
-                return(invisible(NULL))
-            }
-            # The switch below matched "strongWarning" while every caller in this file
-            # wrote "strong_warning", so both of them -- the date-serial no-op and the
-            # "this cut-off would delete every event" refusal, the two loudest things
-            # this analysis can say -- fell through to the default and rendered as an
-            # ordinary amber warning. switch() has no unmatched-value signal, so it was
-            # silent. Normalise here rather than at the call sites: it is one place, and
-            # it cannot drift back the next time someone writes the name from memory.
-            type <- switch(gsub("[^a-z]", "", tolower(type)),
-                "error" = "error",
-                "strongwarning" = "strongWarning",
-                "warning" = "warning",
-                "info" = "info",
-                "infomessage" = "info",
-                "warning")
-            output_name <- switch(type,
-                "error" = "errors",
-                "strongWarning" = "strongWarnings",
-                "warning" = "warnings",
-                "info" = "infoMessages",
-                "warnings"
-            )
-            border_color <- switch(type,
-                "error" = "#d9534f",
-                "strongWarning" = "#e67e22",
-                "warning" = "#f0ad4e",
-                "info" = "#5bc0de",
-                "#f0ad4e"
-            )
-            current_content <- self$results[[output_name]]$content
-            if (is.null(current_content)) current_content <- ""
-            new_message <- sprintf(
-                '<div style="margin: 10px 0; padding: 10px; border-left: 4px solid %s; background-color: rgba(138, 155, 172, 0.06); color: inherit;"><strong>%s:</strong> %s</div>',
-                border_color,
-                htmltools::htmlEscape(title),
-                htmltools::htmlEscape(message)
-            )
-            self$results[[output_name]]$setContent(paste0(current_content, new_message))
-            self$results[[output_name]]$setVisible(TRUE)
-        },
-
-        # Legacy no-ops kept so existing call sites don't break
-        .insertNotices = function() invisible(NULL),
-
-        .resetNotices = function() {
-            for (out in c("errors", "strongWarnings", "warnings", "infoMessages")) {
-                if (!is.null(self$results[[out]])) {
-                    self$results[[out]]$setContent("")
-                    self$results[[out]]$setVisible(FALSE)
-                }
-            }
+        # Messages are native notices, see utils-native-notices.R.
+        .addNotice = function(type, title, content) {
+            private$.noticeList[[length(private$.noticeList) + 1L]] <-
+                list(type = type, title = title, content = content)
+            if (!private$.checking) .renderNativeNotices(self, private$.noticeList)
+            invisible(NULL)
         },
 
         .init = function() {
-            # Multistate coding has four states and its own panel, not an event/censored recode.
-            if (!identical(self$options$analysistype, "multistate"))
+            # Multistate coding has four states, not an event/censored recode.
+            if (identical(self$options$analysistype, "multistate"))
+                private$.layoutStates()
+            else
                 .initEventRecodeTable(self$results$eventRecodeTable, self$options,
                                       if (!private$.statusFromRecurrence()) self$data)
             if (!private$.readyForRows()) return()
@@ -134,6 +61,18 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.layoutOutcomeCodes(private$.expectedCodes())
             if (self$options$diagnostics)
                 private$.layoutDiagnostics(private$.expectedDiagnostics())
+        },
+
+        # One row per state: its outcome level, and the count once the recode has run.
+        .layoutStates = function(counts = NULL) {
+            table <- self$results$eventRecodeTable
+            levels <- list("0" = self$options$awod, "1" = self$options$awd,
+                           "2" = self$options$dod, "3" = self$options$dooc)
+            for (code in names(levels))
+                .fillRow(table, code, list(
+                    category = private$.getOutcomeLabel(code, "multistate", TRUE),
+                    levels = .rocLabel(private$.lvlOrUnset(levels[[code]]), note = FALSE),
+                    n = if (is.null(counts)) "" else counts[[code]]))
         },
 
         # Does the selection name an event? Without one .run() refuses it or shows the welcome text.
@@ -654,8 +593,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # endpoint exists to count. Nothing on screen said so.
                 n_composite <- sum(composite == 1, na.rm = TRUE)
                 if (n_composite > 0) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         sprintf(.("%s status produced - pair it with time to FIRST event"),
                                 toupper(analysistype)),
                         sprintf(.("The composite status marks %d patient(s) as having had recurrence/progression or death. This analysis writes the STATUS only: it has no recurrence or progression date, so it cannot work out which event came first or when. Pairing this status with a death or last-contact time overstates %s for every patient whose recurrence preceded their death or censoring - their event is recorded at the later time. Supply time to first event yourself, as the minimum of the recurrence date and the death/last-contact date."),
@@ -736,8 +675,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sum(is.na(ttp)))
 
                 if (n_ttp > 0) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("TTP status produced - pair it with time to progression"),
                         sprintf(
                             .("The TTP status marks %d patient(s) as having progressed, while deaths without progression are coded 0 (censored). This analysis writes the STATUS only: it has no progression date variable. Pairing this status with overall survival or death time overstates time to progression for every patient who progressed before dying or last contact - their progression event is recorded at the later death/contact time. Supply time to progression (or time to last tumor assessment/death for non-progressing patients) as the time variable in downstream survival analyses."),
@@ -765,8 +704,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (analysistype == 'dfs' && multievent && is.null(recurrence_var)) {
-                private$.addHtmlMessage(
-                    "warning",
+                private$.addNotice(
+                    "WARNING",
                     .("DFS built from vital status alone"),
                     .("With no Recurrence/Progression variable, a patient who recurred and is now free of disease is coded as event-free. Select that variable if the data have it."))
             }
@@ -776,8 +715,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!multievent && analysistype %in% c('os', 'rfs', 'pfs', 'dfs') &&
                 length(private$.eventRecode$censored_labels) >= 2L) {
                 .coded0 <- which(res$status == 0)
-                private$.addHtmlMessage(
-                    "strong_warning",
+                private$.addNotice(
+                    "STRONG_WARNING",
                     .("Only one outcome level counts as death"),
                     .fmt(.("Only outcome level '{level}' counts as death here. The other levels with rows coded 0 are {levels}. A death in one of these levels is coded 0, not as an event. To count every death, turn on Multiple Event Levels and assign each level."),
                          level = private$.eventRecode$outcome_event_label %||% private$.eventRecode$event_label,
@@ -789,8 +728,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # silently discarded, so the user got no hierarchy and no hint
             # that the option had been ignored.
             if (isTRUE(self$options$useHierarchy)) {
-                private$.addHtmlMessage(
-                    "warning",
+                private$.addNotice(
+                    "WARNING",
                     .("Event hierarchy not applied"),
                     .("Event hierarchy is only available for overall, cause-specific and competing-risk coding with Multiple Event Levels enabled. It was requested but has been ignored for this analysis, and the outcome is unchanged."))
             }
@@ -896,8 +835,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # multi-event coders reject an unassigned level outright, so by
                 # the time execution reaches this line every OBSERVED level is
                 # mapped and the loss is missing data in the outcome column.
-                private$.addHtmlMessage(
-                    "strong_warning",
+                private$.addNotice(
+                    "STRONG_WARNING",
                     .("Most rows have no usable outcome"),
                     sprintf(
                         .("Only %d of %d row(s) (%.1f%%) have an outcome value; the other %.1f%% are missing in the outcome variable and are dropped from every number below, so the denominator is smaller than your dataset and any percentage is over the survivors of that filtering. The levels you assigned (%s) cover every value that IS present, so this is missing data rather than a mis-selected level. Check that the outcome column is complete before reporting these numbers."),
@@ -949,7 +888,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 if (is.null(id_var)) {
                     diagnostics$hierarchy <- .("Event hierarchy not applied: it needs a Patient ID to find a patient's repeated records, and none is selected. These results are identical to leaving it switched off.")
-                    private$.addHtmlMessage("warning", .("Event hierarchy not applied"), diagnostics$hierarchy)
+                    private$.addNotice("WARNING", .("Event hierarchy not applied"), diagnostics$hierarchy)
                 }
                 if (!is.null(id_var) && !is.null(highest_priority)) {
                     # The input ID may itself be named myoutcome, which the recode
@@ -1014,8 +953,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # guard, which is the inconsistency this closes.
                         if (identical(self$options$analysistype, "multistate")) {
                             diagnostics$hierarchy <- .("Event hierarchy NOT applied: the multistate coding has no censored code (0 means 'alive without disease', a state rather than a censoring indicator), so collapsing a patient's non-priority rows to 0 would relabel them into the baseline state rather than censor them. No record was changed.")
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Event hierarchy not applied"),
                                 .("The multistate coding has no censored code - 0 means 'alive without disease', a clinical state - so collapsing repeated records to 0 would erase real disease states rather than censor them. Nothing was changed. Reduce the data to one row per patient before this analysis, or use an analysis type whose 0 code means censored."))
                             applied$hierarchy <- FALSE
@@ -1024,8 +963,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             diagnostics$hierarchy <- sprintf(
                                 .("Event hierarchy NOT applied: the priority event code %s does not occur in the recoded outcome, which contains only %s. No record was changed. Set Priority Event Type to one of the codes actually produced by this analysis type."),
                                 highest_priority, paste(present_codes, collapse = ", "))
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Event hierarchy not applied"),
                                 sprintf(
                                     .("The priority event code %s does not occur in the recoded outcome (the codes produced here are %s), so the event hierarchy changed nothing. Set Priority Event Type to one of those codes."),
@@ -1056,7 +995,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     # An empty cohort cannot support a zero-event estimate.
                                     if (all(is.na(mydata[["myoutcome"]])))
                                         jmvcore::reject(paste0(title, ". ", detail))
-                                    private$.addHtmlMessage("strong_warning", title, detail)
+                                    private$.addNotice("STRONG_WARNING", title, detail)
                                 }
                             }
                             mydata <- mydata %>%
@@ -1130,7 +1069,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # exists; otherwise the guard above already explained why
                         # nothing happened, and this would overwrite it.
                         # BRACED deliberately: without the braces this guarded only
-                        # the diagnostics assignment, and the two .addHtmlMessage()
+                        # the diagnostics assignment, and the two .addNotice()
                         # calls below still told the user the priority code "has
                         # been written to EVERY one of their rows" on a run where
                         # the hierarchy provably changed nothing.
@@ -1154,23 +1093,23 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # warning rather than a diagnostic the user may never
                         # open.
                         if (has_time) {
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Event hierarchy applied using follow-up time"),
                                 sprintf(
                                     .("%d patient(s) have more than one row. For each, the EARLIEST record carrying the priority outcome (%s) was kept as the event and their tied or later rows were censored, so the event is not moved earlier in time. However, this analysis does not collapse the dataset to one row per patient: passing multiple rows per patient into an unclustered survival analysis (Surv(time, status)) treats repeated rows as independent subjects and double-counts censored person-time. Reduce your data to one row per patient (or use a clustered/counting-process model) before running downstream survival analyses."),
                                     n_affected, highest_priority))
                         } else {
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Event hierarchy applied to repeated patient records"),
                                 sprintf(
                                     .("%d patient(s) have more than one row. For each of them the priority outcome (%s) has been written to EVERY one of their rows. Because this analysis has no follow-up-time variable it cannot order those rows, so if they are successive time points a later event is copied back onto the earlier ones - which in a survival model would place the event earlier than it happened, and count it once per row. Reduce your data to one row per patient (keeping the earliest priority event and its date) before using this option."),
                                     n_affected, highest_priority))
                         }
                         if (any(.no_id))
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Rows without a patient ID"),
                                 .fmt(.("{n} row(s) have no patient ID, so they were left out of the event hierarchy and kept as coded."),
                                      n = sum(.no_id)))
@@ -1191,8 +1130,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (self$options$intervalCensoring &&
                 (is.null(self$options$intervalStart) || is.null(self$options$intervalEnd))) {
                 diagnostics$interval_censoring <- .("Interval censoring NOT applied: both an Interval Start and an Interval End variable are required, and at least one was not selected.")
-                private$.addHtmlMessage(
-                    "warning",
+                private$.addNotice(
+                    "WARNING",
                     .("Interval censoring not applied"),
                     .("Interval censoring is switched on but needs BOTH an Interval Start and an Interval End variable; at least one is not selected, so nothing was done and these results are identical to leaving it switched off."))
             }
@@ -1255,8 +1194,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         diagnostics$interval_censoring <- sprintf(
                             .("Interval censoring NOT prepared: the interval start is a %s and the interval end is a %s, so they are not on the same scale and the interval cannot be checked or used. Supply both endpoints as the same kind of column, in the same units and from the same origin."),
                             .l_s$kind, .r_s$kind)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Interval endpoints not on the same scale"),
                             paste0(diagnostics$interval_censoring, " ",
                                    if ("unreadable" %in% c(.l_s$kind, .r_s$kind)) paste0(
@@ -1267,15 +1206,15 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         diagnostics$interval_censoring <- .fmt(
                             .("Interval censoring NOT prepared. Check {count} row(s) with unreadable bounds or no finite endpoint. Each row needs at least one observed bound. Leave only the open side missing for one-sided censoring."),
                             count = invalid)
-                        private$.addHtmlMessage(
-                            "warning", .("Invalid interval endpoints"), diagnostics$interval_censoring)
+                        private$.addNotice(
+                            "WARNING", .("Invalid interval endpoints"), diagnostics$interval_censoring)
                         applied$interval <- FALSE
                     } else if (.inv > 0) {
                         diagnostics$interval_censoring <- sprintf(
                             .("Interval censoring: %d row(s) have a start later than their end, so the interval runs backwards. Surv(type='interval2') requires start <= end. Check that the two columns are the right way round."),
                             .inv)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Interval endpoints run backwards"),
                             sprintf(
                                 .("%d row(s) have an interval start later than their interval end. An interval must run forwards - Surv(type='interval2') requires start <= end - so these rows cannot be used as they stand. Check that the Interval Start and Interval End variables are not swapped."),
@@ -1293,8 +1232,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Same silent no-op as interval censoring above.
             if (self$options$adminCensoring && is.null(self$options$adminDate)) {
                 diagnostics$admin_censoring <- .("Administrative censoring was not applied. Select an Administrative Censoring Time variable.")
-                private$.addHtmlMessage(
-                    "warning",
+                private$.addNotice(
+                    "WARNING",
                     .("Administrative censoring not applied"),
                     .("No Administrative Censoring Time variable is selected. Follow-up times and event statuses are unchanged. Select a cut-off time measured from the same origin and in the same units as Follow-up Time."))
             }
@@ -1358,8 +1297,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         n_neg  <- sum(!is.na(.fu_raw) & .fu_raw < 0)
                         n_zero <- sum(!is.na(.fu_raw) & .fu_raw == 0)
                         if (n_neg > 0 || n_zero > 0)
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Follow-up times are not all positive"),
                                 paste0(
                                     if (n_neg > 0) paste0(sprintf(
@@ -1403,16 +1342,16 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     if (identical(fu_s$kind, "number")) .("time units") else .("days"))
                             else
                                 .("Administrative cut-off NOT applied: no row has both a follow-up time and a cut-off value, so there was nothing to compare.")
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Administrative censoring not applied"),
                                 paste0(diagnostics$admin_censoring, " ",
                                        .("These results are identical to leaving administrative censoring switched off.")))
                             applied$admin <- FALSE
                         } else if (multistate_coding) {
                             diagnostics$admin_censoring <- .("Administrative cut-off NOT applied: the multistate coding has no censored code (0 means 'alive without disease', a state rather than a censoring indicator), so censoring at the cut-off would relabel patients into the baseline state instead of censoring them. Apply the cut-off with an analysis type that has a censored code, or truncate follow-up before this analysis.")
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Administrative censoring not applied"),
                                 .("The multistate coding has no censored code - 0 means 'alive without disease', a clinical state rather than a censoring indicator - so censoring at the cut-off would relabel patients into the baseline state instead of censoring them. Nothing was changed. Use an analysis type that has a censored code, or truncate follow-up before this analysis."))
                             applied$admin <- FALSE
@@ -1420,8 +1359,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             diagnostics$admin_censoring <- .fmt(
                                 .("Administrative censoring could not be applied because {n} row(s) have cut-off durations before the time origin. Check the input units and exclude patients whose follow-up began after the cut-off before rerunning."),
                                 n = n_negative_cutoffs)
-                            private$.addHtmlMessage(
-                                "strong_warning",
+                            private$.addNotice(
+                                "STRONG_WARNING",
                                 .("Administrative censoring not applied"),
                                 diagnostics$admin_censoring)
                             applied$admin <- FALSE
@@ -1490,8 +1429,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                                 base::format(stats::median(cut[keep], na.rm = TRUE)),
                                                 base::format(max(fu[keep], na.rm = TRUE))))
                                     else "")
-                                private$.addHtmlMessage(
-                                    if (looks_like_serial) "strong_warning" else "info",
+                                private$.addNotice(
+                                    if (looks_like_serial) "STRONG_WARNING" else "INFO",
                                     .("Administrative censoring had no effect"),
                                     paste0(diagnostics$admin_censoring, " ",
                                            .("No truncated follow-up column was written, because it would be identical to your original follow-up.")))
@@ -1505,8 +1444,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     base::format(min(fu[keep], na.rm = TRUE)),
                                     base::format(max(fu[keep], na.rm = TRUE)),
                                     base::format(stats::median(cut[keep], na.rm = TRUE)))
-                                private$.addHtmlMessage(
-                                    "strong_warning",
+                                private$.addNotice(
+                                    "STRONG_WARNING",
                                     .("Administrative censoring not applied"),
                                     paste0(diagnostics$admin_censoring, " ",
                                            .("Nothing was changed; these results are identical to leaving administrative censoring switched off.")))
@@ -1527,8 +1466,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             # A recurrence-defined status has no date here, so `fu > cut` is
                             # the only test, and last-contact time erases earlier recurrences.
                             recurrence_status <- analysistype %in% c("rfs", "pfs", "dfs", "ttp")
-                            private$.addHtmlMessage(
-                                if (recurrence_status && n_reset > 0) "strong_warning" else "warning",
+                            private$.addNotice(
+                                if (recurrence_status && n_reset > 0) "STRONG_WARNING" else "WARNING",
                                 .("Administrative censoring applied"),
                                 paste0(sprintf(
                                     .("Follow-up was truncated for %d of %d patient(s) and %d of %d event(s) with a recorded time after the cut-off were reset to censored. Check that the cut-off is in the same units as the follow-up time before using these numbers, and pair the recoded outcome with the truncated follow-up column this analysis writes back, not with your original follow-up column."),
@@ -1545,8 +1484,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     } else {
                         diagnostics$admin_censoring <- .("Administrative Censoring Time was supplied but could not be applied without a Follow-up Time variable.")
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Administrative censoring not applied"),
                             .("No Follow-up Time variable is selected. Follow-up times and event statuses are unchanged. Select a Follow-up Time variable measured from the same origin and in the same units as Administrative Censoring Time."))
                         applied$admin <- FALSE
@@ -1654,8 +1593,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .noteRecurrenceLevels = function(recurrence, level) {
             others <- setdiff(unique(as.character(recurrence[!is.na(recurrence)])), as.character(level))
             if (length(others) > 1L)
-                private$.addHtmlMessage(
-                    "strong_warning",
+                private$.addNotice(
+                    "STRONG_WARNING",
                     .("Other recurrence levels coded as no recurrence"),
                     .fmt(.("Only recurrence/progression level '{level}' counts as an event. The other levels are {levels}, and all of them are coded as no recurrence/progression, so another kind of recurrence is not counted and an unknown status is treated as event-free. Merge the levels that are recurrences into one level and set unknown values to missing before this analysis."),
                          level = as.character(level),
@@ -1676,8 +1615,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_awod <- if (is.null(awod)) 0L else
                 sum(oc %in% as.character(awod) & recurrence_events %in% 1, na.rm = TRUE)
             if (n_awd + n_awod == 0L) return(invisible(NULL))
-            private$.addHtmlMessage(
-                "warning",
+            private$.addNotice(
+                "WARNING",
                 .("Vital status and recurrence disagree - please check these patients"),
                 .fmt(.("The recurrence variable decides the disease-free survival event. {nawd} patient(s) coded '{awd}' (Alive with Disease) have no recurrence recorded and are counted as event-free. {nawod} patient(s) coded '{awod}' (Alive without Disease) have recurrence level '{level}' and are counted as events. Check these rows for a coding error before reporting."),
                      nawd = n_awd, awd = if (is.null(awd)) "-" else as.character(awd),
@@ -1893,17 +1832,15 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Remove the previous run's messages and welcome text, then show the messages held so far.
         .startResults = function() {
             private$.checking <- FALSE
-            private$.resetNotices()
+            .renderNativeNotices(self, private$.noticeList)
             self$results$todo$setContent("<div></div>")
-            for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
-            private$.heldMessages <- list()
         },
 
         .prepareOutcomeRun = function() {
             # Every reject() comes before the first write, so a refused run leaves the previous results for
             # jamovi to grey.
             private$.checking <- TRUE
-            private$.heldMessages <- list()
+            private$.noticeList <- list()
 
             # Reset the per-run recode state. .causeFactor persists on the R6
             # object between runs, so after a competing-risks run a switch to
@@ -1967,23 +1904,22 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 if (length(missing_levels) > 0) {
                     # Add informative notice about available levels
-                    private$.addNotice(jmvcore::NoticeType$INFO,
+                    private$.addNotice("INFO", NULL,
                         .fmt(.("Outcome variable has {count} unique values: {values}"), 
                             count = length(unique_outcomes),
                             values = paste(unique_outcomes, collapse = ", ")))
 
                     # Add strong warning about missing selections
-                    private$.addNotice(jmvcore::NoticeType$STRONG_WARNING,
+                    private$.addNotice("STRONG_WARNING", NULL,
                         .fmt(.("Multiple Event Levels is enabled but no outcome level has been assigned to a category. Assign each level of your outcome variable to one of: {categories}. A category with no patients in this cohort is fine and can be left empty - what matters is that every level present in the data is assigned somewhere."), 
                             categories = paste(missing_levels, collapse = ", ")))
 
                     # Add guidance notice
-                    private$.addNotice(jmvcore::NoticeType$INFO,
+                    private$.addNotice("INFO", NULL,
                         .("Guide: Use the dropdown menus to map your outcome values to the four standard categories: Dead of Disease, Dead of Other Causes, Alive with Disease, and Alive without Disease."))
 
                     private$.startResults()
                     private$.clearPanels()
-                    private$.insertNotices()
                     return()
                 }
             }
@@ -1994,23 +1930,20 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Add validation strong warnings, then warnings
             for (sw_msg in validation_results$strong_warnings) {
-                private$.addNotice(jmvcore::NoticeType$STRONG_WARNING, sw_msg)
+                private$.addNotice("STRONG_WARNING", NULL, sw_msg)
             }
             if (length(validation_results$warnings) > 0) {
                 for (warn_msg in validation_results$warnings) {
-                    private$.addNotice(jmvcore::NoticeType$WARNING, warn_msg)
+                    private$.addNotice("WARNING", NULL, warn_msg)
                 }
             }
 
             # Add validation info
             if (length(validation_results$info) > 0) {
                 for (info_msg in validation_results$info) {
-                    private$.addNotice(jmvcore::NoticeType$INFO, info_msg)
+                    private$.addNotice("INFO", NULL, info_msg)
                 }
             }
-
-            # Insert notices before main processing
-            private$.insertNotices()
 
             # Organize outcomes (reuse labelled_data computed above to avoid a second
             # janitor::clean_names + labelled pass)
@@ -2046,7 +1979,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     "1"
                 }
-                private$.addNotice(jmvcore::NoticeType$WARNING,
+                private$.addNotice("WARNING", NULL,
                     .fmt(.("Few events: only {nEv} of {nTotal} non-missing outcomes ({pct}%) are '{level}'. As a general rule of thumb (< 5 events), Kaplan-Meier and Cox estimates are unstable with fewer than 5 events."),
                         nEv = n_ev_rec,
                         nTotal = n_nonmissing_rec,
@@ -2399,10 +2332,24 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.publishOutcomeExports(mydata, results, df_outcome, applied, analysistype, rc, esc_event, esc_censored, esc_recurrence, esc_rec_others, codes_present)
         },
 
+        # The shared text leads with the censoring assumption, which stays in the panel. The paragraphs
+        # after it warn (no events, time to the disease-free survival event), so they are notices.
+        .publishRecodeNotes = function(html) {
+            paragraphs <- regmatches(html, gregexpr("(?s)<p .*?</p>", html, perl = TRUE))[[1]]
+            rc <- private$.eventRecode
+            stays <- seq_along(paragraphs) <= (length(rc$censored_labels) > 0)
+            self$results$eventRecodeInfo$setContent(
+                paste0("<div>", paste(paragraphs[stays], collapse = ""), "</div>"))
+            warned <- paragraphs[!stays]
+            for (i in seq_along(warned))
+                private$.addNotice(if (i == 1L && isTRUE(rc$n_event == 0)) "STRONG_WARNING" else "WARNING",
+                                   NULL, .noticeText(warned[i]))
+        },
+
         .publishOutcomeExports = function(mydata, results, df_outcome, applied, analysistype, rc, esc_event, esc_censored, esc_recurrence, esc_rec_others, codes_present) {
             if (!is.null(private$.eventRecode)) {
                 # Time to progression is coded from the recurrence variable alone.
-                self$results$eventRecodeInfo$setContent(
+                private$.publishRecodeNotes(
                     .describeEventIndicator(private$.eventRecode,
                         if (identical(analysistype, "ttp") && !is.null(self$options$recurrence))
                             self$options$recurrence else self$options$outcome,
@@ -2410,17 +2357,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
             } else if (identical(analysistype, "multistate")) {
                 ms_counts <- table(factor(mydata[["myoutcome"]], levels = c(0, 1, 2, 3)), useNA = "no")
-                self$results$eventRecodeInfo$setContent(paste0(
-                    "<div style='padding:10px 12px;border-left:4px solid #2b6cb0;background-color:rgba(43,108,176,0.08);border-radius:4px;color:inherit;'>",
-                    "<b>", .("Multi-State Outcome Coding:"), "</b> ",
-                    htmltools::htmlEscape(self$options$outcome), "<br>",
-                    "<small>",
-                    "0 = ", htmltools::htmlEscape(as.character(self$options$awod %||% .("Alive without Disease"))), " (n = ", ms_counts[["0"]], "), ",
-                    "1 = ", htmltools::htmlEscape(as.character(self$options$awd %||% .("Alive with Disease"))), " (n = ", ms_counts[["1"]], "), ",
-                    "2 = ", htmltools::htmlEscape(as.character(self$options$dod %||% .("Dead of Disease"))), " (n = ", ms_counts[["2"]], "), ",
-                    "3 = ", htmltools::htmlEscape(as.character(self$options$dooc %||% .("Dead of Other Causes"))), " (n = ", ms_counts[["3"]], ")",
-                    "</small></div>"
-                ))
+                private$.layoutStates(ms_counts)
+                self$results$eventRecodeInfo$setContent("<div></div>")
             }
 
             # Add recoded outcome to data if requested.
@@ -2643,7 +2581,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Add completion notice
-            private$.addNotice(jmvcore::NoticeType$INFO,
+            private$.addNotice("INFO", NULL,
                 .("Outcome recoding completed. Use Add Recoded Outcome to Data to write the status to a new column."))
         },
 

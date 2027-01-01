@@ -24,6 +24,7 @@ lsc_html <- function(res) {
     if (inherits(x, "Group")) for (it in x$items) walk(it)
   }
   for (it in res$items) walk(it)
+  out <- c(out, .native_notice_text(res))
   gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(out, collapse = " ")))
 }
 

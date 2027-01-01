@@ -557,7 +557,7 @@ test_that("IR-lassocox-05: suitability checks and factor level drop warning beha
     outcomeLevel = "1", censorLevel = "0",
     explanatory = c("grade", "p1", "p2"), random_seed = 42
   ))
-  expect_match(res_drop$todo$content, "lost level\\(s\\) \\(G1\\)")
+  expect_match(.native_notice_text(res_drop), "lost level\\(s\\) \\(G1\\)")
 })
 
 # ==============================================================================

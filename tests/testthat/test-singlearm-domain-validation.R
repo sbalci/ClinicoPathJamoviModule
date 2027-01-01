@@ -108,8 +108,8 @@ test_that("a missing follow-up time is still only excluded, not rejected", {
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead", person_time = TRUE)
 
-    expect_equal(strip_html(res$errors$content), "")
-    expect_match(strip_html(res$warnings$content), "missing value")
+    expect_equal(strip_html(.native_notice_of(res, "ERROR")), "")
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))), "missing value")
     expect_equal(res$personTimeTable$getCell(rowNo = 1, "person_time")$value, 15)
 })
 
@@ -121,7 +121,7 @@ test_that("a negative rate multiplier is rejected instead of printing negative i
                          outcome = "status", outcomeLevel = "Dead",
                          person_time = TRUE, rate_multiplier = -100, cutp = "5")
 
-    expect_match(strip_html(res$errors$content), "Rate multiplier must be a finite positive number")
+    expect_match(strip_html(.native_notice_of(res, "ERROR")), "Rate multiplier must be a finite positive number")
     expect_length(shown_values(res$personTimeTable, "interval"), 0)
     # Named regression of this change: only the person-time section is skipped.
     # The rest of the analysis is unaffected by a bad rate unit.
@@ -151,7 +151,7 @@ test_that("a user variable named row_names is not overwritten by the join key", 
     res <- run_singlearm(data = d, elapsedtime = "row_names",
                          outcome = "status", outcomeLevel = "Dead")
 
-    expect_equal(strip_html(res$errors$content), "")
+    expect_equal(strip_html(.native_notice_of(res, "ERROR")), "")
     expect_equal(res$medianTable$getCell(rowNo = 1, "median")$value, 300)
 })
 
@@ -201,7 +201,7 @@ test_that("negative person-time interval boundaries cannot invent person-time", 
                          outcome = "status", outcomeLevel = "Dead",
                          person_time = TRUE, time_intervals = "-5, 5")
 
-    expect_match(strip_html(res$warnings$content),
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))),
                  "Person-time intervals must be finite and zero or positive: -5 ignored")
 
     intervals <- col_of(res$personTimeTable, "interval")
@@ -242,8 +242,8 @@ test_that("a survival probability is not reported at a negative time point", {
     times <- num_of(res$survTable, "time")
     expect_true(all(times >= 0))
     expect_equal(times, c(1.5, 4))
-    expect_match(strip_html(res$warnings$content), "Cutpoints must be finite and")
-    expect_match(strip_html(res$warnings$content), "-2 ignored")
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))), "Time points must be finite and")
+    expect_match(strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING"))), "-2 ignored")
 })
 
 test_that("cutpoints that are all invalid fall back to the documented defaults, out loud", {
@@ -251,9 +251,9 @@ test_that("cutpoints that are all invalid fall back to the documented defaults, 
                          outcome = "status", outcomeLevel = "Dead",
                          cutp = "-2, -5")
 
-    warned <- strip_html(res$warnings$content)
-    expect_match(warned, "Cutpoints must be finite and")
-    expect_match(warned, "No usable cutpoints remained")
+    warned <- strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING")))
+    expect_match(warned, "Time points must be finite and")
+    expect_match(warned, "No usable time points remained")
 })
 
 test_that("ordinary cutpoints are still used exactly as entered", {
@@ -265,8 +265,8 @@ test_that("ordinary cutpoints are still used exactly as entered", {
                          outcomeLevel = "Dead", cutp = "6, 12, 24")
 
     expect_equal(num_of(res$survTable, "time"), c(6, 12, 24))
-    expect_false(grepl("ignored", strip_html(res$warnings$content)))
-    expect_false(grepl("No usable cutpoints", strip_html(res$warnings$content)))
+    expect_false(grepl("ignored", strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING")))))
+    expect_false(grepl("No usable time points", strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING")))))
 })
 
 
@@ -280,22 +280,22 @@ test_that("invalid plot parameters are reported where the user can see them", {
 
     bad_y <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                            outcomeLevel = "Dead", sc = TRUE, yend_plot = 50)
-    expect_match(strip_html(bad_y$errors$content), "must lie within 0 and 1")
+    expect_match(strip_html(.native_notice_of(bad_y, "ERROR")), "must lie within 0 and 1")
 
     bad_by <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                             outcomeLevel = "Dead", sc = TRUE, byplot = 0)
-    expect_match(strip_html(bad_by$errors$content), "axis ticks must be")
+    expect_match(strip_html(.native_notice_of(bad_by, "ERROR")), "axis ticks must be")
 
     bad_end <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                              outcomeLevel = "Dead", sc = TRUE, endplot = 0)
-    expect_match(strip_html(bad_end$errors$content), "Plot end time")
+    expect_match(strip_html(.native_notice_of(bad_end, "ERROR")), "Plot end time")
 
     # Named regression of this change: a y-axis end of 1.05, used purely as
     # head-room above the curve, is now rejected too. Head-room on a bounded
     # probability scale is not worth a second option; state it in the message.
     headroom <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                               outcomeLevel = "Dead", sc = TRUE, yend_plot = 1.05)
-    expect_match(strip_html(headroom$errors$content), "must lie within 0 and 1")
+    expect_match(strip_html(.native_notice_of(headroom, "ERROR")), "must lie within 0 and 1")
 })
 
 test_that("ordinary plot parameters raise nothing", {
@@ -307,7 +307,7 @@ test_that("ordinary plot parameters raise nothing", {
                          sc = TRUE, ybegin_plot = 0.25, yend_plot = 1,
                          byplot = 2, endplot = 12)
 
-    expect_equal(strip_html(res$errors$content), "")
+    expect_equal(strip_html(.native_notice_of(res, "ERROR")), "")
 })
 
 
@@ -484,12 +484,13 @@ test_that("follow-up is graded on a robust summary, not on the single longest ob
     metrics <- col_of(res$dataQualityTable, "metric")
     grades <- col_of(res$dataQualityTable, "assessment")
 
-    range_row <- which(grepl("Follow-up Range", metrics))
+    range_row <- which(metrics %in% c("Shortest Follow-up", "Longest Follow-up"))
     median_row <- which(grepl("^Median (Follow-up|Observed)", metrics))
-    expect_length(range_row, 1)
+    expect_length(range_row, 2)
+    expect_equal(as.numeric(col_of(res$dataQualityTable, "time")[range_row]), c(2, 70))
     expect_length(median_row, 1)
 
-    expect_equal(grades[range_row], "not graded")
+    expect_equal(grades[range_row], rep("not graded", 2))
     expect_false(grades[median_row] == "Long-term")
 })
 
@@ -508,7 +509,7 @@ test_that("the observed event proportion is reported but not graded", {
     expect_length(rate_row, 1)
     expect_equal(grades[rate_row], "not graded")
     # The number itself is still reported.
-    expect_equal(col_of(res$dataQualityTable, "value")[rate_row], "50%")
+    expect_equal(as.numeric(col_of(res$dataQualityTable, "percentage")[rate_row]), 0.5)
 })
 
 test_that("descriptive diagnostics assign no arbitrary adequacy grades", {
@@ -528,7 +529,7 @@ test_that("event scarcity is reported without an arbitrary warning threshold", {
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead")
 
-    warned <- strip_html(res$warnings$content)
+    warned <- strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING")))
     expect_false(grepl("Very few events|Limited events", warned))
     expect_false(grepl("Low observed event proportion", warned))
     expect_equal(res$medianTable$getCell(rowNo = 1, "events")$value, 3)
@@ -543,7 +544,7 @@ test_that("a low observed event proportion is not labelled inadequate", {
     res <- run_singlearm(data = d, elapsedtime = "time", outcome = "status",
                          outcomeLevel = "Dead")
 
-    warned <- strip_html(res$warnings$content)
+    warned <- strip_html(.native_notice_of(res, c("STRONG_WARNING", "WARNING")))
     expect_false(grepl("Low observed event proportion", warned))
     expect_false(grepl("Very few events", warned))
 })

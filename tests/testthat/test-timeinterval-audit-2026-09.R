@@ -62,27 +62,35 @@ library(testthat)
     stub <- new.env(parent = globalenv())
     stub$. <- function(x, ...) x
     stub$.fmt <- .ti_fmt()
-    suppressWarnings(suppressMessages(sys.source(.tisrc("utils-dateshape.R"), envir = stub)))
+    helpers <- new.env(parent = globalenv())
+    for (f in c("utils.R", "utils-dateshape.R"))
+        suppressWarnings(suppressMessages(sys.source(.tisrc(f), envir = helpers)))
+    parent.env(stub) <- helpers
     stub$self <- list(
         options = options,
         data    = options$data,
         results = stats::setNames(lapply(
-            c("messages", "todo", "aboutPanel", "personTimeInfo", "qualityAssessment",
+            c("todo", "aboutPanel", "personTimeInfo", "qualityAssessment",
               "caveatsPanel", "summary", "nlSummary", "glossaryPanel", "calculated_time"),
             item),
-            c("messages", "todo", "aboutPanel", "personTimeInfo", "qualityAssessment",
+            c("todo", "aboutPanel", "personTimeInfo", "qualityAssessment",
               "caveatsPanel", "summary", "nlSummary", "glossaryPanel", "calculated_time"))
     )
-    # qualityCounts is a Table filled through .populateSurvivalTable() (deleteRows, addColumn,
-    # addRow, notes): a real jmvcore Table, so the stub cannot drift from the Table API again.
-    stub$self$results$qualityCounts <- jmvcore::Table$new(
-        options = jmvcore::Options$new(), name = "qualityCounts", rows = 0, columns = list())
+    # Real jmvcore Tables with the declared columns, so the stub cannot drift from the Table API.
+    declared <- yaml::read_yaml(file.path(dirname(src), "..", "jamovi", "timeinterval.r.yaml"))$items
+    for (nm in c("qualityCounts", "summaryTable")) {
+        columns <- Filter(function(i) identical(i$name, nm), declared)[[1]]$columns
+        stub$self$results[[nm]] <- jmvcore::Table$new(
+            options = jmvcore::Options$new(), name = nm, rows = 0, columns = columns)
+    }
+    stub$.renderNativeNotices <- function(analysis, notices)
+        rec$content$messages <- paste(vapply(notices, function(n) n$content, character(1)), collapse = " ")
     priv <- new.env(parent = emptyenv())
     for (nm in names(pf)) assign(nm, pf[[nm]], envir = priv)
     for (nm in names(pm)) { f <- pm[[nm]]; environment(f) <- stub; assign(nm, f, envir = priv) }
     priv$.checkpoint <- function(...) invisible(NULL)
     stub$private <- priv
-    list(p = priv, rec = rec)
+    list(p = priv, rec = rec, results = stub$self$results)
 }
 
 .ti_opts <- function(df, ...) {
@@ -99,7 +107,7 @@ library(testthat)
 .ti_run <- function(df, ...) {
     h <- .ti_harness(.ti_opts(df, ...))
     f <- tempfile(); sink(f); on.exit(sink(), add = TRUE)
-    suppressWarnings(h$p$.run())
+    suppressWarnings({ h$p$.init(); h$p$.run() })
     h
 }
 
@@ -123,7 +131,7 @@ test_that("small-n extreme rule: says it cannot act, with threshold and 0 remove
     msgs <- strip_html(h$rec$content$messages)
     summ <- strip_html(h$rec$content$summary)
 
-    expect_match(summ, "Number of observations: 30")          # rule unchanged: nothing removed
+    expect_equal(.ti_cell(h$results, "n"), 30)          # rule unchanged: nothing removed
     expect_match(msgs, "Extreme-value filtering cannot act on these data")
     expect_match(msgs, "with 30 intervals")
     expect_match(msgs, "none was removed")
@@ -138,11 +146,11 @@ test_that("inert-rule boundary follows multiplier x (101 - n) >= 100", {
     # n = 51 at 2x: 2 * 50 = 100 -> inert
     h51 <- .ti_run(mk(51), remove_extreme = TRUE)
     expect_match(strip_html(h51$rec$content$messages), "cannot act on these data")
-    expect_match(strip_html(h51$rec$content$summary), "Number of observations: 51")
+    expect_equal(.ti_cell(h51$results, "n"), 51)
     # n = 52 at 2x: 2 * 49 = 98 -> the maximum CAN be flagged, and here it is
     h52 <- .ti_run(mk(52), remove_extreme = TRUE)
     expect_false(grepl("cannot act on these data", strip_html(h52$rec$content$messages)))
-    expect_match(strip_html(h52$rec$content$summary), "Number of observations: 51")
+    expect_equal(.ti_cell(h52$results, "n"), 51)
     expect_match(strip_html(h52$rec$content$summary), "1 extreme interval\\(s\\) removed")
     # and the at-most-one-row limitation for n < 101 is stated
     expect_match(strip_html(h52$rec$content$summary), "at most the single longest one")

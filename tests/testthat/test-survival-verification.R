@@ -71,16 +71,13 @@ test_that("Cox hazard ratio, CI and p-value match survival::coxph", {
     ref <- summary(survival::coxph(survival::Surv(time, status) ~ grp, data = df))
     got <- res$coxTable$asDF
 
-    # finalfit renders "HR (lower-upper, p=x)" on the non-reference row.
-    hr_cell <- got$HR_univariable[got$HR_univariable != "-"]
-    expect_length(hr_cell, 1L)
-
-    parsed <- as.numeric(regmatches(hr_cell,
-        gregexpr("[0-9]+\\.[0-9]+", hr_cell))[[1]])
-    expect_equal(parsed[1], unname(ref$conf.int[1, "exp(coef)"]),  tolerance = 0.005)
-    expect_equal(parsed[2], unname(ref$conf.int[1, "lower .95"]),  tolerance = 0.005)
-    expect_equal(parsed[3], unname(ref$conf.int[1, "upper .95"]),  tolerance = 0.005)
-    expect_equal(parsed[4], unname(ref$coefficients[1, 5]),        tolerance = 0.002)
+    # The reference row has no numbers; the other row holds the unrounded estimates.
+    got <- got[is.finite(got$hr), ]
+    expect_equal(nrow(got), 1L)
+    expect_equal(got$hr,    unname(ref$conf.int[1, "exp(coef)"]))
+    expect_equal(got$lower, unname(ref$conf.int[1, "lower .95"]))
+    expect_equal(got$upper, unname(ref$conf.int[1, "upper .95"]))
+    expect_equal(got$p,     unname(ref$coefficients[1, 5]))
 })
 
 test_that("RMST matches survfit rmean at the requested horizon", {

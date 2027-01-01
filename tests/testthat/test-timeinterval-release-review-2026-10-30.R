@@ -15,7 +15,7 @@ ti <- function(s, e, ...) {
         dx_date = "s", fu_date = "e", ...))), error = function(err) err)
     if (inherits(r, "error")) return(list(err = conditionMessage(r)))
     list(r = r, vals = r$calculated_time$.__enclos_env__$private$.values[[1]],
-         msg = strip_html(r$messages$content), sum = strip_html(r$summary$content))
+         msg = strip_html(.native_notice_text(r)), sum = strip_html(r$summary$content))
 }
 
 test_that("TI-1: DD/MM/YYYY HH:MM is read as written, with no negative row to give it away", {

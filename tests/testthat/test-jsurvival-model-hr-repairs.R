@@ -100,7 +100,7 @@ test_that("Cox HR formatting distinguishes unit scaling from aliased coefficient
     result <- fit(data = a, elapsedtime = "time", outcome = "status", outcomeLevel = "1",
                   dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
                   explanatory = "z", contexpl = c("x", "age"), ac = TRUE,
-                  adjexplanatory = "z", ac_summary = TRUE, showSummaries = TRUE)
+                  adjexplanatory = "z", ac_summary = TRUE, showSummaries = TRUE, combinedText = TRUE)
     tab <- result$adjustedCoxTable
     row <- which(startsWith(tab$asDF$Variable, "x "))
     expect_length(row, 1L)
@@ -108,14 +108,14 @@ test_that("Cox HR formatting distinguishes unit scaling from aliased coefficient
                  tolerance = 1e-8)
     expect_false(any(grepl("aliased", tab$columns[[2]]$cells[[row]]$footnotes)))
     main <- result$fittedTable$asDF
-    labels <- c(tab$asDF$HR[row], main$column5[which(main$column1 == "x")],
+    labels <- c(tab$asDF$HR[row], main$HR_multivariable[which(main$variable == "x")],
                 result$adjustedCoxSummary$content)
     expect_false(anyNA(labels))
     expect_false(any(grepl("Inf|NaN|(^|[ (,-])0[.]00([ ) ,-]|$)|[0-9]{25}", labels)))
     if (scale == -.05 || scale == .0015) {
       expect_true(all(grepl(sprintf("%.2e", exp(expected["coef"])), labels, fixed = TRUE)))
     }
-    if (scale != -.05) expect_match(result$warnings$content, "numeric range")
+    if (scale != -.05) expect_match(.native_notice_text(result), "numeric range")
     expect_match(result$multivariableCoxSummary$content, "2 out of 3")
   }
 })
@@ -152,7 +152,7 @@ test_that("LASSO retains scaled coefficients and suppresses out-of-range numeric
                  good$results$survival_plot$state$risk_scores, tolerance = 1e-8)
     expect_true(is.na(out$hazardRatio[row]))
     wire <- jsurv_engine_results(extreme)
-    expect_match(wire$todo$html$content, "numeric range")
+    expect_match(.native_notice_text(extreme), "numeric range")
     cell <- wire$coefficients$table$columns[[3L]]$cells[[row]]
     expect_match(as.character(cell), 's: ""', fixed = TRUE)
     expect_match(as.character(cell), "numeric range")

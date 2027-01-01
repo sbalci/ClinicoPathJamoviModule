@@ -27,7 +27,7 @@ quietly <- function(expr) {
 # test-only serialization; values and titles come directly from jmvcore.
 native_table_html <- function(table) {
     d <- table$asDF
-    headers <- vapply(table$columns, function(x) x$title, character(1))
+    headers <- vapply(table$columns[names(d)], function(x) x$title, character(1))
     paste0("<table><thead><tr>", paste0("<th>", headers, "</th>", collapse=""),
         "</tr></thead><tbody>", paste(vapply(seq_len(nrow(d)), function(i)
             paste0("<tr>", paste0("<td>", unlist(d[i, ]), "</td>", collapse=""),
@@ -40,25 +40,18 @@ strip_html <- function(x) {
     gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(as.character(x), collapse = " ")))
 }
 
-notice_items <- c("errors", "strongWarnings", "warnings", "infoMessages")
+notices_html <- function(res) .native_notice_text(res)
 
-notices_html <- function(res) {
-    paste(vapply(notice_items, function(n) {
-        x <- res[[n]]$content
-        if (is.null(x)) "" else paste(as.character(x), collapse = "")
-    }, character(1)), collapse = "")
-}
-
-# Every Html result item this analysis can populate, concatenated raw.
+# Every notice and every Html result item this analysis can populate, concatenated raw.
 all_html <- function(res) {
-    nm <- c("todo", notice_items, "text", "text2",
+    nm <- c("todo", "text", "text2",
             "oddsRatioExplanation", "riskMeasuresExplanation",
             "diagnosticTestExplanation", "diagnosticMetrics", "nomogram",
             "nomogramAnalysisExplanation")
-    paste(vapply(nm, function(n) {
+    paste(c(notices_html(res), vapply(nm, function(n) {
         x <- tryCatch(res[[n]]$content, error = function(e) NULL)
         if (is.null(x)) "" else paste(as.character(x), collapse = "")
-    }, character(1)), collapse = "\n")
+    }, character(1))), collapse = "\n")
 }
 
 # Names of table columns whose body cells are ALL blank. finalfit legitimately
@@ -364,17 +357,16 @@ test_that("GUARD: swapping the positive outcome level inverts the odds ratio", {
                                  outcome = "Golden Standart",
                                  outcomeLevel = level, outcomeNegativeLevel = neg_lvl,
                                  predictorLevel = NULL, predictorNegativeLevel = NULL))
-        txt <- paste(unlist(res$fittedTable$asDF), collapse = " ")
-        cell <- regmatches(txt, regexpr("[0-9]+\\.[0-9]+ \\([0-9.]+-[0-9.]+, p=[0-9.]+\\)",
-                                        txt))
+        cell <- Filter(Negate(is.na), res$fittedTable$asDF$uni_or)
         expect_equal(length(cell), 1L)
-        as.numeric(sub(" .*", "", cell))
+        cell
     }
 
-    or1 <- or_of("1")   # 0.80 as rendered (0.7956 exact)
-    or0 <- or_of("0")   # 1.26 as rendered (1.2569 exact)
+    or1 <- or_of("1")   # 0.7956
+    or0 <- or_of("0")   # 1.2569
 
-    expect_equal(or1 * or0, 1, tolerance = 0.02)
+    expect_equal(or1, 0.7956, tolerance = 1e-3)
+    expect_equal(or1 * or0, 1, tolerance = 1e-6)
 })
 
 # ---- guard: epiR agreement (currently correct -- lock it in) ---------------
@@ -391,23 +383,13 @@ test_that("GUARD: diagnostic metrics match epiR::epi.tests()", {
         predictorNegativeLevel = "0",
         showNomogram = TRUE))
 
-    txt <- strip_html(res$diagnosticMetrics$content)
+    grab <- function(key) vapply(c("est", "lower", "upper"), function(col)
+        res$diagnosticTable$getCell(rowKey = key, col = col)$value, numeric(1), USE.NAMES = FALSE)
 
-    grab <- function(pattern) {
-        hit <- regmatches(txt, regexpr(pattern, txt, perl = TRUE))
-        expect_equal(length(hit), 1L, label = paste("match for", pattern))
-        as.numeric(regmatches(hit, gregexpr("[0-9]+\\.[0-9]+", hit))[[1]])
-    }
-
-    sens <- grab("Sensitivity: [0-9.]+% \\(95% CI [0-9.]+-[0-9.]+%\\)")
-    spec <- grab("Specificity: [0-9.]+% \\(95% CI [0-9.]+-[0-9.]+%\\)")
-    plr  <- grab("Positive LR: [0-9.]+ \\(95% CI [0-9.]+-[0-9.]+\\)")
-    nlr  <- grab("Negative LR: [0-9.]+ \\(95% CI [0-9.]+-[0-9.]+\\)")
-
-    expect_equal(sens, c(71.4, 61.4, 80.1), tolerance = 1e-3)
-    expect_equal(spec, c(75.7, 68.0, 82.2), tolerance = 1e-3)
-    expect_equal(plr,  c(2.93, 2.16, 3.99), tolerance = 1e-3)
-    expect_equal(nlr,  c(0.38, 0.27, 0.52), tolerance = 1e-3)
+    expect_equal(round(100 * grab("sensitivity"), 1), c(71.4, 61.4, 80.1))
+    expect_equal(round(100 * grab("specificity"), 1), c(75.7, 68.0, 82.2))
+    expect_equal(round(grab("positive_lr"), 2), c(2.93, 2.16, 3.99))
+    expect_equal(round(grab("negative_lr"), 2), c(0.38, 0.27, 0.52))
 })
 
 # ---- helpers for the model-specification and label-restoration blocks ------
@@ -611,7 +593,7 @@ test_that("N5: a low-cardinality numeric predictor declares how it was coded", {
         outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
         predictorLevel = NULL, predictorNegativeLevel = NULL))
 
-    expect_match(strip_html(res$infoMessages$content),
+    expect_match(.native_notice_text(res),
                  "Entered as continuous: Grade")
 
     # ... and must NOT fire for a variable it does not apply to.
@@ -621,7 +603,7 @@ test_that("N5: a low-cardinality numeric predictor declares how it was coded", {
         predictorLevel = NULL, predictorNegativeLevel = NULL))
 
     expect_false(grepl("Entered as continuous",
-                       strip_html(res2$infoMessages$content), fixed = TRUE))
+                       .native_notice_text(res2), fixed = TRUE))
 })
 
 test_that("N6: the analysis emits no message() chatter into Analysis Notes", {
@@ -672,7 +654,7 @@ test_that("N7-b: coercing the binary leaves every estimate untouched", {
             outcome = "Golden Standart", outcomeLevel = "1",
             outcomeNegativeLevel = "0",
             predictorLevel = NULL, predictorNegativeLevel = NULL,
-            usePenalized = pen))$fittedTable$asDF), collapse = " ")
+            usePenalized = pen, combinedText = TRUE))$fittedTable$asDF), collapse = " ")
         regmatches(html, gregexpr("[0-9]+\\.[0-9]{2} \\([0-9.]+-[0-9.]+", html))[[1]]
     }
     expect_true(any(grepl("^7\\.6[0-9] \\(4\\.3", ors(FALSE))))   # ML   7.66 (4.36-
@@ -688,10 +670,10 @@ test_that("N8: the continuous-coding notice tracks the coding, not finalfit's ol
     # do.call, not oddsratio(explanatory = ex): the wrapper resolves its
     # variable arguments with jmvcore::resolveQuo(), which returns a bare
     # SYMBOL's own name -- so `explanatory = ex` asks for a column called "ex".
-    note <- function(ex) strip_html(quietly(do.call(oddsratio, list(
+    note <- function(ex) .native_notice_text(quietly(do.call(oddsratio, list(
         data = d, explanatory = ex, outcome = "Mortality5yr",
         outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
-        predictorLevel = NULL, predictorNegativeLevel = NULL)))$infoMessages$content)
+        predictorLevel = NULL, predictorNegativeLevel = NULL))))
 
     # Every numeric is fitted linearly now, so a Gleason grade group needs the
     # same disclosure a 1-4 stage does. Inheriting `< 5` named one and not the
@@ -704,11 +686,11 @@ test_that("N8: the continuous-coding notice tracks the coding, not finalfit's ol
     # and so is NOT entered as a trend. Advising a measure-type change there
     # would be advice that provably changes nothing.
     expect_false(grepl("Entered as continuous",
-        strip_html(quietly(oddsratio(
+        .native_notice_text(quietly(oddsratio(
             data = histopathology, explanatory = "New Test",
             outcome = "Golden Standart", outcomeLevel = "1",
             outcomeNegativeLevel = "0",
-            predictorLevel = NULL, predictorNegativeLevel = NULL))$infoMessages$content), fixed = TRUE))
+            predictorLevel = NULL, predictorNegativeLevel = NULL))), fixed = TRUE))
 })
 
 test_that("N9: a sparse level in a numeric trend is warned about", {
@@ -725,7 +707,7 @@ test_that("N9: a sparse level in a numeric trend is warned about", {
                              outcomeLevel = "Yes", outcomeNegativeLevel = "No",
                              predictorLevel = NULL, predictorNegativeLevel = NULL))
 
-    expect_match(strip_html(res$warnings$content),
+    expect_match(.native_notice_text(res),
                  "entered as continuous and has 1 value\\(s\\) carried by fewer than 5")
 })
 

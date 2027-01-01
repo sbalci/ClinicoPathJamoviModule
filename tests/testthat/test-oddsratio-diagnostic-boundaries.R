@@ -18,13 +18,23 @@ test_that("oddsratio explains unavailable log-method likelihood-ratio intervals"
     outcomeNegativeLevel = "Control", diagnosticPredictor = "test", showNomogram = TRUE,
     predictorLevel = positive_test, predictorNegativeLevel = negative_test,
     usePenalized = TRUE
-  )$diagnosticMetrics$content
+  )$diagnosticTable
+  estimable <- function(table, key) {
+    row <- as.numeric(unlist(lapply(c("est", "lower", "upper"), function(col)
+      table$getCell(rowKey = key, col = col)$value)))
+    expect_equal(round(row, 2), c(4, 1.87, 8.55))
+  }
+  no_interval <- function(table, key) {
+    expect_equal(table$getCell(rowKey = key, col = "est")$value, 0)
+    for (col in c("lower", "upper")) expect_identical(table$getCell(rowKey = key, col = col)$value, "")
+    expect_match(.footnotes(table), "95% CI not estimable", fixed = TRUE)
+  }
 
   result <- run("Positive", "Negative")
-  expect_match(result, "Positive LR: 4.00 (95% CI 1.87-8.55)", fixed = TRUE)
-  expect_match(result, "Negative LR: 0.00 (95% CI not estimable)", fixed = TRUE)
+  estimable(result, "positive_lr")
+  no_interval(result, "negative_lr")
 
   reversed <- run("Negative", "Positive")
-  expect_match(reversed, "Positive LR: 0.00 (95% CI not estimable)", fixed = TRUE)
-  expect_match(reversed, "Negative LR: 4.00 (95% CI 1.87-8.55)", fixed = TRUE)
+  no_interval(reversed, "positive_lr")
+  estimable(reversed, "negative_lr")
 })

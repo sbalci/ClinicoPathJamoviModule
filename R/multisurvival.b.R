@@ -465,7 +465,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       # TRUE until .startResults() has run: messages are held back, because a refused
       # run must not show its warnings over the previous results.
       .checking = FALSE,
-      .heldMessages = list(),
+      # The messages of the current run; NULL outside .run().
+      .noticeList = NULL,
 
       # R6 locks the private environment, so a field must be DECLARED here before
       # anything may assign to it. These were only ever assigned (in .init() and
@@ -480,60 +481,20 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       .analysis_times = NULL,
 
 
-      # HTML notice helper (replaces self$results$insert(N, jmvcore::Notice))
-      # See R/survivalcont.b.R:700-743 for canonical pattern.
-      # Dedicated Html outputs support the module's multi-line notice layout.
-      # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-      #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
       # Plot window in the output time unit: the factory 60 / 12 mean five years / one year
       # (.plotWindow() in utils-survivaldata.R), any other value is used as entered.
       .plotEndTime = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$end,
       .plotBy = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$by,
 
-      .addHtmlMessage = function(type, title, message) {
-          # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
-          if (private$.checking) {
-              private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
-              return(invisible(NULL))
-          }
-          output_name <- switch(type,
-              "error" = "errors",
-              "strongWarning" = "strongWarnings",
-              "warning" = "warnings",
-              "info" = "infoMessages",
-              "warnings"
-          )
-          css_class <- switch(type,
-              "error" = "error-message",
-              "strongWarning" = "strong-warning-message",
-              "warning" = "warning-message",
-              "info" = "info-message",
-              "warning-message"
-          )
-          border_color <- switch(type,
-              "error" = "#d9534f",
-              "strongWarning" = "#e67e22",
-              "warning" = "#f0ad4e",
-              "info" = "#5bc0de",
-              "#f0ad4e"
-          )
-          current_content <- self$results[[output_name]]$content
-          if (is.null(current_content)) current_content <- ""
-          new_message <- sprintf(
-              '<div class="%s" style="margin: 10px 0; padding: 10px; border-left: 4px solid %s; background-color: rgba(138, 155, 172, 0.06); color: inherit;"><strong>%s:</strong> %s</div>',
-              css_class,
-              border_color,
-              htmltools::htmlEscape(title),
-              htmltools::htmlEscape(message)
-          )
-          # Deduplicate notices: the central Cox model (.cox_model) is re-fit by
-          # many downstream consumers within a single run, and each call may emit
-          # the same EPV / event-count / proportional-hazards notice. Append only
-          # if this exact notice is not already shown.
-          if (!grepl(new_message, current_content, fixed = TRUE)) {
-              self$results[[output_name]]$setContent(paste0(current_content, new_message))
-          }
-          self$results[[output_name]]$setVisible(TRUE)
+      # Messages are native notices, see utils-native-notices.R.
+      .addNotice = function(type, title, content) {
+          # render-state: .noticeList - NULL outside .run(), so a plot redrawn from a saved file adds no message
+          # render-state: .checking - FALSE outside .run()
+          if (is.null(private$.noticeList)) return(invisible(NULL))
+          private$.noticeList[[length(private$.noticeList) + 1L]] <-
+              list(type = type, title = title, content = content)
+          if (!private$.checking) .renderNativeNotices(self, private$.noticeList)
+          invisible(NULL)
       },
 
       # Landmark analyses drop everyone whose follow-up ended before the
@@ -596,25 +557,13 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           private$.nom_times <- NULL
       },
 
-      # Clear the four HTML notice outputs at the start of each run. .addHtmlMessage
-      # appends to existing content, and these items have no clearWith in .r.yaml,
-      # so without this reset a notice that no longer applies (e.g. a low-event
-      # warning after the user adds data) would persist stale across re-runs.
-      .initializeMessageOutputs = function() {
-          for (nm in c("errors", "strongWarnings", "warnings", "infoMessages")) {
-              self$results[[nm]]$setContent("<div></div>")
-              self$results[[nm]]$setVisible(FALSE)
-          }
-          self$results$eventRecodeInfo$setContent("<div></div>")
-      },
-
       # An early return leaves the previous model's text on screen: jamovi restores an
       # Html item's content even when clearWith matched, and its view ignores `stale`
       # and skips an empty string, so the old sentences would sit beside empty tables.
-      # The walk covers a panel added later. Kept: the notices and the welcome text,
-      # and the static explanations .init() fills once the inputs are complete.
+      # The walk covers a panel added later. Kept: the welcome text, and the static
+      # explanations .init() fills once the inputs are complete.
       .blankHtmlPanels = function() {
-          keep <- c("todo", "errors", "strongWarnings", "warnings", "infoMessages")
+          keep <- "todo"
           if (private$.validateSurvivalInputs()$valid)
               keep <- c(keep, "glossaryPanel", "assumptionsPanel", "multivariableCoxExplanation",
                         "adjustedSurvivalExplanation", "riskScoreExplanation", "nomogramExplanation",
@@ -638,7 +587,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               if (table$rowCount > 0L) {
                   # Laid out and never filled: a filled row has a value in this column.
                   col <- c(adjustedSurvTable = "surv", adjustedMedianTable = "records",
-                           adjustedCoxTable = "HR", adjustedCoxPHTable = "chisq")[[key]]
+                           adjustedCoxTable = "hr", adjustedCoxPHTable = "chisq")[[key]]
                   if (is.null(table$getCell(rowNo = 1, col = col)$value)) {
                       .blankOpenRows(table, col, NULL)
                       table$setNote("unavailable", note)
@@ -778,9 +727,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           if (is.null(model)) return(NULL)
           coefs <- names(stats::coef(model$fit))
           if (.competingDeclared(self$options, self$data)) {
-              table <- data.frame(private$.coefLabels(model$fit, model$data, model$labels), "", "")
-              names(table) <- c(.("Variable"), .("sHR (95% CI)"), .("p-value"))
-              return(list(ids = coefs, table = table))
+              return(list(ids = coefs, table = data.frame(
+                  variable = private$.coefLabels(model$fit, model$data, model$labels))))
           }
           crossed <- sort(coefs[unlist(model$fit$assign[.interactionTermNames(model$fit)])])
           # A crossed term keeps its coefficient name unless a variable had to be renamed.
@@ -799,39 +747,73 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                   list(data.frame(id = paste0(crossed, "|Interaction"),
                                   label = .displayTerm(crossed, display), level = "Interaction")))
           rows <- do.call(rbind, rows)
-          table <- data.frame(rows$label, rows$level, "", "", "")
-          names(table) <- c(sprintf("Dependent: Surv(%s, %s)", private$.endpointNames()[1L],
-                                    private$.endpointNames()[2L]),
-                            " ", "all", "HR (univariable)", "HR (multivariable)")
-          list(ids = rows$id, table = table)
+          list(ids = rows$id, table = data.frame(variable = rows$label, level = rows$level))
       },
 
       .endpointNames = function()
           c(if (isTRUE(self$options$tint)) .("Calculated time") else self$options$elapsedtime,
             if (isTRUE(self$options$multievent)) .("Redefined outcome") else self$options$outcome),
 
+      # A Fine-Gray model has one set of ratios and no column of descriptive numbers.
+      .titleMainTable = function(competing = .competingDeclared(self$options, self$data)) {
+          table <- self$results$fittedTable
+          if (!competing) {
+              endpoint <- private$.endpointNames()
+              table$getColumn("variable")$setTitle(.rocLabel(
+                  sprintf("Dependent: Surv(%s, %s)", endpoint[1L], endpoint[2L]), note = FALSE))
+              return(invisible(NULL))
+          }
+          for (name in c("level", "all", grep("^uni_|^HR_uni", names(table$columns), value = TRUE)))
+              table$getColumn(name)$setVisible(FALSE)
+          table$getColumn("variable")$setTitle(.("Variable"))
+          table$getColumn("multi_hr")$setTitle(.("sHR"))
+          self$results$adjustedCoxTable$getColumn("hr")$setTitle(.("sHR"))
+          table$getColumn("HR_multivariable")$setTitle(.("sHR (95% CI)"))
+      },
+
       .layoutMainTable = function() {
           expected <- if (private$.validateSurvivalInputs()$valid)
               private$.expectedMainTable(private$.expectedModel())
-          .populateSurvivalTable(self$results$fittedTable,
-                                 if (length(expected$ids) <= 200L) expected$table else data.frame())
+          .fillDeclaredTable(self$results$fittedTable,
+                             if (length(expected$ids) %in% 1:200) expected$table else data.frame())
       },
 
-      # The fitted rows, with a blank row for every level that no patient has.
-      .fillMainTable = function(shown, ids, cox_model) {
+      # The fitted rows, with a blank row for every level that no patient has. `notes` gives the reason
+      # for a blank number: the row of `shown`, the column and the text.
+      .fillMainTable = function(shown, notes, ids, cox_model) {
+          table <- self$results$fittedTable
           full <- private$.expectedMainTable(private$.expectedModel(cox_model$xlevels))
           at <- match(ids, full$ids)
           if (anyNA(at) || is.unsorted(at) || length(full$ids) > 200L) {
-              .populateSurvivalTable(self$results$fittedTable, shown)
-              return(invisible(NULL))
+              at <- seq_along(ids)
+              full <- list(ids = ids, table = shown)
+          } else {
+              values <- setdiff(names(shown), c("variable", "level"))
+              full$table[values] <- NA
+              full$table[at, values] <- shown[values]
           }
-          values <- seq(ncol(shown) - (if (ncol(shown) == 3L) 1L else 2L), ncol(shown))
-          full$table[at, values] <- shown[values]
-          .populateSurvivalTable(self$results$fittedTable, full$table)
+          .fillDeclaredTable(table, full$table)
+          for (i in seq_len(nrow(notes)))
+              table$addFootnote(rowKey = as.character(at[notes$row[i]]), col = notes$col[i], note = notes$text[i])
           for (row in setdiff(seq_along(full$ids), at))
-              self$results$fittedTable$addFootnote(rowKey = as.character(row),
-                  col = paste0("column", values[1L]),
-                  note = .("No patients remain in this group after exclusions."))
+              for (col in intersect(c("uni_hr", "multi_hr"), names(shown)))
+                  table$addFootnote(rowKey = as.character(row), col = col,
+                      note = .("No patients remain in this group after exclusions."))
+      },
+
+      # The number columns of one model in the main table, unrounded, and the reason for each blank one.
+      # `absent` is the reason for a row without an estimate ("": a table note gives it).
+      .ratioColumns = function(prefix, hr, lower, upper, p, absent) {
+          cells <- data.frame(hr, lower, upper, p)
+          names(cells) <- paste0(prefix, c("_hr", "_lower", "_upper", "_p"))
+          reason <- matrix("", nrow(cells), 4L)
+          for (i in 1:4) reason[is.na(cells[[i]]), i] <- .("Not estimable")
+          for (i in 1:3) reason[private$.hrOutside(cells[[i]]), i] <- private$.hrRangeNote()
+          reason[is.na(hr), ] <- ""
+          reason[is.na(hr), 1L] <- absent[is.na(hr)]
+          for (i in 1:4) cells[is.na(hr) | reason[, i] != "", i] <- NA
+          at <- which(reason != "", arr.ind = TRUE)
+          list(cells = cells, notes = data.frame(row = at[, 1L], col = names(cells)[at[, 2L]], text = reason[at]))
       },
 
       # Keys and label cells of the rows that the options, the variables and their levels decide.
@@ -1027,14 +1009,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           private$.checking <- FALSE
           private$.interactionsOpen <- TRUE
           private$.layoutMainTable()
-          private$.initializeMessageOutputs()
           private$.blankHtmlPanels()
           private$.clearUnavailableModelOutputs()
           # The scaffolded C-index rows can hold values jamovi copied back from
           # the previous run.
           private$.blankCIndexValidationRows()
-          for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
-          private$.heldMessages <- list()
+          .renderNativeNotices(self, private$.noticeList)   # also hides the previous run's
           invisible(NULL)
       },
 
@@ -1082,7 +1062,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       },
 
       .hrWarn = function() {
-        private$.addHtmlMessage("warning", .("Hazard ratio scale"), private$.hrRangeNote())
+        private$.addNotice("WARNING", .("Hazard ratio scale"), private$.hrRangeNote())
       },
 
       .hrText = function(value) {
@@ -1108,8 +1088,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
       # Numeric result columns cannot carry a text bound. Footnote only the
       # affected cells, preserving the remaining estimates and finite p-values.
-      .addHrRow = function(table, key, vals, missing_note) {
-        cells <- c("hr", "ci_lower", "ci_upper")
+      .addHrRow = function(table, key, vals, missing_note, cells = c("hr", "ci_lower", "ci_upper")) {
         outside <- cells[private$.hrOutside(unlist(vals[cells], use.names = FALSE))]
         if (length(outside)) {
           private$.hrWarn()
@@ -1500,6 +1479,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           .clearIncompleteHtml(self$results, c("adjustedSurvTableSummary", "adjustedMedianSummary",
             "adjustedCoxSummary", "adjustedCoxText", "adjustedEstimandPanel"))
         }
+        private$.titleMainTable()
         private$.layoutMainTable()
         private$.layoutTables()
 
@@ -1878,8 +1858,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # Display warnings if any
         if (length(validation_results$warnings) > 0) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Data validation warnings"),
             paste(unlist(validation_results$warnings), collapse = " ")
           )
@@ -1955,8 +1935,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             return(data.frame(row_names = character(0), mytime = numeric(0)))
           }
 
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Time unit"),
             sprintf(.('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in. Typed time points (cut-off times, intervals) are read in that same unit and are not rescaled automatically. If that is not the unit of your data, change "Time type in output".'),
                     .timeUnitWord(self$options$timetypeoutput), self$options$elapsedtime))
@@ -2024,7 +2004,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                   start_date <- date_read$start
                   end_date <- date_read$end
                   if (!is.null(date_notes$two_digit))
-                    private$.addHtmlMessage("strongWarning", .("Two-digit years"), date_notes$two_digit)
+                    private$.addNotice("STRONG_WARNING", .("Two-digit years"), date_notes$two_digit)
               } else {
                   jmvcore::reject(.fmt(
                       .("Unsupported time type format: {format}. Supported formats are: {supported}"),
@@ -2047,8 +2027,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           fail_dx <- .countDateParseFailures(mydata[[dxdate]], start_date)
           fail_fu <- .countDateParseFailures(mydata[[fudate]], end_date)
           if (fail_dx$n_failed + fail_fu$n_failed > 0)
-            private$.addHtmlMessage(
-              "warning",
+            private$.addNotice(
+              "WARNING",
               .("Dates could not be read"),
               trimws(paste(.fmt(.("{nfailed} of {ninputs} dates could not be read, so those patients were excluded. Check the date format."),
                    nfailed = fail_dx$n_failed + fail_fu$n_failed,
@@ -2340,15 +2320,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           label <- if (is.null(all_labels[[v]])) v else all_labels[[v]]
           lost <- paste(level_check$dropped[[v]], collapse = ", ")
           if (level_check$reference_changed[[v]])
-            private$.addHtmlMessage(
-              "warning",
+            private$.addNotice(
+              "WARNING",
               .("Reference level changed"),
               .fmt(.("{var}: no analyzed patient has {levels}, so that level was dropped. Hazard ratios are compared with {reference}, not with {old}."),
                    var = label, levels = lost, reference = level_check$new_reference[[v]],
                    old = level_check$old_reference[[v]]))
           else
-            private$.addHtmlMessage(
-              "info",
+            private$.addNotice(
+              "INFO",
               .("Empty level dropped"),
               .fmt(.("{var}: no analyzed patient has {levels}, so that level was dropped."),
                    var = label, levels = lost))
@@ -2476,8 +2456,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           mappings <- list(self$options$dod, self$options$dooc,
                            self$options$awd, self$options$awod)
           if (all(vapply(mappings, is.null, logical(1)))) {
-            private$.addHtmlMessage(
-              "info",
+            private$.addNotice(
+              "INFO",
               .("Assign outcome levels"),
               .("Assign every observed outcome level under Multiple Event Levels to continue. Categories absent from the cohort may remain unselected."))
             self$results$todo$setVisible(FALSE)
@@ -2653,8 +2633,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             is.finite(private$.plotEndTime())) {
           max_t <- suppressWarnings(max(cleaneddata$cleanData$mytime, na.rm = TRUE))
           if (is.finite(max_t) && private$.plotEndTime() < max_t)
-            private$.addHtmlMessage(
-              "info",
+            private$.addNotice(
+              "INFO",
               .("Plot horizon shorter than follow-up"),
               .fmt(.("Survival plots stop at the Plot End Time ({end} {unit}) although follow-up extends to {max} {unit}. Increase Plot End Time under Plot Options to show the full curves; the tables are not affected."),
                    end = private$.plotEndTime(), unit = .timeUnitWord(self$options$timetypeoutput),
@@ -2673,8 +2653,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               # .cox_ph() checkpoints; a restart (an error with code "restart") must
               # reach jamovi, not become "diagnostics unavailable" (check-module 2026-11-28).
               if (identical(e$code, "restart")) stop(e)
-              private$.addHtmlMessage(
-                "warning",
+              private$.addNotice(
+                "WARNING",
                 .("Proportional hazards diagnostics unavailable"),
                 .fmt(.("The Schoenfeld-residual test could not be computed: {message}"),
                      message = conditionMessage(e)))
@@ -2771,7 +2751,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         private$.resetComputeCaches()
         private$.checking <- TRUE
         on.exit(private$.checking <- FALSE, add = TRUE)   # refused: a later redraw must not clear
-        private$.heldMessages <- list()
+        private$.noticeList <- list()
         private$.resetRiskOutputs()
         # Modular execution using helper functions
         if (!private$.validateAndPrepare()) {
@@ -2796,8 +2776,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         private$.discloseEventRecode()
 
         if (isTRUE(self$options$multievent) && identical(self$options$analysistype, "dfs")) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Disease-free endpoint timing"),
             .("For disease-free survival, follow-up must end at the first qualifying recurrence or death, or at censoring if neither occurred. Disease status at the last visit alone cannot establish the time of the first event."))
         }
@@ -2850,8 +2830,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               ))
           }
 
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Analysis complete"),
             paste0(sprintf(
               if (followup_is_reverse_km)
@@ -2861,12 +2841,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               n_obs, n_events, event_rate, median_followup, time_unit
             ), recode_note)
           )
-          # How the follow-up figure above was arrived at, and why it is not
-          # median(observed time). It is markup, and .addHtmlMessage() escapes its
-          # message, so it is appended to the panel instead of passed through it.
+          # How the follow-up figure of that message was arrived at, and why it is not
+          # median(observed time).
           if (isTRUE(self$options$showExplanations))
-            self$results$infoMessages$setContent(paste0(
-              self$results$infoMessages$content, .medianFollowUpExplanation(mfu, time_unit)))
+            self$results$medianFollowUpExplanation$setContent(.medianFollowUpExplanation(mfu, time_unit))
         }, error = function(e) {
           # Notice Disabled
           # notice <- jmvcore::Notice$new(...)
@@ -2906,8 +2884,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Basic time/outcome validation
         if (any(is.na(mydata$mytime) | is.na(mydata$myoutcome))) {
           dropped <- sum(!complete.cases(mydata[, c("mytime", "myoutcome")]))
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Missing time/outcome values"),
             sprintf(.("Missing time/outcome values detected; %d row(s) may be excluded from the Cox model."), dropped)
           )
@@ -2916,8 +2894,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # This is defensive programming in case time is provided directly (not calculated)
         if (any(mydata$mytime < 0, na.rm = TRUE)) {
           n_negative <- sum(mydata$mytime < 0, na.rm = TRUE)
-          private$.addHtmlMessage(
-            "error",
+          private$.addNotice(
+            "ERROR",
             .("Negative survival times detected"),
             sprintf(
               .("%d observation(s) have negative time values. To fix: (1) if using 'Elapsed Time' directly, verify all values are positive; (2) if calculating from dates, check diagnosis date precedes follow-up date; (3) review data for entry errors; (4) consider excluding problematic observations."),
@@ -2938,8 +2916,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # surface a strong warning about instability instead of enforcing the
         # old, unsupported hard threshold of ten events.
         if (n_events == 0) {
-          private$.addHtmlMessage(
-            "error",
+          private$.addNotice(
+            "ERROR",
             .("No events observed"),
             .("No events of interest remain after complete-case filtering, so Cox regression cannot estimate covariate effects. Check the selected event level and missing-data exclusions, or use descriptive follow-up summaries.")
           )
@@ -3009,8 +2987,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               lbl <- all_labels[[v]]
               if (is.null(lbl)) v else as.character(lbl)
             }, character(1))
-            private$.addHtmlMessage(
-              "info",
+            private$.addNotice(
+              "INFO",
               .("Continuous predictor with few distinct values"),
               paste0(
                 .fmt(.("Entered as continuous: {variables}."),
@@ -3042,8 +3020,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           added_lbls <- vapply(hier_res$added, function(v) {
             paste(.displayTerm(v, all_labels), collapse = " \u00d7 ")
           }, character(1))
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Lower-order interaction terms added"),
             .fmt(.("To preserve standard reference-level coding and valid conditioning labels, lower-order interaction term(s) were included automatically: {terms}."),
                  terms = paste(added_lbls, collapse = ", "))
@@ -3055,8 +3033,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # remain), coxph(Surv ~ strata(v)) fits a 0-coefficient null model that crashes
         # downstream summary / Fine-Gray / adjusted Cox formatters.
         if (length(formula_parts) == 0L && length(interaction_terms_cox) == 0L) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("No covariates left to estimate"),
             .("Every selected predictor is also used as a stratification variable, leaving no covariate in the model to estimate hazard ratios. Remove a variable from Stratification Variables or add another explanatory variable.")
           )
@@ -3111,8 +3089,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # Use Fine-Gray model
             # Create Fine-Gray dataset (outcome is factor from .definemyoutcome)
             if (is.factor(mydata$myoutcome) && !"Event" %in% levels(mydata$myoutcome)) {
-              private$.addHtmlMessage(
-                "error",
+              private$.addNotice(
+                "ERROR",
                 .("Invalid competing-risk coding"),
                 .("Competing risk mode requires an event level named 'Event' in the outcome variable. Adjust coding before running Fine-Gray.")
               )
@@ -3176,8 +3154,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         if (length(failed_fit)) {
           self$results$fittedTable$setNote("convergence",
             .("Model estimates are withheld because the Cox model did not yield a reliable fit."))
-          private$.addHtmlMessage(
-            "strongWarning",
+          private$.addNotice(
+            "STRONG_WARNING",
             .("Cox model convergence problem"),
             .fmt(.("Model estimates are withheld because the Cox model did not yield a reliable fit. The model fitter reported: {message}"),
                  message = paste(unique(failed_fit), collapse = " "))
@@ -3194,8 +3172,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           idx <- idx[!is.na(idx) & idx >= 1 & idx <= length(coef_names)]
           affected <- if (length(idx) > 0) paste(unique(.displayTerm(coef_names[idx], private$.displayNames(cleaneddata))), collapse = ", ")
                       else .("not identified by the fitter")
-          private$.addHtmlMessage(
-            "strongWarning",
+          private$.addNotice(
+            "STRONG_WARNING",
             .("Cox model convergence problem"),
             .fmt(.("The model fitter reported: {msg} Affected term(s): {terms}. This usually means a covariate or factor level perfectly predicts the outcome (monotone likelihood / separation), so its hazard ratio is not estimable: expect an extreme HR with a confidence interval from 0 to infinity. Combine or drop sparse levels, or use Firth-penalised Cox (coxphf)."),
                  msg = paste(msgs, collapse = " "), terms = affected))
@@ -3219,13 +3197,21 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         }
 
         if (private$.isCompetingRisk()) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Competing-risk model"),
             .("Competing-risk mode fits a Fine-Gray subdistribution model; HRs reflect subdistribution hazards and are not directly comparable to cause-specific Cox HRs.")
           )
         }
 
+        private$.noteCoxDiagnostics(cox_model, private$.displayNames(cleaneddata))
+
+        return(cox_model)
+
+      }
+      ,
+      # Notices on the events per coefficient and on proportional hazards for the fitted model.
+      .noteCoxDiagnostics = function(cox_model, display) {
         # Events-per-variable (EPV) diagnostic. Low EPV increases concern about
         # instability, small-sample bias, and optimistic performance, but 10 EPV
         # is a conventional warning threshold rather than a hard minimum. See
@@ -3250,11 +3236,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           .low_epv <- !is.na(.epv) && .epv < 10
           .severe <- .ev < 20 || (!is.na(.epv) && .epv < 5)
           .epv_txt <- if (is.na(.epv)) "?" else sprintf("%.1f", .epv)
-          private$.addHtmlMessage(
-            if (.severe) "strongWarning" else "warning",
+          private$.addNotice(
+            if (.severe) "STRONG_WARNING" else "WARNING",
             if (.ev < 20) .("Low event count") else if (.low_epv) .("Low events per variable") else .("Moderate event count"),
             if (.ev < 20 || .low_epv)
-              .fmt(.("This model fits {k} coefficient(s) on {events} event(s), that is {epv} events per variable (EPV); 10 EPV is the conventional warning threshold, not a hard minimum. Hazard-ratio estimates and confidence intervals may be unstable and small-sample bias is likely. Interpret cautiously and report exact p-values; consider fewer covariates, Firth-penalised Cox (coxphf), penalised Cox (lassocox / adaptivelasso) or bootstrap optimism correction, and validate externally."),
+              .fmt(.("This model fits {k} coefficient(s) on {events} event(s), that is {epv} events per variable (EPV); 10 EPV is the conventional warning threshold, not a hard minimum. Hazard-ratio estimates and confidence intervals may be unstable and small-sample bias is likely. Interpret cautiously and report exact p-values; consider fewer covariates, Firth-penalized Cox (coxphf), penalized Cox (lassocox / adaptivelasso) or bootstrap optimism correction, and validate externally."),
                    k = .k, events = .ev, epv = .epv_txt)
             else
               .fmt(.("This model has {events} event(s) for {k} coefficient(s) ({epv} events per variable). Statistical power may be limited for detecting small effects and confidence intervals will be wide; interpret cautiously and report exact p-values."),
@@ -3271,23 +3257,20 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           viol <- setdiff(sig, "GLOBAL")
           if (length(viol) == 0 && "GLOBAL" %in% sig) viol <- "GLOBAL"
           if (length(viol) > 0) {
-            viol_disp <- .displayTerm(viol, private$.displayNames(cleaneddata))
+            viol_disp <- .displayTerm(viol, display)
             viol_txt <- paste0(viol_disp, " (",
                                ifelse(ph_p[viol] < 0.001, "p < 0.001",
                                       sprintf("p = %.3f", ph_p[viol])), ")",
                                collapse = ", ")
-            private$.addHtmlMessage(
-              "strongWarning",
+            private$.addNotice(
+              "STRONG_WARNING",
               .("Proportional hazards violation"),
               .fmt(.("The proportional hazards test (cox.zph) is significant for: {terms}. The hazard ratio of such a term is a time-average of an effect that changes over follow-up and may misrepresent it at any particular time. Consider entering the variable as a stratification variable, modeling a time-varying effect, or reporting hazard ratios within time windows."),
                    terms = viol_txt)
             )
           }
         }
-
-
-        return(cox_model)
-
+        invisible(NULL)
       }
 
 
@@ -3317,8 +3300,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # For competing risks, explicitly note the counting strategy
         if (is.factor(mydata[["myoutcome"]]) && "Competing" %in% levels(mydata[["myoutcome"]])) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Person-time counting strategy"),
             .("Person-time rates count only the event-of-interest level ('Event'); competing events are treated as censored for rate calculations.")
           )
@@ -3340,7 +3323,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         zero_time <- .("Total observed follow-up is zero, so an incidence rate cannot be calculated. Check the time variable and its units.")
 
         if (!is.finite(total_time) || total_time <= 0) {
-          private$.addHtmlMessage("warning", .("Person-time unavailable"), zero_time)
+          private$.addNotice("WARNING", .("Person-time unavailable"), zero_time)
           table$setNote("unavailable", zero_time)
           return(invisible(NULL))
         }
@@ -3424,14 +3407,14 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         usable <- is.finite(time_intervals) & time_intervals > 0
         beyond <- usable & time_intervals >= max_followup
         if (any(!usable)) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Invalid person-time cutpoints ignored"),
             .("Person-time cutpoints must be numeric and greater than zero. Invalid entries were ignored."))
         }
         if (any(beyond)) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Person-time cutpoints beyond follow-up not used"),
             .fmt(.("Cutpoint(s) {dropped} lie at or beyond the observed maximum follow-up ({max} {unit}) and were not used."),
                  dropped = paste(time_intervals[beyond], collapse = ", "),
@@ -3562,16 +3545,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             "compete",
             .("Model performance metrics (Brier score, IBS, time-dependent AUC) are computed for standard survival models and are not shown for competing-risks / Fine-Gray analyses.")
           )
-          self$results$survMetricsSummary$setContent(
-            paste0("<p>", .("Model performance metrics (Brier score, IBS, time-dependent AUC) are computed for standard survival models and are not shown for competing-risks / Fine-Gray analyses."), "</p>")
-          )
           return()
         }
 
         if (!requireNamespace("riskRegression", quietly = TRUE)) {
-          self$results$survMetricsSummary$setContent(
-            paste0("<h4>", .("riskRegression package required"), "</h4><p>", .("Install it with <code>install.packages('riskRegression')</code> to compute the Brier score, IBS and time-dependent AUC."), "</p>")
-          )
+          private$.addNotice("WARNING", .("riskRegression package required"),
+            .("Install it with install.packages('riskRegression') to compute the Brier score, IBS and time-dependent AUC."))
           return()
         }
 
@@ -3659,8 +3638,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # raw R error the reader cannot act on.
             if (length(attr(stats::terms(stats::formula(cox_model)), "term.labels")) > 0 &&
                 any(grepl("^strata\\(", attr(stats::terms(stats::formula(cox_model)), "term.labels")))) {
-              private$.addHtmlMessage(
-                "info",
+              private$.addNotice(
+                "INFO",
                 .("Time-dependent metrics unavailable for a stratified model"),
                 .("Harrell's C-index above is reported as usual. The Brier score, integrated Brier score and time-dependent AUC are not computed for stratified Cox models, because each stratum has its own baseline hazard and the scoring routine cannot form a single absolute-risk prediction across strata. To obtain these metrics, re-run without stratification, or fit the stratification variable as an ordinary covariate."))
               return(invisible(NULL))
@@ -3668,8 +3647,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
             .refit <- private$.coxRefitForScore(cox_model, mydata)
             if (inherits(.refit, "multisurvival_refit_error")) {
-              private$.addHtmlMessage(
-                "warning",
+              private$.addNotice(
+                "WARNING",
                 .("Model performance metrics unavailable"),
                 sprintf(.("Performance metrics could not be computed because the analysis dataset does not carry: %s. This usually happens when a stratification variable is not retained alongside the model covariates."),
                         paste(.refit$missing, collapse = ", ")))
@@ -3696,11 +3675,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             na_coefs <- names(stats::coef(cox_local))[is.na(stats::coef(cox_local))]
             if (length(na_coefs) > 0) {
               self$results$survMetricsTable$setNote("unavailable", paste(.("Performance metrics unavailable."), .fmt(.("The model could not estimate a coefficient for: <i>{terms}</i>."), terms = .rocLabel(paste(na_coefs, collapse = ", ")))))
-              self$results$survMetricsSummary$setContent(paste0(
-                "<p><b>", .("Performance metrics unavailable."), "</b> ",
-                .fmt(.("The model could not estimate a coefficient for: <i>{terms}</i>."), terms = htmltools::htmlEscape(paste(na_coefs, collapse = ", "))), " ",
-                .("This happens when a covariate is constant, or is collinear with another covariate, in the rows remaining after missing values are dropped."), " ",
-                .("Brier score, time-dependent AUC and IBS require a fully identified model; remove or combine the affected term(s) and re-run."), "</p>"))
+              private$.addNotice("WARNING", .("Model performance metrics unavailable"), paste(
+                .fmt(.("The model could not estimate a coefficient for: {terms}."), terms = paste(na_coefs, collapse = ", ")),
+                .("This happens when a covariate is constant, or is collinear with another covariate, in the rows remaining after missing values are dropped."),
+                .("Brier score, time-dependent AUC and IBS require a fully identified model; remove or combine the affected term(s) and re-run.")))
               return(invisible(NULL))
             }
 
@@ -3799,8 +3777,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               "<p><b>", .("Discrimination"), "</b> ",
               .fmt(.("(Harrell's C = {cindex}): the probability that, for a random comparable pair of subjects, the one predicted higher-risk experiences the event first. 0.5 is chance."), cindex = round(c_index, 3)),
               time_metrics_html,
-              "<p style='background-color: rgba(255, 161, 33, 0.12);border-left:4px solid #e67e22;padding:8px;margin:10px 0; color: inherit;'>",
-              "<b>", .("These are apparent (in-sample) estimates."), "</b> ",
+              "<p><b>", .("These are apparent (in-sample) estimates."), "</b> ",
               .("The model was fitted and evaluated on the same observations, with no bootstrap correction, cross-validation or held-out set, so every value here is optimistic, typically substantially so with many covariates or few events."), " ",
               .("Discrimination may be overstated and prediction error understated. These estimates are not bounds on performance in new patients; use internal validation and external validation in the intended population."), "</p>",
               footer_html
@@ -3810,10 +3787,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         }, error = function(e) {
           if (identical(e$code, "restart")) stop(e)  # the loop above checkpoints
           self$results$survMetricsTable$setNote("unavailable", paste0(.("Performance metric error"), ": ", .rocLabel(conditionMessage(e))))
-          self$results$survMetricsSummary$setContent(paste0(
-            "<h4>", .("Performance metric error"), "</h4><p>", htmltools::htmlEscape(conditionMessage(e)), "</p>",
-            "<p>", .("These metrics require a standard Cox model with sufficient events and follow-up."), "</p>"
-          ))
+          private$.addNotice("WARNING", .("Performance metric error"), paste(
+            sub("[.[:space:]]*$", ".", conditionMessage(e)),
+            .("These metrics require a standard Cox model with sufficient events and follow-up.")))
         })
       }
 
@@ -4080,8 +4056,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # safe behaviour; the summary panel explains it.
         if (isTRUE(self$options$use_stratify) && length(strata_vars) > 0) {
           strata_disp <- .displayTerm(strata_vars, private$.displayNames(cleaneddata))
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Nomogram not available for a stratified model"),
             sprintf(.("The model is stratified by %s. A nomogram maps a total point score onto a single absolute-risk scale, but a stratified model has a separate baseline hazard for each stratum, so no single scale applies to all patients. Remove the stratification, or enter these variables as ordinary covariates, to obtain a nomogram."),
                     paste(strata_disp, collapse = ", ")))
@@ -4162,14 +4138,14 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         usable_pred <- is.finite(pred_times) & pred_times > 0
         beyond_pred <- usable_pred & pred_times > max_followup
         if (any(!usable_pred)) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Invalid nomogram timepoints ignored"),
             .("Nomogram timepoints must be numeric and greater than zero. Invalid entries were ignored."))
         }
         if (any(beyond_pred)) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Nomogram timepoints beyond follow-up not used"),
             .fmt(.("Timepoint(s) {dropped} lie beyond the observed maximum follow-up ({max} {unit}) and were not used."),
                  dropped = paste(pred_times[beyond_pred], collapse = ", "),
@@ -4180,8 +4156,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         if (length(pred_times) == 0) {
           pred_times <- stats::median(mydata$mytime[mydata$mytime > 0], na.rm = TRUE)
           pred_times <- signif(pred_times, 3)
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Nomogram timepoint selected from follow-up"),
             sprintf(.("No requested timepoint was estimable; the nomogram uses the median observed follow-up (%.2f %s)."),
                     pred_times, .timeUnitWord(self$options$timetypeoutput)))
@@ -4268,7 +4244,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             nom_reason <- conditionMessage(attr(nom, "condition"))
             self$results$nomogramPoints$setNote("unavailable", .fmt(
               .("Nomogram calculation error: {message}"), message = .rocLabel(nom_reason)))
-            private$.addHtmlMessage("warning", .("Nomogram unavailable"), nom_reason)
+            private$.addNotice("WARNING", .("Nomogram unavailable"), nom_reason)
           }
 
 
@@ -5164,16 +5140,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("Pooled risk scores and risk groups are not produced for a model stratified by {strata}. Each stratum has its own baseline hazard that is not included in the linear predictor, so pooling scores across strata can invert risk ordering. Remove stratification, or enter these variables as ordinary covariates, to construct a single cross-cohort risk score."),
             strata = paste(self$options$stratvar, collapse = ", ")
           )
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Risk score not available for a stratified model"),
             strat_msg
           )
-          self$results$riskScoreMetrics$setContent(paste0("<p>", htmltools::htmlEscape(strat_msg), "</p>"))
-          self$results$risk_score_analysis2$setContent(paste0("<p>", htmltools::htmlEscape(strat_msg), "</p>"))
-          if (isTRUE(self$options$showSummaries)) {
-            self$results$riskScoreSummary$setContent(paste0("<p>", htmltools::htmlEscape(strat_msg), "</p>"))
-          }
+          self$results$riskScoreTable$setNote("unavailable", .rocLabel(strat_msg))
           return(invisible(NULL))
         }
 
@@ -5198,8 +5170,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         }
 
         if (is.null(risk_scores) || length(risk_scores) != nrow(mydata)) {
-            private$.addHtmlMessage(
-                "warning",
+            private$.addNotice(
+                "WARNING",
                 .("Risk score unavailable for this model"),
                 .("A per-patient risk score could not be produced for this fit (the competing-risks model is fitted on an expanded dataset with more rows than patients). All other results are unaffected."))
             return(invisible(NULL))
@@ -5230,8 +5202,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         ### Check variance in risk scores before attempting quantile grouping ----
         risk_variance <- var(mydata$risk_score, na.rm = TRUE)
         if (is.na(risk_variance) || risk_variance < 1e-10) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Insufficient risk score variation"),
             sprintf(
               .("All patients have nearly identical risk scores (variance = %.2e). This occurs when covariate patterns are very similar across patients, model coefficients are very small, or predictors carry limited prognostic information. Recommendations: review predictor selection for discriminative variables, consider simpler risk stratification approaches, or interpret C-index instead of risk groups."),
@@ -5268,15 +5240,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         desired_groups <- private$.riskGroupCount()
 
         result <- NULL
-        warning_message <- NULL
 
         while(desired_groups >= 2 && is.null(result)) {
           attempt <- createRiskGroups(desired_groups)
           if(attempt$success) {
             result <- attempt$groups
             if(desired_groups < private$.riskGroupCount()) {
-              warning_message <- .fmt(.("Could not create {requested} groups. Fell back to {actual} groups."),
-                                      requested = self$options$numRiskGroups, actual = desired_groups)
+              private$.addNotice("WARNING", .("Fewer risk groups than requested"),
+                .fmt(.("Could not create {requested} groups. Fell back to {actual} groups."),
+                     requested = self$options$numRiskGroups, actual = desired_groups))
             }
           } else {
             desired_groups <- desired_groups - 1
@@ -5292,8 +5264,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # predictor gives the linear predictor only two distinct values, so the
         # quantile break points collapse and every group size fails.
         if (is.null(result)) {
-            private$.addHtmlMessage(
-                "warning",
+            private$.addNotice(
+                "WARNING",
                 .("Risk groups could not be formed"),
                 .("The risk score takes too few distinct values to be split into groups; this happens when the model contains only categorical predictors with few levels. The risk score itself is unaffected, and all other results below are unchanged. Add a continuous predictor if you want risk groups."))
             return(invisible(NULL))
@@ -5452,8 +5424,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 .("Harrell's C-index is not reported for this competing-risk fit.")
               else
                 .fmt(.("The apparent C-index is <b>{cindex}</b>. It measures rank discrimination in these same data; there are no universal clinical cut-offs, and external performance may be lower."), cindex = sprintf("%.3f", c_index)),
-              ifelse(!is.null(warning_message),
-                     paste0("<br><br><i style='color: inherit;'>", warning_message, "</i>"), ""),
               "</p>",
               "</div>"
             )
@@ -5463,9 +5433,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
           }, error = function(e) {
             # Fail gracefully
-            self$results$riskScoreSummary$setContent(
-              paste0("<p style='color: inherit;'>", .("Summary generation encountered an issue. See detailed results above."), "</p>")
-            )
+            private$.addNotice("WARNING", .("Risk Score Summary"),
+                               .("Summary generation encountered an issue. See detailed results above."))
           })
         }
 
@@ -5642,8 +5611,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # Require an adjustment variable
         if (is.null(adj_var) || length(adj_var) == 0 || !(adj_var %in% names(data))) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Adjustment variable required"),
             .("Adjusted survival curves require selecting an adjustment variable; no curves were produced.")
           )
@@ -5657,8 +5626,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         model_vars <- unique(c(cleaneddata$myexplanatory_labelled,
                                cleaneddata$mystratvar_labelled))
         if (!(adj_var %in% model_vars)) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Adjustment variable is not in the model"),
             .("The variable selected for adjusted curves must also be selected under Explanatory Variables or Stratification Variables. No curve was produced because changing a variable absent from the fitted model cannot change its predictions.")
           )
@@ -5676,8 +5645,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         }
 
         if (private$.isCompetingRisk()) {
-          private$.addHtmlMessage(
-            "info",
+          private$.addNotice(
+            "INFO",
             .("Adjusted curves use Fine-Gray"),
             .("Adjusted curves are based on the Fine-Gray subdistribution model and display cumulative incidence of the event of interest, not cause-specific survival.")
           )
@@ -5686,8 +5655,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Get unique levels and validate
         levels <- sort(unique(data[[adj_var]]))
         if (length(levels) < 2) {
-          private$.addHtmlMessage(
-            "warning",
+          private$.addNotice(
+            "WARNING",
             .("Adjustment variable needs \u22652 levels"),
             .("Adjustment variable must have at least two levels to compute adjusted survival curves.")
           )
@@ -5714,7 +5683,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           private$.adjustedSurvTable(cleaneddata, cox_model, curves)
           private$.adjustedMedianSurv(cleaneddata, cox_model, curves)
           private$.adjustedCox(cleaneddata, cox_model)
-          # The reason is in the Warnings panel, or already a note ("beyond the follow-up").
+          # The reason is in a notice, or already a note ("beyond the follow-up").
           private$.blankAdjustedTables(if (is.null(curves)) .("Adjusted curves unavailable"),
                                        c("adjustedSurvTable", "adjustedMedianTable"))
           private$.blankAdjustedTables(.("Proportional hazards diagnostics unavailable"),
@@ -5854,8 +5823,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         } else {
           .("No adjusted curve or table is shown; nothing was substituted for it. Choose 'Standardized over cohort (g-computation)' or 'At reference covariate profile' instead.")
         }
-        private$.addHtmlMessage(
-          "warning",
+        private$.addNotice(
+          "WARNING",
           .("Adjusted curves unavailable"),
           paste(.fmt(.("Adjustment method: {method}."), method = method), detail, advice)
         )
@@ -6077,8 +6046,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       timepoints <- private$.adjustedTimes()
       pts <- suppressWarnings(as.numeric(trimws(unlist(strsplit(self$options$cutp, ",")))))
       if (any(!is.finite(pts) | pts <= 0))
-        private$.addHtmlMessage(
-          "warning",
+        private$.addNotice(
+          "WARNING",
           .("Invalid adjusted-curve timepoints ignored"),
           .("Adjusted-curve timepoints must be numeric and greater than zero. Invalid entries were ignored."))
 
@@ -6090,7 +6059,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
       is_cr <- private$.isCompetingRisk()
       estimate_label <- if (is_cr) .("adjusted cumulative incidence") else .("adjusted survival")
-      pct <- function(x) if (is.na(x)) "" else scales::percent(x, accuracy = 0.1)
+      cell <- function(x) if (is.na(x)) "" else x   # a missing number is drawn as "NaN"
+      pct <- function(x) if (is.character(x)) x else scales::percent(x, accuracy = 0.1)
 
       all_results <- list()
       for (grp in unique(curves$group)) {
@@ -6115,9 +6085,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # A Fine-Gray fit predicts subdistribution survival. The clinically
             # interpretable probability is its complement, cumulative
             # incidence. CI endpoints reverse under 1 - S.
-            surv   = pct(if (is_cr) 1 - row$surv else row$surv),
-            lower  = pct(if (is_cr) 1 - row$upper else row$lower),
-            upper  = pct(if (is_cr) 1 - row$lower else row$upper)
+            surv   = cell(if (is_cr) 1 - row$surv else row$surv),
+            lower  = cell(if (is_cr) 1 - row$upper else row$lower),
+            upper  = cell(if (is_cr) 1 - row$lower else row$upper)
           )
         }
       }
@@ -6148,12 +6118,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # Generate natural language interpretations
         summaries <- sapply(all_results, function(row) {
-          ci <- if (nzchar(row$lower) && nzchar(row$upper))
-            paste0(" ", .fmt(.("(95% CI {lower} to {upper})"), lower = row$lower, upper = row$upper)) else ""
+          ci <- if (is.numeric(row$lower) && is.numeric(row$upper))
+            paste0(" ", .fmt(.("(95% CI {lower} to {upper})"), lower = pct(row$lower), upper = pct(row$upper))) else ""
           paste0(
             .fmt(.("For {level} at {time} {unit}, {estimate} is {value}{ci}."),
                  level = htmltools::htmlEscape(row$strata), time = row$time, unit = private$.timeUnitLabel(),
-                 estimate = estimate_label, value = row$surv, ci = ci), " ",
+                 estimate = estimate_label, value = pct(row$surv), ci = ci), " ",
             .fmt(.("In the observed group, {atrisk} patients were still at risk at that time and {events} events had occurred by that time."),
                  atrisk = row$atrisk, events = row$events)
           )
@@ -6212,8 +6182,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                                              adj_name, self$options$ac_method)
         if (is.null(curves) || nrow(curves) == 0) {
           if (is_finegray)
-            private$.addHtmlMessage(
-              "warning",
+            private$.addNotice(
+              "WARNING",
               .("Adjusted competing-risks curve unavailable"),
               .("The adjusted cumulative-incidence curve could not be computed from the Fine-Gray model."))
           return(NULL)   # standard branch: refused, notice already emitted
@@ -6884,23 +6854,18 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         est_ok <- estimable[i]
         vals <- list(
           Variable = .rocLabel(var_label, note = FALSE),
-          HR = if (est_ok) intervals[i] else "",
-          Pvalue = if (is.finite(.p[i])) .p[i] else NA_real_
+          hr = if (est_ok) coef_matrix[i, 1] else NA_real_,
+          lower = if (est_ok) coef_matrix[i, 2] else NA_real_,
+          upper = if (est_ok) coef_matrix[i, 3] else NA_real_,
+          Pvalue = if (is.finite(.p[i])) .p[i] else NA_real_,
+          HR = if (est_ok) intervals[i] else ""
         )
-        key <- rownames(cf)[i]
-        .fillRow(coxTable, key, vals)
-        if (!est_ok) {
-          .footnoteMissingCells(
-            coxTable, key, list(HR = NA_real_, Pvalue = vals$Pvalue),
-            if (is.na(.beta[i]))
-              .("Not estimable: this coefficient is aliased (redundant or an empty combination of levels).")
-            else .("Not estimable")
-          )
-        } else if (any(private$.hrOutside(coef_matrix[i, 1:3]))) {
-          coxTable$addFootnote(rowKey = key, col = "HR", note = private$.hrRangeNote())
-        }
+        private$.addHrRow(coxTable, rownames(cf)[i], vals, cells = c("hr", "lower", "upper"),
+          if (is.na(.beta[i]))
+            .("Not estimable: this coefficient is aliased (redundant or an empty combination of levels).")
+          else .("Not estimable"))
       }
-      .blankOpenRows(coxTable, "HR", .("No patients remain in this group after exclusions."))
+      .blankOpenRows(coxTable, "hr", .("No patients remain in this group after exclusions."))
 
       # Interpretive summary. adjustedCoxSummary is type: Html, i.e. a raw-HTML
       # sink, and variable names and factor levels come from imported .csv/.omv
@@ -7007,8 +6972,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
   # There is no way to label this out of trouble: two estimands in one table is
   # a reader trap. The Fine-Gray results above are the competing-risks answer.
   if (private$.isCompetingRisk()) {
-    private$.addHtmlMessage(
-      "info",
+    private$.addNotice(
+      "INFO",
       .("Fine-Gray subdistribution model"),
       .("Competing-risks mode reports subdistribution hazard ratios (sHRs). They describe association with the cumulative incidence of the event of interest and are not cause-specific hazard ratios. To obtain cause-specific hazard ratios, set the survival type to cause-specific.")
     )
@@ -7041,15 +7006,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     ok_fg <- is.finite(beta) & is.finite(se)
     shr_col <- ifelse(ok_fg, private$.hrInterval(exp(beta), exp(beta - z * se),
                                                 exp(beta + z * se)), "")
-    p_str <- ifelse(ok_fg & is.finite(p_vals), format.pval(p_vals, digits = 3, eps = 0.001), "")
-    fg_table <- data.frame(
-      term_labels,
-      shr_col,
-      p_str,
-      stringsAsFactors = FALSE
-    )
-    names(fg_table) <- c(.("Variable"), .("sHR (95% CI)"), .("p-value"))
-    private$.fillMainTable(fg_table, rownames(cf), fg_model)
+    beta[!ok_fg] <- NA_real_
+    numbers <- private$.ratioColumns("multi", exp(beta), exp(beta - z * se), exp(beta + z * se),
+                                     p_vals, rep("", length(beta)))
+    private$.titleMainTable(TRUE)   # a text outcome shows its competing states only when it is read
+    private$.fillMainTable(data.frame(variable = term_labels, numbers$cells, HR_multivariable = shr_col),
+                           numbers$notes, rownames(cf), fg_model)
     self$results$fittedTable$setNote(
       "fg_aliased",
       if (any(!ok_fg)) .("Blank rows are aliased (redundant or empty combinations of levels) and are not estimable.")
@@ -7076,8 +7038,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     } else if (nlevels(mydata$myoutcome) == 2) {
       mydata$myoutcome <- as.numeric(mydata$myoutcome == levels(mydata$myoutcome)[2])
     } else {
-      private$.addHtmlMessage(
-        "warning",
+      private$.addNotice(
+        "WARNING",
         .("Model selection requires binary outcome"),
         .("Model selection requires a binary outcome; no selection performed. Consider using cause-specific coding for competing risks.")
       )
@@ -7180,8 +7142,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       # multivariable model has nothing left to estimate. finalfit would fail
       # with a formula parser error shown verbatim to the clinician.
       if (length(covars_multi) == 0) {
-        private$.addHtmlMessage(
-          "warning",
+        private$.addNotice(
+          "WARNING",
           .("No covariates left to estimate"),
           .("Every selected explanatory variable is also a stratification variable. A stratified variable is absorbed into the baseline hazard and has no hazard ratio, so no multivariable model can be fitted. Remove at least one variable from the stratification list, or add a covariate that is not stratified.")
         )
@@ -7202,8 +7164,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     # Format both sets of unrounded estimates, retaining finalfit's p display
     # and the original three descriptive columns, including their labels.
     raw <- tCox[[1]]
+    ratios <- function(start) suppressWarnings(as.numeric(raw[[start]]))  # "-" for reference levels
     format_hr <- function(start) {
-      hr <- suppressWarnings(as.numeric(raw[[start]]))  # "-" for reference levels
+      hr <- ratios(start)
       p <- raw[[start + 3L]]
       suffix <- ifelse(is.finite(p), paste0(", p", finalfit::p_tidy(p, 3)), "")
       label <- private$.hrInterval(hr, raw[[start + 1L]], raw[[start + 2L]], suffix)
@@ -7218,23 +7181,30 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     if (is.list(tCox) && is.data.frame(tCox[[1]]))
       tCox[[1]][is.na(tCox[[1]])] <- "-"
 
-    endpoint <- private$.endpointNames()
-    names(tCox[[1]]) <- sub("Surv(mytime, myoutcome)",
-      sprintf("Surv(%s, %s)", endpoint[1L], endpoint[2L]), names(tCox[[1]]), fixed = TRUE)
     # Unlike main effects, finalfit's interaction rows retain internal
     # coefficient names. Translate the display copy only. The significance
     # summary below still matches the original model coefficient IDs.
-    shown <- tCox[[1]]
-    crossed <- which(raw[[2]] == "Interaction" & is.na(raw[[3]]))
-    if (length(crossed)) {
-      display <- private$.displayNames(cleaneddata)[explanatory_formula]
-      if (any(names(display) != display, na.rm = TRUE))
-        shown[[1]][crossed] <- .displayTerm(shown[[1]][crossed], display)
+    shown <- stats::setNames(tCox[[1]], c("variable", "level", "all", "HR_univariable", "HR_multivariable"))
+    is_crossed <- raw[[2]] == "Interaction" & is.na(raw[[3]])
+    display <- private$.displayNames(cleaneddata)
+    if (any(is_crossed)) {
+      renamed <- display[explanatory_formula]
+      if (any(names(renamed) != renamed, na.rm = TRUE))
+        shown$variable[is_crossed] <- .displayTerm(shown$variable[is_crossed], renamed)
     }
     # finalfit prints the variable on its first row only.
     first <- !is.na(raw[[1]]) & nzchar(trimws(raw[[1]]))
-    private$.fillMainTable(shown, paste0(raw[[1]][first][cumsum(first)], "|", raw[[2]]),
-                           private$.cox_model())
+    variables <- raw[[1]][first][cumsum(first)]
+    # Why a row has no estimate: the first level of a variable is the one the others are compared with.
+    absent <- ifelse(first & !is_crossed & !variables %in% display[mycontexpl], .("Reference level"),
+      .("Not estimable: this coefficient is aliased (redundant or an empty combination of levels)."))
+    uni <- private$.ratioColumns("uni", ratios(4L), raw[[5L]], raw[[6L]], raw[[7L]],
+      ifelse(is_crossed, .("Interaction terms are fitted in the multivariable model only."), absent))
+    multi <- private$.ratioColumns("multi", ratios(8L), raw[[9L]], raw[[10L]], raw[[11L]],
+      ifelse(variables %in% display[strata_ff],
+             .("Stratification variable: the multivariable model estimates no hazard ratio for it."), absent))
+    private$.fillMainTable(cbind(shown, uni$cells, multi$cells), rbind(uni$notes, multi$notes),
+                           paste0(variables, "|", raw[[2]]), private$.cox_model())
     filled <- TRUE
     self$results$text$setContent(private$.mainTableNote(private$.cox_model(), cleaneddata))
 
@@ -7296,104 +7266,99 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     # Set the content for the model metrics
     self$results$text2$setContent(text2_html)
 
-    # Generate natural language summary for multivariable Cox if showSummaries is enabled
-    if (self$options$showSummaries) {
-      tryCatch({
-        # Extract data from finalfit table for summary generation
-        cox_table <- tCox[[1]]
-
-        # Significance counting is shared with the clinical summary so the two
-        # can no longer report different numbers for the same model. This path
-        # counted significant coefficient ROWS but printed the total as a count
-        # of VARIABLES, so a model with 3 significant variables across 5 level
-        # rows was announced as "5 out of 8 factors".
-        .sig <- private$.summariseCoxSignificance(
-          cox_table, private$.interactionRowLabels(private$.cox_model(), cleaneddata))
-        sig_count       <- .sig$n_sig_vars
-        sig_rows        <- .sig$n_sig_rows
-
-        # Count total variables analyzed, as actually carried into the table,
-        # less those in an interaction (disclosed separately).
-        n_vars <- if (.sig$n_total_vars > 0 || .sig$n_not_ranked > 0) .sig$n_total_vars
-                  else length(c(self$options$explanatory, self$options$contexpl))
-
-        # Count events from the data
-        cleaneddata <- private$.cleandata()
-        mydata <- cleaneddata$cleanData
-        n_events <- sum(.eventIndicator(mydata$myoutcome), na.rm = TRUE)
-
-        # Generate summary text
-        summary_parts <- list()
-
-        # Overview (exclude stratification variables so count agrees with findings & Clinical Summary)
-        non_strata_expl <- if (isTRUE(self$options$use_stratify) && !is.null(self$options$stratvar)) {
-          setdiff(self$options$explanatory, self$options$stratvar)
-        } else {
-          self$options$explanatory
-        }
-        summary_parts$overview <- .fmt(
-          .("This multivariable Cox regression analysis examined {nvars} potential risk factors in patients with {events} events observed during follow-up."),
-          nvars = length(c(non_strata_expl, self$options$contexpl)), events = n_events)
-
-        # Key findings
-        if (n_vars == 0) {
-          # Every variable is in an interaction; nothing to count.
-        } else if (sig_count > 0) {
-          summary_parts$findings <- paste0(
-            "<br><br><b>", .("Key Finding:"), "</b> ",
-            if (!is.null(sig_rows) && sig_rows > sig_count)
-              .fmt(.("{sig} out of {total} factors showed statistically significant associations with the outcome (p < 0.05), across {rows} coefficient levels."),
-                   sig = sig_count, total = n_vars, rows = sig_rows)
-            else
-              .fmt(.("{sig} out of {total} factors showed statistically significant associations with the outcome (p < 0.05)."),
-                   sig = sig_count, total = n_vars)
-          )
-
-          # No "strongest predictor" sentence here either; see the clinical summary helper.
-          summary_parts$interpretation <- paste0(
-            "<br><br><b>", .("Clinical interpretation:"), "</b> ",
-            .("Clinical importance cannot be assigned from the hazard-ratio magnitude or p-value alone. Interpret the estimate with its confidence interval, outcome definition, predictor scale, study design, and external evidence. This is an association observed in these data.")
-          )
-        } else {
-          summary_parts$findings <- paste0(
-            "<br><br><b>", .("Key Finding:"), "</b> ",
-            .fmt(.("No statistically significant associations were identified among the {total} factors examined (all p-values \u2265 0.05)."), total = n_vars), " ",
-            .("This does not establish that no association exists; the analysis may lack power to detect one.")
-          )
-        }
-        if (.sig$n_not_ranked > 0)
-          summary_parts$not_ranked <- paste0(
-            "<br><br>", .("Variables in an interaction are not counted in this summary: their hazard ratios and p-values apply only at the values stated under the table."))
-
-        # Combine all parts into HTML
-        full_summary <- paste0(
-          "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; border-left: 4px solid #007bff; color: inherit;'>",
-          "<p style='margin: 0; line-height: 1.8;'>",
-          paste(unlist(summary_parts), collapse = ""),
-          "</p>",
-          "</div>"
-        )
-
-        self$results$multivariableCoxSummary$setContent(full_summary)
-
-      }, error = function(e) {
-        # Fail gracefully - summary is optional
-        self$results$multivariableCoxSummary$setContent(
-          paste0("<p style='color: inherit;'>", .("Summary generation encountered an issue. See detailed results above."), "</p>")
-        )
-      })
-    }
+    if (self$options$showSummaries) private$.writeCoxSummary(tCox[[1]], cleaneddata)
 
   }, error = function(e) {
     # Fallback error handling if finalfit fails
-    error_msg <- paste0(
-      "<p style='color: inherit;'><b>", .("Error generating Cox regression table:"), "</b> ",
-      htmltools::htmlEscape(conditionMessage(e)),
-      "</p><p>", .("Please check your data and variable selections."), "</p>"
-    )
-    self$results$text$setContent(error_msg)
+    private$.addNotice("ERROR", "", .fmt(
+      .("Error generating Cox regression table: {message} Please check your data and variable selections."),
+      message = sub("[.[:space:]]*$", ".", conditionMessage(e))))
     if (!filled) self$results$fittedTable$setNote("unavailable", paste(
       .("Error generating Cox regression table:"), .rocLabel(conditionMessage(e), note = TRUE)))
+  })
+}
+
+,
+
+# The plain-language summary of the multivariable model. `cox_table` holds the text cells of the main table.
+.writeCoxSummary = function(cox_table, cleaneddata) {
+  tryCatch({
+    # Significance counting is shared with the clinical summary so the two
+    # can no longer report different numbers for the same model. This path
+    # counted significant coefficient ROWS but printed the total as a count
+    # of VARIABLES, so a model with 3 significant variables across 5 level
+    # rows was announced as "5 out of 8 factors".
+    .sig <- private$.summariseCoxSignificance(
+      cox_table, private$.interactionRowLabels(private$.cox_model(), cleaneddata))
+    sig_count       <- .sig$n_sig_vars
+    sig_rows        <- .sig$n_sig_rows
+
+    # Count total variables analyzed, as actually carried into the table,
+    # less those in an interaction (disclosed separately).
+    n_vars <- if (.sig$n_total_vars > 0 || .sig$n_not_ranked > 0) .sig$n_total_vars
+              else length(c(self$options$explanatory, self$options$contexpl))
+
+    # Count events from the data
+    n_events <- sum(.eventIndicator(cleaneddata$cleanData$myoutcome), na.rm = TRUE)
+
+    # Generate summary text
+    summary_parts <- list()
+
+    # Overview (exclude stratification variables so count agrees with findings & Clinical Summary)
+    non_strata_expl <- if (isTRUE(self$options$use_stratify) && !is.null(self$options$stratvar)) {
+      setdiff(self$options$explanatory, self$options$stratvar)
+    } else {
+      self$options$explanatory
+    }
+    summary_parts$overview <- .fmt(
+      .("This multivariable Cox regression analysis examined {nvars} potential risk factors in patients with {events} events observed during follow-up."),
+      nvars = length(c(non_strata_expl, self$options$contexpl)), events = n_events)
+
+    # Key findings
+    if (n_vars == 0) {
+      # Every variable is in an interaction; nothing to count.
+    } else if (sig_count > 0) {
+      summary_parts$findings <- paste0(
+        "<br><br><b>", .("Key Finding:"), "</b> ",
+        if (!is.null(sig_rows) && sig_rows > sig_count)
+          .fmt(.("{sig} out of {total} factors showed statistically significant associations with the outcome (p < 0.05), across {rows} coefficient levels."),
+               sig = sig_count, total = n_vars, rows = sig_rows)
+        else
+          .fmt(.("{sig} out of {total} factors showed statistically significant associations with the outcome (p < 0.05)."),
+               sig = sig_count, total = n_vars)
+      )
+
+      # No "strongest predictor" sentence here either; see the clinical summary helper.
+      summary_parts$interpretation <- paste0(
+        "<br><br><b>", .("Clinical interpretation:"), "</b> ",
+        .("Clinical importance cannot be assigned from the hazard-ratio magnitude or p-value alone. Interpret the estimate with its confidence interval, outcome definition, predictor scale, study design, and external evidence. This is an association observed in these data.")
+      )
+    } else {
+      summary_parts$findings <- paste0(
+        "<br><br><b>", .("Key Finding:"), "</b> ",
+        .fmt(.("No statistically significant associations were identified among the {total} factors examined (all p-values \u2265 0.05)."), total = n_vars), " ",
+        .("This does not establish that no association exists; the analysis may lack power to detect one.")
+      )
+    }
+    if (.sig$n_not_ranked > 0)
+      summary_parts$not_ranked <- paste0(
+        "<br><br>", .("Variables in an interaction are not counted in this summary: their hazard ratios and p-values apply only at the values stated under the table."))
+
+    # Combine all parts into HTML
+    full_summary <- paste0(
+      "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 5px; margin: 10px 0; border-left: 4px solid #007bff; color: inherit;'>",
+      "<p style='margin: 0; line-height: 1.8;'>",
+      paste(unlist(summary_parts), collapse = ""),
+      "</p>",
+      "</div>"
+    )
+
+    self$results$multivariableCoxSummary$setContent(full_summary)
+
+  }, error = function(e) {
+    # Fail gracefully - summary is optional
+    private$.addNotice("WARNING", .("Natural Language Summary"),
+                       .("Summary generation encountered an issue. See detailed results above."))
   })
 }
 
@@ -7487,12 +7452,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # Summary" output.
             tryCatch({
                 if (!requireNamespace("rms", quietly = TRUE)) {
-                    self$results$nomogramSummary$setContent(paste0("
-                        <p><strong>", .("Nomogram Analysis"), "</strong></p>
-                        <p>", .("The 'rms' package is required for nomogram generation but is not available."), "</p>
-                        <p>", .("Please install it using:"), " <code>install.packages('rms')</code></p>
-                        <p>", .("Nomograms provide visual tools for calculating individual risk predictions from multivariable models."), "</p>
-                    "))
+                    private$.addNotice("WARNING", .("Nomogram unavailable"), paste(
+                        .("The 'rms' package is required for nomogram generation but is not available."),
+                        .("Please install it using:"), "install.packages('rms')"))
                     return()
                 }
 
@@ -7500,7 +7462,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 cox_model <- private$.cox_model()
 
                 if (is.null(cox_model)) {
-                    self$results$nomogramSummary$setContent(
+                    private$.addNotice("WARNING", .("Nomogram unavailable"),
                         .("Unable to generate nomogram: the Cox model could not be fitted. See the warnings above (for example, too few events or invalid survival times)."))
                     return()
                 }
@@ -7513,6 +7475,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                     !is.null(private$.nom_object)
                 }, error = function(e) {
                     if (identical(e$code, "restart")) stop(e)  # .nomogram() checkpoints
+                    private$.addNotice("WARNING", .("Nomogram unavailable"), conditionMessage(e))
                     FALSE
                 })
 
@@ -7603,11 +7566,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
             }, error = function(e) {
                 if (identical(e$code, "restart")) stop(e)  # .nomogram() checkpoints
-                error_msg <- .fmt(
-                    .("Nomogram calculation error: {message}"),
-                    message = htmltools::htmlEscape(conditionMessage(e)))
                 self$results$nomogramPoints$setNote("unavailable", .fmt(.("Nomogram calculation error: {message}"), message = .rocLabel(conditionMessage(e))))
-                self$results$nomogramSummary$setContent(error_msg)
+                private$.addNotice("WARNING", "", .fmt(.("Nomogram calculation error: {message}"), message = conditionMessage(e)))
             })
         }
 
@@ -7715,11 +7675,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # Add recommendations if there are issues
             if (n_events < 10) {
               summary_html <- paste0(summary_html,
-                "<div style='margin-top: 15px; padding: 10px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 5px; color: inherit;'>",
-                "<p style='margin: 0; color: inherit;'><strong> ", .("Recommendation:"), "</strong> ",
+                "<p style='margin: 15px 0 0 0;'><strong>", .("Recommendation:"), "</strong> ",
                 .("With fewer than 10 events, results should be interpreted cautiously. Consider longer follow-up or pooled analysis."),
-                "</p>",
-                "</div>"
+                "</p>"
               )
             }
 
@@ -7744,8 +7702,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           }, error = function(e) {
             # Keep the analysis alive, but say so in the results pane: an R
             # warning() never reaches the jamovi output.
-            private$.addHtmlMessage(
-              "warning",
+            private$.addNotice(
+              "WARNING",
               .("Clinical summary unavailable"),
               .fmt(.("The clinical summary could not be generated ({message}); the numeric results above are unaffected."),
                    message = conditionMessage(e)))

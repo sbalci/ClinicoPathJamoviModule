@@ -17,10 +17,10 @@ run_sa <- function(...) {
 
 test_that("a landmark that excludes nobody is still disclosed", {
     r <- run_sa(uselandmark = TRUE, landmark = 3)
-    expect_match(r$info$content, "no subject was excluded", fixed = TRUE)
-    expect_match(r$info$content, "measured from the landmark", fixed = TRUE)
+    expect_match(.native_notice_of(r, "INFO"), "no subject was excluded", fixed = TRUE)
+    expect_match(.native_notice_of(r, "INFO"), "measured from the landmark", fixed = TRUE)
     r0 <- run_sa()
-    expect_false(grepl("measured from the landmark", paste(r0$info$content), fixed = TRUE))
+    expect_false(grepl("measured from the landmark", paste(.native_notice_of(r0, "INFO")), fixed = TRUE))
 })
 
 test_that("an emptied Preformatted narrative panel holds no literal markup", {

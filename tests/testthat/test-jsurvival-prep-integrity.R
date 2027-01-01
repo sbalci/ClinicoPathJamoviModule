@@ -33,7 +33,7 @@ test_that("timed competing causes need a verified tie before priority can settle
     identical(observed, expected) &&
       (!case$admin || identical(.prep26_values(r$addAdminTime),
                                 c(rep(NA_real_, 3), 6, 4, 6, 1, 2))) &&
-      grepl("Conflicting causes of death", r$strongWarnings$content, fixed = TRUE)
+      grepl("Conflicting causes of death", .native_notice_of(r, "STRONG_WARNING"), fixed = TRUE)
   }
   expect_equal(which(!vapply(seq_len(nrow(cases)), check, logical(1))), integer())
 })
@@ -95,12 +95,12 @@ test_that("a numeric epoch notice identifies only converted columns", {
   end <- start + 86400
   a <- .prep26_time(start, as.numeric(end))
   b <- .prep26_time(as.numeric(start), end)
-  expect_match(a$messages$content, "end date column was read as Unix epoch seconds")
-  expect_match(b$messages$content, "start date column was read as Unix epoch seconds")
-  expect_match(.prep26_time(as.numeric(start), as.numeric(end))$messages$content,
+  expect_match(.native_notice_text(a), "end date column was read as Unix epoch seconds")
+  expect_match(.native_notice_text(b), "start date column was read as Unix epoch seconds")
+  expect_match(.native_notice_text(.prep26_time(as.numeric(start), as.numeric(end))),
                "Both date columns were read as Unix epoch seconds")
   mixed <- .prep26_time(as.character(as.Date(start)), end, time_format = "ymd", timezone = "utc")
-  expect_false(grepl("timezone has no effect", mixed$messages$content))
+  expect_false(grepl("timezone has no effect", .native_notice_text(mixed)))
   expect_equal(.prep26_values(mixed$calculated_time), rep(1, 5))
 })
 
@@ -112,13 +112,13 @@ test_that("mixed calendar dates and instants respect skipped local midnights and
   noon <- as.POSIXct(paste(day, "12:00:00"), tz = "America/Sao_Paulo")
   local <- .prep26_time(day, noon, timezone = "system")
   expect_equal(.prep26_values(local$calculated_time) * 24, c(12, 11, 12))
-  expect_match(local$messages$content, "midnight")
+  expect_match(.native_notice_text(local), "midnight")
   Sys.setenv(TZ = "Pacific/Apia")
   day <- as.Date("2011-12-29") + 0:2
   end <- as.POSIXct("2012-01-01", tz = "Pacific/Apia")
   local <- .prep26_time(day, end, timezone = "system")
   expect_equal(.prep26_values(local$calculated_time), c(2, NA, 1))
-  expect_match(local$messages$content, "2011-12-30")
+  expect_match(.native_notice_text(local), "2011-12-30")
 })
 
 test_that("nonfinite native dates and instants stay missing without a timezone diagnosis", {
@@ -128,8 +128,8 @@ test_that("nonfinite native dates and instants stay missing without a timezone d
     dc <- convert(data.frame(x), datetime_var = "x", timezone = "UTC")
     values <- .prep26_values(dc$corrected_datetime_numeric)
     expect_equal(which(is.na(values)), 2:4)
-    expect_match(dc$notices$content, "must be finite")
-    expect_false(grepl("Skipped Calendar Date", dc$notices$content))
+    expect_match(.native_notice_text(dc), "must be finite")
+    expect_false(grepl("Skipped Calendar Date", .native_notice_text(dc)))
   }
 })
 

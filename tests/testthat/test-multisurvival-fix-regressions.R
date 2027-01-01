@@ -149,6 +149,6 @@ test_that("multisurvival risk groups fall back to fewer groups without reject()"
   r <- suppressWarnings(multisurvival(data = d, elapsedtime = "time", outcome = "status",
     outcomeLevel = "1", explanatory = "arm", calculateRiskScore = TRUE, numRiskGroups = "four",
     dod = NULL, dooc = NULL, awd = NULL, awod = NULL))
-  txt <- paste(r$warnings$content, r$infoMessages$content, collapse = " ")
+  txt <- .native_notice_text(r)
   expect_true(grepl("Fell back to 2 groups|Risk groups could not be formed", txt))
 })

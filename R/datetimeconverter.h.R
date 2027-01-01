@@ -276,7 +276,6 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
     "datetimeconverterResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         welcome = function() private$.items[["welcome"]],
         formatInfo = function() private$.items[["formatInfo"]],
         qualityCounts = function() private$.items[["qualityCounts"]],
@@ -315,15 +314,6 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     "lubridate"))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "datetime_var",
-                    "datetime_format",
-                    "timezone",
-                    "two_digit_year")))
-            self$add(jmvcore::Html$new(
-                options=options,
                 name="welcome",
                 title="Getting Started"))
             self$add(jmvcore::Html$new(
@@ -340,7 +330,21 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 name="qualityCounts",
                 title="Parsing Counts",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="percentage", 
+                        `title`="Percentage of all observations", 
+                        `type`="number", 
+                        `format`="pc")),
+                visible="(length(datetime_var) > 0)",
                 clearWith=list(
                     "datetime_var",
                     "datetime_format",
@@ -360,7 +364,24 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 name="conversionRows",
                 title="Conversion Values",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="row", 
+                        `title`="Row", 
+                        `type`="integer"),
+                    list(
+                        `name`="original", 
+                        `title`="Original Value", 
+                        `type`="text"),
+                    list(
+                        `name`="converted", 
+                        `title`="Converted DateTime", 
+                        `type`="text"),
+                    list(
+                        `name`="status", 
+                        `title`="Status", 
+                        `type`="text")),
+                visible="(length(datetime_var) > 0)",
                 clearWith=list(
                     "datetime_var",
                     "datetime_format",
@@ -382,7 +403,66 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 name="componentRows",
                 title="Extracted Component Values",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="row", 
+                        `title`="Row", 
+                        `type`="integer"),
+                    list(
+                        `name`="year", 
+                        `title`="Year", 
+                        `type`="integer", 
+                        `visible`="(extract_year || year_out)"),
+                    list(
+                        `name`="month", 
+                        `title`="Month", 
+                        `type`="integer", 
+                        `visible`="(extract_month || month_out)"),
+                    list(
+                        `name`="monthname", 
+                        `title`="Month Name", 
+                        `type`="text", 
+                        `visible`="(extract_monthname || monthname_out)"),
+                    list(
+                        `name`="day", 
+                        `title`="Day", 
+                        `type`="integer", 
+                        `visible`="(extract_day || day_out)"),
+                    list(
+                        `name`="hour", 
+                        `title`="Hour", 
+                        `type`="integer", 
+                        `visible`="(extract_hour || hour_out)"),
+                    list(
+                        `name`="minute", 
+                        `title`="Minute", 
+                        `type`="integer", 
+                        `visible`="(extract_minute || minute_out)"),
+                    list(
+                        `name`="second", 
+                        `title`="Second", 
+                        `type`="number", 
+                        `visible`="(extract_second || second_out)"),
+                    list(
+                        `name`="dayname", 
+                        `title`="Day Name", 
+                        `type`="text", 
+                        `visible`="(extract_dayname || dayname_out)"),
+                    list(
+                        `name`="weeknum", 
+                        `title`="Week #", 
+                        `type`="integer", 
+                        `visible`="(extract_weeknum || weeknum_out)"),
+                    list(
+                        `name`="quarter", 
+                        `title`="Quarter", 
+                        `type`="integer", 
+                        `visible`="(extract_quarter || quarter_out)"),
+                    list(
+                        `name`="dayofyear", 
+                        `title`="Day of Year", 
+                        `type`="integer", 
+                        `visible`="(extract_dayofyear || dayofyear_out)")),
                 visible="(extract_year || extract_month || extract_monthname || extract_day || extract_hour || extract_minute || extract_second || extract_dayname || extract_weeknum || extract_quarter || extract_dayofyear || year_out || month_out || monthname_out || day_out || hour_out || minute_out || second_out || dayname_out || weeknum_out || quarter_out || dayofyear_out)"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -659,7 +739,6 @@ datetimeconverterBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #'   serial dates, Unix epoch, timezones, etc.) to aid interpretation.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$formatInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qualityCounts} \tab \tab \tab \tab \tab a table \cr

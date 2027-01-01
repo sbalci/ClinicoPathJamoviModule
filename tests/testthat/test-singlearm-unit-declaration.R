@@ -30,7 +30,7 @@ test_that("a mis-declared time unit is flagged", {
     d <- days_cohort()   # median follow-up ~1402 days
 
     for (unit in c("months", "years")) {
-        txt <- as.character(run_with_unit(d, unit)$warnings$content)
+        txt <- .native_notice_of(run_with_unit(d, unit), c("STRONG_WARNING", "WARNING"))
         expect_true(grepl("longer than a human lifetime", txt, fixed = TRUE),
                     info = paste("unit:", unit))
     }
@@ -38,6 +38,6 @@ test_that("a mis-declared time unit is flagged", {
 
 test_that("a truthfully declared time unit is not flagged", {
     d <- days_cohort()   # 1402 days is 3.8 years -- entirely ordinary
-    txt <- as.character(run_with_unit(d, "days")$warnings$content)
+    txt <- .native_notice_of(run_with_unit(d, "days"), c("STRONG_WARNING", "WARNING"))
     expect_false(grepl("longer than a human lifetime", txt, fixed = TRUE))
 })

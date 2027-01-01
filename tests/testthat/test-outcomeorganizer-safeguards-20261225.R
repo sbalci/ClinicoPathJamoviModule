@@ -40,10 +40,10 @@ test_that("a different death time for each cause withholds all affected patient 
         expect_equal(as.character(oo25_values(r$addOutcome)), expected)
         expect_equal(oo25_values(r$addAdminTime), c(rep(NA_real_, 3), pmin(data$time[4:8], cut)))
         expect_equal(r$outputTable$asDF$count, c(3, 1, 1))
-        expect_match(r$strongWarnings$content, "Conflicting causes of death", fixed = TRUE)
-        expect_match(r$strongWarnings$content, "11, 12, 13", fixed = TRUE)
+        expect_match(.native_notice_of(r, "STRONG_WARNING"), "Conflicting causes of death", fixed = TRUE)
+        expect_match(.native_notice_of(r, "STRONG_WARNING"), "11, 12, 13", fixed = TRUE)
         expect_match(r$diagnosticsTable$asDF$result[1], "1 competing, 3 missing", fixed = TRUE)
-        expect_false(grepl("left untouched", r$warnings$content, fixed = TRUE))
+        expect_false(grepl("left untouched", .native_notice_of(r, "WARNING"), fixed = TRUE))
       }
       r <- oo25_run(data, priority, admin = FALSE)
       expect_true(all(is.na(oo25_values(r$addOutcome)[1:3])))
@@ -77,7 +77,7 @@ test_that("ties keep the chosen cause, repeated priority records keep their earl
       expected[c(3 - priority, 5)] <- if (priority == 1L) "Event" else "Competing"
       expected[7:8] <- c("Competing", "Event")
       expect_equal(as.character(oo25_values(r$addOutcome)), expected[order])
-      expect_false(any(grepl("Conflicting causes of death", r$strongWarnings$content)))
+      expect_false(any(grepl("Conflicting causes of death", .native_notice_of(r, "STRONG_WARNING"))))
     }
   }
 })

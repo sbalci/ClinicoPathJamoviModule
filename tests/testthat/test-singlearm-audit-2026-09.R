@@ -1,7 +1,7 @@
 # Regressions for the 2026-09 audit remediation of singlearm.
 #
 # N1  STRONG_WARNING tier was unreachable (dead keyword heuristic in
-#     .displayMessages); .addWarning(strong = TRUE) now carries the severity.
+#     the old message display); each .addNotice() entry now carries its severity.
 # N2  a zero-event / low-event cohort raised no always-visible notice.
 # S1  time-specific survival CIs used survfit's default conf.type = "log"
 #     (upper limit clipped at 1); .getCachedSurvfit now fits log-log, the
@@ -30,32 +30,33 @@ library(testthat)
   list(pm = e$singlearmClass$private_methods, env = e)
 }
 
-# A stub whose `private` is an ENVIRONMENT, so the real .addWarning() can
-# assign private$.warningMessages in place.
+# A stub whose `private` is an ENVIRONMENT, so the real .addNotice() can
+# append to private$.noticeList in place.
 .audit_stub <- function(m, options = list(), results = list(), competing = FALSE,
                         recode = list(estimand = "overall survival", event_label = "Dead")) {
   pm <- m$pm
   stub <- new.env(parent = globalenv())
   stub$. <- function(x, ...) x
-  stub$.singlearmNoticeHTML <- m$env$.singlearmNoticeHTML
   stub$`%>%` <- magrittr::`%>%`
   bind <- function(f) { environment(f) <- stub; f }
   options$translate <- function(text, n = NULL) text
   stub$self <- list(options = options, results = results)
   priv <- new.env(parent = emptyenv())
   priv$.cache <- new.env(parent = emptyenv())
-  priv$.errorMessages <- character(0)
-  priv$.warningMessages <- character(0)
-  priv$.infoMessages <- character(0)
+  priv$.noticeList <- list()
+  priv$.checking <- TRUE           # collect only: the stub has no results tree to insert a banner in
   priv$.eventRecode <- recode
+  priv$.cifReachedAtTail <- FALSE
+  priv$.cifTailPct <- NA_real_
   priv$.checkpoint <- function(...) invisible(NULL)
   priv$.isCompetingRisk <- function(...) competing
-  for (nm in c(".addError", ".addWarning", ".addInfo", ".displayMessages",
+  for (nm in c(".addNotice",
                ".eventCountNotice", ".showForOutcome",
                ".getCachedSurvfit", ".safeExecute", ".estimandMeta",
                ".yearInUnits", ".getDefaultCutpoints", ".resolveCutpoints",
                ".supportedCutpoints", ".parseNumericList", ".ciText",
-               ".survTable", ".medianSurv", ".competingRiskCumInc",
+               ".survTable", ".medianSurv", ".cifMedianRow", ".kmMedianRow",
+               ".titleMedianOutputs", ".fillMedianTable", ".writeMedianSummary", ".competingRiskCumInc",
                ".medianSurvivalExplanation", ".survivalProbabilityExplanation",
                ".landmarkSuffix", ".landmarkNote"))
     priv[[nm]] <- bind(pm[[nm]])
@@ -86,26 +87,17 @@ library(testthat)
 
 # N1 -- severity travels with the message ------------------------------------
 
-test_that("N1: .addWarning(strong = TRUE) renders as STRONG_WARNING, plain as WARNING", {
-  m <- .audit_methods()
-  rec <- .recorder()
-  stub <- .audit_stub(m, results = list(
-    errors = .rec_item(rec, "errors"), warnings = .rec_item(rec, "warnings"),
-    info = .rec_item(rec, "info")))
-
-  stub$private$.addWarning("ordinary caution")
-  stub$private$.addWarning("loud caution", strong = TRUE)
-  stub$private$.displayMessages()
-
-  html <- rec$content$warnings
-  expect_true(isTRUE(rec$visible$warnings))
-  # The card shows a readable severity since the 2026-11-23 audit, not the internal key.
-  expect_match(html, "<strong> Warning:</strong> ordinary caution", fixed = TRUE)
-  expect_match(html, "<strong> Strong warning:</strong> loud caution", fixed = TRUE)
-  # BEFORE: a keyword grep ("Very few events|critically") no message contained.
-  expect_false(grepl("Very few events|critically", m$env$singlearmClass$private_methods$.displayMessages |>
-                       deparse() |> paste(collapse = "\n")))
-  expect_false(isTRUE(rec$visible$errors))
+test_that("N1: a notice is shown with the severity it was raised with", {
+  ns <- asNamespace("ClinicoPath")
+  a <- ns$singlearmClass$new(options = ns$singlearmOptions$new(), data = data.frame(a = 1))
+  a$init()
+  priv <- a$.__enclos_env__$private
+  priv$.checking <- FALSE
+  priv$.addNotice("WARNING", "ordinary caution")
+  priv$.addNotice("STRONG_WARNING", "loud caution")
+  expect_equal(.native_notice_of(a, "STRONG_WARNING"), "loud caution")
+  expect_equal(.native_notice_of(a, "WARNING"), "ordinary caution")
+  expect_equal(.native_notice_of(a, "ERROR"), "")
 })
 
 
@@ -117,7 +109,8 @@ test_that("N1: .addWarning(strong = TRUE) renders as STRONG_WARNING, plain as WA
   stub$private$.eventCountNotice(list(
     n_events = n_events, n_total = n_total, n_competing = n_competing,
     n_censored = n_total - n_events - n_competing))
-  stub$private$.warningMessages
+  said <- stub$private$.noticeList
+  stats::setNames(vapply(said, `[[`, "", "content"), vapply(said, `[[`, "", "type"))
 }
 
 test_that("N2: zero events raise an always-on STRONG_WARNING naming the count and event level", {

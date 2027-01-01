@@ -14,6 +14,7 @@ oddsratio(
   predictorLevel,
   predictorNegativeLevel,
   usePenalized = FALSE,
+  combinedText = FALSE,
   showNomogram = FALSE,
   showExplanations = FALSE
 )
@@ -66,6 +67,9 @@ and nomogram still run.}
 This is recommended when there is separation (zero cells), small sample
 sizes, or low events-per-variable.}
 
+\item{combinedText}{Also show each odds ratio with its confidence interval
+and p-value as one text column per model, beside the number columns.}
+
 \item{showNomogram}{Display a prediction nomogram from the
 maximum-likelihood logistic model and, when a binary diagnostic predictor
 is available, separate unadjusted sensitivity, specificity, and
@@ -80,10 +84,6 @@ likelihood ratios, and prediction nomograms.}
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$errors} \tab \tab \tab \tab \tab a html \cr
-\code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 \code{results$fittedTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$text2} \tab \tab \tab \tab \tab a html \cr
@@ -93,6 +93,7 @@ A results object containing:
 \code{results$diagnosticTestExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot_nomogram} \tab \tab \tab \tab \tab an image \cr
 \code{results$diagnosticContingency} \tab \tab \tab \tab \tab a table \cr
+\code{results$diagnosticTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$diagnosticMetrics} \tab \tab \tab \tab \tab a html \cr
 \code{results$nomogram} \tab \tab \tab \tab \tab a html \cr
 \code{results$nomogramAnalysisExplanation} \tab \tab \tab \tab \tab a html \cr

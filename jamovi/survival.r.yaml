@@ -193,31 +193,6 @@ items:
           - timetypedata
           - multievent
 
-    - name:  strongWarnings
-      title: Strong Warnings
-      type:  Html
-      visible: false
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
-    - name:  infoMessages
-      title: Information
-      type:  Html
-      visible: false
-
-
-    # - name:  mydataview
-    #   title: mydataview
-    #   type:  Preformatted
-
-
-    # - name:  medianSummary2
-    #   title: medianSummary2
-    #   type:  Preformatted
-
     - name:  medianSummary
       # title: Median Survival Summary and Table
       title: '`Median Survival Summary and Table - ${explanatory}`'
@@ -357,7 +332,7 @@ items:
 
     - name:  coxTable
       # title: Cox Table
-      title: '`Cox Table- ${explanatory}`'
+      title: '`Cox Table - ${explanatory}`'
       type:  Table
       visible: (length(outcome) > 0 && length(explanatory) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))
       rows: 0
@@ -371,12 +346,25 @@ items:
         - name: 'all'
           title: "N"
           type: text
+        - name: hr
+          title: "HR"
+          type: number
+        - name: lower
+          title: "Lower"
+          superTitle: "95% Confidence Interval"
+          type: number
+        - name: upper
+          title: "Upper"
+          superTitle: "95% Confidence Interval"
+          type: number
+        - name: p
+          title: "p"
+          type: number
+          format: zto,pvalue
         - name: 'HR_univariable'
           title: "HR (Univariable)"
           type: text
-        # - name: 'HR_multivariable'
-        #   title: "HR (Multivariable)"
-        #   type: text
+          visible: (combinedText)
       clearWith:
           - explanatory
           - outcome
@@ -490,12 +478,48 @@ items:
         - name: 'n'
           title: "N"
           type: text
+        - name: uni_hr
+          title: "HR"
+          superTitle: "Unadjusted"
+          type: number
+        - name: uni_lower
+          title: "95% CI Lower"
+          superTitle: "Unadjusted"
+          type: number
+        - name: uni_upper
+          title: "95% CI Upper"
+          superTitle: "Unadjusted"
+          type: number
+        - name: uni_p
+          title: "p"
+          superTitle: "Unadjusted"
+          type: number
+          format: zto,pvalue
+        - name: multi_hr
+          title: "HR"
+          superTitle: "Age-Adjusted"
+          type: number
+        - name: multi_lower
+          title: "95% CI Lower"
+          superTitle: "Age-Adjusted"
+          type: number
+        - name: multi_upper
+          title: "95% CI Upper"
+          superTitle: "Age-Adjusted"
+          type: number
+        - name: multi_p
+          title: "p"
+          superTitle: "Age-Adjusted"
+          type: number
+          format: zto,pvalue
         - name: hr_unadjusted
           title: "HR (Unadjusted)"
           type: text
+          visible: (combinedText)
         - name: hr_age_adjusted
           title: "HR (Age-Adjusted)"
           type: text
+          visible: (combinedText)
       clearWith:
           - age_adjustment
           - age_variable
@@ -841,7 +865,22 @@ items:
       title: REMARK Reporting Items
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: number
+          title: Number
+          type: integer
+        - name: section
+          title: Section
+          type: text
+        - name: item
+          title: Item
+          type: text
+        - name: status
+          title: Status
+          type: text
+        - name: note
+          title: Note
+          type: text
       visible: (remark_checklist)
       clearWith:
           - remark_checklist

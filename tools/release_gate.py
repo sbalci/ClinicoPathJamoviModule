@@ -3236,7 +3236,7 @@ def check_undeclared_columns():
         if bad:
             hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(bad))))
     _report('undeclared_columns', 'tables that get their columns in .run()', hits,
-            'tables have no columns in the .r.yaml and none added in .init() (section 32)')
+            'tables have no columns in the .r.yaml and none added in .init() (section 32)', fail=True)
 
 
 _RATIO = r'(?:HR|OR|RR|IRR|AUC|SHR|RMST|hazard ratio|odds ratio|risk ratio)'
@@ -3262,7 +3262,7 @@ def check_combined_cells():
         if bad:
             hits.append((_shipped(name), '%s (%s)' % (name, ', '.join(bad))))
     _report('combined_cells', 'estimate, interval and p-value in one text cell', hits,
-            'tables put an estimate and its interval into one text cell (section 32)')
+            'tables put an estimate and its interval into one text cell (section 32)', fail=True)
 
 
 # "Median time: {median} (IQR: {q1} to {q3})", "Sensitivity: {value}": a label and its number, one line each.
@@ -3280,7 +3280,7 @@ def check_number_lines():
             if n >= 4 and '<br>' in body:
                 hits.append((_shipped(name), '%s::%s (%d)' % (name, meth, n)))
     _report('number_lines', 'main numbers as "label: value" text lines', hits,
-            'methods print four or more "label: number" lines in a panel; use a Table (section 32)')
+            'methods print four or more "label: number" lines in a panel; use a Table (section 32)', fail=True)
 
 
 _HELP_PANEL = re.compile(r'explan|understand|about|guid|background|assumption|interpret|methodolog|glossar|clinical|caveat|limitation|educat|report ?sentence|copy', re.I)

@@ -38,7 +38,7 @@ dtc_priv_utc <- function() {
         options = datetimeconverterOptions$new(datetime_var = "v", timezone = "UTC"),
         data = data.frame(v = 1))$.__enclos_env__$private
 }
-dtc_notices <- function(data, var, ...) strip_html(dtc_obj(data, var, ...)$results$notices$content)
+dtc_notices <- function(data, var, ...) strip_html(.native_notice_text(dtc_obj(data, var, ...)$results))
 dtc_detect <- function(x) quietly(dtc_priv()$.detectDatetimeFormat(x))
 # values actually stored in an Output result item
 dtc_vals <- function(an, name) {
@@ -185,7 +185,7 @@ test_that("notices do not accumulate across run cycles", {
         options = datetimeconverterOptions$new(datetime_var = "age"),
         data = data.frame(age = c(20, 50, 90)))
     quietly(an$run()); quietly(an$run())
-    n <- strip_html(an$results$notices$content)
+    n <- strip_html(.native_notice_text(an$results))
     expect_equal(lengths(regmatches(n, gregexpr("Numeric Column May Not Be Dates", n))), 1L)
 })
 
@@ -253,15 +253,14 @@ test_that("auto-detection returns unsure rather than falling back to ymd", {
 })
 
 test_that("notice titles carry no stray leading space", {
-    n <- dtc_obj(data.frame(age = c(20, 50, 90)), "age")$results$notices$content
-    expect_true(grepl("<strong[^>]*>[A-Z]", n))
-    expect_false(grepl("<strong[^>]*> ", n))
+    n <- .native_notice_text(dtc_obj(data.frame(age = c(20, 50, 90)), "age")$results)
+    expect_match(n, "^[A-Z]")
 })
 
 test_that("timezone is in the clearWith of every panel that shows parsed values", {
     r <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "datetimeconverter.r.yaml"))
     get <- function(nm) Filter(function(i) identical(i$name, nm), r$items)[[1]]
-    for (nm in c("notices", "formatInfo", "qualityMetrics", "previewTable"))
+    for (nm in c("qualityCounts", "conversionRows", "formatInfo", "qualityMetrics", "previewTable"))
         expect_true("timezone" %in% get(nm)$clearWith, info = nm)
     expect_true("preview_rows" %in% get("previewTable")$clearWith)
     # and no Output item lists itself
@@ -325,18 +324,16 @@ test_that("no numeric column falls between the two notices", {
     expect_match(n, "more than 100 years")
 })
 
-test_that("a clean run clears the notices pane instead of keeping the last one", {
+test_that("a clean run clears the notices instead of keeping the last ones", {
     an <- datetimeconverterClass$new(
         options = datetimeconverterOptions$new(datetime_var = "v", datetime_format = "ymd"),
-        data = data.frame(v = c("2021-01-02", "2022-02-03"), stringsAsFactors = FALSE))
+        data = data.frame(v = c("2021-01-02", "not a date"), stringsAsFactors = FALSE))
     quietly(an$run())
-    quietly({
-        an$.__enclos_env__$private$.noticeList <- list()
-        an$.__enclos_env__$private$.renderNotices()
-    })
-    # "<div></div>", not "": the jamovi client skips an empty Html update, so ""
-    # left the previous notices on screen (2026-10-30). Cleared = no notice text.
-    expect_identical(an$results$notices$content, "<div></div>")
+    expect_match(.native_notice_text(an$results), "not a date|failed|could not", ignore.case = TRUE)
+    an$.__enclos_env__$private$.data <- data.frame(v = c("2021-01-02", "2022-02-03"), stringsAsFactors = FALSE)
+    quietly(an$.__enclos_env__$private$.run())
+    expect_identical(.native_notice_types(an$results), "INFO")
+    expect_match(.native_notice_text(an$results), "^Conversion Completed")
 })
 
 test_that("every format token the module can carry has a human label", {
@@ -493,7 +490,7 @@ test_that("percentages use one denominator and the copy-ready text is true", {
     expect_match(s, "50 of the 100 rows were missing")
     # The counts and percentages are the qualityCounts Table (count, % of all observations).
     expect_equal(counts[[2]], c(100, 50, 50, 0))
-    expect_equal(counts[[3]], c(100, 50, 50, 0))    # one denominator: missing + parsed + failed = 100%
+    expect_equal(counts[[3]], c(1, .5, .5, 0))      # one denominator: missing + parsed + failed = 100%
 })
 
 test_that("the parse rate is not presented as a quality grade when dates are in doubt", {
@@ -628,8 +625,8 @@ test_that("the implausible-dates notice does not outlive the century correction"
                    show_quality_metrics = TRUE)
     fixed <- dtc_obj(d, "v", datetime_format = "dmy", two_digit_year = "past",
                      show_quality_metrics = TRUE)
-    expect_match(strip_html(std$results$notices$content), "Implausible")
-    expect_false(grepl("Implausible", strip_html(fixed$results$notices$content)))
+    expect_match(strip_html(.native_notice_text(std$results)), "Implausible")
+    expect_false(grepl("Implausible", strip_html(.native_notice_text(fixed$results))))
     expect_match(strip_html(fixed$results$qualityAssessment$content), "Excellent")
 })
 

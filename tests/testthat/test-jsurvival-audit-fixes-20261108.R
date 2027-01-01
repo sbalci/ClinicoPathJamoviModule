@@ -52,24 +52,23 @@ test_that("native datetime grids preserve preview values and parsing counts", {
   expect_false(grepl("<table", r$qualityMetrics$content, fixed = TRUE))
 })
 
-test_that("native grid replacement clears surplus columns and keeps user strings literal", {
+test_that("a declared table drops the old rows, keeps user strings literal and leaves gaps blank", {
   ns <- audit_fix_namespace()
-  fill <- get(".populateSurvivalTable", ns, inherits = FALSE)
-  table <- jmvcore::Table$new(options = jmvcore::Options$new(), name = "grid",
-    title = "Grid", columns = list(), rows = 0)
-  d <- data.frame(x = c("<img src=x>", "A&B"), count = c(2, 5), check.names = FALSE)
-  names(d) <- c("A+B (years)", "Count")
-  fill(table, d)
+  fill <- get(".fillDeclaredTable", ns, inherits = FALSE)
+  table <- jmvcore::Table$new(options = jmvcore::Options$new(), name = "grid", title = "Grid", rows = 0,
+    columns = list(list(name = "label", type = "text"), list(name = "count", type = "integer")))
+  fill(table, data.frame(label = c("<img src=x>", "A&B"), count = c(2L, NA)))
   # Not escaped ("A&B" stays as typed; the client shows entities literally), but a "<" that
   # would open a tag is broken, since the client parses a cell as HTML (2026-11-23 audit).
-  expect_equal(unname(table$asDF[[1]]), c("< img src=x>", "A&B"))
-  expect_equal(table$asDF[[2]], d[[2]])
-  fill(table, d[1, 1, drop = FALSE])
+  expect_equal(unname(table$asDF$label), c("< img src=x>", "A&B"))
+  expect_identical(table$getCell(rowNo = 1, col = "count")$value, 2L)
+  expect_identical(table$getCell(rowNo = 2, col = "count")$value, "")
+  fill(table, data.frame(label = "one"))
   expect_equal(table$rowCount, 1)
-  expect_false(table$columns[[2]]$visible)
+  expect_identical(table$getCell(rowNo = 1, col = "count")$value, "")
   fill(table, data.frame())
   expect_equal(table$rowCount, 0)
-  expect_true(all(vapply(table$columns, function(x) !isTRUE(x$visible), logical(1))))
+  expect_error(fill(table, data.frame(other = 1)))
 })
 
 test_that("shared bootstrap fallback formula preserves quoted model matrices", {
@@ -114,7 +113,7 @@ testthat::test_that('native datetime percentages use all observations for every 
     testthat::expect_equal(as.numeric(tab[[2]]), counts)
     pct <- as.numeric(tab[[3]])
     testthat::expect_true(all(is.finite(pct)))
-    testthat::expect_equal(pct, 100 * counts / counts[1])
-    testthat::expect_equal(sum(pct[-1]), 100)
+    testthat::expect_equal(pct, counts / counts[1])   # proportions, shown as percentages
+    testthat::expect_equal(sum(pct[-1]), 1)
   }
 })

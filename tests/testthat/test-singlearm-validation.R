@@ -327,7 +327,8 @@ test_that("VAL-A5 & B4: Date intervals, strict landmark conditioning, and Schemp
   sf_rev <- survival::survfit(survival::Surv(singlearm_test$time_months, as.integer(singlearm_test$outcome != "Dead")) ~ 1)
   rev_med <- round(as.numeric(summary(sf_rev)$table["median"]), 1)
   dq <- res_b4$dataQualityTable$asDF
-  expect_true(grepl(paste0(rev_med, " months"), dq$value[dq$metric == "Median Follow-up (reverse KM)"], fixed = TRUE))
+  expect_equal(round(as.numeric(dq$time[dq$metric == "Median Follow-up (reverse KM)"]), 1), rev_med)
+  expect_equal(res_b4$dataQualityTable$getColumn("time")$title, "Time (months)")
 })
 
 # ==============================================================================
@@ -438,7 +439,7 @@ test_that("VAL-singlearm-02: Exhausted competing-risk follow-up cutpoint retenti
     cutp = "12, 36, 60", showSummaries = TRUE
   )
   expect_equal(sort(unique(r_exh$cifTable$asDF$time)), r_exh$survTable$asDF$time)
-  expect_false(grepl("Cumulative incidence did not reach 50%", .strip_html(r_exh$info$content), fixed = TRUE))
+  expect_false(grepl("Cumulative incidence did not reach 50%", .strip_html(.native_notice_of(r_exh, "INFO")), fixed = TRUE))
   expect_false(grepl("did not exceed 50% within the observed follow-up", .strip_html(r_exh$medianSummary$content), fixed = TRUE))
 })
 
@@ -486,7 +487,7 @@ test_that("VAL-singlearm-05: Cutpoint validation warning is emitted only once pe
     dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD",
     cutp = "12, abc, 20"
   )
-  m <- gregexpr("contain non-numeric value", r_dup$warnings$content, fixed = TRUE)[[1]]
+  m <- gregexpr("contain non-numeric value", .native_notice_of(r_dup, c("STRONG_WARNING", "WARNING")), fixed = TRUE)[[1]]
   expect_length(m, 1L)
 })
 

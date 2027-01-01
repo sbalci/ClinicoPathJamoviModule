@@ -25,8 +25,7 @@ msv_df <- function(n = 220, seed = 77) {
     )
 }
 
-# multisurvival fills the Cox results into fittedTable (one text cell per
-# "HR (CI, p)"); pull the HR cells back out.
+# The text cells "HR (CI, p)" of fittedTable, which a run with combinedText = TRUE shows.
 msv_hr_cells <- function(res) {
     txt <- paste(unlist(lapply(res$fittedTable$asDF, as.character)), collapse = " ")
     regmatches(txt, gregexpr("[0-9]+\\.[0-9]{2} \\([0-9.]+-[0-9.]+, p=[0-9.]+\\)", txt))[[1]]
@@ -37,7 +36,7 @@ test_that("multivariable Cox HRs, CIs and p-values match survival::coxph", {
     df <- msv_df()
     res <- .run_multisurvival(
         data = df, elapsedtime = "time", outcome = "status",
-        explanatory = c("stage", "trt"), contexpl = "age")
+        explanatory = c("stage", "trt"), contexpl = "age", combinedText = TRUE)
 
     ref <- summary(survival::coxph(
         survival::Surv(time, status) ~ stage + trt + age, data = df))
@@ -115,14 +114,11 @@ test_that("adjusted survival curves reproduce the g-formula standardisation", {
     at <- function(g, t) g$surv[max(which(g$time <= t))]
 
     got <- res$adjustedSurvTable$asDF
-    pc <- function(x) as.numeric(sub("%", "", x, fixed = TRUE)) / 100
     for (lv in c("A", "B")) {
         g <- standardised(lv)
         for (tp in c(12, 36, 60)) {
             cell <- got[got$strata == lv & as.numeric(got$time) == tp, "surv"]
-            # The cell is a percentage rounded to one decimal, so compare the
-            # reference at that same displayed precision.
-            expect_equal(pc(cell), round(at(g, tp), 3), tolerance = 1e-8,
+            expect_equal(cell, at(g, tp), tolerance = 1e-8,
                          label = paste("adjusted S(", tp, ") for", lv))
         }
     }
@@ -155,16 +151,14 @@ test_that("Fine-Gray subdistribution HRs match survival::finegray + coxph", {
 
     txt <- paste(as.character(res$text$content), collapse = " ")
     expect_match(txt, "Fine-Gray")
-    # The sHRs are rows of fittedTable: Variable | sHR (95% CI) | p-value.
+    # The sHRs are rows of fittedTable: Variable | sHR | Lower | Upper | p.
     hdr <- vapply(res$fittedTable$columns, function(x) x$title, character(1))
-    expect_identical(hdr[[2]], "sHR (95% CI)")
+    expect_identical(hdr[["multi_hr"]], "sHR")
     fg_tab <- res$fittedTable$asDF
     # sHR for trt: B vs A
-    cell <- as.character(fg_tab[[2]][startsWith(as.character(fg_tab[[1]]), "trt: B")])
-    expect_length(cell, 1L)
-    expect_match(cell, "^[0-9]+\\.[0-9]{2} \\([0-9.]+-[0-9.]+\\)$")
-    got <- msv_nums(cell)
-    expect_equal(got[1], unname(round(ref["trtB", "exp(coef)"], 2)), tolerance = 0.011)
+    got <- fg_tab$multi_hr[startsWith(as.character(fg_tab$variable), "trt: B")]
+    expect_length(got, 1L)
+    expect_equal(got, ref[["trtB", "exp(coef)"]], tolerance = 1e-6)
 })
 
 test_that("person-time rates and exact Poisson CIs match poisson.test", {
@@ -219,11 +213,9 @@ test_that("stratified Cox matches coxph with strata()", {
         survival::Surv(time, status) ~ trt + age + survival::strata(site),
         data = df))$conf.int
 
-    got <- do.call(rbind, lapply(msv_hr_cells(res), msv_nums))
-    want <- unname(round(ref["trtB", c("exp(coef)", "lower .95", "upper .95")], 2))
-    expect_gt(sum(abs(got[, 1] - want[1]) < 0.006 &
-                  abs(got[, 2] - want[2]) < 0.006 &
-                  abs(got[, 3] - want[3]) < 0.006), 0)
+    tab <- res$fittedTable$asDF
+    got <- unlist(tab[which(tab$level == "B"), c("multi_hr", "multi_lower", "multi_upper")])
+    expect_equal(unname(got), unname(ref["trtB", c("exp(coef)", "lower .95", "upper .95")]), tolerance = 1e-8)
 })
 
 # ---------------------------------------------------------------- regressions

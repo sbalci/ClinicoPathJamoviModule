@@ -296,7 +296,23 @@ lassocoxResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="suitabilityChecks",
                 title="Suitability Checks",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="status", 
+                        `title`="Status", 
+                        `type`="text"),
+                    list(
+                        `name`="check", 
+                        `title`="Check", 
+                        `type`="text"),
+                    list(
+                        `name`="value", 
+                        `title`="Value", 
+                        `type`="text"),
+                    list(
+                        `name`="detail", 
+                        `title`="Detail", 
+                        `type`="text")),
                 visible="(suitabilityCheck && length(elapsedtime) > 0 && length(outcome) > 0 && length(explanatory) > 0)",
                 clearWith=list(
                     "outcome",

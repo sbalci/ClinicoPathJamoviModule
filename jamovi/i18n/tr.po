@@ -107605,7 +107605,7 @@ msgstr "TO"
 
 #: survival/results/ageAdjustedCoxTable.columns.title
 msgid "HR (Age-Adjusted)"
-msgstr "HO (Yaşa Göre Düzeltilmiş)"
+msgstr "TO (yaşa göre düzeltilmiş)"
 
 #: groomecompare/results/detailedmetrics/consistency.columns.title
 msgid "HR (lower)"
@@ -107617,16 +107617,16 @@ msgstr "TO (Tek Belirteçli Model)"
 
 #: R/survival.b.R
 msgid "HR (stratified)"
-msgstr ""
+msgstr "TO (tabakalı)"
 
 #: survival/results/ageAdjustedCoxTable.columns.title
 #: survivalcont/results/coxTable.columns.title
 msgid "HR (Unadjusted)"
-msgstr "HO (Düzeltilmemiş)"
+msgstr "TO (düzeltilmemiş)"
 
 #: survival/results/coxTable.columns.title
 msgid "HR (Univariable)"
-msgstr "HO (Tek Değişkenli)"
+msgstr "TO (tek değişkenli)"
 
 #: groomecompare/results/detailedmetrics/consistency.columns.title
 msgid "HR (upper)"
@@ -132560,7 +132560,7 @@ msgstr "Eksik değerler"
 
 #: gtsummary/options/statistics/missing.title
 msgid "Missing values"
-msgstr ""
+msgstr "Eksik değerler"
 
 #: R/reportcat.b.R
 msgid "Missing values account for {rate} of total weight."
@@ -152195,7 +152195,7 @@ msgstr ""
 
 #: ordinalmixedmodel/results/fixedEffects.columns.title
 msgid "OR"
-msgstr ""
+msgstr "OR"
 
 #: R/oddsratio.b.R
 msgid "OR (95% CI, p-value)"
@@ -194413,7 +194413,7 @@ msgstr ""
 #: finegray/results/shrTable.columns.title
 #: finegray/results/comparisonTable.columns.title
 msgid "sHR"
-msgstr ""
+msgstr "sTO"
 
 #: R/multisurvival.b.R
 msgid "sHR (95% CI)"
@@ -257712,3 +257712,183 @@ msgstr "Medyan takip süresinin üst güven sınırına ulaşılamadı."
 
 msgid "The lower confidence limit of the median follow-up time could not be estimated."
 msgstr "Medyan takip süresinin alt güven sınırı kestirilemedi."
+
+msgid "{label}, person-{unit}"
+msgstr "{label}, kişi-{unit}"
+
+msgid "{level}% Confidence Interval"
+msgstr "%{level} Güven Aralığı"
+
+msgid "%s is not available for competing-risks analysis: it assumes a single event type, and \"%s\" is coded 0/1/2, where 2 marks a competing event. \"Analysis type\" is not what put the analysis in this mode, so changing it will not bring this plot back. Read the cumulative incidence in the median and survival tables, which already account for the competing event, or supply an outcome with censored and event values only."
+msgstr "%s yarışan riskler analizi için kullanılamaz: tek bir olay türü varsayar ve \"%s\" 0/1/2 olarak kodlanmıştır (burada 2 yarışan olayı belirtir). Analizi bu moda sokan \"Analiz türü\" değildir, bu nedenle bunu değiştirmek bu grafiği geri getirmeyecektir. Yarışan olayı zaten hesaba katan medyan ve sağkalım tablolarındaki kümülatif insidansı okuyun veya yalnızca sansürlenmiş ve olay değerleri içeren bir sonuç sağlayın."
+
+msgid "%s is not available for competing-risks analysis: it assumes a single event type, and the competing-risk outcome is coded 0/1/2. Read the cumulative incidence in the median and survival tables instead, or set \"Analysis type\" to Overall, Cause Specific or Disease-Free to analyze these data as ordinary survival."
+msgstr "%s yarışan riskler analizi için kullanılamaz: tek bir olay türü varsayar ve yarışan risk sonucu 0/1/2 olarak kodlanmıştır. Bunun yerine medyan ve sağkalım tablolarındaki kümülatif insidansı okuyun veya bu verileri sıradan sağkalım olarak analiz etmek için \"Analiz türü\"nü Genel, Nedene Özgü veya Hastalıksız olarak ayarlayın."
+
+msgid "`Cox Table - ${contexpl}`"
+msgstr "`Cox Tablosu - ${contexpl}`"
+
+msgid "`Cox Table - ${explanatory}`"
+msgstr "`Cox Tablosu - ${explanatory}`"
+
+msgid "`Cumulative Events - ${contexpl} Grouped with New Cut-Off`"
+msgstr "`Kümülatif Olaylar - Yeni Kesim Noktası ile Gruplanmış ${contexpl}`"
+
+msgid "`Cumulative Hazard - ${contexpl} Grouped with New Cut-Off`"
+msgstr "`Kümülatif Tehlike - Yeni Kesim Noktası ile Gruplanmış ${contexpl}`"
+
+msgid "`KMunicate-Style Plot - ${contexpl} Grouped with New Cut-Off`"
+msgstr "`KMunicate Tarzı Grafik - Yeni Kesim Noktası ile Gruplanmış ${contexpl}`"
+
+msgid "Add text columns to the Cox table that give the hazard ratio, its 95 percent confidence interval and the p-value together, ready to paste into a manuscript. The number columns are always shown."
+msgstr "Cox tablosuna tehlike oranını, yüzde 95 güven aralığını ve p-değerini bir arada veren, makaleye yapıştırılmaya hazır metin sütunları ekler. Sayı sütunları her zaman gösterilir."
+
+msgid "Add text columns to the Cox tables that give each hazard ratio with its 95 percent confidence interval in one cell, ready to paste into a manuscript. The number columns are always shown."
+msgstr "Cox tablolarına, her tehlike oranını yüzde 95 güven aralığıyla birlikte tek hücrede veren, makaleye yapıştırılmaya hazır metin sütunları ekler. Sayı sütunları her zaman gösterilir."
+
+msgid "Age is not in the unadjusted model."
+msgstr "Yaş, düzeltilmemiş modelde yer almaz."
+
+msgid "Age-Adjusted"
+msgstr "Yaşa Göre Düzeltilmiş"
+
+msgid "Competing Risks (not available here)"
+msgstr "Yarışan Riskler (burada kullanılamaz)"
+
+msgid "Dependent: {outcome}"
+msgstr "Bağımlı: {outcome}"
+
+msgid "Diagnostic Test Interpretation"
+msgstr "Tanısal Test Yorumu"
+
+msgid "Error generating Cox regression table: {message} Please check your data and variable selections."
+msgstr "Cox regresyon tablosu oluşturulurken hata: {message} Verilerinizi ve değişken seçimlerinizi kontrol ediniz."
+
+msgid "Fewer risk groups than requested"
+msgstr "İstenenden daha az risk grubu"
+
+msgid "First quartile"
+msgstr "Birinci çeyreklik"
+
+msgid "HR (multivariable)"
+msgstr "TO (çok değişkenli)"
+
+msgid "HR (univariable)"
+msgstr "TO (tek değişkenli)"
+
+msgid "Install it with install.packages('riskRegression') to compute the Brier score, IBS and time-dependent AUC."
+msgstr "Brier skoru, IBS ve zamana bağlı EAA hesaplamak için install.packages('riskRegression') ile kurun."
+
+msgid "Interaction terms are fitted in the multivariable model only."
+msgstr "Etkileşim terimleri yalnızca çok değişkenli modelde yer alır."
+
+msgid "Landmark analysis excluded every participant. None of the {n} observations had recorded follow-up beyond {amount}. Lower the landmark time or switch landmark analysis off, and check that the landmark is in the same unit as the results ({unit})."
+msgstr "Dönüm noktası analizi tüm katılımcıları dışladı. {n} gözlemden hiçbirinin kayıtlı izlem süresi {amount} eşiğini aşmadı. Dönüm noktası süresini azaltın veya dönüm noktası analizini kapatın; dönüm noktasının sonuçlarla aynı birimde ({unit}) olduğunu kontrol edin."
+
+msgid "Longest Follow-up"
+msgstr "En Uzun Takip Süresi"
+
+msgid "Median time"
+msgstr "Medyan süre"
+
+msgid "Memory used by the analyzed data: {size}."
+msgstr "Analiz edilen verinin kullandığı bellek: {size}."
+
+msgid "Multivariable"
+msgstr "Çok değişkenli"
+
+msgid "Multivariable, Firth"
+msgstr "Çok değişkenli, Firth"
+
+msgid "No interval could be calculated for these rows; they are excluded from the observations above."
+msgstr "Bu satırlar için aralık hesaplanamadı; yukarıdaki gözlemlere dahil değildirler."
+
+msgid "No spread can be estimated from a single observation."
+msgstr "Tek bir gözlemden yayılım tahmin edilemez."
+
+msgid "No valid time intervals could be calculated. Check that the date format setting matches the data, that both date columns contain readable dates, and that the end dates come after the start dates."
+msgstr "Geçerli zaman aralığı hesaplanamadı. Tarih biçimi ayarının veriyle eşleştiğini, her iki tarih sütununun da okunabilir tarihler içerdiğini ve bitiş tarihlerinin başlangıç tarihlerinden sonra geldiğini kontrol edin."
+
+msgid "Number of observations"
+msgstr "Gözlem sayısı"
+
+msgid "Only one interval could be calculated. No spread can be estimated from a single observation, so the standard deviation and the confidence interval are left blank, and the mean, median and range are all that one value. This is not a basis for any statistical statement."
+msgstr "Yalnızca bir aralık hesaplanabildi. Tek bir gözlemden yayılım tahmin edilemez; bu nedenle standart sapma ve güven aralığı boş bırakılır, ortalama, medyan ve değişim aralığı ise bu tek değerden ibarettir. Bu, herhangi bir istatistiksel ifadeye dayanak oluşturmaz."
+
+msgid "OR (multivariable, Firth)"
+msgstr "OR (çok değişkenli, Firth)"
+
+msgid "OR (multivariable)"
+msgstr "OR (çok değişkenli)"
+
+msgid "OR (univariable, Firth)"
+msgstr "OR (tek değişkenli, Firth)"
+
+msgid "OR (univariable)"
+msgstr "OR (tek değişkenli)"
+
+msgid "Outcome variable has one observed value ({levels}), so {n} level(s) instead of 2. This analysis needs both events and censored observations (at least 3 of each) for its stratified cross-validation, so a cohort in which every patient has the same outcome cannot be analyzed here."
+msgstr "Sonlanım değişkeninde gözlenen tek bir değer var ({levels}); yani 2 yerine {n} düzey. Bu analiz, tabakalı çapraz doğrulaması için hem olaylara hem de sansürlü gözlemlere (her birinden en az 3) gerek duyar; bu nedenle her hastanın aynı sonlanıma sahip olduğu bir kohort burada analiz edilemez."
+
+msgid "per unit"
+msgstr "birim başına"
+
+msgid "Ratio, interval and p-value in one column"
+msgstr "Oran, aralık ve p değeri tek sütunda"
+
+msgid "Shortest Follow-up"
+msgstr "En Kısa Takip Süresi"
+
+msgid "Shown as 0, not as computed. The panel below gives the computed limit."
+msgstr "Hesaplandığı gibi değil, 0 olarak gösterilir. Hesaplanan sınır aşağıdaki panelde verilir."
+
+msgid "Standard deviation"
+msgstr "Standart sapma"
+
+msgid "Stratification variable: the multivariable model estimates no hazard ratio for it."
+msgstr "Tabakalandırma değişkeni: çok değişkenli model bu değişken için tehlike oranı tahmin etmez."
+
+msgid "The dataset has no rows to analyze. If a filter is active, check that it leaves some rows."
+msgstr "Veri kümesinde analiz edilecek satır yok. Bir filtre etkinse bazı satırları bıraktığından emin olun."
+
+msgid "The model could not estimate a coefficient for: {terms}."
+msgstr "Model şu terimler için katsayı tahmin edemedi: {terms}."
+
+msgid "The odds ratio could not be estimated for: {variables}. The data separate the outcome on these terms, alone or jointly, so the maximum-likelihood estimate does not exist and the fit only stops at an arbitrary value. No number is shown for them: this is neither a large odds ratio nor evidence of no association. Enable Firth penalized logistic regression to obtain a finite estimate, or combine sparse categories. Terms whose multivariable odds ratio is not estimable are omitted from the forest plot."
+msgstr "Şunlar için odds oranı tahmin edilemedi: {variables}. Veriler bu terimlerde, tek başına veya birlikte, sonlanımı ayırıyor; bu nedenle en çok olabilirlik tahmini yoktur ve uyum yalnızca keyfi bir değerde durur. Bunlar için sayı gösterilmez: bu ne büyük bir odds oranıdır ne de ilişki olmadığının kanıtıdır. Sonlu bir tahmin elde etmek için Firth cezalı lojistik regresyonu etkinleştirin veya seyrek kategorileri birleştirin. Çok değişkenli odds oranı tahmin edilemeyen terimler forest grafiğine alınmaz."
+
+msgid "The univariable Firth model could not be fitted for: {variables}. Their univariable odds ratios are not shown."
+msgstr "Tek değişkenli Firth modeli şunlar için uydurulamadı: {variables}. Tek değişkenli odds oranları gösterilmez."
+
+msgid "Third quartile"
+msgstr "Üçüncü çeyreklik"
+
+msgid "This is a model-specific penalized-likelihood quantity that depends on predictor units and parameterization. It is not suitable for comparing separately fitted Firth models or for comparison with maximum-likelihood AIC. For nested models, use a documented common-penalty likelihood-ratio comparison instead."
+msgstr "Bu, öngördürücü birimlerine ve parametrizasyona bağlı, modele özgü bir cezalı olabilirlik büyüklüğüdür. Ayrı ayrı uydurulmuş Firth modellerini karşılaştırmak veya en çok olabilirlik AIC değeriyle karşılaştırmak için uygun değildir. İç içe modeller için bunun yerine belgelenmiş, ortak cezalı bir olabilirlik oranı karşılaştırması kullanın."
+
+msgid "This is a proportional-hazards parameterization, so exp(coefficient) is a hazard ratio."
+msgstr "Bu bir orantılı tehlikeler parametrizasyonudur; dolayısıyla exp(katsayı) bir tehlike oranıdır."
+
+msgid "This model fits {k} coefficient(s) on {events} event(s), that is {epv} events per variable (EPV); 10 EPV is the conventional warning threshold, not a hard minimum. Hazard-ratio estimates and confidence intervals may be unstable and small-sample bias is likely. Interpret cautiously and report exact p-values; consider fewer covariates, Firth-penalized Cox (coxphf), penalized Cox (lassocox / adaptivelasso) or bootstrap optimism correction, and validate externally."
+msgstr "Bu model {events} olay üzerinde {k} katsayı uydurur; yani değişken başına {epv} olay (EPV). 10 EPV katı bir alt sınır değil, geleneksel uyarı eşiğidir. Tehlike oranı tahminleri ve güven aralıkları kararsız olabilir ve küçük örneklem yanlılığı olasıdır. Dikkatle yorumlayın ve kesin p-değerlerini bildirin; daha az kovaryat, Firth cezalı Cox (coxphf), cezalı Cox (lassocox / adaptivelasso) veya bootstrap iyimserlik düzeltmesini değerlendirin ve dış doğrulama yapın."
+
+msgid "Time Interval Summary"
+msgstr "Zaman Aralığı Özeti"
+
+msgid "Time points"
+msgstr "Zaman noktaları"
+
+msgid "Unadjusted"
+msgstr "Düzeltilmemiş"
+
+msgid "Understanding Median Follow-Up"
+msgstr "Medyan Takip Süresini Anlamak"
+
+msgid "Univariable"
+msgstr "Tek değişkenli"
+
+msgid "Univariable, Firth"
+msgstr "Tek değişkenli, Firth"
+
+msgid "With a {lmFuPhrase} of {mean} {outputUnit} (range: {min} to {max} {outputUnit}), {v1} (no skewness coefficient is computed here; compare the median and the range in the table above). {lmPtPhrase} ({totalPersonTime} person-{outputUnit}) {denominatorClause}"
+msgstr "{lmFuPhrase} {mean} {outputUnit} (değişim aralığı: {min} - {max} {outputUnit}) olduğunda, {v1} (burada çarpıklık katsayısı hesaplanmaz; yukarıdaki tabloda medyanı ve değişim aralığını karşılaştırın). {lmPtPhrase} ({totalPersonTime} kişi-{outputUnit}) {denominatorClause}"

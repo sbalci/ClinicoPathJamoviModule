@@ -51,7 +51,7 @@ library(testthat)
   stub$self <- list(options = options, data = data, results = list())
   priv <- new.env(parent = emptyenv())
   priv$.checkpoint <- function(...) invisible(NULL)
-  priv$.addHtmlMessage <- function(type, title, message) {
+  priv$.addNotice <- function(type, title, message) {
     rec$msgs[[length(rec$msgs) + 1L]] <- list(type = type, title = title, message = message)
     invisible(NULL)
   }

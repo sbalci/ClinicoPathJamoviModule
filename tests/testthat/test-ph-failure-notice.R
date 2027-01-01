@@ -65,7 +65,7 @@ test_that("the notice states the assumption was untested, not that it holds", {
     expect_true(grepl("not evidence that proportional hazards holds", src, fixed = TRUE))
 
     # It is raised at warning level, not buried as info.
-    expect_true(grepl('type = "warning"', src, fixed = TRUE))
+    expect_true(grepl('type = "WARNING"', src, fixed = TRUE))
 })
 
 test_that("cox.zph genuinely errors on a singular fit, which is what the handler catches", {

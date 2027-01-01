@@ -81,7 +81,8 @@ survival(
   rcs_knots = 4,
   bootstrapValidation = FALSE,
   bootstrapValN = 200,
-  seed = 42
+  seed = 42,
+  combinedText = FALSE
 )
 }
 \arguments{
@@ -374,6 +375,10 @@ validation.}
 \item{seed}{Random seed for the reproducible bootstrap internal validation.
 Change this value to obtain a different bootstrap draw; the default (42)
 reproduces the previous fixed behavior.}
+
+\item{combinedText}{Add text columns to the Cox tables that give each
+hazard ratio with its 95 percent confidence interval in one cell, ready to
+paste into a manuscript. The number columns are always shown.}
 }
 \value{
 A results object containing:
@@ -383,9 +388,6 @@ A results object containing:
 \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 \code{results$medianSummary} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$medianTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$medianSurvivalExplanation} \tab \tab \tab \tab \tab a html \cr

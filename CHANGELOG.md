@@ -5,6 +5,36 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2027-01-01, later — jsurvival review (round 15)
+
+### The main results were text inside native tables
+
+- **Failure mode.** Four analyses showed `1.45 (1.10-1.92, p=0.009)` in one cell, and Time Interval Calculator gave its mean and
+  limits as lines in a panel. The module had been converted from HTML to native tables in November and every check passed.
+- **Detection signal.** The reviewer. Our checks looked for `<table>`, not for text in a native cell.
+- **Prevention rule.** Estimate, limits and p-value are number columns (review guide, section 32). Three checks block a release.
+
+### Our guide showed the fault as the example
+
+- **Failure mode.** The tables guide had the combined cell in two examples and the results guide allowed `columns: []`.
+- **Detection signal.** Searching the guides for the reported pattern.
+- **Prevention rule.** Correct the example on the same day as the code.
+
+### A count was going to appear as "26.0"
+
+- **Failure mode.** The new Time Interval summary had counts and means in one number column.
+- **Detection signal.** Reading the helper's own doubt in its report, next to finding 6 of the review.
+- **Prevention rule.** Counts have an integer column. Tests on values do not show how jamovi prints them.
+
+### The umbrella almost kept an old helper file
+
+- **Failure mode.** The copy script compared the result with my prepared base, in which one shared helper had already changed. The
+  new helper never reached the umbrella, where the tables that use it would have stopped.
+- **Detection signal.** The umbrella gate, through an old number format in that file. The tests ran on a copy that had the new helper.
+- **Prevention rule.** Compare with the last commit, not with a prepared base, and run the main tests in the real repository after copying.
+
+---
+
 ## 2027-01-01 — ClinicoPathDescriptives review (round 14) and seven older bugs
 
 ### An open design question went into a submission

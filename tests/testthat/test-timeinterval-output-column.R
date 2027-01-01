@@ -161,19 +161,17 @@ mk_missing_df <- function(n = 40, n_na = 10, seed = 3) {
 test_that("a landmark does not let the summary claim zero missing values", {
     h <- ti_run(mk_missing_df(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", use_landmark = TRUE, landmark_time = 6)
-    txt <- strip_html(h$r$summary$content)
-    expect_false(grepl("Missing values: 0", txt, fixed = TRUE))
-    expect_match(txt, "Missing values: 10 \\(no interval could be calculated")
+    expect_equal(.ti_cell(h$r, "missing"), 10)
+    expect_match(.footnotes(h$r$summaryTable), "No interval could be calculated for these rows")
 })
 
-test_that("the summary and the messages panel agree on the missing count", {
+test_that("the summary and the messages agree on the missing count", {
     # The invariant that would have caught the original contradiction directly.
     h <- ti_run(mk_missing_df(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 use_landmark = TRUE, landmark_time = 6)
     msg_n <- as.integer(sub(".*?([0-9]+) observations \\([0-9.]+%\\) have missing time intervals.*",
-                            "\\1", strip_html(h$r$messages$content)))
-    sum_n <- as.integer(sub(".*Missing values: ([0-9]+).*", "\\1", strip_html(h$r$summary$content)))
-    expect_equal(sum_n, msg_n)
+                            "\\1", strip_html(.native_notice_text(h$r))))
+    expect_equal(.ti_cell(h$r, "missing"), msg_n)
 })
 
 test_that("the landmark exclusion line separates short follow-up from missing follow-up", {
@@ -198,20 +196,21 @@ test_that("the same fact is not stated twice in the Clinical Summary", {
 test_that("the missing-value clause is unchanged when no landmark is set", {
     h <- ti_run(mk_missing_df(), dx_date = "s", fu_date = "e", time_format = "ymd")
     txt <- strip_html(h$r$summary$content)
-    expect_match(txt, "Missing values: 10 \\(no interval could be calculated")
+    expect_equal(.ti_cell(h$r, "missing"), 10)
+    expect_match(.footnotes(h$r$summaryTable), "No interval could be calculated for these rows")
     expect_match(txt, "Filters applied: None")
 })
 
 test_that("no surface emits a bare '<' that would break Word/PDF export", {
     h <- ti_run(mk_missing_df(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 use_landmark = TRUE, landmark_time = 6, show_summary = TRUE)
-    for (pane in c("summary", "nlSummary", "messages")) {
+    for (pane in c("summary", "nlSummary")) {
         content <- as.character(h$r[[pane]]$content)
         # every "<" must open a tag; "follow-up < 6 months" must not appear raw
         expect_false(grepl("follow-up <[^b/]", content), info = pane)
-        # ...and the escaped form must not leak into the htmlEscaped messages pane
-        if (pane == "messages") expect_false(grepl("&amp;lt;", content))
     }
+    # ...and the escaped form must not leak into the messages, which are plain text
+    expect_false(grepl("&[a-z]+;", .native_notice_text(h$r)))
 })
 
 
@@ -233,20 +232,17 @@ test_that("removing negative intervals raises a notice at any count", {
     # single row is a hard rejection, so ticking the box must not make it vanish.
     h <- ti_run(mk_negatives(100, 1), dx_date = "s", fu_date = "e",
                 time_format = "ymd", remove_negative = TRUE)
-    txt <- strip_html(h$r$messages$content)
-    expect_match(txt, "dropped 1 of 100 rows \\(1\\.0%\\)")
-    expect_match(txt, "Warning:")
-    expect_false(grepl("Strong Warning", txt))      # sporadic, not systematic
+    expect_match(.native_notice_text(h$r), "dropped 1 of 100 rows \\(1\\.0%\\)")
+    expect_true(.native_notice_has(h$r, "WARNING", "dropped 1 of 100 rows"))   # sporadic, not systematic
 })
 
 test_that("the negative-interval notice escalates when the fault is systematic", {
-    below <- strip_html(ti_run(mk_negatives(100, 9), dx_date = "s", fu_date = "e",
-                               time_format = "ymd", remove_negative = TRUE)$r$messages$content)
-    at    <- strip_html(ti_run(mk_negatives(100, 10), dx_date = "s", fu_date = "e",
-                               time_format = "ymd", remove_negative = TRUE)$r$messages$content)
-    expect_false(grepl("Strong Warning", below))
-    expect_true(grepl("Strong Warning", at))
-    expect_match(at, "systematic rather than sporadic")
+    below <- ti_run(mk_negatives(100, 9), dx_date = "s", fu_date = "e",
+                    time_format = "ymd", remove_negative = TRUE)$r
+    at    <- ti_run(mk_negatives(100, 10), dx_date = "s", fu_date = "e",
+                    time_format = "ymd", remove_negative = TRUE)$r
+    expect_false("STRONG_WARNING" %in% .native_notice_types(below))
+    expect_true(.native_notice_has(at, "STRONG_WARNING", "systematic rather than sporadic"))
 })
 
 test_that("the negative-interval notice names the date format actually used", {
@@ -254,15 +250,16 @@ test_that("the negative-interval notice names the date format actually used", {
     # Date Format setting" is only actionable if it says which format was used.
     h <- ti_run(mk_negatives(50, 15), dx_date = "s", fu_date = "e",
                 time_format = "ymd", remove_negative = TRUE)
-    expect_match(strip_html(h$r$messages$content), 'read with the "ymd" format')
+    expect_match(strip_html(.native_notice_text(h$r)), 'read with the "ymd" format')
 })
 
 test_that("severity ordering puts the negative notice above the completion info", {
-    # render_messages() sorts by severity, not insertion order; the completion
+    # the banners are sorted by severity, not insertion order; the completion
     # INFO is raised last but must not appear first.
-    txt <- strip_html(ti_run(mk_negatives(50, 15), dx_date = "s", fu_date = "e",
-                             time_format = "ymd", remove_negative = TRUE)$r$messages$content)
-    expect_lt(regexpr("Strong Warning", txt), regexpr("Info:", txt))
+    types <- .native_notice_types(ti_run(mk_negatives(50, 15), dx_date = "s", fu_date = "e",
+                                         time_format = "ymd", remove_negative = TRUE)$r)
+    expect_identical(types[1], "STRONG_WARNING")
+    expect_identical(types[length(types)], "INFO")
 })
 
 
@@ -284,13 +281,13 @@ mk_followup <- function(n = 60, lo = 200, hi = 600, seed = 4) {
 test_that("a landmark inside the observed follow-up does not warn", {
     h <- ti_run(mk_followup(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", use_landmark = TRUE, landmark_time = 6)
-    expect_false(grepl("later than the median", strip_html(h$r$messages$content)))
+    expect_false(grepl("later than the median", strip_html(.native_notice_text(h$r))))
 })
 
 test_that("a landmark past the median observed interval warns, without misusing 'guarantee-time'", {
     h <- ti_run(mk_followup(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", use_landmark = TRUE, landmark_time = 15)
-    txt <- strip_html(h$r$messages$content)
+    txt <- strip_html(.native_notice_text(h$r))
     # "median observed interval", not "median follow-up": this analysis has no
     # event indicator at all (zero outcome/status options in its .a.yaml), so
     # the reverse-Kaplan-Meier follow-up estimator used elsewhere in the module
@@ -313,7 +310,7 @@ test_that("a landmark that excludes nobody but shortens everything is flagged", 
     # interval by 6 days -- a wrong number that looks entirely reasonable.
     h <- ti_run(mk_followup(), dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "days", use_landmark = TRUE, landmark_time = 6)
-    txt <- strip_html(h$r$messages$content)
+    txt <- strip_html(.native_notice_text(h$r))
     expect_match(txt, "excluded no participants")
     expect_match(txt, "same unit as the results")
 })
@@ -359,8 +356,8 @@ test_that("a stray numeric code in a text date column does not condemn the colum
         df <- data.frame(s = as_type(txt),
                          e = as_type(fmt(as.Date("2020-06-01") + 0:29, "%Y-%m-%d")))
         h <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd")
-        expect_false(grepl("five-digit", strip_html(h$r$messages$content)))
-        expect_match(strip_html(h$r$summary$content), "Number of observations: 29")
+        expect_false(grepl("five-digit", strip_html(.native_notice_text(h$r))))
+        expect_equal(.ti_cell(h$r, "n"), 29)
     }
 })
 
@@ -369,7 +366,7 @@ test_that("legitimate packed numeric dates are still accepted", {
     # are five, which is why digit width is the discriminator.
     for (v in list(20200101:20200130, 200101:200130)) {
         h <- ti_run(data.frame(s = v, e = v + 100), dx_date = "s", fu_date = "e")
-        expect_false(grepl("five-digit", strip_html(h$r$messages$content)))
+        expect_false(grepl("five-digit", strip_html(.native_notice_text(h$r))))
     }
 })
 
@@ -489,13 +486,13 @@ test_that("a two-digit-year column is no longer read as ymd", {
     e <- s + sample(300:700, 30, TRUE)
     df <- data.frame(start = fmt(s, "%d/%m/%y"), end = fmt(e, "%d/%m/%y"),
                      stringsAsFactors = FALSE)
-    txt <- strip_html(ti_run(df, dx_date = "start", fu_date = "end",
-                             output_unit = "days")$r$summary$content)
-    expect_match(txt, "Date format used: dmy")
-    expect_match(txt, sprintf("Number of observations: %d", nrow(df)))
+    h <- ti_run(df, dx_date = "start", fu_date = "end", output_unit = "days")
+    expect_match(strip_html(h$r$summary$content), "Date format used: dmy")
+    expect_equal(.ti_cell(h$r, "n"), nrow(df))
     # the numbers must now be the true ones, not a 7.7x inflation
-    expect_match(txt, sprintf("Mean time: %s", round(mean(as.numeric(e - s)), 2)))
-    expect_match(txt, sprintf("Total person-time: %s person-days", sum(as.numeric(e - s))))
+    expect_equal(.ti_cell(h$r, "mean"), mean(as.numeric(e - s)))
+    expect_equal(.ti_cell(h$r, "person_time"), sum(as.numeric(e - s)))
+    expect_match(.ti_cell(h$r, "person_time", "statistic"), "person-days")
 })
 
 test_that("rows typed in the other day/month order raise a strong warning", {
@@ -512,9 +509,9 @@ test_that("rows typed in the other day/month order raise a strong warning", {
                      stringsAsFactors = FALSE)
     h <- ti_run(df, dx_date = "start", fu_date = "end", output_unit = "days",
                 include_quality_metrics = TRUE, show_summary = TRUE)
-    txt <- strip_html(h$r$messages$content)
+    txt <- strip_html(.native_notice_text(h$r))
     expect_match(txt, "the day and month the other way round")
-    expect_match(txt, "Strong Warning")
+    expect_true("STRONG_WARNING" %in% .native_notice_types(h$r))
 
     # and the manuscript sentence must be withheld while the dates are suspect
     expect_match(strip_html(h$r$nlSummary$content), "Clinical Summary withheld")
@@ -532,7 +529,7 @@ test_that("the ambiguity exposure is disclosed without crying wolf", {
                      stringsAsFactors = FALSE)
     h <- ti_run(df, dx_date = "a", fu_date = "b", output_unit = "days",
                 include_quality_metrics = TRUE)
-    expect_false(grepl("the other way round", strip_html(h$r$messages$content)))
+    expect_false(grepl("the other way round", strip_html(.native_notice_text(h$r))))
     expect_match(strip_html(h$r$qualityAssessment$content), "Day/month ambiguity")
 
     # ...and an unambiguous ISO column has nothing to disclose
@@ -543,8 +540,8 @@ test_that("the ambiguity exposure is disclosed without crying wolf", {
 })
 
 test_that("a landmark of zero with the box ticked says it did nothing", {
-    txt <- strip_html(ti_run(mk_df(), dx_date = "start", fu_date = "end",
-                             use_landmark = TRUE, landmark_time = 0)$r$messages$content)
+    txt <- strip_html(.native_notice_text(ti_run(mk_df(), dx_date = "start", fu_date = "end",
+                             use_landmark = TRUE, landmark_time = 0)$r))
     expect_match(txt, "landmark time is 0")
 })
 

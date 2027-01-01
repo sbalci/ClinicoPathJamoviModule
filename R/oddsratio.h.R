@@ -14,6 +14,7 @@ oddsratioOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             predictorLevel = NULL,
             predictorNegativeLevel = NULL,
             usePenalized = FALSE,
+            combinedText = FALSE,
             showNomogram = FALSE,
             showExplanations = FALSE, ...) {
 
@@ -74,6 +75,10 @@ oddsratioOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "usePenalized",
                 usePenalized,
                 default=FALSE)
+            private$..combinedText <- jmvcore::OptionBool$new(
+                "combinedText",
+                combinedText,
+                default=FALSE)
             private$..showNomogram <- jmvcore::OptionBool$new(
                 "showNomogram",
                 showNomogram,
@@ -91,6 +96,7 @@ oddsratioOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..predictorLevel)
             self$.addOption(private$..predictorNegativeLevel)
             self$.addOption(private$..usePenalized)
+            self$.addOption(private$..combinedText)
             self$.addOption(private$..showNomogram)
             self$.addOption(private$..showExplanations)
         }),
@@ -103,6 +109,7 @@ oddsratioOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         predictorLevel = function() private$..predictorLevel$value,
         predictorNegativeLevel = function() private$..predictorNegativeLevel$value,
         usePenalized = function() private$..usePenalized$value,
+        combinedText = function() private$..combinedText$value,
         showNomogram = function() private$..showNomogram$value,
         showExplanations = function() private$..showExplanations$value),
     private = list(
@@ -114,6 +121,7 @@ oddsratioOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..predictorLevel = NA,
         ..predictorNegativeLevel = NA,
         ..usePenalized = NA,
+        ..combinedText = NA,
         ..showNomogram = NA,
         ..showExplanations = NA)
 )
@@ -123,10 +131,6 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        errors = function() private$.items[["errors"]],
-        strongWarnings = function() private$.items[["strongWarnings"]],
-        warnings = function() private$.items[["warnings"]],
-        infoMessages = function() private$.items[["infoMessages"]],
         fittedTable = function() private$.items[["fittedTable"]],
         text = function() private$.items[["text"]],
         text2 = function() private$.items[["text2"]],
@@ -136,6 +140,7 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         diagnosticTestExplanation = function() private$.items[["diagnosticTestExplanation"]],
         plot_nomogram = function() private$.items[["plot_nomogram"]],
         diagnosticContingency = function() private$.items[["diagnosticContingency"]],
+        diagnosticTable = function() private$.items[["diagnosticTable"]],
         diagnosticMetrics = function() private$.items[["diagnosticMetrics"]],
         nomogram = function() private$.items[["nomogram"]],
         nomogramAnalysisExplanation = function() private$.items[["nomogramAnalysisExplanation"]]),
@@ -166,32 +171,80 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "outcome",
                     "outcomeLevel",
                     "outcomeNegativeLevel")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="errors",
-                title="Critical Errors",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="strongWarnings",
-                title="Strong Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="infoMessages",
-                title="Information",
-                visible=FALSE))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="fittedTable",
                 title="Odds Ratios",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="level", 
+                        `title`="Level", 
+                        `type`="text"),
+                    list(
+                        `name`="outcome_negative", 
+                        `title`="Negative level", 
+                        `type`="text"),
+                    list(
+                        `name`="outcome_positive", 
+                        `title`="Positive level", 
+                        `type`="text"),
+                    list(
+                        `name`="uni_or", 
+                        `title`="OR", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_p", 
+                        `title`="p", 
+                        `superTitle`="Univariable", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="multi_or", 
+                        `title`="OR", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_p", 
+                        `title`="p", 
+                        `superTitle`="Multivariable", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="OR_univariable", 
+                        `title`="OR (univariable)", 
+                        `type`="text", 
+                        `visible`="(combinedText)"),
+                    list(
+                        `name`="OR_multivariable", 
+                        `title`="OR (multivariable)", 
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 visible="(length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)",
                 clearWith=list(
                     "explanatory",
@@ -280,7 +333,53 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="diagnosticContingency",
                 title="Diagnostic Contingency Table",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="predictor", 
+                        `title`="Predictor level", 
+                        `type`="text"),
+                    list(
+                        `name`="outcome_positive", 
+                        `title`="Positive level", 
+                        `type`="integer"),
+                    list(
+                        `name`="outcome_negative", 
+                        `title`="Negative level", 
+                        `type`="integer")),
+                visible="(showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)",
+                clearWith=list(
+                    "explanatory",
+                    "outcome",
+                    "outcomeLevel",
+                    "outcomeNegativeLevel",
+                    "diagnosticPredictor",
+                    "predictorLevel",
+                    "predictorNegativeLevel",
+                    "showNomogram")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="diagnosticTable",
+                title="Diagnostic Test Performance",
+                rows=0,
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="est", 
+                        `title`="Estimate", 
+                        `type`="number"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number")),
                 visible="(showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)",
                 clearWith=list(
                     "explanatory",
@@ -294,7 +393,7 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="diagnosticMetrics",
-                title="Diagnostic Test Performance",
+                title="Diagnostic Test Interpretation",
                 visible="(showNomogram)",
                 clearWith=list(
                     "explanatory",
@@ -390,6 +489,8 @@ oddsratioBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param usePenalized Use Firth penalized likelihood logistic regression.
 #'   This is recommended when there is separation (zero cells), small sample
 #'   sizes, or low events-per-variable.
+#' @param combinedText Also show each odds ratio with its confidence interval
+#'   and p-value as one text column per model, beside the number columns.
 #' @param showNomogram Display a prediction nomogram from the
 #'   maximum-likelihood logistic model and, when a binary diagnostic predictor
 #'   is available, separate unadjusted sensitivity, specificity, and
@@ -401,10 +502,6 @@ oddsratioBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$errors} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$fittedTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a html \cr
@@ -414,6 +511,7 @@ oddsratioBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$diagnosticTestExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot_nomogram} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$diagnosticContingency} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$diagnosticTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$diagnosticMetrics} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$nomogram} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$nomogramAnalysisExplanation} \tab \tab \tab \tab \tab a html \cr
@@ -436,6 +534,7 @@ oddsratio <- function(
     predictorLevel,
     predictorNegativeLevel,
     usePenalized = FALSE,
+    combinedText = FALSE,
     showNomogram = FALSE,
     showExplanations = FALSE) {
 
@@ -464,6 +563,7 @@ oddsratio <- function(
         predictorLevel = predictorLevel,
         predictorNegativeLevel = predictorNegativeLevel,
         usePenalized = usePenalized,
+        combinedText = combinedText,
         showNomogram = showNomogram,
         showExplanations = showExplanations)
 

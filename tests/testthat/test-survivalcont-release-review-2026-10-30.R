@@ -13,8 +13,7 @@ sc_rr <- function(d, ...) {
     run_survivalcont(data = d, elapsedtime = "time", outcome = "ev", contexpl = "m", ...)
 }
 sc_rr_notes <- function(table) paste(vapply(table$notes, function(n) n$note, ""), collapse = " | ")
-sc_rr_text <- function(r) strip_survivalcont_html(c(
-    r$errors$content, r$strongWarnings$content, r$warnings$content, r$infoMessages$content))
+sc_rr_text <- function(r) strip_survivalcont_html(.native_notice_text(r))
 sc_rr_src <- function() paste(readLines(file.path("..", "..", "R", "survivalcont.b.R")), collapse = "\n")
 
 test_that("F1: the HR keeps the digits its CI needs, in the table and in the sentence", {
@@ -24,7 +23,8 @@ test_that("F1: the HR keeps the digits its CI needs, in the table and in the sen
     d$time <- pmin(t0, cn); d$ev <- as.integer(t0 <= cn)
     hr <- unname(exp(coef(survival::coxph(survival::Surv(time, ev) ~ m, d))))
     r <- sc_rr(d, showSummaries = TRUE)
-    printed <- r$coxTable$asDF$HR_univariable
+    printed <- r$coxTable$getCell(rowNo = 1, col = "HR_univariable")$value
+    expect_equal(r$coxTable$asDF$hr, hr)
     expect_lt(abs(as.numeric(sub("^([0-9.]+) .*", "\\1", printed)) - hr), 5e-5)
     sentence <- strip_survivalcont_html(r$coxSummary$content)
     expect_false(grepl("multiplied by 1 ", sentence, fixed = TRUE))
@@ -35,7 +35,7 @@ test_that("F1: a wide interval still prints two decimals", {
     d <- sc_rr_data()
     d$m <- d$m / 10
     r <- sc_rr(d)
-    expect_match(r$coxTable$asDF$HR_univariable, "^[0-9]\\.[0-9]{2} \\(")
+    expect_match(r$coxTable$getCell(rowNo = 1, col = "HR_univariable")$value, "^[0-9]\\.[0-9]{2} \\(")
 })
 
 test_that("F2: pre-calculated time says it is not converted; dates do not", {
@@ -192,7 +192,7 @@ test_that("cross F5: unreadable dates give the shared warning with resolved coun
     d$fu <- base::format(as.Date("2015-01-10") + (1:120 * 7) + round(d$time * 30), "%Y-%m-%d")
     d$fu[1:10] <- "not a date"
     r <- run_survivalcont(data = d, outcome = "ev", contexpl = "m", tint = TRUE, dxdate = "dx", fudate = "fu")
-    expect_match(strip_survivalcont_html(r$warnings$content),
+    expect_match(strip_survivalcont_html(.native_notice_text(r)),
                  "10 of 240 dates could not be read, so those patients were excluded. Check the date format:",
                  fixed = TRUE)
 })
@@ -204,7 +204,7 @@ test_that("F9: a quantile fallback does not carry the search method's name", {
     # Of the sampled sets, say how many the group-size rule let through.
     r <- sc_rr(sc_rr_data(), multiple_cutoffs = TRUE, cutoff_method = "minpval",
                num_cutoffs = "four", min_group_size = 15)
-    info <- strip_survivalcont_html(r$infoMessages$content)
+    info <- strip_survivalcont_html(.native_notice_text(r))
     n <- as.integer(sub(".*and the ([0-9]+) that met the minimum group size.*", "\\1", info))
     expect_lt(n, 1000L)
 })
@@ -269,7 +269,7 @@ test_that("median follow-up under Cause Specific does not treat other-cause deat
     r <- run_survivalcont(
         data = d, elapsedtime = "time", outcome = "status", contexpl = "m", outcomeLevel = "DOD",
         multievent = TRUE, analysistype = "cause", dod = "DOD", dooc = "DOC", awd = NULL, awod = "Alive")
-    expect_no_match(paste(r$clinicalWarnings$content, collapse = " "), "Short median follow-up", fixed = TRUE)
+    expect_no_match(.native_notice_text(r), "Short median follow-up", fixed = TRUE)
 })
 
 test_that("a small incidence rate keeps its value in the table", {

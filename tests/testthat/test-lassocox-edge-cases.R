@@ -31,7 +31,7 @@ lassocox_edge_checks <- function(results) {
 
 lassocox_edge_valid <- function(result) {
   expect_gt(result$modelSummary$rowCount, 0)
-  expect_false(grepl("Analysis Error", result$todo$content, fixed = TRUE))
+  expect_false(grepl("Analysis Error", .native_notice_text(result), fixed = TRUE))
   expect_true(all(is.finite(as.numeric(as.data.frame(result$performance)$value))))
 }
 
@@ -54,7 +54,7 @@ test_that("lassocox reports missing predictor rows and retained sample size", {
   d$var3[15:24] <- NA_real_
   r <- lassocox_edge_run(d)
   lassocox_edge_valid(r)
-  expect_match(r$todo$content, "Excluded 22 row")
+  expect_true(.native_notice_has(r, "WARNING", "Excluded 22 row"))
   tab <- as.data.frame(r$modelSummary)
   expect_equal(tab$value[tab$statistic == "Sample Size"], "58")
 })
@@ -71,8 +71,8 @@ test_that("lassocox warns about few events and reduces stratified folds", {
   d$status[1:5] <- "event"
   r <- lassocox_edge_run(d)
   lassocox_edge_valid(r)
-  expect_match(r$todo$content, "Only 5 events")
-  expect_match(r$todo$content, "from 10 to 5")
+  expect_true(.native_notice_has(r, "STRONG_WARNING", "Only 5 events"))
+  expect_true(.native_notice_has(r, "WARNING", "from 10 to 5"))
 })
 
 test_that("lassocox reports a constant numeric predictor without dropping the fit", {
@@ -80,7 +80,7 @@ test_that("lassocox reports a constant numeric predictor without dropping the fi
   d$var5 <- 1
   r <- lassocox_edge_run(d)
   lassocox_edge_valid(r)
-  expect_match(r$todo$content, "Removed constant explanatory variables: var5")
+  expect_true(.native_notice_has(r, "WARNING", "Removed constant explanatory variables: var5"))
   checks <- lassocox_edge_checks(r)
   expect_match(checks, "Removed constant candidate predictors: var5")
   expect_false(grepl("Complete data with no constant predictors", checks))
@@ -91,7 +91,7 @@ test_that("lassocox handles a single-level factor as an explicit constant", {
   d$group <- factor(rep("one", nrow(d)))
   r <- lassocox_edge_run(d, predictors = c(paste0("var", 1:3), "group"))
   lassocox_edge_valid(r)
-  expect_match(r$todo$content, "Removed constant explanatory variables: group")
+  expect_true(.native_notice_has(r, "WARNING", "Removed constant explanatory variables: group"))
 })
 
 test_that("lassocox accepts predictor names containing spaces and punctuation", {

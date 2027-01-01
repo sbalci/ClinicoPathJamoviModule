@@ -17,62 +17,6 @@
 #' @noRd
 NULL
 
-# Helper function to create styled HTML notice cards for the errors/warnings/info panels
-#
-# The tints are translucent rather than opaque pastel hex. An opaque light fill
-# is a bright island in jamovi's dark theme, and it forces every piece of text
-# on it to carry a hardcoded dark colour -- so anything added later without one
-# is unreadable. Each rgba() below composites over white to EXACTLY the pastel
-# it replaces (tools/theme_safe_html.py does this computation), so the light
-# theme is unchanged, while `color: inherit` lets the dark theme supply its own
-# foreground. Severity stays legible in both themes through the left border.
-.singlearmNoticeHTML <- function(message, type = c("ERROR", "STRONG_WARNING", "WARNING", "INFO")) {
-    type <- match.arg(type)
-    . <- .callerTranslator(parent.frame())   # jmvcore's .() needs `self`; a file-level helper has none
-    heading <- switch(type,
-        ERROR = .("Error"), STRONG_WARNING = .("Strong warning"),
-        WARNING = .("Warning"), INFO = .("Information"))
-
-    # Define styles for each notice type
-    styles <- list(
-        ERROR = list(
-            bg = "rgba(216, 33, 50, 0.18)",
-            border = "#dc3545",
-            icon = ""
-        ),
-        STRONG_WARNING = list(
-            bg = "rgba(255, 202, 33, 0.23)",
-            border = "#ff9800",
-            icon = ""
-        ),
-        WARNING = list(
-            bg = "rgba(255, 202, 33, 0.23)",
-            border = "#ffc107",
-            icon = ""
-        ),
-        INFO = list(
-            bg = "rgba(33, 163, 188, 0.21)",
-            border = "#17a2b8",
-            icon = ""
-        )
-    )
-
-    style <- styles[[type]]
-
-    html <- paste0(
-        "<div style='background-color: ", style$bg, "; color: inherit; ",
-        "padding: 15px; margin: 10px 0; border-radius: 5px; ",
-        "border-left: 4px solid ", style$border, ";'>",
-        "<p style='margin: 0; color: inherit;'>",
-        "<strong>", style$icon, " ", heading, ":</strong> ",
-        htmltools::htmlEscape(message),
-        "</p>",
-        "</div>"
-    )
-
-    return(html)
-}
-
 #' Single Arm Survival backend
 #'
 #' Backend R6 class for the jamovi `singlearm` analysis: single-cohort
@@ -130,9 +74,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         .landmarkInfo = NULL,
         .cifReachedAtTail = FALSE,
         .cifTailPct = NA_real_,
-        .errorMessages = character(0),
-        .warningMessages = character(0),
-        .infoMessages = character(0),
+        # The messages of this run, as entries for .renderNativeNotices().
+        .noticeList = list(),
+        # TRUE while messages are only collected: until .startResults(), because a refused run must not
+        # show its messages over the previous results, and after .run(), when the plots are drawn.
+        .checking = TRUE,
 
       .init = function() {
           if (!private$.validateInputs()$continue_analysis)
@@ -161,12 +107,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # on the DATA rather than on the options (private$.eventRecode does not
           # exist yet at .init() time).
 
-          if (isTRUE(self$options$advancedDiagnostics)) {
-            dq_labels <- private$.dataQualityLabels()
-            for (key in names(dq_labels))
-              self$results$dataQualityTable$addRow(rowKey = key,
-                values = list(metric = unname(dq_labels[[key]])))
-          }
+          private$.layoutDataQuality()
           private$.layoutTables()
       },
 
@@ -175,11 +116,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       .layoutTables = function() {
         if (!private$.validateInputs()$continue_analysis) return(invisible(NULL))
         # .run() reports what .resolveCutpoints() has to say about the entries; here it is silent.
-        said <- list(private$.warningMessages, private$.infoMessages)
-        on.exit({
-          private$.warningMessages <- said[[1]]
-          private$.infoMessages <- said[[2]]
-        })
+        said <- private$.noticeList
+        on.exit(private$.noticeList <- said)
         .layoutRows(self$results$medianTable, 1L, list(list()))
         cutp <- private$.resolveCutpoints(self$options$cutp)
         if (length(cutp) <= 200L)
@@ -206,52 +144,51 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         c(paste0(utils::head(text, -1L), "-", text[-1L]), paste0(utils::tail(text, 1L), "+"))
       },
 
-      # dataQualityTable has a fixed
-      # row set, so .init() scaffolds the rows and .run() fills them with setRow()
+      # dataQualityTable has a fixed row set: .init() and .startResults() lay it out with blank cells and
+      # .populateDataQuality() fills the one that applies to each row (a count, a percentage or a time).
+      .layoutDataQuality = function() {
+        if (!isTRUE(self$options$advancedDiagnostics)) return(invisible(NULL))
+        table <- self$results$dataQualityTable
+        table$getColumn("time")$setTitle(
+          sprintf(.("Time (%s)"), .timeUnitWord(self$options$timetypeoutput)))
+        labels <- private$.dataQualityLabels()
+        for (key in names(labels))
+          .fillRow(table, key, list(metric = labels[[key]], count = "", percentage = "", time = "",
+                                    assessment = ""))
+      },
+
       .dataQualityLabels = function() {
         c(n_total = .("Sample Size"),
           n_events = .("Number of Events"),
           event_rate = .("Observed Event Proportion"),
-          followup_range = .("Follow-up Range (min-max)"),
+          followup_min = .("Shortest Follow-up"),
+          followup_max = .("Longest Follow-up"),
           median_followup = .("Median Follow-up (reverse KM)"),
-          memory = .("Dataset Memory Usage"),
           time_complete = .("Time Variable Completeness (before exclusions)"),
           outcome_complete = .("Outcome Variable Completeness (before exclusions)"))
       },
 
-      # Message Accumulation Methods (for HTML notice panels) ----
-      # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-      #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
       # Plot window in the output time unit: the factory 60 / 12 mean five years / one year
       # (.plotWindow() in utils-survivaldata.R), any other value is used as entered.
       .plotEndTime = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$end,
       .plotBy = function() .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$by,
 
-      .addError = function(message) {
-        private$.errorMessages <- c(private$.errorMessages, message)
+      # Messages are native notices, see utils-native-notices.R.
+      .addNotice = function(type, content) {
+        private$.noticeList[[length(private$.noticeList) + 1L]] <- list(type = type, content = content)
+        # render-state: .checking is TRUE in a plot renderer, also on export, so none adds a banner
+        if (!private$.checking) .renderNativeNotices(self, private$.noticeList)
+        invisible(NULL)
       },
 
-      # The messages go into the refusal itself: the panels still belong to the previous results.
+      .errorTexts = function() {
+        errors <- Filter(function(n) identical(n$type, "ERROR"), private$.noticeList)
+        unique(vapply(errors, function(n) n$content, character(1)))
+      },
+
+      # The messages go into the refusal itself: the notices still belong to the previous results.
       .rejectInputErrors = function() {
-        jmvcore::reject(paste(unique(private$.errorMessages), collapse = " "))
-      },
-
-      .addWarning = function(message, strong = FALSE) {
-        # The severity travels as the element name, so .displayMessages()
-        # never has to guess it from the wording.
-        private$.warningMessages <- c(
-          private$.warningMessages,
-          stats::setNames(message, if (isTRUE(strong)) "STRONG_WARNING" else "WARNING"))
-      },
-
-      .addInfo = function(message) {
-        private$.infoMessages <- c(private$.infoMessages, message)
-      },
-
-      .clearMessages = function() {
-        private$.errorMessages <- character(0)
-        private$.warningMessages <- character(0)
-        private$.infoMessages <- character(0)
+        jmvcore::reject(paste(private$.errorTexts(), collapse = " "))
       },
 
       # Results are emptied here only, after the last input check, so a refused run keeps the earlier tables and
@@ -261,23 +198,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # to .run(). `clearWith` remains the normal jamovi invalidation layer,
         # but an explicit reset is also required for programmatic reruns and
         # for the early return of an incomplete request.
-        for (nm in c("errors", "warnings", "info")) {
-          self$results[[nm]]$setContent("")
-          self$results[[nm]]$setVisible(FALSE)
-        }
         for (nm in c("cifTable", "medianTable", "survTable", "personTimeTable",
                      "baselineHazardTable")) {
           try(.deleteTableRows(self$results[[nm]]), silent = TRUE)
         }
         private$.layoutTables()
-        # dataQualityTable keeps the metric rows scaffolded in .init(); only
-        # their contents are reset (the median row's label varies per run).
-        if (isTRUE(self$options$advancedDiagnostics)) {
-          dq_labels <- private$.dataQualityLabels()
-          for (key in names(dq_labels))
-            try(self$results$dataQualityTable$setRow(rowKey = key, values = list(
-              metric = unname(dq_labels[[key]]), value = NA, assessment = NA)), silent = TRUE)
-        }
+        private$.layoutDataQuality()
 
         .resetSurvivalRunState(self)
 
@@ -294,45 +220,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # These two are Preformatted, which shows markup as text and clears on "".
         self$results$medianSummary$setContent("")
         self$results$survTableSummary$setContent("")
-      },
-
-      .displayMessages = function() {
-        # Display accumulated error messages
-        if (length(private$.errorMessages) > 0) {
-          html_content <- paste(sapply(private$.errorMessages, function(msg) {
-            .singlearmNoticeHTML(msg, "ERROR")
-          }), collapse = "")
-          self$results$errors$setContent(html_content)
-          self$results$errors$setVisible(TRUE)
-        } else {
-          self$results$errors$setVisible(FALSE)
-        }
-
-        # Display accumulated warning messages
-        if (length(private$.warningMessages) > 0) {
-          msgs <- private$.warningMessages
-          types <- names(msgs)
-          if (is.null(types)) types <- rep("", length(msgs))
-          html_content <- paste(vapply(seq_along(msgs), function(i) {
-            type <- if (identical(types[i], "STRONG_WARNING")) "STRONG_WARNING" else "WARNING"
-            .singlearmNoticeHTML(unname(msgs[i]), type)
-          }, character(1)), collapse = "")
-          self$results$warnings$setContent(html_content)
-          self$results$warnings$setVisible(TRUE)
-        } else {
-          self$results$warnings$setVisible(FALSE)
-        }
-
-        # Display accumulated info messages
-        if (length(private$.infoMessages) > 0) {
-          html_content <- paste(sapply(private$.infoMessages, function(msg) {
-            .singlearmNoticeHTML(msg, "INFO")
-          }), collapse = "")
-          self$results$info$setContent(html_content)
-          self$results$info$setVisible(TRUE)
-        } else {
-          self$results$info$setVisible(FALSE)
-        }
+        private$.checking <- FALSE
+        .renderNativeNotices(self, private$.noticeList)
       },
 
       # Which results the recoded outcome calls for: Kaplan-Meier or competing risks, never both.
@@ -410,12 +299,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                             censored = dq$n_censored, k = dq$n_competing)
           else
             .fmt(.("{censored} censored"), censored = dq$n_censored)
-          private$.addWarning(.fmt(.("No events of interest were observed among {n} subjects ({counts}). Every survival or cumulative-incidence estimate is therefore a boundary value and the median is not estimable. The event level currently mapped to the event of interest is \"{level}\"; check that it is the intended level before interpreting these results as low risk."),
-            n = dq$n_total, counts = counts, level = ev_lab), strong = TRUE)
+          private$.addNotice("STRONG_WARNING", .fmt(.("No events of interest were observed among {n} subjects ({counts}). Every survival or cumulative-incidence estimate is therefore a boundary value and the median is not estimable. The event level currently mapped to the event of interest is \"{level}\"; check that it is the intended level before interpreting these results as low risk."),
+            n = dq$n_total, counts = counts, level = ev_lab))
         } else if (n_events < 10) {
-          private$.addWarning(.fmt(.("Only {n} event(s) of interest among {total} subjects. Estimates with fewer than 10 events are imprecise: confidence intervals will be wide and the {median} may not be reached. Report the number at risk alongside every estimate and treat this as a descriptive result."),
+          private$.addNotice("STRONG_WARNING", .fmt(.("Only {n} event(s) of interest among {total} subjects. Estimates with fewer than 10 events are imprecise: confidence intervals will be wide and the {median} may not be reached. Report the number at risk alongside every estimate and treat this as a descriptive result."),
             n = n_events, total = dq$n_total,
-            median = if (cr) .("median cumulative-incidence time") else .("median")), strong = TRUE)
+            median = if (cr) .("median cumulative-incidence time") else .("median")))
         }
         invisible(NULL)
       },
@@ -497,7 +386,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         round(c(1, 3, 5) * private$.yearInUnits())
       },
 
-      .resolveCutpoints = function(optString, what = "Cutpoints", allow_zero = TRUE) {
+      .resolveCutpoints = function(optString, what = .("Time points"), allow_zero = TRUE) {
         # Values are ALWAYS used exactly as typed.
         #
         # The default string is written in MONTHS ('12, 36, 60') and jamovi
@@ -523,7 +412,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # ignored tokens must be visible so a mistyped clinical milestone is
         # not mistaken for an intentionally omitted row.
         if (length(malformed) > 0) {
-          private$.addWarning(sprintf(
+          private$.addNotice("WARNING", sprintf(
             .('%s contain non-numeric value(s): %s ignored. Enter comma-separated numeric time points.'),
             what, paste(sprintf('"%s"', malformed), collapse = ", ")))
         }
@@ -552,7 +441,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # users to ignore all of them.
         invalid <- !is.finite(nums) | nums < 0
         if (any(invalid)) {
-          private$.addWarning(sprintf(
+          private$.addNotice("WARNING", sprintf(
             .('%s must be finite and zero or positive: %s ignored. Time is measured forward from the start of follow-up, so a negative or infinite time point is not valid.'),
             what, paste(base::format(nums[invalid], trim = TRUE), collapse = ", ")))
           nums <- nums[!invalid]
@@ -562,14 +451,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!allow_zero) nums <- nums[nums > 0]
         if (length(nums) == 0) {
           nums <- private$.getDefaultCutpoints()
-          private$.addWarning(sprintf(
+          private$.addNotice("WARNING", sprintf(
             .('No usable %s remained, so the built-in defaults (%s %s) were used instead. Enter one or more valid time points to override them.'),
             tolower(what), paste(nums, collapse = ", "), .timeUnitWord(self$options$timetypeoutput)))
         }
 
         if (identical(gsub("[[:space:]]", "", as.character(optString)), "12,36,60") &&
             !identical(self$options$timetypeoutput, "months")) {
-          private$.addInfo(sprintf(
+          private$.addNotice("INFO", sprintf(
             .('%s were used exactly as entered (%s) and are read in %s, the selected time unit. Note that "12, 36, 60" is also the built-in default, which is written in months; if you meant 1, 3 and 5 years, enter %s.'),
             what, paste(nums, collapse = ", "), .timeUnitWord(self$options$timetypeoutput),
             paste(private$.getDefaultCutpoints(), collapse = ", ")))
@@ -609,7 +498,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             .("the cumulative-incidence curves have reached their final values and remain unchanged. The requested rows report those final state probabilities")
           else
             .("no one remains event-free, so survival has reached 0% and remains there. The requested rows report 0% survival with no confidence interval")
-          private$.addInfo(sprintf(
+          private$.addNotice("INFO", sprintf(
             .('Requested time point(s) %s lie beyond the longest follow-up in the data (%s %s). Every subject observed at that time had a terminal event, so %s.'),
             paste(utimes[beyond], collapse = ", "),
             base::format(round(max_followup, 1)), .timeUnitWord(self$options$timetypeoutput),
@@ -617,7 +506,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           return(utimes)
         }
 
-        private$.addWarning(sprintf(
+        private$.addNotice("WARNING", sprintf(
           .('Requested time point(s) %s are beyond the longest follow-up in the data (%s %s) and were omitted: the longest observation is censored, so subjects were still event-free when observation stopped and the estimate is undefined past that point.'),
           paste(utimes[beyond], collapse = ", "),
           base::format(round(max_followup, 1)), .timeUnitWord(self$options$timetypeoutput)))
@@ -688,16 +577,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           )
           
           if (!silent) {
-            # The user-facing half belongs in this analysis's own notice panel.
+            # The user-facing half belongs in a notice.
             # jamovi surfaces R warnings only in the undifferentiated "Analysis
             # Notes" tray, mixed in with third-party package chatter, so a
             # warning() alone reads as noise rather than as a result.
-            # .displayMessages() runs at the end of .run() and before every
-            # early return, so anything raised on the .run() path is rendered;
-            # the plot renderers execute after that, which is why the technical
-            # detail still goes to the warning stream for both.
+            # The plot renderers run after .run(), too late for a notice, which is
+            # why the technical detail still goes to the warning stream for both.
             if (isTRUE(raise)) stop(paste(user_msg, conditionMessage(e)), call. = FALSE)
-            private$.addWarning(user_msg)
+            private$.addNotice("WARNING", user_msg)
             warning(paste0("singlearm/", context, ": ", conditionMessage(e)),
                     call. = FALSE)
           }
@@ -709,7 +596,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       .validatePlotParameters = function(check_y = TRUE) {
         # Validate plot end time
         if (!is.finite(self$options$endplot) || self$options$endplot <= 0) {
-          private$.addError(.('Plot end time must be a finite positive number. Please enter a valid positive number for the maximum time to display on plots.'))
+          private$.addNotice("ERROR", .('Plot end time must be a finite positive number. Please enter a valid positive number for the maximum time to display on plots.'))
           return(FALSE)
         }
 
@@ -718,7 +605,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # and nothing checked it -- the option is only ever read straight into
         # the plot call.
         if (!is.finite(self$options$byplot) || self$options$byplot <= 0) {
-          private$.addError(.('Time interval between axis ticks must be a finite positive number. Please enter a positive value for "Time Interval".'))
+          private$.addNotice("ERROR", .('Time interval between axis ticks must be a finite positive number. Please enter a positive value for "Time Interval".'))
           return(FALSE)
         }
 
@@ -736,12 +623,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           y0 <- self$options$ybegin_plot
           y1 <- self$options$yend_plot
           if (!is.finite(y0) || !is.finite(y1) || y0 < 0 || y1 > 1) {
-            private$.addError(sprintf(.('Y-axis limits must lie within 0 and 1 (received %s to %s): the axis shows a survival probability. Please adjust plot axis settings.'),
+            private$.addNotice("ERROR", sprintf(.('Y-axis limits must lie within 0 and 1 (received %s to %s): the axis shows a survival probability. Please adjust plot axis settings.'),
                                       base::format(y0), base::format(y1)))
             return(FALSE)
           }
           if (y0 >= y1) {
-            private$.addError(.('Y-axis range invalid: start value must be less than end value. Please adjust plot axis settings.'))
+            private$.addNotice("ERROR", .('Y-axis range invalid: start value must be less than end value. Please adjust plot axis settings.'))
             return(FALSE)
           }
         }
@@ -916,7 +803,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         n_censored  <- n_total - n_events - n_competing
 
         if (n_competing > 0) {
-            private$.addInfo(sprintf(.('%d competing event(s) are present. Counts and the minimum-event summaries below refer to the event of interest only; competing events are a separate terminal state, not events.'),
+            private$.addNotice("INFO", sprintf(.('%d competing event(s) are present. Counts and the minimum-event summaries below refer to the event of interest only; competing events are a separate terminal state, not events.'),
                 n_competing))
         }
         
@@ -1161,7 +1048,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             .("For detailed information about survival analysis methods, see the <a href='https://cran.r-project.org/web/packages/survival/vignettes/survival.pdf'>survival package documentation</a>."))
 
         html <- self$results$todo
-        html$setContent(paste0(.multiEventPending(self$options), todo))
+        html$setContent(todo)
+        pending <- .noticeText(.multiEventPending(self$options))
+        if (nzchar(pending)) private$.addNotice("INFO", pending)
 
       }
 
@@ -1195,7 +1084,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # as if it converted (and was disabled in the UI in this branch), so
           # a column of days analysed with the label "months" produced 1/3/5
           # "year" survival read off days 12, 36 and 60.
-          private$.addInfo(sprintf(
+          private$.addNotice("INFO", sprintf(
             .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
             .timeUnitWord(self$options$timetypeoutput), self$options$elapsedtime))
 
@@ -1221,7 +1110,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             cls <- .classifyNumericDates(mydata[[col[[1]]]])
             if (!cls$accepted && !cls$code %in% c("not_numeric", "empty")) {
               n_refused <- n_refused + 1L
-              private$.addError(.fmt(.("{var} contains numbers that cannot be read as dates (for example {example}). Numeric date columns must hold seconds since 1970. Convert the column with Date-Time Converter, or store the dates as text such as 2021-03-15."),
+              private$.addNotice("ERROR", .fmt(.("{var} contains numbers that cannot be read as dates (for example {example}). Numeric date columns must hold seconds since 1970. Convert the column with Date-Time Converter, or store the dates as text such as 2021-03-15."),
                 var = col[[2]],
                 example = base::format(cls$example, scientific = FALSE, trim = TRUE)))
             }
@@ -1269,14 +1158,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                   n_parse_failed <- date_read$n_failed
                   n_parse_inputs <- date_read$n_inputs
                   if (!is.null(date_notes$two_digit))
-                    private$.addWarning(date_notes$two_digit, strong = TRUE)
+                    private$.addNotice("STRONG_WARNING", date_notes$two_digit)
               } else {
-                  private$.addError(sprintf(.('Unsupported date format: %s. Supported formats are: %s. Please select the correct format from Time Type options.'), timetypedata, paste(names(lubridate_functions), collapse = ', ')))
+                  private$.addNotice("ERROR", sprintf(.('Unsupported date format: %s. Supported formats are: %s. Please select the correct format from Time Type options.'), timetypedata, paste(names(lubridate_functions), collapse = ', ')))
                   return(NULL)
               }
           } else {
               # Mixed types error
-              private$.addError(.('Diagnosis date and follow-up date must be in the same format (both numeric or both text). Please ensure date columns are consistently formatted.'))
+              private$.addNotice("ERROR", .('Diagnosis date and follow-up date must be in the same format (both numeric or both text). Please ensure date columns are consistently formatted.'))
               return(NULL)
           }
 
@@ -1285,12 +1174,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           if ( sum(!is.na(mydata[["start"]])) == 0 || sum(!is.na(mydata[["end"]])) == 0)  {
             start_valid <- sum(!is.na(mydata[["start"]]))
             end_valid <- sum(!is.na(mydata[["end"]]))
-            private$.addError(trimws(paste(sprintf(.('Date parsing failed. Start date valid: %d, End date valid: %d. Please verify date format matches selected type (%s) and check for missing/invalid date values.'), start_valid, end_valid, self$options$timetypedata), date_notes$shape)))
+            private$.addNotice("ERROR", trimws(paste(sprintf(.('Date parsing failed. Start date valid: %d, End date valid: %d. Please verify date format matches selected type (%s) and check for missing/invalid date values.'), start_valid, end_valid, self$options$timetypedata), date_notes$shape)))
             return(NULL)
           }
 
           if (n_parse_failed > 0L)
-            private$.addWarning(trimws(paste(.fmt(.("{nfailed} of {ninputs} dates could not be read, so those patients were excluded. Check the date format."),
+            private$.addNotice("WARNING", trimws(paste(.fmt(.("{nfailed} of {ninputs} dates could not be read, so those patients were excluded. Check the date format."),
               nfailed = n_parse_failed, ninputs = n_parse_inputs), date_notes$shape)))
 
           # Registry placeholders parse as real dates, so refuse them here. The
@@ -1301,7 +1190,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             plaus <- .checkDatePlausibility(mydata[[col[[1]]]])
             if (plaus$n_implausible > 0L) {
               n_refused <- n_refused + 1L
-              private$.addError(.fmt(.("{n} dates in {var} fall outside a plausible range (for example {example}). Replace placeholder dates before analyzing; a follow-up date such as 2199-01-01 is not a censoring date."),
+              private$.addNotice("ERROR", .fmt(.("{n} dates in {var} fall outside a plausible range (for example {example}). Replace placeholder dates before analyzing; a follow-up date such as 2199-01-01 is not a censoring date."),
                 n = plaus$n_implausible, var = col[[2]], example = plaus$examples[1]))
             }
           }
@@ -1322,10 +1211,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           n_missing <- sum(is.na(df_time$mytime))
           if (self$options$tint) {
             if (n_parse_failed == 0L)
-              private$.addWarning(.fmt(.('Calculated time from dates contains {n} missing value(s). These observations will be excluded from the analysis. Please verify date format matches selected type and check for missing or invalid dates.'),
+              private$.addNotice("WARNING", .fmt(.('Calculated time from dates contains {n} missing value(s). These observations will be excluded from the analysis. Please verify date format matches selected type and check for missing or invalid dates.'),
                                        n = n_missing))
           } else {
-            private$.addWarning(.fmt(.('Time variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
+            private$.addNotice("WARNING", .fmt(.('Time variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
                                      n = n_missing))
           }
         }
@@ -1341,13 +1230,13 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # this test: a missing time is a normal, separately reported exclusion.
         n_nonfinite <- sum(!is.na(df_time$mytime) & !is.finite(df_time$mytime))
         if (n_nonfinite > 0) {
-          private$.addError(sprintf(.('%d time value%s infinite (Inf). Follow-up time must be a finite number; an infinite time makes total person-time, incidence rates and the restricted mean undefined. Replace the value with the observed follow-up duration, or leave the cell empty to have the subject excluded as missing.'),
+          private$.addNotice("ERROR", sprintf(.('%d time value%s infinite (Inf). Follow-up time must be a finite number; an infinite time makes total person-time, incidence rates and the restricted mean undefined. Replace the value with the observed follow-up duration, or leave the cell empty to have the subject excluded as missing.'),
                                     n_nonfinite, ifelse(n_nonfinite == 1, ' is', 's are')))
           return(NULL)
         }
         n_negative <- sum(df_time$mytime < 0, na.rm = TRUE)
         if (n_negative > 0) {
-          private$.addError(.fmt(.('{n} time value(s) are negative (smallest {min}). Time values must be zero or positive: negative follow-up means the event/follow-up date precedes study entry; verify the date order and the elapsed-time variable.'),
+          private$.addNotice("ERROR", .fmt(.('{n} time value(s) are negative (smallest {min}). Time values must be zero or positive: negative follow-up means the event/follow-up date precedes study entry; verify the date order and the elapsed-time variable.'),
                                  n = n_negative,
                                  min = base::format(round(min(df_time$mytime, na.rm = TRUE), 2))))
           return(NULL)
@@ -1356,7 +1245,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # With a landmark these rows are removed (follow-up must exceed it), and the
         # landmark notice says so; "retained" would contradict it.
         if (n_zero > 0 && !isTRUE(self$options$uselandmark))
-          private$.addWarning(sprintf(
+          private$.addNotice("WARNING", sprintf(
             .('%d observation(s) have follow-up time zero. They are retained: events at time zero change the Kaplan-Meier or cumulative-incidence estimate at the origin, while zero-time censored observations contribute no person-time. Confirm that same-day events and the time origin are coded as intended.'),
             n_zero))
 
@@ -1385,7 +1274,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         med_years <- med / yr
         if (!tint) {
           if (is.finite(med_years) && med_years > 100)
-            private$.addWarning(sprintf(
+            private$.addNotice("WARNING", sprintf(
               .('Median follow-up in "%s" is %s, which under the declared unit "%s" is %.0f years - longer than a human lifetime. The unit is probably mis-declared (a column of days or weeks read as %s). Check "Time Type in Output"; nothing has been changed automatically.'),
               self$options$elapsedtime, base::format(round(med, 1)),
               .timeUnitWord(self$options$timetypeoutput), med_years, .timeUnitWord(self$options$timetypeoutput)))
@@ -1396,12 +1285,12 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Do not include biologically implausible intervals in clinical
             # estimates. A warning that said "still included" allowed a single
             # sentinel to dominate person-time and restricted means.
-            private$.addError(sprintf(.('Calculated follow-up from "%s" and "%s" is implausible: %d observation(s) exceed 150 years (longest %.0f years; median %.0f years). This usually indicates a sentinel, mistyped date, wrong century, or incorrect encoding. Correct the source dates before analysis; these rows have not been analyzed.'),
+            private$.addNotice("ERROR", sprintf(.('Calculated follow-up from "%s" and "%s" is implausible: %d observation(s) exceed 150 years (longest %.0f years; median %.0f years). This usually indicates a sentinel, mistyped date, wrong century, or incorrect encoding. Correct the source dates before analysis; these rows have not been analyzed.'),
               self$options$dxdate, self$options$fudate,
               n_impl, max_years, med_years))
             return(NULL)
           } else if (is.finite(med_years) && med_years > 100) {
-            private$.addError(sprintf(.('Median calculated follow-up from "%s" and "%s" is %.0f years, which is implausible for a clinical follow-up interval. Check the date encoding, century, and source values before analysis.'),
+            private$.addNotice("ERROR", sprintf(.('Median calculated follow-up from "%s" and "%s" is %.0f years, which is implausible for a clinical follow-up interval. Check the date encoding, century, and source values before analysis.'),
               self$options$dxdate, self$options$fudate, med_years))
             return(NULL)
           }
@@ -1439,7 +1328,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         )
 
         if (!is.null(res$error)) {
-          private$.addError(res$error)
+          private$.addNotice("ERROR", res$error)
           return(NULL)
         }
 
@@ -1448,7 +1337,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         mydata[["myalive"]] <- res$alive
 
         if (res$n_missing > 0) {
-          private$.addWarning(.fmt(.('Outcome variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
+          private$.addNotice("WARNING", .fmt(.('Outcome variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
                                    n = res$n_missing))
         }
 
@@ -1522,13 +1411,13 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # Report if rows were removed
         if (n_before > n_after) {
           n_removed <- n_before - n_after
-          private$.addInfo(.fmt(.('Excluded {n} observation(s) with missing time or outcome values. Analysis based on {complete} complete cases.'),
+          private$.addNotice("INFO", .fmt(.('Excluded {n} observation(s) with missing time or outcome values. Analysis based on {complete} complete cases.'),
                                 n = n_removed, complete = n_after))
         }
 
         # Check if any data remains after removing missing values
         if (n_after == 0) {
-          private$.addError(.('No complete cases available for analysis. All observations have missing time or outcome values.'))
+          private$.addNotice("ERROR", .('No complete cases available for analysis. All observations have missing time or outcome values.'))
           return(NULL)
         }
 
@@ -1545,7 +1434,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # start of follow-up. (The .a.yaml now sets min: 0 for the GUI; this
           # guard covers programmatic calls, which bypass it.)
           if (!landmarked$valid) {
-            private$.addError(sprintf(.('Landmark time must be zero or positive (received %s). A landmark is a time point during follow-up; a negative value would shift every subject\'s follow-up forward instead of conditioning on surviving to it.'),
+            private$.addNotice("ERROR", sprintf(.('Landmark time must be zero or positive (received %s). A landmark is a time point during follow-up; a negative value would shift every subject\'s follow-up forward instead of conditioning on surviving to it.'),
                                       base::format(self$options$landmark)))
             return(NULL)
           }
@@ -1563,7 +1452,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # 0/0 and aborted the run with "missing value where TRUE/FALSE
           # needed" -- an R internals message, for a plain configuration error.
           if (n_after == 0) {
-            private$.addError(sprintf(.('No subjects remain after the landmark at %s %s: every subject\'s follow-up ended at or before that time (longest follow-up was %s %s). Choose a landmark inside the observed follow-up range.'),
+            private$.addNotice("ERROR", sprintf(.('No subjects remain after the landmark at %s %s: every subject\'s follow-up ended at or before that time (longest follow-up was %s %s). Choose a landmark inside the observed follow-up range.'),
                                       landmark, .timeUnitWord(self$options$timetypeoutput),
                                       base::format(round(max_before, 1)),
                                       .timeUnitWord(self$options$timetypeoutput)))
@@ -1571,11 +1460,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           }
 
           if (n_after < n_before) {
-            private$.addWarning(sprintf(.('Landmark analysis removed %d subject(s) whose follow-up ended at or before %s %s; %d remain. Time is measured from the landmark, and estimates are conditional on surviving to it.'),
+            private$.addNotice("WARNING", sprintf(.('Landmark analysis removed %d subject(s) whose follow-up ended at or before %s %s; %d remain. Time is measured from the landmark, and estimates are conditional on surviving to it.'),
                                      n_before - n_after, landmark, .timeUnitWord(self$options$timetypeoutput), n_after))
           } else {
             # Every time is still shifted, so a "12-month" row means 12 months after the landmark.
-            private$.addInfo(sprintf(.('Landmark analysis at %s %s: no subject was excluded, but every time is measured from the landmark and estimates are conditional on surviving to it.'),
+            private$.addNotice("INFO", sprintf(.('Landmark analysis at %s %s: no subject was excluded, but every time is measured from the landmark and estimates are conditional on surviving to it.'),
                                      landmark, .timeUnitWord(self$options$timetypeoutput)))
           }
 
@@ -1697,7 +1586,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       ,
         .prepareSingleArmRun = function() {
         # Messages of the previous run; the results wait for .startResults()
-        private$.clearMessages()
+        private$.noticeList <- list()
+        private$.checking <- TRUE
         private$.cifReachedAtTail <- FALSE
         private$.cifTailPct <- NA_real_
 
@@ -1747,7 +1637,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             .("Elapsed time and outcome must be different variables."))
         }
         if (length(role_errors) > 0) {
-          for (msg in unique(role_errors)) private$.addError(msg)
+          for (msg in unique(role_errors)) private$.addNotice("ERROR", msg)
           private$.rejectInputErrors()
         }
 
@@ -1769,7 +1659,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           logical(1)
         )]
         if (length(duplicated_roles) > 0) {
-          private$.addError(sprintf(.('Selected variable name(s) are duplicated in the data: %s. Rename the duplicate columns so each analysis role identifies exactly one variable.'),
+          private$.addNotice("ERROR", sprintf(.('Selected variable name(s) are duplicated in the data: %s. Rename the duplicate columns so each analysis role identifies exactly one variable.'),
             paste(sprintf('"%s"', duplicated_roles), collapse = ", ")))
           private$.rejectInputErrors()
         }
@@ -1777,7 +1667,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ## Empty data ----
 
         if (nrow(self$data) == 0) {
-          private$.addError(.('Dataset contains no complete rows. Please ensure your data is properly loaded and contains observations.'))
+          private$.addNotice("ERROR", .('Dataset contains no complete rows. Please ensure your data is properly loaded and contains observations.'))
           private$.rejectInputErrors()
         }
 
@@ -1806,7 +1696,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         self$results$eventRecodeInfo$setContent(
             .describeEventIndicator(private$.eventRecode, self$options$outcome))
         .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
-        for (caveat in recode_caveats) private$.addWarning(caveat)
+        for (caveat in recode_caveats) private$.addNotice("WARNING", caveat)
         private$.showForOutcome(private$.isCompetingRisk(), recode_caveats)
 
             private$.publishSingleArmResults(results)
@@ -1859,8 +1749,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ### Plot Parameter Validation ----
         # Also validated here, not only inside each renderer.
         #
-        # Renderers run AFTER .run() has finished, so the error text they add is
-        # appended to a message list that has already been rendered: an invalid
+        # Renderers run AFTER .run() has finished, too late to add a notice: an invalid
         # plot end time, tick interval or y-axis range produced a blank panel and
         # complete silence. Running the same check inside .run() puts the message
         # where the user can see it, while the renderers keep their own call so
@@ -1874,7 +1763,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           if (!identical(self$options$medianline, "none"))
             unavailable <- c(unavailable, .("median reference lines"))
           if (length(unavailable) > 0L)
-            private$.addInfo(.fmt(.("The competing-risk CIF plot does not display {options}. The cumulative-incidence table remains available for estimates, confidence intervals, and counts at selected times."),
+            private$.addNotice("INFO", .fmt(.("The competing-risk CIF plot does not display {options}. The cumulative-incidence table remains available for estimates, confidence intervals, and counts at selected times."),
               options = paste(unavailable, collapse = ", ")))
         }
         # These three stay tickable in the panel when the outcome column itself brings
@@ -1885,13 +1774,13 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                       if (isTRUE(self$options$ch)) .("Cumulative hazard"),
                       if (isTRUE(self$options$kmunicate)) .("KMunicate-style plot"))
           if (length(hidden) > 0L)
-            private$.addInfo(.fmt(.("{plots}: not drawn for a competing-risk outcome, because each treats a competing event as censoring. The cumulative incidence plot and table report the same follow-up correctly."),
+            private$.addNotice("INFO", .fmt(.("{plots}: not drawn for a competing-risk outcome, because each treats a competing event as censoring. The cumulative incidence plot and table report the same follow-up correctly."),
               plots = paste(hidden, collapse = ", ")))
         }
         if (!private$.isCompetingRisk() && isTRUE(self$options$kmunicate) &&
             (isTRUE(self$options$censored) ||
              !identical(self$options$medianline, "none"))) {
-          private$.addInfo(.('The KMunicate-style plot follows the CI and risk-table options, but does not draw individual censoring marks or median reference lines. Those two display options apply to the standard Kaplan-Meier and cumulative-event plots; the KMunicate risk panel reports censoring counts when it is shown.'))
+          private$.addNotice("INFO", .('The KMunicate-style plot follows the CI and risk-table options, but does not draw individual censoring marks or median reference lines. Those two display options apply to the standard Kaplan-Meier and cumulative-event plots; the KMunicate risk panel reports censoring counts when it is shown.'))
         }
 
         ### Baseline Hazard Analysis ----
@@ -1985,21 +1874,19 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         followup_label <- if (isTRUE(data_quality$median_followup_reverse_km))
           .("Median follow-up (reverse Kaplan-Meier)") else
           .("Median observed time (reverse Kaplan-Meier follow-up not estimable)")
-        if (length(private$.errorMessages) == 0)
-        private$.addInfo(sprintf(.('Analysis completed: %s. %s: %.1f %s. %s analysis using %s method.'),
+        if (length(private$.errorTexts()) == 0)
+        private$.addNotice("INFO", sprintf(.('Analysis completed: %s. %s: %.1f %s. %s analysis using %s method.'),
                                  counts_text,
                                  followup_label,
                                  data_quality$median_followup,
                                  paste0(.timeUnitWord(self$options$timetypeoutput), private$.landmarkSuffix()),
                                  analysis_type,
                                  method_used))
-
-        # Display all accumulated messages
-        private$.displayMessages()
         },
 
       .run = function() {
             private$.prepareSingleArmRun()
+            private$.checking <- TRUE
       }
 
       # Competing Risk Analysis Function ----
@@ -2029,7 +1916,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           return(cuminc_fit)
 
         }, error = function(e) {
-          private$.addError(sprintf(.('Competing risk analysis failed: %s. Please verify outcome is coded as 0 (censored), 1 (event of interest), 2 (competing event).'), e$message))
+          private$.addNotice("ERROR", sprintf(.('Competing risk analysis failed: %s. Please verify outcome is coded as 0 (censored), 1 (event of interest), 2 (competing event).'), e$message))
           return(NULL)
         })
       }
@@ -2039,178 +1926,203 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       .medianSurv = function(results) {
         mytime <- results$name1time
         myoutcome <- results$name2outcome
-        myfactor <- results$name3explanatory
-
         mydata <- results$cleanData
+        mydata[[mytime]] <- jmvcore::toNumeric(mydata[[mytime]])
         estimand_meta <- private$.estimandMeta()
-
-        # Reveal the section heading now that the median-survival analysis runs
-
-        mydata[[mytime]] <-
-          jmvcore::toNumeric(mydata[[mytime]])
-
-        ## Median Survival Table ----
 
         private$.checkpoint()
 
-        reached_at_tail <- FALSE
-        # Check if competing risk analysis
-        if (private$.isCompetingRisk()) {
-          # PROPER COMPETING RISK ANALYSIS using cmprsk
+        results1table <- if (private$.isCompetingRisk())
+          private$.cifMedianRow(results, mydata, mytime, myoutcome)
+        else
+          private$.kmMedianRow(mydata, mytime, myoutcome, results$name3explanatory)
+        # A notice says why there is none.
+        if (is.null(results1table)) return()
 
-          # Decide from the DATA what is a failure and what is a zero.
-          #
-          # cmprsk omits the "1 1" element entirely when no event of interest
-          # occurred, and errors outright ("NAs in foreign function call") when
-          # NOTHING occurred at all. Both used to end here with an error notice
-          # and an early return, which left this section empty AND the median
-          # table unpopulated -- and .generateClinicalSummary() returns as soon
-          # as the median table is empty, so the copy-ready clinical summary came
-          # out blank as well, while the cumulative-incidence table below
-          # correctly reported 0. A cohort with no event of interest is a
-          # reportable result, not a failure.
-          n_event_of_interest <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
-          n_competing_events  <- sum(mydata[[myoutcome]] == 2, na.rm = TRUE)
+        private$.titleMedianOutputs(estimand_meta, max(mydata[[mytime]], na.rm = TRUE))
+        private$.fillMedianTable(results1table)
+        private$.writeMedianSummary(results, results1table, estimand_meta, private$.cifReachedAtTail)
 
-          cif_1 <- NULL
-          if (n_event_of_interest + n_competing_events > 0) {
-            cuminc_fit <- private$.competingRiskCumInc(results)
-            cif_1 <- cuminc_fit$`1 1`  # Event type 1, group 1 (no stratification)
-          }
+        # Add explanatory output for median survival
+        #
+        # The long panel below describes ordinary Kaplan-Meier median survival
+        # and its 95% CI. Under competing risks the number in the table is a
+        # quantile of the cumulative incidence function and has no confidence
+        # interval at all, so that panel would be explaining something this run
+        # did not compute.
+        if (self$options$showExplanations && private$.isCompetingRisk()) {
+            self$results$medianSurvivalExplanation$setContent(paste0(
+              '<div class="explanation-box" style="background-color: rgba(33, 152, 255, 0.07); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;">',
+              '<h3 style="color: inherit; margin-top: 0;">', .("Understanding the Median Time to the Event of Interest"), '</h3>',
+              '<p>', .("This is the first time at which the estimated cumulative incidence of the event of interest reaches at least 50%, accounting for censoring and competing events. The curve can jump over 50%, and the estimate can differ from the observed proportion with the event."), '</p>',
+              '<ul>',
+              '<li>', .("<b>Not reached</b> is common and expected here: whenever competing events are frequent, the cumulative incidence of the event of interest can plateau below 50%, so no such time exists no matter how long follow-up continues."), '</li>',
+              '<li>', .("<b>No confidence interval is reported.</b> A valid interval for this quantile requires inverting a confidence band for the cumulative incidence curve, or bootstrapping; a pointwise variance at the median does not give one. The cells are left empty rather than filled with an approximation."), '</li>',
+              '<li>', .("<b>Do not compare it with a Kaplan-Meier median</b> from the same data. A Kaplan-Meier analysis censors the competing event and therefore reports a shorter time to a risk that is over-stated."), '</li>',
+              '</ul>',
+              '<p><em>', .("Descriptive estimates from a single cohort with no comparison group."), '</em></p>',
+              '</div>'))
+        } else if (self$options$showExplanations) {
+            self$results$medianSurvivalExplanation$setContent(private$.medianSurvivalExplanation())
+        }
+      },
 
-          if (is.null(cif_1) && n_event_of_interest > 0) {
-            # Events of interest exist but no curve came back: a genuine failure.
-            private$.addError(sprintf(.('No cumulative incidence found for the event of interest, although %d such event(s) are present. Please verify the event of interest is coded as 1 in your outcome variable for competing risk analysis.'), n_event_of_interest))
-            private$.displayMessages()
-            return()
-          }
+      # The one row of medianTable under competing risks: the time at which the cumulative incidence of
+      # the event of interest reaches 50%.
+      .cifMedianRow = function(results, mydata, mytime, myoutcome) {
+        # PROPER COMPETING RISK ANALYSIS using cmprsk
 
-          # Calculate median time to event (time when CIF reaches 0.5)
-          median_time <- NA
-          cif_times <- if (is.null(cif_1)) numeric(0) else cif_1$time
-          cif_est   <- if (is.null(cif_1)) numeric(0) else cif_1$est
+        # Decide from the DATA what is a failure and what is a zero.
+        #
+        # cmprsk omits the "1 1" element entirely when no event of interest
+        # occurred, and errors outright ("NAs in foreign function call") when
+        # NOTHING occurred at all. Both used to end here with an error notice
+        # and an early return, which left this section empty AND the median
+        # table unpopulated -- and .generateClinicalSummary() returns as soon
+        # as the median table is empty, so the copy-ready clinical summary came
+        # out blank as well, while the cumulative-incidence table below
+        # correctly reported 0. A cohort with no event of interest is a
+        # reportable result, not a failure.
+        n_event_of_interest <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
+        n_competing_events  <- sum(mydata[[myoutcome]] == 2, na.rm = TRUE)
 
-          # cuminc accumulates, so 13/26 can land a rounding error under 0.5.
-          half <- 0.5 - sqrt(.Machine$double.eps)
-          if (any(is.finite(cif_est)) && max(cif_est, na.rm = TRUE) >= half) {
-            # Find first time where CIF >= 0.5
-            median_idx <- which(cif_est >= half)[1]
-            candidate  <- cif_times[median_idx]
-
-            # A crossing that happens only at the LAST observed time is not an
-            # estimated median -- it is one subject's event landing on a risk
-            # set that has already emptied. On the bundled competing-risk
-            # example the CIF steps 0.305 -> 0.753 at t = 202.8 with ONE
-            # subject still at risk, and the panel reported "median 202.8
-            # months" beside "18% of subjects had the event": two statements a
-            # reader cannot reconcile, from a number no follow-up supports.
-            #
-            # This is deliberately stricter than Kaplan-Meier, where survfit reports a
-            # median that is reached at the last event. Say why -- the
-            # existing narrative already has a "not reached" branch keyed on a
-            # non-finite median, so leaving median_time as NA routes there.
-            max_time  <- suppressWarnings(max(mydata[[mytime]], na.rm = TRUE))
-            prev_est  <- if (median_idx > 1L) cif_est[median_idx - 1L] else 0
-            n_at_risk <- sum(mydata[[mytime]] >= candidate, na.rm = TRUE)
-            n_events_at_tail <- sum(mydata[[mytime]] == candidate & mydata[[myoutcome]] == 1, na.rm = TRUE)
-
-            # Only suppress a tail crossing driven by a tiny final risk set or single
-            # final event. Discrete-visit cohorts can validly cross 50% at the last
-            # scheduled visit with many subjects still at risk and multiple events.
-            if (is.finite(max_time) && candidate >= max_time &&
-                (n_at_risk <= 1L || n_events_at_tail <= 1L)) {
-              reached_at_tail <- TRUE
-              private$.cifReachedAtTail <- TRUE
-              private$.cifTailPct <- 100 * cif_est[median_idx]
-              private$.addWarning(.fmt(.("The cumulative incidence of the event of interest reaches 50% only at the very last observed time ({time} {unit}), stepping from {before}% to {after}% with {atrisk} subject(s) still at risk. That step is driven by the final observation rather than by the cohort, so no median is reported. Report the cumulative incidence at fixed time points instead, or extend follow-up."),
-                time   = base::format(round(candidate, 1), trim = TRUE),
-                unit   = .timeUnitWord(self$options$timetypeoutput),
-                before = sprintf("%.1f", 100 * prev_est),
-                after  = sprintf("%.1f", 100 * cif_est[median_idx]),
-                atrisk = n_at_risk))
-            } else {
-              median_time <- candidate
-            }
-          }
-
-          # No confidence interval is reported for the competing-risk median.
-          #
-          # What used to be here was not a confidence interval. It transformed the
-          # POINTWISE variance of the CIF at the median to the cloglog scale,
-          # inverted those probability bounds against the POINT ESTIMATE of the
-          # CIF to read off two times, and -- when cmprsk returned no variance,
-          # or when the resulting bounds fell on the wrong side of the estimate --
-          # substituted median * 0.8 and median * 1.2. Those +/-20% numbers have
-          # no inferential basis whatsoever and were printed as a 95% CI.
-          #
-          # A valid interval for a quantile is obtained by inverting a confidence
-          # BAND for the CIF (the set of times whose band contains 0.5), or by
-          # bootstrapping. Until one of those is implemented, reporting nothing is
-          # the honest option: survfit itself returns NA rather than guessing.
-          median_lower <- NA
-          median_upper <- NA
-
-          # Create results table in same format as KM
-          n_total <- nrow(mydata)
-          n_events <- n_event_of_interest
-
-          results1table <- data.frame(
-            records = n_total,
-            events = n_events,
-            rmean = NA,  # Restricted mean not applicable for CIF
-            se_rmean = NA,
-            median = median_time,
-            # Deliberately NA -- see the comment above. (The trailing "# Approximate"
-            # that used to sit here described the removed median * 0.8 / 1.2 fudge.)
-            x0_95lcl = median_lower,
-            x0_95ucl = median_upper
-          )
-          if (is.na(median_time) && !isTRUE(reached_at_tail)) {
-            private$.addInfo(if (n_event_of_interest == 0)
-              sprintf(.('No event of interest (outcome code 1) was observed, so its cumulative incidence is 0 throughout and no median time to the event of interest exists. %d competing event(s) and %d censored observation(s) were analyzed. Check that the intended event level is selected before reporting this as a zero risk.'),
-                      n_competing_events, sum(mydata[[myoutcome]] == 0, na.rm = TRUE))
-              else .('Cumulative incidence did not reach 50%. Median time to event not estimable. This is common in competing risk analyses with frequent competing events.'))
-          }
-
-        } else {
-          # STANDARD SURVIVAL ANALYSIS using Kaplan-Meier - composeTerm backtick-
-          # escapes user column names; asFormula validates against jamovi's
-          # allow-list (Surv is allow-listed).
-          formula <-
-            paste0('Surv(',
-                   jmvcore::composeTerm(mytime),
-                   ', ',
-                   jmvcore::composeTerm(myoutcome),
-                   ') ~ ',
-                   jmvcore::composeTerm(myfactor))
-
-          formula <- jmvcore::asFormula(formula, additional_allowed_functions = c("Surv"))
-
-          km_fit <- private$.safeExecute({
-            # log-log band (see .getCachedSurvfit); the median CI is the
-            # Brookmeyer-Crowley inversion of the same band the time-specific
-            # table reports.
-            private$.getCachedSurvfit(formula, mydata, "km")
-          }, context = "survival_calculation")
-
-          if (is.null(km_fit)) {
-            private$.addError(.('Unable to perform survival analysis. Please check for: (1) sufficient events, (2) valid time values, (3) properly coded outcome variable.'))
-            return()
-          }
-
-          km_fit_median_df <- summary(km_fit)
-
-          # Process survival fit results for table display
-          results1table <-
-            as.data.frame(km_fit_median_df$table) %>%
-            t() %>%
-            as.data.frame() %>%
-            janitor::clean_names(dat = ., case = "snake")
+        cif_1 <- NULL
+        if (n_event_of_interest + n_competing_events > 0) {
+          cuminc_fit <- private$.competingRiskCumInc(results)
+          cif_1 <- cuminc_fit$`1 1`  # Event type 1, group 1 (no stratification)
         }
 
-        ## Populate Median Table ----
-        # results1table is already created above (either from CIF or KM)
+        if (is.null(cif_1) && n_event_of_interest > 0) {
+          # Events of interest exist but no curve came back: a genuine failure.
+          private$.addNotice("ERROR", sprintf(.('No cumulative incidence found for the event of interest, although %d such event(s) are present. Please verify the event of interest is coded as 1 in your outcome variable for competing risk analysis.'), n_event_of_interest))
+          return(NULL)
+        }
 
+        # Calculate median time to event (time when CIF reaches 0.5)
+        median_time <- NA
+        cif_times <- if (is.null(cif_1)) numeric(0) else cif_1$time
+        cif_est   <- if (is.null(cif_1)) numeric(0) else cif_1$est
+
+        # cuminc accumulates, so 13/26 can land a rounding error under 0.5.
+        half <- 0.5 - sqrt(.Machine$double.eps)
+        if (any(is.finite(cif_est)) && max(cif_est, na.rm = TRUE) >= half) {
+          # Find first time where CIF >= 0.5
+          median_idx <- which(cif_est >= half)[1]
+          candidate  <- cif_times[median_idx]
+
+          # A crossing that happens only at the LAST observed time is not an
+          # estimated median -- it is one subject's event landing on a risk
+          # set that has already emptied. On the bundled competing-risk
+          # example the CIF steps 0.305 -> 0.753 at t = 202.8 with ONE
+          # subject still at risk, and the panel reported "median 202.8
+          # months" beside "18% of subjects had the event": two statements a
+          # reader cannot reconcile, from a number no follow-up supports.
+          #
+          # This is deliberately stricter than Kaplan-Meier, where survfit reports a
+          # median that is reached at the last event. Say why -- the
+          # existing narrative already has a "not reached" branch keyed on a
+          # non-finite median, so leaving median_time as NA routes there.
+          max_time  <- suppressWarnings(max(mydata[[mytime]], na.rm = TRUE))
+          prev_est  <- if (median_idx > 1L) cif_est[median_idx - 1L] else 0
+          n_at_risk <- sum(mydata[[mytime]] >= candidate, na.rm = TRUE)
+          n_events_at_tail <- sum(mydata[[mytime]] == candidate & mydata[[myoutcome]] == 1, na.rm = TRUE)
+
+          # Only suppress a tail crossing driven by a tiny final risk set or single
+          # final event. Discrete-visit cohorts can validly cross 50% at the last
+          # scheduled visit with many subjects still at risk and multiple events.
+          if (is.finite(max_time) && candidate >= max_time &&
+              (n_at_risk <= 1L || n_events_at_tail <= 1L)) {
+            private$.cifReachedAtTail <- TRUE
+            private$.cifTailPct <- 100 * cif_est[median_idx]
+            private$.addNotice("WARNING", .fmt(.("The cumulative incidence of the event of interest reaches 50% only at the very last observed time ({time} {unit}), stepping from {before}% to {after}% with {atrisk} subject(s) still at risk. That step is driven by the final observation rather than by the cohort, so no median is reported. Report the cumulative incidence at fixed time points instead, or extend follow-up."),
+              time   = base::format(round(candidate, 1), trim = TRUE),
+              unit   = .timeUnitWord(self$options$timetypeoutput),
+              before = sprintf("%.1f", 100 * prev_est),
+              after  = sprintf("%.1f", 100 * cif_est[median_idx]),
+              atrisk = n_at_risk))
+          } else {
+            median_time <- candidate
+          }
+        }
+
+        # No confidence interval is reported for the competing-risk median.
+        #
+        # What used to be here was not a confidence interval. It transformed the
+        # POINTWISE variance of the CIF at the median to the cloglog scale,
+        # inverted those probability bounds against the POINT ESTIMATE of the
+        # CIF to read off two times, and -- when cmprsk returned no variance,
+        # or when the resulting bounds fell on the wrong side of the estimate --
+        # substituted median * 0.8 and median * 1.2. Those +/-20% numbers have
+        # no inferential basis whatsoever and were printed as a 95% CI.
+        #
+        # A valid interval for a quantile is obtained by inverting a confidence
+        # BAND for the CIF (the set of times whose band contains 0.5), or by
+        # bootstrapping. Until one of those is implemented, reporting nothing is
+        # the honest option: survfit itself returns NA rather than guessing.
+        median_lower <- NA
+        median_upper <- NA
+
+        # Create results table in same format as KM
+        n_total <- nrow(mydata)
+        n_events <- n_event_of_interest
+
+        results1table <- data.frame(
+          records = n_total,
+          events = n_events,
+          rmean = NA,  # Restricted mean not applicable for CIF
+          se_rmean = NA,
+          median = median_time,
+          # Deliberately NA -- see the comment above. (The trailing "# Approximate"
+          # that used to sit here described the removed median * 0.8 / 1.2 fudge.)
+          x0_95lcl = median_lower,
+          x0_95ucl = median_upper
+        )
+        if (is.na(median_time) && !private$.cifReachedAtTail) {
+          private$.addNotice("INFO", if (n_event_of_interest == 0)
+            sprintf(.('No event of interest (outcome code 1) was observed, so its cumulative incidence is 0 throughout and no median time to the event of interest exists. %d competing event(s) and %d censored observation(s) were analyzed. Check that the intended event level is selected before reporting this as a zero risk.'),
+                    n_competing_events, sum(mydata[[myoutcome]] == 0, na.rm = TRUE))
+            else .('Cumulative incidence did not reach 50%. Median time to event not estimable. This is common in competing risk analyses with frequent competing events.'))
+        }
+        results1table
+      },
+
+      # The same row from the Kaplan-Meier fit.
+      .kmMedianRow = function(mydata, mytime, myoutcome, myfactor) {
+        # STANDARD SURVIVAL ANALYSIS using Kaplan-Meier - composeTerm backtick-
+        # escapes user column names; asFormula validates against jamovi's
+        # allow-list (Surv is allow-listed).
+        formula <-
+          paste0('Surv(',
+                 jmvcore::composeTerm(mytime),
+                 ', ',
+                 jmvcore::composeTerm(myoutcome),
+                 ') ~ ',
+                 jmvcore::composeTerm(myfactor))
+
+        formula <- jmvcore::asFormula(formula, additional_allowed_functions = c("Surv"))
+
+        km_fit <- private$.safeExecute({
+          # log-log band (see .getCachedSurvfit); the median CI is the
+          # Brookmeyer-Crowley inversion of the same band the time-specific
+          # table reports.
+          private$.getCachedSurvfit(formula, mydata, "km")
+        }, context = "survival_calculation")
+
+        if (is.null(km_fit)) {
+          private$.addNotice("ERROR", .('Unable to perform survival analysis. Please check for: (1) sufficient events, (2) valid time values, (3) properly coded outcome variable.'))
+          return(NULL)
+        }
+
+        km_fit_median_df <- summary(km_fit)
+
+        # Process survival fit results for table display
+        as.data.frame(km_fit_median_df$table) %>%
+          t() %>%
+          as.data.frame() %>%
+          janitor::clean_names(dat = ., case = "snake")
+      },
+
+      .titleMedianOutputs = function(estimand_meta, max_time) {
         medianTable <- self$results$medianTable
         # Name the estimand in the title. The fixed schema says "Median Survival"
         # for both branches, but a CIF quantile is not median survival; the
@@ -2231,7 +2143,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             .("Median Time to Event of Interest: Natural Language Summary"))
           self$results$medianSurvivalExplanation$setTitle(
             .("Understanding the Median Time to the Event of Interest"))
-          private$.addInfo(.('Competing risk analysis: Median time represents cumulative incidence of event of interest, properly accounting for competing events.'))
+          private$.addNotice("INFO", .('Competing risk analysis: Median time represents cumulative incidence of event of interest, properly accounting for competing events.'))
           # Say WHY the CI cells are blank. Under a column headed "95% Confidence
           # Interval" an empty cell is otherwise indistinguishable from the KM
           # "not estimable" case, and a reader may assume the interval was simply
@@ -2262,15 +2174,17 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                       .("Restricted mean survival time is the area under the Kaplan-Meier curve from time 0 to the largest observed time in this analysis (%s %s). It is therefore horizon-dependent and should only be compared when the same restriction time is used.")
                     else
                       .("Restricted mean survival time is the area under the Kaplan-Meier curve from the landmark to the largest observed time after it (%s %s). It is therefore horizon-dependent and should only be compared when the same restriction time is used."),
-                    base::format(round(max(mydata[[mytime]], na.rm = TRUE), 2), trim = TRUE),
+                    base::format(round(max_time, 2), trim = TRUE),
                     .timeUnitWord(self$options$timetypeoutput)))
           self$results$medianSummary$setTitle(
             .fmt(.("{median}: Natural Language Summary"), median = estimand_meta$median))
           self$results$medianSurvivalExplanation$setTitle(
             .fmt(.("Understanding {median}"), median = estimand_meta$median))
         }
-        data_frame <- results1table
+      },
 
+      .fillMedianTable = function(data_frame) {
+        medianTable <- self$results$medianTable
         # Populate only columns declared in singlearm.r.yaml. summary.survfit()
         # also returns n.max and n.start; passing those undeclared fields relied
         # on result-engine tolerance and made schema drift invisible.
@@ -2298,9 +2212,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .fillRow(medianTable, i, c(data_frame[i,]))
           .footnoteMissingCells(medianTable, i, c(data_frame[i,]), na_note)
         }
+      },
 
-
-        ## Median Survival Summary ----
+      .writeMedianSummary = function(results, results1table, estimand_meta, reached_at_tail) {
+        lm_suffix <- private$.landmarkSuffix()
 
         # FIX: Use correct time unit in narrative
         time_unit <- .timeUnitWord(self$options$timetypeoutput)
@@ -2330,7 +2245,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # Competing risk: report median time to event (cumulative incidence)
           km_fit_median_definition <- if (!is.finite(.med) && results1table$events == 0) {
             .("There is no median time to the event of interest: no event of interest was observed, so its cumulative incidence is 0 throughout the observed follow-up. Only competing events and censoring occurred.")
-          } else if (!is.finite(.med) && isTRUE(reached_at_tail)) {
+          } else if (!is.finite(.med) && reached_at_tail) {
             .("Median time to event of interest not reached within interior follow-up (the cumulative incidence reached 50% only at the final observed follow-up time, where the step is driven by the last observation(s); report fixed-time cumulative incidence instead).")
           } else if (!is.finite(.med)) {
             .("Median time to event of interest not reached (the cumulative incidence of the event of interest did not exceed 50% within the observed follow-up). This is common in competing risk analyses where the competing event is frequent.")
@@ -2411,31 +2326,6 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
 
         self$results$medianSummary$setContent(medianSummary)
-
-        # Add explanatory output for median survival
-        #
-        # The long panel below describes ordinary Kaplan-Meier median survival
-        # and its 95% CI. Under competing risks the number in the table is a
-        # quantile of the cumulative incidence function and has no confidence
-        # interval at all, so that panel would be explaining something this run
-        # did not compute.
-        if (self$options$showExplanations && private$.isCompetingRisk()) {
-            self$results$medianSurvivalExplanation$setContent(paste0(
-              '<div class="explanation-box" style="background-color: rgba(33, 152, 255, 0.07); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;">',
-              '<h3 style="color: inherit; margin-top: 0;">', .("Understanding the Median Time to the Event of Interest"), '</h3>',
-              '<p>', .("This is the first time at which the estimated cumulative incidence of the event of interest reaches at least 50%, accounting for censoring and competing events. The curve can jump over 50%, and the estimate can differ from the observed proportion with the event."), '</p>',
-              '<ul>',
-              '<li>', .("<b>Not reached</b> is common and expected here: whenever competing events are frequent, the cumulative incidence of the event of interest can plateau below 50%, so no such time exists no matter how long follow-up continues."), '</li>',
-              '<li>', .("<b>No confidence interval is reported.</b> A valid interval for this quantile requires inverting a confidence band for the cumulative incidence curve, or bootstrapping; a pointwise variance at the median does not give one. The cells are left empty rather than filled with an approximation."), '</li>',
-              '<li>', .("<b>Do not compare it with a Kaplan-Meier median</b> from the same data. A Kaplan-Meier analysis censors the competing event and therefore reports a shorter time to a risk that is over-stated."), '</li>',
-              '</ul>',
-              '<p><em>', .("Descriptive estimates from a single cohort with no comparison group."), '</em></p>',
-              '</div>'))
-        } else if (self$options$showExplanations) {
-            self$results$medianSurvivalExplanation$setContent(private$.medianSurvivalExplanation())
-        }
-
-
       }
 
       ,
@@ -2578,7 +2468,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # For competing risk, we calculate Cumulative Incidence
           utimes <- private$.supportedCutpoints(raw_cutp, mydata[[mytime]], mydata[[myoutcome]])
           if (length(utimes) == 0) {
-            private$.addWarning(.('No requested time point falls within the observed follow-up, so the cumulative incidence table is empty. Enter cutpoints inside the follow-up range.'))
+            private$.addNotice("WARNING", .('No requested time point falls within the observed follow-up, so the cumulative incidence table is empty. Enter cutpoints inside the follow-up range.'))
             if (isTRUE(self$options$showExplanations))
               self$results$survivalProbabilityExplanation$setContent(paste0("<p>",
                 .("No requested time point lies within the observed follow-up, so there are no time-point estimates to explain here."),
@@ -2632,7 +2522,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }, context = "survival_calculation")
 
             if (is.null(fit_mstate)) {
-              private$.addError(.('Unable to perform competing risk analysis. Verify outcome is coded as 0 (censored), 1 (event of interest), 2 (competing event) and sufficient events exist.'))
+              private$.addNotice("ERROR", .('Unable to perform competing risk analysis. Verify outcome is coded as 0 (censored), 1 (event of interest), 2 (competing event) and sufficient events exist.'))
               return()
             }
 
@@ -2652,7 +2542,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               # pass zero-filled here, which is how a real 84.5% cumulative
               # incidence was printed as 0% under a footnote asserting the event
               # was never observed.
-              private$.addError(.('Competing risk analysis failed: the fitted model does not contain the event-of-interest state. Verify the outcome is coded 0 (censored), 1 (event of interest), 2 (competing event).'))
+              private$.addNotice("ERROR", .('Competing risk analysis failed: the fitted model does not contain the event-of-interest state. Verify the outcome is coded 0 (censored), 1 (event of interest), 2 (competing event).'))
               return()
             }
 
@@ -2680,7 +2570,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # A genuine zero is decided from the DATA, never from a lookup result.
           n_event_of_interest <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
           if (n_event_of_interest == 0) {
-            private$.addWarning(.('No events of interest (outcome code 1) were observed. The cumulative incidence point estimate is 0 at every time point; only competing events and/or censoring were observed. Check the selected event level before interpreting this as low risk.'))
+            private$.addNotice("WARNING", .('No events of interest (outcome code 1) were observed. The cumulative incidence point estimate is 0 at every time point; only competing events and/or censoring were observed. Check the selected event level before interpreting this as low risk.'))
             # Aalen-Johansen's asymptotic variance is zero when the observed
             # count is zero, producing a displayed 0%-0% interval. That is not
             # evidence that the population risk is known exactly; it is a
@@ -2776,15 +2666,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         }, context = "survival_calculation")
 
         if (is.null(km_fit)) {
-          private$.addError(.('Unable to perform survival analysis for time-specific estimates. Check for sufficient events at requested time points and valid survival data.'))
-          private$.displayMessages()
+          private$.addNotice("ERROR", .('Unable to perform survival analysis for time-specific estimates. Check for sufficient events at requested time points and valid survival data.'))
           return()
         }
 
         utimes <- private$.resolveCutpoints(self$options$cutp)
         utimes <- private$.supportedCutpoints(utimes, mydata[[mytime]], mydata[[myoutcome]])
         if (length(utimes) == 0) {
-          private$.addWarning(.('No requested time point falls within the observed follow-up, so the survival table is empty. Enter cutpoints inside the follow-up range.'))
+          private$.addNotice("WARNING", .('No requested time point falls within the observed follow-up, so the survival table is empty. Enter cutpoints inside the follow-up range.'))
           self$results$survTableSummary$setContent("")
           if (isTRUE(self$options$showExplanations))
             self$results$survivalProbabilityExplanation$setContent(paste0("<p>",
@@ -2990,7 +2879,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         mydata <- results$cleanData
 
         if (private$.isCompetingRisk()) {
-          private$.addInfo(.('Person-time output is a crude cause-specific occurrence/exposure rate for the event of interest (code 1), not cumulative incidence or absolute risk. Competing events (code 2) are not counted as target events and stop their subjects\' subsequent person-time at the observed competing-event time.'))
+          private$.addNotice("INFO", .('Person-time output is a crude cause-specific occurrence/exposure rate for the event of interest (code 1), not cumulative incidence or absolute risk. Competing events (code 2) are not counted as target events and stop their subjects\' subsequent person-time at the observed competing-event time.'))
         }
 
         # Ensure time is numeric
@@ -3000,7 +2889,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         total_time <- sum(mydata[[mytime]])
 
         if (!is.finite(total_time) || total_time <= 0) {
-          private$.addError(
+          private$.addNotice("ERROR",
             .('Person-time rates cannot be calculated because the cohort accrued no positive follow-up time. Survival/CIF estimates at time zero remain valid, but a rate needs a positive person-time denominator.'))
           return()
         }
@@ -3043,7 +2932,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # "per zero" unit either.
         rate_multiplier <- self$options$rate_multiplier
         if (!is.finite(rate_multiplier) || rate_multiplier <= 0) {
-          private$.addError(sprintf(.('Rate multiplier must be a finite positive number (received %s). It is the unit rates are expressed in - 100 for "events per 100 person-%s", 1000 for "per 1000". A negative or zero multiplier would report negative incidence rates. Person-time analysis was not performed.'),
+          private$.addNotice("ERROR", sprintf(.('Rate multiplier must be a finite positive number (received %s). It is the unit rates are expressed in - 100 for "events per 100 person-%s", 1000 for "per 1000". A negative or zero multiplier would report negative incidence rates. Person-time analysis was not performed.'),
                                     base::format(self$options$rate_multiplier),
                                     .timeUnitWord(self$options$timetypeoutput)))
           return()
@@ -3083,7 +2972,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         .fillRow(person_table, 1L, list(
           interval=private$.overallIntervalLabel(!is.null(private$.landmarkInfo)),
           events=total_events,
-          person_time=.roundFollowupTime(total_time, 2),
+          person_time=total_time,
           # Unrounded: round(x, 2) printed a real rate per person-day as 0 (0 to 0).
           rate=overall_rate,
           rate_ci_lower=ci_lower,
@@ -3114,7 +3003,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .dropped <- time_intervals[time_intervals >= .max_fu]
           time_intervals <- time_intervals[time_intervals < .max_fu]
           if (length(.dropped) > 0)
-            private$.addInfo(sprintf(
+            private$.addNotice("INFO", sprintf(
               .("Person-time interval boundaries %s are at or beyond the longest observed follow-up (%s %s), so no person-time can accrue past them. They were omitted rather than producing an empty or negative interval."),
               paste(base::format(.dropped, trim = TRUE), collapse = ", "),
               base::format(round(.max_fu, 1), trim = TRUE),
@@ -3199,7 +3088,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               .fillRow(person_table, i + 1L, list(
                 interval=private$.intervalLabels(time_intervals)[i],
                 events=events_in_interval,
-                person_time=.roundFollowupTime(person_time_in_interval, 2),
+                person_time=person_time_in_interval,
                 rate=interval_rate,
                 rate_ci_lower=interval_ci_lower,
                 rate_ci_upper=interval_ci_upper
@@ -3294,7 +3183,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
       ,
       # Explanations of the PLOTS have nothing to do with person-time, but they
       # used to be generated at the bottom of .personTimeAnalysis(), which
-      # returns immediately when "Calculate person-time metrics" is off. So
+      # returns immediately when "Person-time metrics" is off. So
       # ticking a plot plus "Analysis explanations" produced a heading (.init
       # makes the panel visible from the options alone) above an empty box,
       # unless the user happened to also want person-time. Called from .run()
@@ -3383,7 +3272,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!self$options$baseline_hazard && !self$options$hazard_smoothing)
           return()
         if (private$.isCompetingRisk()) {
-          private$.addInfo(
+          private$.addNotice("INFO",
             .('Piecewise hazard rates are not computed for competing-risk outcomes. Use cause-specific or subdistribution-hazard methods when a hazard estimand is required; use the cumulative-incidence output for absolute risk.'))
           return()
         }
@@ -3394,7 +3283,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         mydata[[mytime]] <- jmvcore::toNumeric(mydata[[mytime]])
         total_events <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
         if (total_events == 0) {
-          private$.addInfo(
+          private$.addNotice("INFO",
             .('Piecewise hazard rates were not estimated because no events were observed. A non-zero event count and positive accrued person-time are required.'))
           return()
         }
@@ -3411,7 +3300,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             is.finite(hz_smooth$rate) & hz_smooth$person_time > 0,
             , drop = FALSE]
           if (nrow(hz_smooth) < 3L) {
-            private$.addInfo(sprintf(.('The smoothed hazard curve was not estimated: automatic binning produced %d usable interval(s) from %d event(s), but at least three interval-rate estimates are needed for the local-constant smoother. The unsmoothed piecewise table can still be reported when requested.'),
+            private$.addNotice("INFO", sprintf(.('The smoothed hazard curve was not estimated: automatic binning produced %d usable interval(s) from %d event(s), but at least three interval-rate estimates are needed for the local-constant smoother. The unsmoothed piecewise table can still be reported when requested.'),
               nrow(hz_smooth), total_events))
           }
         }
@@ -3421,7 +3310,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         hz <- private$.hazardIntervals(mydata[[mytime]], mydata[[myoutcome]])
         usable <- nrow(hz) > 0 && any(is.finite(hz$rate))
         if (!usable) {
-          private$.addInfo(
+          private$.addNotice("INFO",
             .('Piecewise hazard rates were not estimated because one or more events occurred at time zero, or because no positive person-time was available. A time-zero event is a probability mass at the origin rather than a finite continuous hazard; report it with the survival or cumulative-incidence output.'))
           return()
         }
@@ -3433,7 +3322,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # rows-in-run: baselineHazardTable the number of intervals follows from the number of events
         for (i in seq_len(nrow(hz))) {
           self$results$baselineHazardTable$addRow(rowKey = i, values = list(
-            time = round(hz$end[i], 2),
+            time = hz$end[i],
             hazard = hz$rate[i],
             hazard_lower = hz$lower[i],
             hazard_upper = hz$upper[i]))
@@ -3462,9 +3351,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
         if (self$options$showSummaries) {
           self$results$baselineHazardSummary$setContent(paste0(
-              "<div style='background-color: rgba(255, 202, 33, 0.11);border-left:4px solid #ffc107;padding:12px;margin-bottom:15px; color: inherit;'> <p style='margin:5px 0;'>",
+              "<p>",
               .("<strong>Methodological note:</strong> This output reports piecewise event rates, computed as events divided by exact person-time within equal-width intervals. The number of intervals is limited to about one per 10 total events (maximum 10) to reduce sparse-bin artefacts. It does not estimate an exact instantaneous hazard at each event time. Garwood Poisson intervals are conditional on the count/exposure model and do not account for the data-dependent choice of interval boundaries."),
-              "</p> </div> <h4>",
+              "</p> <h4>",
               .pasteT(.("Exploratory Piecewise Hazard-Rate Summary{v1}"), v1 = private$.landmarkSuffix()),
               "</h4> <ul> <li>",
               .pasteT(.("Pooled event rate: <b>{pooledRate}</b> events per person-{unitEsc}"), pooledRate = signif(pooled_rate, 3), unitEsc = unit_esc),
@@ -3872,10 +3761,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .("the outcome variable") else self$options$outcome
 
         msg <- if (by_option)
-          sprintf(.('%s is not available for competing-risks analysis: it assumes a single event type, and the competing-risk outcome is coded 0/1/2. Read the cumulative incidence in the median and survival tables instead, or set "Survival Type" to Overall, Cause Specific or Disease-Free to analyse these data as ordinary survival.'),
+          sprintf(.('%s is not available for competing-risks analysis: it assumes a single event type, and the competing-risk outcome is coded 0/1/2. Read the cumulative incidence in the median and survival tables instead, or set "Analysis type" to Overall, Cause Specific or Disease-Free to analyze these data as ordinary survival.'),
                   feature)
         else
-          sprintf(.('%s is not available for competing-risks analysis: it assumes a single event type, and "%s" is coded 0/1/2, where 2 marks a competing event. "Survival Type" is not what put the analysis in this mode, so changing it will not bring this plot back. Read the cumulative incidence in the median and survival tables, which already account for the competing event, or supply an outcome with censored and event values only.'),
+          sprintf(.('%s is not available for competing-risks analysis: it assumes a single event type, and "%s" is coded 0/1/2, where 2 marks a competing event. "Analysis type" is not what put the analysis in this mode, so changing it will not bring this plot back. Read the cumulative incidence in the median and survival tables, which already account for the competing event, or supply an outcome with censored and event values only.'),
                   feature, outcome_name)
 
         p <- ggplot2::ggplot() +
@@ -4405,55 +4294,30 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           "grading",
           .("Automated adequacy grades are not assigned. Interpret event counts, completeness, follow-up, confidence intervals, and time-specific risk sets in the context of the endpoint and intended use."))
 
-        # Fill the rows scaffolded in .init()
-        quality_table$setRow(rowKey = "n_total", values = list(
-          value = paste(dq$n_total, .("subjects")),
-          assessment = not_graded
-        ))
-
-        quality_table$setRow(rowKey = "n_events", values = list(
-          value = paste(dq$n_events, .("events")),
-          assessment = not_graded
-        ))
-
+        fill <- function(key, ...)
+          quality_table$setRow(rowKey = key, values = list(..., assessment = not_graded))
+        fill("n_total", count = dq$n_total)
+        fill("n_events", count = dq$n_events)
         # Event rate: reported, not graded. "20% or more = Good" said that a
         # cohort in which more patients had died was better data.
-        quality_table$setRow(rowKey = "event_rate", values = list(
-          value = paste0(dq$event_rate, "%"),
-          assessment = not_graded
-        ))
+        fill("event_rate", percentage = dq$n_events / dq$n_total)
 
-        # The observed RANGE, reported ungraded. This row used to be graded on
-        # max(time), so one subject followed for six years made a series with
-        # six months of median follow-up read "Long-term" -- the grade was
-        # driven by the single most extreme observation in the data set. The
-        # grade now lives on the median follow-up row below, where a robust
-        # summary of the observation window belongs.
-        quality_table$setRow(rowKey = "followup_range", values = list(
-          value = paste0(dq$min_time, "-", dq$max_time, " ", .timeUnitWord(self$options$timetypeoutput)),
-          assessment = not_graded
-        ))
+        # Two rows, ungraded: graded on max(time), one subject followed for six
+        # years made a series with six months of median follow-up "Long-term".
+        times <- results$cleanData[[results$name1time]]
+        fill("followup_min", time = min(times, na.rm = TRUE))
+        fill("followup_max", time = max(times, na.rm = TRUE))
+        fill("median_followup",
+             metric = if (isTRUE(dq$median_followup_reverse_km))
+               private$.dataQualityLabels()[["median_followup"]] else
+               .("Median Observed Time (reverse KM not estimable)"),
+             time = private$.followUp(times, results$alive)$value)
 
-        quality_table$setRow(rowKey = "median_followup", values = list(
-          metric = if (isTRUE(dq$median_followup_reverse_km))
-            unname(private$.dataQualityLabels()[["median_followup"]]) else
-            .("Median Observed Time (reverse KM not estimable)"),
-          value = paste(dq$median_followup, .timeUnitWord(self$options$timetypeoutput)),
-          assessment = not_graded
-        ))
+        # A note about this machine, not a property of the data. base::format(): plain format() is
+        # jmvcore's here.
+        quality_table$setNote("memory", .fmt(.("Memory used by the analyzed data: {size}."),
+          size = base::format(utils::object.size(results$cleanData), units = "auto")))
 
-        # Memory footprint: a note about this machine, not a property of the
-        # data, so it is reported without a grade like the other two ungraded
-        # rows. It also called plain format(), which inside this package is
-        # .fmt(str, ..., context) because the NAMESPACE imports all
-        # of jmvcore -- so format.object_size never ran, the cell received a raw
-        # object_size, and the old grader read its BYTE count as megabytes and
-        # labelled a 2 KB data set "Large".
-        quality_table$setRow(rowKey = "memory", values = list(
-          value = base::format(utils::object.size(results$cleanData), units = "auto"),
-          assessment = not_graded
-        ))
-        
         # Data completeness, measured on the RAW dataset.
         #
         # This used to count NAs in results$cleanData -- the frame that
@@ -4469,27 +4333,9 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             c(self$options$dxdate, self$options$fudate) else self$options$elapsedtime
           time_src <- time_src[!is.na(time_src) & time_src %in% names(raw)]
 
-          pct_complete <- function(cols) {
-            if (length(cols) == 0) return(NA_real_)
-            sum(stats::complete.cases(raw[, cols, drop = FALSE])) / n_raw * 100
-          }
-
-          time_complete <- pct_complete(time_src)
-          outcome_complete <- pct_complete(
-            if (!is.null(self$options$outcome) && self$options$outcome %in% names(raw))
-              self$options$outcome else character(0))
-
-          fmt <- function(pct) if (is.na(pct)) .("n/a") else paste0(round(pct, 1), "%")
-
-          quality_table$setRow(rowKey = "time_complete", values = list(
-            value = fmt(time_complete),
-            assessment = not_graded
-          ))
-
-          quality_table$setRow(rowKey = "outcome_complete", values = list(
-            value = fmt(outcome_complete),
-            assessment = not_graded
-          ))
+          complete <- function(cols) mean(stats::complete.cases(raw[, cols, drop = FALSE]))
+          fill("time_complete", percentage = complete(time_src))
+          fill("outcome_complete", percentage = complete(self$options$outcome))
         }
 
         # Generate data quality summary
@@ -4697,12 +4543,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # Do not expose internal object details in a clinical-facing result.
           # The primary tables remain available even if this optional narrative
           # cannot be assembled.
-          fallback_html <- paste0(
-            "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>",
-            "<p>", .("The optional descriptive cohort summary could not be generated. The numerical tables above remain the authoritative results."), "</p>",
-            "</div>"
-          )
-          self$results$clinicalSummary$setContent(fallback_html)
+          private$.addNotice("WARNING",
+            .("The optional descriptive cohort summary could not be generated. The numerical tables above remain the authoritative results."))
         })
       }
 

@@ -45,7 +45,7 @@ library(testthat)
     addFootnote = function(...) invisible(NULL),
     getColumn  = function(name) list(setTitle = function(x) invisible(NULL))
   )
-  add <- function(kind) function(m) rec$msgs <- c(rec$msgs, paste0(kind, ": ", m))
+  add <- function(kind, m) rec$msgs <- c(rec$msgs, paste0(kind, ": ", m))
 
   stub <- new.env(parent = ns)
   bind <- function(f) { environment(f) <- stub; f }
@@ -62,7 +62,7 @@ library(testthat)
   stub$private <- list(
     .cache               = new.env(parent = emptyenv()),
     .checkpoint          = function(...) invisible(NULL),
-    .displayMessages     = function() invisible(NULL),
+    .cifReachedAtTail    = FALSE,
     .isCompetingRisk     = function(...) competing,
     # The declared endpoint. .medianSurv() names the estimand off this, via the
     # real .estimandMeta(), so the labels asserted below are the shipped ones.
@@ -70,13 +70,16 @@ library(testthat)
     .landmarkSuffix      = function() "",
     .landmarkNote        = function(...) invisible(NULL),
     .estimandMeta        = bind(pm$.estimandMeta),
-    .addInfo             = add("INFO"),
-    .addWarning          = add("WARNING"),
-    .addError            = add("ERROR"),
+    .addNotice           = add,
     .safeExecute         = bind(pm$.safeExecute),
     .getCachedSurvfit    = bind(pm$.getCachedSurvfit),
     .competingRiskCumInc = bind(pm$.competingRiskCumInc),
     .medianSurvivalExplanation = bind(pm$.medianSurvivalExplanation),
+    .cifMedianRow        = bind(pm$.cifMedianRow),
+    .kmMedianRow         = bind(pm$.kmMedianRow),
+    .titleMedianOutputs  = bind(pm$.titleMedianOutputs),
+    .fillMedianTable     = bind(pm$.fillMedianTable),
+    .writeMedianSummary  = bind(pm$.writeMedianSummary),
     .medianSurv          = bind(pm$.medianSurv)
   )
 

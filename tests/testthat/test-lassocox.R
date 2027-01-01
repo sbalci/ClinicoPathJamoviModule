@@ -614,7 +614,7 @@ describe("lassocox Output Interpretation", {
       expect_equal(tab$hazardRatio[selected], exp(tab$coefficient[selected]))
     } else {
       expect_equal(tab$variable, "No variables selected")
-      expect_match(r$todo$content, "valid empty model has been preserved")
+      expect_match(.native_notice_text(r), "valid empty model has been preserved")
       expect_equal(as.numeric(as.data.frame(r$performance)$value), 0.5)
     }
   })

@@ -55,8 +55,9 @@ test_that("panels are blanked with a non-empty Html on the getting-started path"
     a <- ti_new(data.frame(s = c("2020-01-01", "2020-02-01"), e = c("2020-06-01", "2020-07-01")),
                 dx_date = "s")
     quietly(a$run())
-    for (item in c("messages", "summary", "aboutPanel", "personTimeInfo", "nlSummary"))
+    for (item in c("summary", "aboutPanel", "personTimeInfo", "nlSummary"))
         expect_identical(a$results[[item]]$content, "<div></div>", info = item)
+    expect_identical(.native_notice_text(a), "")
     expect_match(a$results$todo$content, "Welcome to Time Interval Calculator", fixed = TRUE)
 })
 
@@ -72,7 +73,7 @@ test_that("Overall Quality is not 'Good' beside the mixed day/month-order warnin
     a <- ti_new(df, dx_date = "start", fu_date = "end", output_unit = "days",
                 include_quality_metrics = TRUE)
     quietly(a$run())
-    expect_match(strip_html(a$results$messages$content), "the day and month the other way round",
+    expect_match(strip_html(.native_notice_text(a$results)), "the day and month the other way round",
                  fixed = TRUE)
     q <- strip_html(a$results$qualityAssessment$content)
     expect_match(q, "Overall Quality: Poor", fixed = TRUE)

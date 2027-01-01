@@ -15,32 +15,66 @@ items:
           - outcomeLevel
           - outcomeNegativeLevel
 
-    - name:  errors
-      title: Critical Errors
-      type:  Html
-      visible: false
-
-    - name:  strongWarnings
-      title: Strong Warnings
-      type:  Html
-      visible: false
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
-    - name:  infoMessages
-      title: Information
-      type:  Html
-      visible: false
-
     # === MAIN ODDS RATIO ANALYSIS ===
     - name: fittedTable
       title: Odds Ratios
       type: Table
       rows: 0
-      columns: []
+      columns:
+          - name: variable
+            title: 'Variable'
+            type: text
+          - name: level
+            title: 'Level'
+            type: text
+          - name: outcome_negative
+            title: 'Negative level'
+            type: text
+          - name: outcome_positive
+            title: 'Positive level'
+            type: text
+          - name: uni_or
+            title: 'OR'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_lower
+            title: '95% CI Lower'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_upper
+            title: '95% CI Upper'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_p
+            title: 'p'
+            superTitle: 'Univariable'
+            type: number
+            format: zto,pvalue
+          - name: multi_or
+            title: 'OR'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_lower
+            title: '95% CI Lower'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_upper
+            title: '95% CI Upper'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_p
+            title: 'p'
+            superTitle: 'Multivariable'
+            type: number
+            format: zto,pvalue
+          - name: OR_univariable
+            title: 'OR (univariable)'
+            type: text
+            visible: (combinedText)
+          - name: OR_multivariable
+            title: 'OR (multivariable)'
+            type: text
+            visible: (combinedText)
       visible: (length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)
       clearWith:
           - explanatory
@@ -134,7 +168,46 @@ items:
       title: Diagnostic Contingency Table
       type: Table
       rows: 0
-      columns: []
+      columns:
+          - name: predictor
+            title: 'Predictor level'
+            type: text
+          - name: outcome_positive
+            title: 'Positive level'
+            type: integer
+          - name: outcome_negative
+            title: 'Negative level'
+            type: integer
+      visible: (showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)
+      clearWith:
+          - explanatory
+          - outcome
+          - outcomeLevel
+          - outcomeNegativeLevel
+          - diagnosticPredictor
+          - predictorLevel
+          - predictorNegativeLevel
+          - showNomogram
+
+    - name: diagnosticTable
+      title: Diagnostic Test Performance
+      type: Table
+      rows: 0
+      columns:
+          - name: metric
+            title: 'Metric'
+            type: text
+          - name: est
+            title: 'Estimate'
+            type: number
+          - name: lower
+            title: 'Lower'
+            superTitle: '95% Confidence Interval'
+            type: number
+          - name: upper
+            title: 'Upper'
+            superTitle: '95% Confidence Interval'
+            type: number
       visible: (showNomogram && length(explanatory) > 0 && length(outcome) > 0 && length(outcomeLevel) > 0 && length(outcomeNegativeLevel) > 0)
       clearWith:
           - explanatory
@@ -147,7 +220,7 @@ items:
           - showNomogram
 
     - name: diagnosticMetrics
-      title: Diagnostic Test Performance
+      title: Diagnostic Test Interpretation
       type: Html
       visible: (showNomogram)
       clearWith:

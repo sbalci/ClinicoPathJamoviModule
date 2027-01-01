@@ -263,7 +263,7 @@ options:
             or clinical documentation.
 
     - name: show_explanations
-      title: Explanatory notes
+      title: 'Analysis explanations'
       type: Bool
       default: false
       description:

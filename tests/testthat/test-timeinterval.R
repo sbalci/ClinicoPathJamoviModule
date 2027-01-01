@@ -32,7 +32,7 @@ test_that("timeinterval handles missing inputs gracefully", {
   expect_match(res$todo$content, "Welcome to Time Interval Calculator", fixed = TRUE)
   expect_match(res$todo$content, "select your <b>Start Date</b> and <b>End Date</b> variables", fixed = TRUE)
   expect_identical(res$summary$content, "<div></div>")
-  expect_identical(res$messages$content, "<div></div>")
+  expect_identical(.native_notice_text(res), "")
 })
 
 test_that("timeinterval basic functionality works", {

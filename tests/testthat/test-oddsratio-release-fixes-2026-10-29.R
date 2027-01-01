@@ -27,12 +27,11 @@ rf_strip <- function(x) {
 }
 
 rf_all_text <- function(res) {
-  items <- c("text", "text2", "diagnosticMetrics", "errors", "strongWarnings",
-             "warnings", "infoMessages", "diagnosticTestExplanation", "nomogramAnalysisExplanation")
-  paste(vapply(items, function(i) {
+  items <- c("text", "text2", "diagnosticMetrics", "diagnosticTestExplanation", "nomogramAnalysisExplanation")
+  paste(c(vapply(items, function(i) {
     it <- tryCatch(res[[i]], error = function(e) NULL)
     if (is.null(it)) "" else rf_strip(it$content)
-  }, ""), collapse = " | ")
+  }, ""), .native_notice_text(res)), collapse = " | ")
 }
 
 # Two binary predictors -> 4 distinct fitted risks -> the decile breaks
@@ -123,7 +122,10 @@ test_that("forest plot omits terms the table marks not estimable and captions th
     data = d)
   a$init()
   suppressWarnings(a$run())
-  expect_match(paste(unlist(a$results$fittedTable$asDF), collapse = " "), "not estimable", fixed = TRUE)
+  g3 <- which(a$results$fittedTable$asDF$level == "G3")
+  for (col in c("uni_or", "multi_or"))
+    expect_identical(a$results$fittedTable$getCell(rowNo = g3, col = col)$value, "")
+  expect_match(.footnotes(a$results$fittedTable), "Not estimable", fixed = TRUE)
   st <- a$results$plot$state
   expect_identical(st$excludedFitIds, "gradeG3")
   expect_match(st$excludedLabels, "G3", fixed = TRUE)
@@ -175,6 +177,5 @@ test_that("a numeric 0/1 first explanatory variable is accepted as the default d
   dm <- rf_strip(res$diagnosticMetrics$content)
   expect_false(grepl("could not be formed", dm, fixed = TRUE))
   # 18 / (18 + 4) = 81.8%; 22 / (22 + 6) = 78.6%
-  expect_match(dm, "Sensitivity: 81.8%", fixed = TRUE)
-  expect_match(dm, "Specificity: 78.6%", fixed = TRUE)
+  expect_equal(res$diagnosticTable$asDF$est[1:2], c(18 / 22, 22 / 28), tolerance = 1e-8)
 })

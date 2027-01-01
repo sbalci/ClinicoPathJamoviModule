@@ -28,8 +28,7 @@ test_that("multisurvival runs on spaced, punctuated and non-ASCII variable names
   )
 
   expect_s3_class(res, "multisurvivalResults")
-  cox_text <- as.character(res$text$content)
-  expect_false(grepl("Error generating Cox regression table", cox_text, fixed = TRUE))
+  expect_false(.native_notice_has(res, "ERROR"))
   # The Cox estimates are rows of fittedTable; the Html `text` keeps the summary only.
   hdr <- vapply(res$fittedTable$columns, function(x) x$title, character(1))
   cells <- unlist(lapply(res$fittedTable$asDF, as.character))

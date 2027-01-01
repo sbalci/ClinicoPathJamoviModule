@@ -28,7 +28,7 @@ test_that('VAL-oddsratio-01 explicit missing predictor levels match true missing
     expect_identical(a$fittedTable$asDF, b$fittedTable$asDF)
     expect_identical(or_daily_text(a$text2$content), or_daily_text(b$text2$content))
     expect_match(or_daily_text(a$text2$content), if(firth) 'Observations: 115' else 'Number in model = 115', fixed=TRUE)
-    expect_match(or_daily_text(a$infoMessages$content), '5 out of 120', fixed=TRUE)
+    expect_match(or_daily_text(.native_notice_text(a)), '5 out of 120', fixed=TRUE)
     expect_identical(d, before)
   }
 })
@@ -59,10 +59,10 @@ test_that('VAL-oddsratio-01 literal NA remains an observed category', {
   d$test <- factor(x, levels=c('Absent','Present','NA'))
   a <- or_daily_run(d, firth=TRUE)
   expect_match(or_daily_text(a$text2$content), 'Observations: 120', fixed=TRUE)
-  expect_match(paste(unlist(a$fittedTable$asDF), collapse=' '), ' NA ', fixed=TRUE)
+  expect_true('NA' %in% a$fittedTable$asDF$level)
 })
 
-test_that('VAL-oddsratio-02 Firth criterion discloses parameterisation dependence', {
+test_that('VAL-oddsratio-02 Firth criterion discloses parameterization dependence', {
   # logistf anova uses a common/full-model penalty for nested model comparison.
   d <- or_daily_data(); d$x <- seq_len(nrow(d))/30 + sin(seq_len(nrow(d)))
   criterion <- numeric()
@@ -73,7 +73,7 @@ test_that('VAL-oddsratio-02 Firth criterion discloses parameterisation dependenc
     criterion <- c(criterion, as.numeric(sub(' .*', '', sub('.*Penalized AIC: ', '', txt))))
     expect_false(grepl('Compare it only with other Firth models', txt, fixed=TRUE))
     expect_match(txt, 'not suitable for comparing separately fitted Firth models', fixed=TRUE)
-    expect_match(txt, 'parameterisation', fixed=TRUE)
+    expect_match(txt, 'parameterization', fixed=TRUE)
     expect_match(txt, 'common-penalty', fixed=TRUE)
   }
   # Jeffreys log penalty gains log(100); displayed criterion is rounded to 0.1.

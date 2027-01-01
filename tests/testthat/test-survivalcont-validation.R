@@ -192,11 +192,16 @@ test_that("C01 & C02: Continuous Cox and Stratified Cox match zero-dependency pa
   ora_s <- .sc_cox_oracle(d, strata_col = "site")
 
   res <- .sc_val_run(d, stratified_cox = TRUE, strata_variable = "site")
-  ff <- .sc_parse_ff(res$coxTable$asDF$HR_univariable[1])
-  printed_digits <- nchar(sub("^[0-9]+\\.([0-9]+) .*", "\\1", res$coxTable$asDF$HR_univariable[1]))
+  printed <- res$coxTable$getCell(rowNo = 1, col = "HR_univariable")$value
+  ff <- .sc_parse_ff(printed)
+  printed_digits <- nchar(sub("^[0-9]+\\.([0-9]+) .*", "\\1", printed))
   expect_gte(printed_digits, 2L)
   expect_equal(unname(c(ff["hr"], ff["lower"], ff["upper"])),
                round(c(ora_u$hr, ora_u$ci_lower, ora_u$ci_upper), printed_digits),
+               tolerance = 1e-8)
+  cx <- res$coxTable$asDF
+  expect_equal(c(cx$hr[1], cx$lower[1], cx$upper[1], cx$p[1]),
+               c(ora_u$hr, ora_u$ci_lower, ora_u$ci_upper, ora_u$p_wald),
                tolerance = 1e-8)
 
   sc_df <- res$stratifiedCoxTable$asDF
@@ -315,7 +320,7 @@ test_that("Boundary & guard conditions: 0 events, <10 events, constant marker, n
   # Zero events
   d0 <- d; d0$status <- 0L
   r0 <- .sc_val_run(d0, findcut = TRUE)
-  expect_match(.sc_strip_html(r0$strongWarnings$content), "Only 0 event(s) observed", fixed = TRUE)
+  expect_true(.native_notice_has(r0, c("ERROR", "STRONG_WARNING"), "0 event(s)"))
   expect_match(.sc_strip_html(r0$eventRecodeInfo$content), "No events: check the event level", fixed = TRUE)
   expect_no_values(r0$rescutTable)
 
@@ -324,7 +329,7 @@ test_that("Boundary & guard conditions: 0 events, <10 events, constant marker, n
   r8 <- .sc_val_run(d8, findcut = TRUE, multiple_cutoffs = TRUE)
   expect_no_values(r8$rescutTable)
   expect_no_values(r8$multipleCutTable)
-  expect_match(.sc_strip_html(r8$strongWarnings$content), "Cut-off determination is suppressed", fixed = TRUE)
+  expect_true(.native_notice_has(r8, "STRONG_WARNING", "Cut-off determination is suppressed"))
 
   # Negative survival time caught before landmark filter
   d_neg <- d; d_neg$time[3] <- -2.0
@@ -461,10 +466,10 @@ test_that("Recommendations: RMST qnorm(0.975) & [0, tau] clamping, single landma
   expect_equal(rm_df$ci_lower[1], max(0, rm_df$rmst[1] - z975 * rm_df$se[1]), tolerance = 1e-8)
   expect_equal(rm_df$ci_upper[1], min(25, rm_df$rmst[1] + z975 * rm_df$se[1]), tolerance = 1e-8)
 
-  # High landmark exclusion rate (>30%) emits notice once in strongWarnings, not duplicated in warnings
+  # High landmark exclusion rate (>30%) emits one strong warning, not duplicated as a warning
   res_lm_hi <- .sc_val_run(d, uselandmark = TRUE, landmark = 25)
-  expect_match(.sc_strip_html(res_lm_hi$strongWarnings$content), "Landmark exclusions", fixed = TRUE)
-  expect_false(grepl("Landmark analysis excludes", .sc_strip_html(res_lm_hi$warnings$content), fixed = TRUE))
+  expect_true(.native_notice_has(res_lm_hi, "STRONG_WARNING", "Landmark exclusions"))
+  expect_false(grepl("Landmark analysis excludes", .native_notice_text(res_lm_hi), fixed = TRUE))
 
   # Small person-time incidence rate (< 0.01 when rate_multiplier = 1 and time is large) is not rounded to 0.00
   d_small_rate <- d
@@ -532,7 +537,7 @@ test_that("IR-survivalcont-01 to IR-survivalcont-07: Independent cold-audit regr
   d_sna <- d
   d_sna$site[1:15] <- NA
   r_sna <- .sc_val_run(d_sna, stratified_cox = TRUE, strata_variable = "site")
-  expect_match(.sc_strip_html(r_sna$warnings$content), "Missing stratification values excluded", fixed = TRUE)
+  expect_true(.native_notice_has(r_sna, "WARNING", "Missing stratification values excluded"))
   expect_true("strata_excluded" %in% names(r_sna$stratifiedCoxTable$notes))
 
   # IR-survivalcont-05: Fractional cutp preserved in survTable$time and multipleSurvTable$time_point
@@ -596,7 +601,7 @@ test_that("IR-survivalcont-01 to IR-survivalcont-07: Independent cold-audit regr
   an_undec <- survivalcontClass$new(options = opts_undec, data = d)
   expect_false(grepl("injected_opt", an_undec$asSource(), fixed = TRUE))
 
-  # SEC-survivalcont-02: HTML escaping in Html outputs and single-escaping in .addHtmlMessage()
+  # SEC-survivalcont-02: HTML escaping in Html outputs
   d_xss <- d
   d_xss[["marker <script>alert(1)</script>"]] <- d$marker
   r_xss <- .sc_val_run(
@@ -635,10 +640,10 @@ test_that("IR-survivalcont-01 to IR-survivalcont-07: Independent cold-audit regr
   opt_ye <- an_bad_num$options$option("yend_plot")
   opt_ye$value <- 0.2
   suppressWarnings(suppressMessages(an_bad_num$run()))
-  expect_match(.sc_strip_html(an_bad_num$results$warnings$content), "Invalid rate multiplier", fixed = TRUE)
-  expect_match(.sc_strip_html(an_bad_num$results$errors$content), "Invalid RMST horizon", fixed = TRUE)
+  expect_true(.native_notice_has(an_bad_num$results, "WARNING", "Invalid rate multiplier"))
+  expect_true(.native_notice_has(an_bad_num$results, "ERROR", "Invalid RMST horizon"))
   expect_no_values(an_bad_num$results$rmstTable)
-  expect_match(.sc_strip_html(an_bad_num$results$warnings$content), "Invalid minimum group size", fixed = TRUE)
+  expect_true(.native_notice_has(an_bad_num$results, "WARNING", "Invalid minimum group size"))
   expect_equal(an_bad_num$.__enclos_env__$private$.plotYLim(), c(0, 1))
 })
 

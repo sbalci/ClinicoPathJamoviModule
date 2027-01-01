@@ -55,11 +55,11 @@ bind_method <- function(name, options, private_extra = list(), results = NULL) {
     assign(".", function(text, n = 1) text, envir = env)
     env$self <- list(options = options, results = results)
     env$private <- utils::modifyList(list(
-        .addError    = function(m) log$errors   <- c(log$errors, m),
-        .addWarning  = function(m) log$warnings <- c(log$warnings, m),
-        .addInfo     = function(m) log$infos    <- c(log$infos, m),
+        .addNotice   = function(type, m) {
+            kind <- switch(type, ERROR = "errors", INFO = "infos", "warnings")
+            log[[kind]] <- c(log[[kind]], m)
+        },
         .checkpoint  = function(...) invisible(NULL),
-        .displayMessages = function() invisible(NULL),
         .isCompetingRisk = function(...) FALSE,
         .landmarkSuffix = function() "",
         .landmarkNote = function(...) invisible(NULL),

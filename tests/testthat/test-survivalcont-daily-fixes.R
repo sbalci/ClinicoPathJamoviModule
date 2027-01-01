@@ -26,7 +26,7 @@ test_that('SC-D01 row identifier names cannot overwrite selected source columns'
       rmst_analysis = TRUE, rmst_tau = 20), arg)), error = identity)
     expect_false(inherits(got, 'error'), info = paste(role, label))
     if (!inherits(got, 'error')) {
-      expect_identical(got$coxTable$asDF$HR_univariable, ref$coxTable$asDF$HR_univariable)
+      expect_identical(got$coxTable$asDF$hr, ref$coxTable$asDF$hr)
       expect_equal(got$personTimeTable$asDF, ref$personTimeTable$asDF)
       expect_equal(got$rmstTable$asDF, ref$rmstTable$asDF)
     }
@@ -68,7 +68,7 @@ test_that('SC-D03 tree no-split fallback is disclosed with the actual method', {
   got <- sc_daily_call(d, multiple_cutoffs = TRUE, cutoff_method = 'tree', sc = TRUE)
   expect_equal(got$multipleCutTable$asDF$cutpoint_value,
                signif(unname(quantile(d$marker, c(1/3, 2/3))), 6))
-  expect_match(got$warnings$content, 'Quantile cut-points are shown instead', fixed = TRUE)
+  expect_true(.native_notice_has(got, 'WARNING', 'Quantile cut-points are shown instead'))
   expect_identical(got$plotMultipleCutoffs$state$method, 'quantile (tree fallback)')
   expect_identical(got$plotMultipleSurvival$state$method, 'quantile (tree fallback)')
 })
@@ -83,7 +83,7 @@ test_that('SC-D03 quantile supplementation of an insufficient tree is disclosed'
                       num_cutoffs = 'three')
   expected <- sort(c(tree$splits[1, 'index'], quantile(d$marker, c(1/3, 2/3))))
   expect_equal(got$multipleCutTable$asDF$cutpoint_value, signif(unname(expected), 6))
-  expect_match(got$warnings$content, 'Quantile cut-points supplement the tree splits', fixed = TRUE)
+  expect_true(.native_notice_has(got, 'WARNING', 'Quantile cut-points supplement the tree splits'))
   expect_identical(got$plotMultipleCutoffs$state$method, 'tree + quantile')
 })
 
@@ -98,7 +98,7 @@ test_that('SC-D01 generated event and RMST names cannot overwrite selected time'
     if (!inherits(got, 'error')) {
       expect_equal(got$personTimeTable$asDF, ref$personTimeTable$asDF)
       expect_equal(got$rmstTable$asDF, ref$rmstTable$asDF)
-      expect_identical(got$coxTable$asDF$HR_univariable, ref$coxTable$asDF$HR_univariable)
+      expect_identical(got$coxTable$asDF$hr, ref$coxTable$asDF$hr)
     }
   }
 })
@@ -110,7 +110,7 @@ test_that('SC-D01 date work columns cannot overwrite selected numeric epoch date
   got <- sc_daily_call(x, tint = TRUE, dxdate = 'end', fudate = 'start',
                       timetypeoutput = 'days', person_time = TRUE)
   expect_equal(got$personTimeTable$asDF, ref$personTimeTable$asDF)
-  expect_identical(got$coxTable$asDF$HR_univariable, ref$coxTable$asDF$HR_univariable)
+  expect_identical(got$coxTable$asDF$hr, ref$coxTable$asDF$hr)
 })
 
 test_that('SC-D01 multiple-cutoff work columns cannot overwrite selected time', {

@@ -430,11 +430,11 @@ side was never measured. Gate: `check_sentinel_insert` (FAIL, 0 hits everywhere 
 Full account, with the experiment and the 2025-12 history: `vignettes/jamovi_library_review_guide.md`
 § 13, and `vignettes/jamovi_notices_guide.md`.
 
-**meddecide and OncoPath use native notices (user decisions, 2026-12-19 and 2026-12-30).** All 15
-shipped meddecide analyses and all five OncoPath ones raise errors, warnings and notes as
+**All five modules use native notices (user decisions: meddecide 2026-12-19, OncoPath 2026-12-30, jsurvival
+2027-01-01; the gate reads native in every shipped analysis that gives messages).** They raise errors, warnings and notes as
 `jmvcore::Notice` banners through `.renderNativeNotices(self, <entries>)` (`R/utils-native-notices.R`),
-and none declares a `notices` Html or Preformatted item in its `.r.yaml`. The paragraph above does not
-apply to these two modules: never add an Html notices panel to one of their analyses. Rules that came
+and none declares a `notices` Html or Preformatted item in its `.r.yaml`. The paragraph above is about
+unshipped analyses only: never add an Html notices panel to a shipped one. Rules that came
 out of the conversion:
 - An entry is `list(type, title, content[, refs])` and renders as one line, "title: content". When
   the title is itself a sentence ("Sparse categories."), pass one `content` string and no `title`.
@@ -465,7 +465,7 @@ out of the conversion:
   - See "Using Guide Files" section above for when and how to use these guides
 - The notices feature does not allow new lines for the time being. So we need to update the implementation. For the
   time being we need to have both previous html and the new notices features to be present at the same time.
-  Exception: meddecide (2026-12-19) and OncoPath (2026-12-30) are native-only (see "Notices: the `insert()` index, not the Notice").
+  Exception: the shipped analyses of all five modules are native-only (see "Notices: the `insert()` index, not the Notice").
 - `table$setNote(key, note)` (table footnotes) DOES allow a small subset of HTML tags: `i`, `em` (italic), `b`,
   `strong` (bold), `sub` (subscript), `sup` (superscript). (jamovi intended Markdown but settled on an HTML allow-list
   because modules were already using HTML.) For a paragraph break use TWO newlines (`"...\n\n..."`); a single `\n` is
@@ -490,6 +490,7 @@ critically evaluate functions. is it mathematically and statistically accurate? 
   4. Text is Markdown (marked, GFM). `*`, `_`, `[..](..)` and bare URLs in user strings get formatted, so escape them with `.mdEscape` from `vignettes/jamovi_b_R_guide.md`. HTML entities are not decoded.
   5. `mode: vector` (SVG) is only for bounded-mark plots, never scatter/QQ/jitter.
 - **Column `format:` tokens are comma-separated and EXACT-matched** — valid set is `zto`, `pvalue`, `pc`, `log10`, nothing else. `dp:N` and `sf:N` compile but jamovi ignores them (decimals are the user's setting; corrected 2026-12-31, this line used to list them). A percentage is an unrounded proportion with `format: pc`, no "%" in the title. jmvcore does `strsplit(format, ",", fixed = TRUE)` then `"zto" %in% .`, and the jamovi client does `I.split(",")` then `w.includes("zto")`. So `format: zto:4` is ONE token spelled `zto:4`, `zto` is never seen, and the formatting is dropped in silence — no error, no warning. Same for `zto3`, `zto;pvalue`, `zto(3)`, `zto,p:.3`, and the invented `currency`/`proportion`/`percent`. This cost 519 columns before anyone noticed, because the tables guide named the tokens and never the separator. Grammar and rewrite table: `vignettes/jamovi_tables_guide.md` → "The token grammar"; rule: review guide §21; gates: `check_column_formats`, `check_inert_formats`, `check_percent_titles`.
+- **An estimate, its interval and its p-value are columns** — one `number` column each, unrounded from the model, never `1.45 (1.10-1.92, p=0.009)` in a text cell. Declare every column in the `.r.yaml` with a real name; columns that the options decide are added in `.init()`; `columns: []` filled in `.run()` blocks a release. Counts go in an `integer` column of their own. Review guide §32; gates: `check_combined_cells`, `check_undeclared_columns`, `check_number_lines`.
 - **A displayed statistic is computed, never defaulted** — no literal SE (`se <- 0.1`), no `rnorm()` point estimate, no `# Placeholder` reaching a shown column. When the quantity is genuinely unavailable, pass `NULL` for the se/ci/p cells (jamovi renders an empty cell) and say why once in a `setNote()`; gate a whole column with `visible: (useBootstrap)`. A fabricated CI is invisible — it looks exactly like a real one. Review guide §20; gate: `check_fabricated_stats`. The `D`/`P`/`T` menuGroup convention is NOT containment on its own: a one-line rename promotes everything the analysis carries (§24).
 - **A user's column name is not a regex** — `Age (years)`, `A+B`, `Grade 2/3` are ordinary column names; `sub(paste0("^", name), "", x)` reads `(` as a group and `+` as a quantifier, so the strip fails or removes the wrong text and silently corrupts a results label. Use `.stripPrefix(x, prefix)` (`R/utils.R`), `startsWith()`, or `fixed = TRUE`; `jmvcore::composeTerm()` when building a model term. Review guide §22.
 - **Plot colours: offer jamovi's global palette** — `jmvcore::colorPalette(n, theme$palette)`; `theme` is already a parameter of every render function (765 of ours take it and none used it). Add a "jamovi (follow global)" choice to each palette option so a document's plots can agree across modules; a named palette the user picks is a legitimate override. Remember `ggtheme` REPLACES earlier `theme()`/`scale_*_manual()`, so apply scales then `ggtheme`. Review guide §23.

@@ -57,8 +57,8 @@ test_that("age adjustment compares models with the same stratified_cox strata", 
                       age_adjustment = TRUE, age_variable = "age")
     ref <- survival::coxph(survival::Surv(time, status == "Dead") ~ grp + strata(`Stage {1+1}`), data = d)
     ci <- summary(ref)$conf.int
-    expect_identical(r$ageAdjustedCoxTable$getCell(rowNo = 1, "hr_unadjusted")$value,
-                     sprintf("%.2f (%.2f-%.2f)", ci[1, 1], ci[1, 3], ci[1, 4]))
+    expect_equal(unlist(r$ageAdjustedCoxTable$asDF[1, c("uni_hr", "uni_lower", "uni_upper")], use.names = FALSE),
+                 unname(ci[1, c(1, 3, 4)]))
 })
 
 test_that("calculatedtime holds every row's unshifted time under a landmark", {

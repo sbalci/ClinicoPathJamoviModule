@@ -401,9 +401,6 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         eventRecodeTable = function() private$.items[["eventRecodeTable"]],
         eventRecodeInfo = function() private$.items[["eventRecodeInfo"]],
         todo = function() private$.items[["todo"]],
-        errors = function() private$.items[["errors"]],
-        warnings = function() private$.items[["warnings"]],
-        info = function() private$.items[["info"]],
         medianTable = function() private$.items[["medianTable"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
         medianSummary = function() private$.items[["medianSummary"]],
@@ -598,96 +595,6 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "dooc",
                     "awd",
                     "awod")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="errors",
-                title="Errors",
-                visible=FALSE,
-                clearWith=list(
-                    "outcome",
-                    "outcomeLevel",
-                    "elapsedtime",
-                    "fudate",
-                    "dxdate",
-                    "tint",
-                    "multievent",
-                    "analysistype",
-                    "dod",
-                    "dooc",
-                    "awd",
-                    "awod",
-                    "uselandmark",
-                    "landmark",
-                    "timetypedata",
-                    "timetypeoutput",
-                    "cutp",
-                    "person_time",
-                    "time_intervals",
-                    "rate_multiplier",
-                    "endplot",
-                    "byplot",
-                    "ybegin_plot",
-                    "yend_plot")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE,
-                clearWith=list(
-                    "outcome",
-                    "outcomeLevel",
-                    "elapsedtime",
-                    "fudate",
-                    "dxdate",
-                    "tint",
-                    "multievent",
-                    "analysistype",
-                    "dod",
-                    "dooc",
-                    "awd",
-                    "awod",
-                    "uselandmark",
-                    "landmark",
-                    "timetypedata",
-                    "timetypeoutput",
-                    "cutp",
-                    "person_time",
-                    "time_intervals",
-                    "rate_multiplier",
-                    "baseline_hazard",
-                    "hazard_smoothing")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="info",
-                title="Information",
-                visible=FALSE,
-                clearWith=list(
-                    "outcome",
-                    "outcomeLevel",
-                    "elapsedtime",
-                    "fudate",
-                    "dxdate",
-                    "tint",
-                    "multievent",
-                    "analysistype",
-                    "dod",
-                    "dooc",
-                    "awd",
-                    "awod",
-                    "uselandmark",
-                    "landmark",
-                    "timetypedata",
-                    "timetypeoutput",
-                    "cutp",
-                    "person_time",
-                    "time_intervals",
-                    "baseline_hazard",
-                    "hazard_smoothing",
-                    "sc",
-                    "kmunicate",
-                    "risktable",
-                    "censored",
-                    "medianline")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="medianTable",
@@ -1397,9 +1304,18 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="Metric", 
                         `type`="text"),
                     list(
-                        `name`="value", 
-                        `title`="Value", 
-                        `type`="text"),
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="percentage", 
+                        `title`="Percentage", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="time", 
+                        `title`="Time", 
+                        `type`="number"),
                     list(
                         `name`="assessment", 
                         `title`="Assessment", 
@@ -1695,9 +1611,6 @@ singlearmBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$errors} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$info} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$medianTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$medianSummary} \tab \tab \tab \tab \tab a preformatted \cr

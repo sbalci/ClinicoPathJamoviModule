@@ -22,7 +22,19 @@ items:
       title: Suitability Checks
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: status
+          title: "Status"
+          type: text
+        - name: check
+          title: "Check"
+          type: text
+        - name: value
+          title: "Value"
+          type: text
+        - name: detail
+          title: "Detail"
+          type: text
       visible: (suitabilityCheck && length(elapsedtime) > 0 && length(outcome) > 0 && length(explanatory) > 0)
       clearWith:
           - outcome

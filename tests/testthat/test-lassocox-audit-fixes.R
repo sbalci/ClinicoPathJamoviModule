@@ -50,8 +50,8 @@ test_that("provenance includes constants created by complete-case filtering", {
   d$x[1:3] <- NA_real_
   a <- lassocox_audit_analysis(d, explanatory = c("x", "z", "constant", "rare"))
   a$run()
-  expect_match(a$results$todo$content, "Removed constant explanatory variables: constant")
-  expect_match(a$results$todo$content, "Removed design columns constant in complete cases: rare")
+  expect_true(.native_notice_has(a$results, "WARNING", "Removed constant explanatory variables: constant"))
+  expect_true(.native_notice_has(a$results, "WARNING", "Removed design columns constant in complete cases: rare"))
   checks <- lassocox_audit_checks(a)
   expect_match(checks, "Caution Data Quality 3 rows excluded; 2 constant")
   expect_match(checks, "candidate predictors: constant")
@@ -141,13 +141,13 @@ test_that("required dependencies stop analysis and optional survival rendering f
   a <- make_missing("glmnet")
   a$run()
   expect_equal(a$results$modelSummary$rowCount, 0)
-  expect_match(a$results$todo$content, "Required packages are unavailable: glmnet")
+  expect_true(.native_notice_has(a$results, "ERROR", "Required packages are unavailable: glmnet"))
   expect_null(a$results$cv_plot$state)
 
   a <- make_missing("survminer")
   a$run()
   expect_gt(a$results$modelSummary$rowCount, 0)
-  expect_match(a$results$todo$content, "base-R fallback without a risk table")
+  expect_true(.native_notice_has(a$results, "INFO", "base-R fallback without a risk table"))
   file <- tempfile(fileext = ".png")
   on.exit(unlink(file), add = TRUE)
   grDevices::png(file, width = 600, height = 400)
@@ -299,9 +299,7 @@ test_that("few events receive a prominent stability notice without concealing th
   a <- lassocox_audit_analysis(d, showModelComparison = FALSE)
   a$run()
   expect_equal(a$results$modelSummary$rowCount, 14)
-  expect_match(a$results$todo$content,
-    "<div class='alert alert-danger'><h4>Model stability warnings", fixed = TRUE)
-  expect_match(a$results$todo$content, "5 events", fixed = TRUE)
+  expect_true(.native_notice_has(a$results, "STRONG_WARNING", "5 events"))
 })
 
 test_that("survival curve and risk table retain distinct readable panels", {
@@ -350,13 +348,13 @@ test_that("non-converged unpenalized comparisons are not reported numerically", 
   expect_true("failed" %in% names(a$results$modelComparison$notes))
   expect_match(a$results$modelComparison$notes[["failed"]]$note,
     "did not converge cleanly", fixed = TRUE)
-  # The failure reaches the notes panel once, inside the sentence that names the row it
-  # belongs to (the same text as the table note); the bare coxph warning is never an item.
-  todo <- a$results$todo$content
-  expect_match(todo, "<li>Some rows could not be computed (Standard Cox on all variables: Cox refit did not converge cleanly: Ran out of iterations",
+  # The failure reaches the notices once, inside the sentence that names the row it
+  # belongs to (the same text as the table note); the bare coxph warning is never a notice.
+  shown <- .native_notice_text(a$results)
+  expect_match(shown, "Some rows could not be computed (Standard Cox on all variables: Cox refit did not converge cleanly: Ran out of iterations",
     fixed = TRUE)
-  expect_false(grepl("<li>Ran out of iterations", todo, fixed = TRUE))
-  expect_length(regmatches(todo, gregexpr("Ran out of iterations", todo, fixed = TRUE))[[1]], 1L)
+  expect_false(grepl("(^|\n)Ran out of iterations", shown))
+  expect_length(regmatches(shown, gregexpr("Ran out of iterations", shown, fixed = TRUE))[[1]], 1L)
 })
 
 test_that("an invalid selected Cox refit cannot produce a PH verdict", {
@@ -413,7 +411,7 @@ test_that("one candidate is judged by its encoded design width", {
   expect_equal(factor_only$results$modelSummary$rowCount, 14)
   expect_equal(nrow(as.data.frame(factor_only$results$encoding)), 2L)
   expect_false(grepl("Only one non-constant explanatory variable remains",
-    factor_only$results$todo$content, fixed = TRUE))
+    .native_notice_text(factor_only$results), fixed = TRUE))
 })
 
 test_that("sample-size adequacy is displayed as undetermined", {

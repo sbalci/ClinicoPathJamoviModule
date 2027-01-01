@@ -57,6 +57,7 @@ multisurvivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             show_survmetrics = FALSE,
             survmetrics_timepoints = "12, 24, 36, 60",
             survmetrics_show_plots = FALSE,
+            combinedText = FALSE,
             showExplanations = FALSE,
             showSummaries = TRUE, ...) {
 
@@ -366,6 +367,10 @@ multisurvivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 "survmetrics_show_plots",
                 survmetrics_show_plots,
                 default=FALSE)
+            private$..combinedText <- jmvcore::OptionBool$new(
+                "combinedText",
+                combinedText,
+                default=FALSE)
             private$..showExplanations <- jmvcore::OptionBool$new(
                 "showExplanations",
                 showExplanations,
@@ -430,6 +435,7 @@ multisurvivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$.addOption(private$..show_survmetrics)
             self$.addOption(private$..survmetrics_timepoints)
             self$.addOption(private$..survmetrics_show_plots)
+            self$.addOption(private$..combinedText)
             self$.addOption(private$..showExplanations)
             self$.addOption(private$..showSummaries)
         }),
@@ -489,6 +495,7 @@ multisurvivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         show_survmetrics = function() private$..show_survmetrics$value,
         survmetrics_timepoints = function() private$..survmetrics_timepoints$value,
         survmetrics_show_plots = function() private$..survmetrics_show_plots$value,
+        combinedText = function() private$..combinedText$value,
         showExplanations = function() private$..showExplanations$value,
         showSummaries = function() private$..showSummaries$value),
     private = list(
@@ -547,6 +554,7 @@ multisurvivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         ..show_survmetrics = NA,
         ..survmetrics_timepoints = NA,
         ..survmetrics_show_plots = NA,
+        ..combinedText = NA,
         ..showExplanations = NA,
         ..showSummaries = NA)
 )
@@ -558,10 +566,6 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         eventRecodeTable = function() private$.items[["eventRecodeTable"]],
         eventRecodeInfo = function() private$.items[["eventRecodeInfo"]],
         todo = function() private$.items[["todo"]],
-        errors = function() private$.items[["errors"]],
-        strongWarnings = function() private$.items[["strongWarnings"]],
-        warnings = function() private$.items[["warnings"]],
-        infoMessages = function() private$.items[["infoMessages"]],
         fittedTable = function() private$.items[["fittedTable"]],
         text = function() private$.items[["text"]],
         text2 = function() private$.items[["text2"]],
@@ -617,6 +621,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         nomogramExplanation = function() private$.items[["nomogramExplanation"]],
         personTimeExplanation = function() private$.items[["personTimeExplanation"]],
         stratifiedAnalysisExplanation = function() private$.items[["stratifiedAnalysisExplanation"]],
+        medianFollowUpExplanation = function() private$.items[["medianFollowUpExplanation"]],
         survivalPlotsExplanation = function() private$.items[["survivalPlotsExplanation"]]),
     private = list(),
     public=list(
@@ -719,32 +724,76 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "uselandmark",
                     "landmark",
                     "timetypedata")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="errors",
-                title="Critical Errors",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="strongWarnings",
-                title="Strong Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="infoMessages",
-                title="Information",
-                visible=FALSE))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="fittedTable",
                 title="Model Estimates",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="level", 
+                        `title`="Level", 
+                        `type`="text"),
+                    list(
+                        `name`="all", 
+                        `title`="all", 
+                        `type`="text"),
+                    list(
+                        `name`="uni_hr", 
+                        `title`="HR", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Univariable", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_p", 
+                        `title`="p", 
+                        `superTitle`="Univariable", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="multi_hr", 
+                        `title`="HR", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Multivariable", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_p", 
+                        `title`="p", 
+                        `superTitle`="Multivariable", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="HR_univariable", 
+                        `title`="HR (univariable)", 
+                        `type`="text", 
+                        `visible`="(combinedText)"),
+                    list(
+                        `name`="HR_multivariable", 
+                        `title`="HR (multivariable)", 
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 refs="finalfit",
                 clearWith=list(
                     "outcome",
@@ -977,7 +1026,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Html$new(
                 options=options,
                 name="glossaryPanel",
-                title=" Statistical Glossary",
+                title="Statistical Glossary",
                 visible="(showExplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -2058,15 +2107,18 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="surv", 
                         `title`="Adjusted Estimate", 
-                        `type`="text"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="lower", 
                         `title`="95% CI Lower", 
-                        `type`="text"),
+                        `type`="number", 
+                        `format`="pc"),
                     list(
                         `name`="upper", 
                         `title`="95% CI Upper", 
-                        `type`="text")),
+                        `type`="number", 
+                        `format`="pc")),
                 clearWith=list(
                     "ac",
                     "ac_summary",
@@ -2228,14 +2280,29 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `title`="Variable", 
                         `type`="text"),
                     list(
-                        `name`="HR", 
-                        `title`="Effect (95% CI)", 
-                        `type`="text"),
+                        `name`="hr", 
+                        `title`="HR", 
+                        `type`="number"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
                     list(
                         `name`="Pvalue", 
                         `title`="P-value", 
                         `type`="number", 
-                        `format`="zto,pvalue")),
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="HR", 
+                        `title`="Effect (95% CI)", 
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 clearWith=list(
                     "ac",
                     "ac_summary",
@@ -2547,6 +2614,34 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "outcome")))
             self$add(jmvcore::Html$new(
                 options=options,
+                name="medianFollowUpExplanation",
+                title="Understanding Median Follow-Up",
+                visible="(showExplanations)",
+                clearWith=list(
+                    "outcome",
+                    "outcomeLevel",
+                    "elapsedtime",
+                    "explanatory",
+                    "contexpl",
+                    "fudate",
+                    "dxdate",
+                    "tint",
+                    "multievent",
+                    "analysistype",
+                    "dod",
+                    "dooc",
+                    "awd",
+                    "awod",
+                    "timetypeoutput",
+                    "use_stratify",
+                    "stratvar",
+                    "interactions",
+                    "uselandmark",
+                    "landmark",
+                    "timetypedata",
+                    "showExplanations")))
+            self$add(jmvcore::Html$new(
+                options=options,
                 name="survivalPlotsExplanation",
                 title="Understanding Adjusted Survival Curves and Plots",
                 visible="(showExplanations && (ac || hr || km))",
@@ -2758,6 +2853,9 @@ multisurvivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   times.
 #' @param survmetrics_show_plots Display a plot of the IPCW Brier score across
 #'   follow-up time.
+#' @param combinedText Also show each hazard ratio with its confidence
+#'   interval and p-value as one text cell, ready to paste into a manuscript.
+#'   The number columns are always shown.
 #' @param showExplanations Display detailed explanations for each analysis
 #'   component to help interpret the statistical methods and results.
 #' @param showSummaries Display natural language summaries alongside tables
@@ -2769,10 +2867,6 @@ multisurvivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$errors} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$fittedTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a html \cr
@@ -2828,6 +2922,7 @@ multisurvivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$nomogramExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$personTimeExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$stratifiedAnalysisExplanation} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$medianFollowUpExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$survivalPlotsExplanation} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
@@ -2891,6 +2986,7 @@ multisurvival <- function(
     show_survmetrics = FALSE,
     survmetrics_timepoints = "12, 24, 36, 60",
     survmetrics_show_plots = FALSE,
+    combinedText = FALSE,
     showExplanations = FALSE,
     showSummaries = TRUE) {
 
@@ -2974,6 +3070,7 @@ multisurvival <- function(
         show_survmetrics = show_survmetrics,
         survmetrics_timepoints = survmetrics_timepoints,
         survmetrics_show_plots = survmetrics_show_plots,
+        combinedText = combinedText,
         showExplanations = showExplanations,
         showSummaries = showSummaries)
 

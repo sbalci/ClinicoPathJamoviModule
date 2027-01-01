@@ -31,7 +31,7 @@ lassocox_integration_checks <- function(results) {
 
 lassocox_integration_valid <- function(r) {
   expect_gt(r$modelSummary$rowCount, 0)
-  expect_false(grepl("Analysis Error", r$todo$content, fixed = TRUE))
+  expect_false(grepl("Analysis Error", .native_notice_text(r), fixed = TRUE))
   cindex <- as.numeric(as.data.frame(r$performance)$value)
   expect_true(length(cindex) == 1 && is.finite(cindex) && cindex >= 0 && cindex <= 1)
   tab <- as.data.frame(r$coefficients)
@@ -74,7 +74,7 @@ test_that("lassocox reports inadequate censoring and fits an independent-censori
   d$progression <- factor(ifelse(event <= censor, "Yes", "No"))
   r <- lassocox_integration_run(d, "follow_up_months", "progression", "Yes", predictors)
   lassocox_integration_valid(r)
-  expect_match(r$todo$content, "Excluded [0-9]+ row")
+  expect_match(.native_notice_text(r), "Excluded [0-9]+ row")
 })
 
 test_that("lassocox integrates cardiovascular predictors and missingness reporting", {

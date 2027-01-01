@@ -139,7 +139,7 @@ test_that("negative intervals are refused by default with an actionable message"
     # with the option on, the negative row is dropped and the rest is analysed
     r2 <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd",
                  output_unit = "months", remove_negative = TRUE)
-    expect_match(strip_html(r2$r$summary$content), "Number of observations: 1")
+    expect_equal(.ti_cell(r2$r, "n"), 1)
 })
 
 test_that("summary statistics match base R on the computed intervals", {
@@ -149,10 +149,9 @@ test_that("summary statistics match base R on the computed intervals", {
     r <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd", output_unit = "months", time_basis = "standardized")
     ref <- as.numeric(difftime(lubridate::ymd(df$e), lubridate::ymd(df$s), units = "days")) / MONTH_DAYS
 
-    txt <- strip_html(r$r$summary$content)
-    expect_match(txt, sprintf("Total person-time: %s", round(sum(ref), 2)), fixed = TRUE)
-    expect_match(txt, sprintf("Median time: %s", round(stats::median(ref), 2)), fixed = TRUE)
-    expect_match(txt, sprintf("Standard deviation: %s", round(stats::sd(ref), 2)), fixed = TRUE)
+    expect_equal(.ti_cell(r$r, "person_time"), sum(ref))
+    expect_equal(.ti_cell(r$r, "median"), stats::median(ref))
+    expect_equal(.ti_cell(r$r, "sd"), stats::sd(ref))
 })
 
 # ---------------------------------------------------------------- regressions
@@ -172,7 +171,7 @@ test_that("extreme filtering is skipped, with a reason, when the 99th percentile
     r <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", remove_extreme = TRUE, include_quality_metrics = TRUE)
     txt <- strip_html(r$r$summary$content)
-    expect_match(txt, sprintf("Number of observations: %d", nrow(df)))  # nothing deleted
+    expect_equal(.ti_cell(r$r, "n"), nrow(df))  # nothing deleted
     expect_match(txt, "Extreme-value filtering was skipped")
     expect_match(txt, "99th percentile of the intervals is 0")
 })
@@ -187,7 +186,7 @@ test_that("a positive 99th percentile still drives the extreme filter normally",
     r <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", remove_extreme = TRUE)
     txt <- strip_html(r$r$summary$content)
-    expect_match(txt, sprintf("Number of observations: %d", n - 1))  # the absurd date removed
+    expect_equal(.ti_cell(r$r, "n"), n - 1)  # the absurd date removed
     expect_match(txt, "extreme interval\\(s\\) removed")
     expect_false(grepl("filtering was skipped", txt))
 })
@@ -207,7 +206,7 @@ test_that("with small n the extreme rule cannot see a lone outlier (documented l
 
     r <- ti_run(df, dx_date = "s", fu_date = "e", time_format = "ymd",
                 output_unit = "months", remove_extreme = TRUE)
-    expect_match(strip_html(r$r$summary$content), "Number of observations: 30")
+    expect_equal(.ti_cell(r$r, "n"), 30)
 })
 
 test_that("a single-column dataset keeps its data.frame shape through filtering", {
@@ -231,5 +230,5 @@ test_that("choosing the same variable for both dates yields all-zero intervals, 
     expect_no_error({
         r <- ti_run(one, dx_date = "d", fu_date = "d", time_format = "ymd", output_unit = "months")
     })
-    expect_match(strip_html(r$r$summary$content), "Number of observations: 3")
+    expect_equal(.ti_cell(r$r, "n"), 3)
 })

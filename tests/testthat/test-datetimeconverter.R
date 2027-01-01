@@ -116,7 +116,7 @@ test_that("ambiguous DMY/MDY formats surface warnings", {
         show_quality_metrics = TRUE,
         show_summary = TRUE)
 
-    expect_match(res$notices$content, "Ambiguous")
+    expect_match(.native_notice_text(res), "Ambiguous")
 })
 
 # -----------------------------------------------------------------------------

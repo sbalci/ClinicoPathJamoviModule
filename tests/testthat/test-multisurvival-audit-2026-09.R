@@ -50,14 +50,17 @@ suppressWarnings(suppressMessages({
       cleanData = df, mydata_labelled = df,
       myexplanatory_labelled = explanatory, mycontexpl_labelled = contexpl,
       mystratvar_labelled = NULL),
-    .addHtmlMessage = function(type, title, message)
-      rec$msgs <- c(rec$msgs, paste0(type, " | ", title, " | ", message)),
+    .addNotice = function(type, title, content)
+      rec$msgs <- c(rec$msgs, paste0(type, " | ", title, " | ", content)),
     .startResults = function() invisible(NULL),
     .isCompetingRisk = function(...) FALSE,
     .checkpoint = function(...) invisible(NULL)
   )
   f <- pm$.cox_model_impl
   environment(f) <- stub
+  stub$private$.noteCoxDiagnostics <- pm$.noteCoxDiagnostics
+  environment(stub$private$.noteCoxDiagnostics) <- stub
+  stub$private$.displayNames <- function(...) character()
   fit <- f()
   list(fit = fit, msgs = rec$msgs)
 }
@@ -74,7 +77,7 @@ test_that("central coxph convergence warning reaches the results pane as a stron
 
   out <- .cox_run(df, explanatory = "grp")
   expect_s3_class(out$fit, "coxph")
-  conv <- grep("^strongWarning \\| Cox model convergence problem", out$msgs, value = TRUE)
+  conv <- grep("^STRONG_WARNING \\| Cox model convergence problem", out$msgs, value = TRUE)
   expect_length(conv, 1L)
   expect_match(conv, "grpB", fixed = TRUE)
   expect_match(conv, "coefficient may be infinite", fixed = TRUE)
@@ -89,11 +92,11 @@ test_that("PH violation is a strongWarning that names the term and its p-value",
     myoutcome = 1L, g = g
   )
   out <- .cox_run(df, explanatory = "g")
-  ph <- grep("^strongWarning \\| Proportional hazards violation", out$msgs, value = TRUE)
+  ph <- grep("^STRONG_WARNING \\| Proportional hazards violation", out$msgs, value = TRUE)
   expect_length(ph, 1L)
   expect_match(ph, "g (p", fixed = TRUE)
   expect_match(ph, "p [<=] ")
-  expect_false(any(grepl("^warning \\| Proportional hazards violation", out$msgs)))
+  expect_false(any(grepl("^WARNING \\| Proportional hazards violation", out$msgs)))
 })
 
 test_that("a well-behaved model emits neither convergence nor PH strong warnings", {
@@ -148,7 +151,8 @@ test_that("factor-level text is HTML-escaped at every Html sink flagged by the a
   hit <- function(pat) any(grepl(pat, src, fixed = TRUE))
   expect_true(hit("level = htmltools::htmlEscape(row$strata)"))
   expect_true(hit("variable = htmltools::htmlEscape(adj_var), level = htmltools::htmlEscape(r$factor)"))
-  expect_true(hit("terms = htmltools::htmlEscape(paste(na_coefs, collapse = \", \"))"))
+  # The table note renders markup; the notice with the same terms is plain text.
+  expect_true(hit("terms = .rocLabel(paste(na_coefs, collapse = \", \"))"))
   # Variable names and values are cells of the nomogramPoints Table now (the client parses a
   # cell as HTML and keeps no tags), so the two Html sinks that carried them are gone.
   expect_false(hit("section_name"))

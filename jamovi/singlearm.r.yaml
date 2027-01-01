@@ -146,97 +146,6 @@ items:
           - awd
           - awod
 
-    - name:  errors
-      title: Errors
-      type:  Html
-      visible: false
-      clearWith:
-          - outcome
-          - outcomeLevel
-          - elapsedtime
-          - fudate
-          - dxdate
-          - tint
-          - multievent
-          - analysistype
-          - dod
-          - dooc
-          - awd
-          - awod
-          - uselandmark
-          - landmark
-          - timetypedata
-          - timetypeoutput
-          - cutp
-          - person_time
-          - time_intervals
-          - rate_multiplier
-          - endplot
-          - byplot
-          - ybegin_plot
-          - yend_plot
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-      clearWith:
-          - outcome
-          - outcomeLevel
-          - elapsedtime
-          - fudate
-          - dxdate
-          - tint
-          - multievent
-          - analysistype
-          - dod
-          - dooc
-          - awd
-          - awod
-          - uselandmark
-          - landmark
-          - timetypedata
-          - timetypeoutput
-          - cutp
-          - person_time
-          - time_intervals
-          - rate_multiplier
-          - baseline_hazard
-          - hazard_smoothing
-
-    - name:  info
-      title: Information
-      type:  Html
-      visible: false
-      clearWith:
-          - outcome
-          - outcomeLevel
-          - elapsedtime
-          - fudate
-          - dxdate
-          - tint
-          - multievent
-          - analysistype
-          - dod
-          - dooc
-          - awd
-          - awod
-          - uselandmark
-          - landmark
-          - timetypedata
-          - timetypeoutput
-          - cutp
-          - person_time
-          - time_intervals
-          - baseline_hazard
-          - hazard_smoothing
-          - sc
-          - kmunicate
-          - risktable
-          - censored
-          - medianline
-
-
     # Median section. Under competing risks the number in this table is a
     # QUANTILE OF THE CUMULATIVE INCIDENCE FUNCTION, not median survival, and it
     # deliberately carries no confidence interval. The titles below are the
@@ -969,9 +878,16 @@ items:
         - name: metric
           title: "Metric"
           type: text
-        - name: value
-          title: "Value"
-          type: text
+        - name: count
+          title: "Count"
+          type: integer
+        - name: percentage
+          title: "Percentage"
+          type: number
+          format: pc
+        - name: time
+          title: "Time"
+          type: number
         - name: assessment
           title: "Assessment"
           type: text

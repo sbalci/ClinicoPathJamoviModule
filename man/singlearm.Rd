@@ -280,9 +280,6 @@ A results object containing:
 \code{results$eventRecodeTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$errors} \tab \tab \tab \tab \tab a html \cr
-\code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-\code{results$info} \tab \tab \tab \tab \tab a html \cr
 \code{results$medianTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 \code{results$medianSummary} \tab \tab \tab \tab \tab a preformatted \cr

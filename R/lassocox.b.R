@@ -130,12 +130,18 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             packages <- c("glmnet", "survival")
             missing <- packages[!vapply(packages, private$.hasPackage, logical(1))]
             if (!length(missing)) return(FALSE)
-            self$results$todo$setContent(paste0(
-                "<div class='alert alert-danger'><h4>", .("Missing Dependencies"), "</h4><p>",
-                htmltools::htmlEscape(.fmt(
-                    .("Required packages are unavailable: {packages}. Reinstall or update the module before running this analysis."),
-                    packages = paste(missing, collapse = ", "))), "</p></div>"))
+            private$.addNotice("ERROR", .fmt(
+                .("Required packages are unavailable: {packages}. Reinstall or update the module before running this analysis."),
+                packages = paste(missing, collapse = ", ")))
             TRUE
+        },
+
+        # Messages are native notices, see utils-native-notices.R.
+        .noticeList = list(),
+        .addNotice = function(type, content, title = "") {
+            private$.noticeList[[length(private$.noticeList) + 1L]] <-
+                list(type = type, title = title, content = content)
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .init = function() {
@@ -183,7 +189,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (self$options$suitabilityCheck) {
                 checks <- c(.("Events-Per-Variable"), .("Regularization Need"), .("Sample Size"),
                     .("Event Rate"), .("Multicollinearity"), .("Data Quality"), .("Proportional Hazards"))
-                private$.fillSuitabilityTable("", checks, "", "")
+                .fillDeclaredTable(self$results$suitabilityChecks, data.frame(check = checks))
             }
             if (self$options$showEncoding) {
                 rows <- private$.encodingRows()
@@ -266,40 +272,24 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # init() supplies an empty frame when no variables are selected.
             if (!private$.inputsReady()) return()
             private$.layoutTables()
+            # "<div></div>", not "": the jamovi client skips an empty Html update, so the
+            # welcome text would stay on screen.
+            self$results$todo$setContent("<div></div>")
             if (is.null(self$data) || nrow(self$data) == 0) {
-                self$results$todo$setContent(paste0("<div class='alert alert-info'><p>",
-                    .("The dataset has no rows to analyse. If a filter is active, check that it leaves some rows."),
-                    "</p></div>"))
+                private$.addNotice("INFO",
+                    .("The dataset has no rows to analyze. If a filter is active, check that it leaves some rows."))
                 return()
             }
 
-            # "<div></div>", not "": the jamovi client skips an empty Html update, so a
-            # clean run would leave the previous run's notes (or the welcome box) on screen.
-            self$results$todo$setContent("<div></div>")
             if (!private$.hasPackage("survminer") && self$options$survival_plot) {
-                self$results$todo$setContent(paste0("<div class='alert alert-info'><p>",
-                    .("survminer is unavailable. Survival curves use the base-R fallback without a risk table."),
-                    "</p></div>"))
+                private$.addNotice("INFO",
+                    .("survminer is unavailable. Survival curves use the base-R fallback without a risk table."))
             }
 
             # Shown on exit, so the warnings of the steps below are included.
-            # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-            #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
             on.exit({
-                if (length(warn_env$stability)) {
-                    self$results$todo$setContent(paste0(self$results$todo$content,
-                        "<div class='alert alert-danger'><h4>", .("Model stability warnings"),
-                        "</h4><ul>", paste0("<li>", htmltools::htmlEscape(unique(warn_env$stability)),
-                            "</li>", collapse = ""), "</ul></div>"))
-                }
-                if (length(warn_env$collected) > 0) {
-                    self$results$todo$setContent(paste0(self$results$todo$content,
-                        "<div class='alert alert-warning'>",
-                        "<h4>", .("Analysis Notes"), "</h4>",
-                        "<ul>", paste0("<li>", htmltools::htmlEscape(unique(warn_env$collected)), "</li>",
-                                       collapse = ""), "</ul>",
-                        "</div>"))
-                }
+                for (m in warn_env$stability) private$.addNotice("STRONG_WARNING", m)
+                for (m in warn_env$collected) private$.addNotice("WARNING", m)
             }, add = TRUE)
 
             if (is.null(results)) return()
@@ -349,6 +339,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 self$results[[name]]$setContent("<div></div>")  # final on early-return paths
             }
             if (clear_todo) self$results$todo$setContent("<div></div>")
+            private$.noticeList <- list()
+            .renderNativeNotices(self, list())
             for (name in c("cv_plot", "coef_plot", "path_plot", "survival_plot")) {
                 self$results[[name]]$setState(NULL)
             }
@@ -570,7 +562,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 observed_levels <- sort(unique(outcome_chr[!is.na(outcome_chr)]))
                 if (length(observed_levels) != 2) {
                     jmvcore::reject(.fmt(if (length(observed_levels) == 1)
-                        .('Outcome variable has one observed value ({levels}), so {n} level(s) instead of 2. This analysis needs both events and censored observations (at least 3 of each) for its stratified cross-validation, so a cohort in which every patient has the same outcome cannot be analysed here.')
+                        .('Outcome variable has one observed value ({levels}), so {n} level(s) instead of 2. This analysis needs both events and censored observations (at least 3 of each) for its stratified cross-validation, so a cohort in which every patient has the same outcome cannot be analyzed here.')
                     else .('Outcome variable must have exactly 2 observed values. Found {n} level(s): {levels}. For competing events, construct an explicit binary cause-specific status in which the event of interest is 1 and every non-event observation is 0; do not omit other event types.'),
                         n = length(observed_levels), levels = paste(observed_levels, collapse = ", ")))
                 }
@@ -2218,17 +2210,20 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .generateSuitabilityHtml = function(checks, overall, overall_text) {
-            # Color mapping
-            bg_colors <- list(
-                green  = "background-color: rgba(33, 162, 64, 0.19); color: inherit; border: 1px solid #c3e6cb;",
-                yellow = "background-color: rgba(255, 202, 33, 0.23); color: inherit; border: 1px solid #ffeeba;",
-                red    = "background-color: rgba(216, 33, 50, 0.18); color: inherit; border: 1px solid #f5c6cb;"
-            )
-            dot_colors <- list(green = "#28a745", yellow = "#ffc107",
-                red = "#dc3545", neutral = "#6c757d")
+            .fillDeclaredTable(self$results$suitabilityChecks, data.frame(
+                status = vapply(checks, function(x) switch(x$color,
+                    green = .("No issue detected"), yellow = .("Caution"),
+                    red = .("Concern"), .("Not determined")), character(1)),
+                check = vapply(checks, function(x) x$label, character(1)),
+                value = vapply(checks, function(x) as.character(x$value), character(1)),
+                detail = vapply(checks, function(x) x$detail, character(1))))
 
-            # Overall banner + Check table
-            html <- private$.formatSuitabilityGuide(checks, bg_colors[[overall]], overall_text, dot_colors)
+            # A verdict that asks for attention is a notice; the panel keeps the all-clear.
+            if (overall != "green")
+                private$.addNotice(if (overall == "red") "WARNING" else "INFO", overall_text,
+                    title = .("Data Suitability Assessment"))
+            html <- if (overall == "green") paste0("<div><strong>", .("Overall:"), " ", overall_text,
+                "</strong></div>") else ""
 
             # Recommendations (if any yellow/red)
             colors <- sapply(checks, function(x) x$color)
@@ -2262,24 +2257,6 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             )
 
             self$results$suitabilityReport$setContent(html)
-        },
-
-        .formatSuitabilityGuide = function(checks, overall_bg, overall_text, dot_colors) {
-            private$.fillSuitabilityTable(
-                status = vapply(checks, function(x) switch(x$color,
-                    green = .("No issue detected"), yellow = .("Caution"),
-                    red = .("Concern"), .("Not determined")), character(1)),
-                check = vapply(checks, function(x) x$label, character(1)),
-                value = vapply(checks, function(x) as.character(x$value), character(1)),
-                detail = vapply(checks, function(x) x$detail, character(1)))
-            paste0("<div style='", overall_bg, " padding: 12px;'>",
-                "<strong>", .("Overall:"), " ", overall_text, "</strong></div>")
-        },
-
-        .fillSuitabilityTable = function(status, check, value, detail) {
-            values <- data.frame(status, check, value, detail)
-            names(values) <- c(.("Status"), .("Check"), .("Value"), .("Detail"))
-            .populateSurvivalTable(self$results$suitabilityChecks, values)
         },
 
         .coxRefit = function(data, columns) {

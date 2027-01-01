@@ -33,7 +33,7 @@ options:
           R: The data as a data frame.
 
     - name: elapsedtime
-      title: Follow-up time
+      title: 'Time Elapsed'
       type: Variable
       suggested: [ continuous ]
       permitted: [ numeric ]
@@ -61,7 +61,7 @@ options:
     # allowNone: without it the jamovi client pre-fills levels[0], so the first level - not
     # the one the user means - becomes the event. Empty is handled below, never inferred.
     - name: outcomeLevel
-      title: Event level
+      title: 'Event Level'
       type: Level
       variable: (outcome)
       allowNone: true
@@ -91,7 +91,7 @@ options:
           recoded explicitly for a cause-specific analysis.
 
     - name: explanatory
-      title: Candidate predictors
+      title: 'Candidate Predictors'
       type: Variables
       suggested: [ nominal, ordinal, continuous ]
       permitted: [ factor, numeric ]
@@ -245,7 +245,7 @@ options:
           as apparent and states the required validation.
 
     - name: showExplanations
-      title: Method explanations
+      title: 'Analysis explanations'
       type: Bool
       default: false
       description:

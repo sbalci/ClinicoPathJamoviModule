@@ -18,18 +18,18 @@ test_that("an ordered event sequence cannot produce a copy-ready continuous Cox 
                    "did not converge|coefficient may be infinite")
     r <- .reliableCoxAnalysis("survivalcont", d, residual_diagnostics = TRUE)
     # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
-    expect_true(all(r$coxTable$asDF$HR_univariable %in% c("", NA)))
+    expect_identical(is.na(r$coxTable$asDF$hr), TRUE)
     expect_equal(r$residualsTable$rowCount, 0L)
-    expect_match(r$strongWarnings$content, "Cox model did not converge")
+    expect_match(.native_notice_text(r), "Cox model did not converge")
     expect_false(grepl("is multiplied by", r$coxSummary$content, fixed = TRUE))
 })
 
 test_that("a nonconvergent multivariable model cannot imply a null association", {
     d <- data.frame(time = 1:60, event = 1L, marker = 1:60)
     r <- .reliableCoxAnalysis("multisurvival", d, show_survmetrics = TRUE)
-    expect_length(shown_values(r$fittedTable, c("column1", "column2")), 0)
+    expect_length(shown_values(r$fittedTable, c("variable", "level")), 0)
     expect_length(shown_values(r$survMetricsTable, "metric"), 0)
-    expect_match(r$strongWarnings$content, "estimates are withheld")
+    expect_match(.native_notice_text(r), "estimates are withheld")
     expect_false(grepl("No statistically significant associations",
                        r$multivariableCoxSummary$content, fixed = TRUE))
 })
@@ -41,9 +41,8 @@ test_that("ordinary Cox fits retain their estimates", {
     reference <- exp(stats::coef(survival::coxph(survival::Surv(time, event) ~ marker, d)))
     continuous <- .reliableCoxAnalysis("survivalcont", d)
     multivariable <- .reliableCoxAnalysis("multisurvival", d)
-    parse_hr <- function(x) as.numeric(sub(" .*", "", x))
-    expect_equal(parse_hr(continuous$coxTable$asDF$HR_univariable), unname(round(reference, 3)))
-    expect_equal(parse_hr(multivariable$fittedTable$asDF$column5), unname(round(reference, 2)))
+    expect_equal(continuous$coxTable$asDF$hr, unname(reference))
+    expect_equal(multivariable$fittedTable$asDF$multi_hr, unname(reference))
 })
 
 test_that("Cox outputs clear after a failed refit and return after recovery", {

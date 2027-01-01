@@ -42,14 +42,18 @@ library(testthat)
     s
   }
   stub$`%||%` <- function(a, b) if (is.null(a)) b else a
-  suppressWarnings(suppressMessages(
-    sys.source(file.path(dirname(.dtc_src()), "utils-dateshape.R"), envir = stub)))
+  helpers <- new.env(parent = globalenv())
+  for (f in c("utils.R", "utils-survival-tables.R", "utils-dateshape.R"))
+    suppressWarnings(suppressMessages(
+      sys.source(file.path(dirname(.dtc_src()), f), envir = helpers)))
+  parent.env(stub) <- helpers
   opts <- utils::modifyList(list(datetime_var = "v", datetime_format = "auto",
                                  timezone = "system"), options)
-  # The preview rows are a Table filled through .populateSurvivalTable(): a real jmvcore
-  # Table, so the stub cannot drift from the Table API.
-  rows <- jmvcore::Table$new(options = jmvcore::Options$new(), name = "conversionRows",
-                             rows = 0, columns = list())
+  # The preview rows are a real jmvcore Table with the declared columns, so the stub
+  # cannot drift from the Table API.
+  declared <- yaml::read_yaml(file.path(dirname(.dtc_src()), "..", "jamovi", "datetimeconverter.r.yaml"))$items
+  rows <- jmvcore::Table$new(options = jmvcore::Options$new(), name = "conversionRows", rows = 0,
+                             columns = Filter(function(i) identical(i$name, "conversionRows"), declared)[[1]]$columns)
   stub$self <- list(options = opts, data = data, results = list(conversionRows = rows))
   stub$private <- list(
     .addNotice = function(type, title, content, class = NULL) {
@@ -107,12 +111,11 @@ test_that("the text column is written in the timezone the conversion used", {
 test_that("the preview shows the full clock on a midnight row", {
   s <- .dtc_stub()
   x <- as.POSIXct(c("2024-01-15 00:00:00", "2024-01-15 10:30:00"), tz = "UTC")
-  # The rows moved from the returned Html into the conversionRows Table (column 3 is
-  # "Converted DateTime"); the Html keeps only the "Showing first n of N" line.
+  # The rows moved from the returned Html into the conversionRows Table (column "converted"); the Html keeps only the "Showing first n of N" line.
   html <- s$p$.generatePreviewTable(c("2024-01-15", "2024-01-15 10:30"), x, n = 2)
   expect_match(html, "Showing first 2 of 2 observations", fixed = TRUE)
-  expect_equal(s$rows$columns[[3]]$title, "Converted DateTime")
-  expect_equal(s$rows$asDF[[3]], c("2024-01-15 00:00:00", "2024-01-15 10:30:00"))
+  expect_equal(s$rows$getColumn("converted")$title, "Converted DateTime")
+  expect_equal(s$rows$asDF$converted, c("2024-01-15 00:00:00", "2024-01-15 10:30:00"))
 })
 
 

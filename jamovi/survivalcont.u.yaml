@@ -110,7 +110,7 @@ children:
               - type: TextBox
                 name: seed
                 format: number
-                label: Random seed (minimum p-value search)
+                label: 'Random seed'
                 enable: (multiple_cutoffs)
   - type: CollapseBox
     label: Advanced Elapsed Time Options
@@ -124,21 +124,18 @@ children:
             children:
               - type: CheckBox
                 name: tint
-                label: Time from dates
-              - type: Label
-                label: Date Format in Data
-                enable: (tint)
+                label: 'Survival time from dates'
+              - type: LayoutBox
+                margin: large
                 children:
-                  - type: LayoutBox
-                    margin: large
-                    children:
                       - type: ComboBox
                         name: timetypedata
-                        label: Input time type
+                        enable: (tint)
+                        label: 'Time type in data (e.g., YYYY-MM-DD)'
               - type: Output
                 name: calculatedtime
                 enable: (tint)
-                label: Calculated survival time
+                label: 'Add Calculated Time to Data'
       - type: LayoutBox
         margin: large
         children:
@@ -158,7 +155,7 @@ children:
                   - type: TextBox
                     name: landmark
                     format: number
-                    label: Time
+                    label: 'Landmark time'
                     enable: (uselandmark)
   - type: CollapseBox
     label: Analysis with Multiple Outcomes
@@ -173,7 +170,7 @@ children:
               - type: CheckBox
                 name: multievent
                 enable: (outcome)
-                label: Multiple event analysis
+                label: 'Multiple event levels'
               - type: Label
                 label: Event Level Assignment
                 enable: (outcome && multievent)
@@ -183,10 +180,10 @@ children:
                     children:
                       - type: LevelSelector
                         name: dod
-                        label: Dead of disease
+                        label: 'Dead of Disease'
                       - type: LevelSelector
                         name: dooc
-                        label: Dead of other causes
+                        label: 'Dead of Other Causes'
                       - type: LevelSelector
                         name: awd
                         label: Alive with Disease
@@ -200,7 +197,7 @@ children:
               - type: Output
                 name: outcomeredefined
                 enable: (outcome && multievent)
-                label: Redefined survival outcome
+                label: 'Add Redefined Outcome to Data'
   - type: CollapseBox
     label: Plots
     collapsed: true
@@ -214,23 +211,23 @@ children:
               - type: CheckBox
                 name: sc
                 enable: (findcut || multiple_cutoffs)
-                label: Survival curves (Kaplan-Meier)
+                label: 'Survival plot'
               - type: CheckBox
                 name: kmunicate
                 enable: (findcut)
-                label: KMunicate-style plot (publication ready)
+                label: 'KMunicate-style plot'
               - type: CheckBox
                 name: ce
                 enable: (findcut)
-                label: Cumulative events plot
+                label: 'Cumulative event probability'
               - type: CheckBox
                 name: ch
                 enable: (findcut)
-                label: Cumulative hazard plot
+                label: 'Cumulative hazard'
               - type: CheckBox
                 name: loglog
                 enable: (findcut)
-                label: Log-log plot (proportional hazards check)
+                label: 'Log-log plot'
       - type: Label
         label: Plot Customization
         children:
@@ -251,12 +248,12 @@ children:
                 name: ybegin_plot
                 enable: (findcut || multiple_cutoffs)
                 format: number
-                label: Y-axis start
+                label: 'Start y-axis'
               - type: TextBox
                 name: yend_plot
                 format: number
                 enable: (findcut || multiple_cutoffs)
-                label: Y-axis end
+                label: 'End y-axis'
               - type: CheckBox
                 name: ci95
                 enable: (findcut || multiple_cutoffs)
@@ -264,7 +261,7 @@ children:
               - type: CheckBox
                 name: risktable
                 enable: (findcut || multiple_cutoffs)
-                label: Number at risk table
+                label: 'Risk table'
               - type: CheckBox
                 name: censored
                 enable: (findcut || multiple_cutoffs)
@@ -277,18 +274,15 @@ children:
     label: Survival Tables
     collapsed: true
     children:
-      - type: Label
-        label: Table Configuration
+      - type: LayoutBox
+        margin: large
         children:
-          - type: LayoutBox
-            margin: large
-            children:
               - type: TextBox
                 name: cutp
                 format: string
                 enable: (findcut || multiple_cutoffs)
                 width: large
-                label: "Survival time points in the selected unit"
+                label: 'Time points for table'
   - type: CollapseBox
     label: Advanced Analysis Options
     collapsed: true
@@ -301,10 +295,10 @@ children:
             children:
               - type: CheckBox
                 name: stratified_cox
-                label: Stratified Cox model (different baseline hazards)
+                label: 'Stratified Cox regression'
               - type: CheckBox
                 name: residual_diagnostics
-                label: Model residual diagnostics (outlier detection)
+                label: 'Residual diagnostics'
       - type: Label
         label: Restricted Mean Survival Time
         children:
@@ -313,7 +307,7 @@ children:
             children:
               - type: CheckBox
                 name: rmst_analysis
-                label: RMST analysis
+                label: 'Restricted mean survival time (RMST)'
               - type: TextBox
                 name: rmst_tau
                 format: number
@@ -331,13 +325,13 @@ children:
             children:
               - type: CheckBox
                 name: person_time
-                label: Person-time rates (events per time unit)
+                label: 'Person-time metrics'
               - type: TextBox
                 name: time_intervals
                 format: string
                 enable: (person_time)
                 width: large
-                label: Time intervals
+                label: 'Time interval stratification'
               - type: TextBox
                 name: rate_multiplier
                 format: number
@@ -359,3 +353,6 @@ children:
               - type: CheckBox
                 name: showExplanations
                 label: Analysis explanations
+              - type: CheckBox
+                name: combinedText
+                label: Ratio, interval and p-value in one column

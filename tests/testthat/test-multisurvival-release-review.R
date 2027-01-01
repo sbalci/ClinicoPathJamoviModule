@@ -75,12 +75,10 @@ skip_if(is.null(.msrr_ns), "multisurvival not available in this distribution")
   .msrr_quiet(do.call(get("multisurvival", envir = .msrr_ns), args))
 }
 
-.msrr_pct <- function(x) as.numeric(sub("%", "", x, fixed = TRUE)) / 100
-
 # The Cox / Fine-Gray estimates are rows of the Table `fittedTable`; its column titles are the
 # header that used to be printed inside the Html `text`.
 .msrr_cox_header <- function(result) {
-  vapply(result$fittedTable$columns, function(x) x$title, character(1))
+  vapply(Filter(function(x) x$visible, result$fittedTable$columns), function(x) x$title, character(1))
 }
 
 test_that("small nonzero event counts warn but do not block Cox estimation", {
@@ -94,9 +92,9 @@ test_that("small nonzero event counts warn but do not block Cox estimation", {
   result <- .msrr_run(data, explanatory = "group")
 
   expect_s3_class(result, "multisurvivalResults")
-  expect_match(as.character(result$strongWarnings$content), "Low event count")
-  expect_true("HR (multivariable)" %in% .msrr_cox_header(result))
-  expect_false(grepl("No events observed", as.character(result$errors$content), fixed = TRUE))
+  expect_match(.native_notice_text(result), "Low event count")
+  expect_true("multi_hr" %in% names(.msrr_cox_header(result)))
+  expect_false(grepl("No events observed", .native_notice_text(result), fixed = TRUE))
 })
 
 test_that("zero events are refused with an actionable result message", {
@@ -108,9 +106,8 @@ test_that("zero events are refused with an actionable result message", {
 
   result <- .msrr_run(data, explanatory = "group")
 
-  expect_match(as.character(result$errors$content), "No events observed")
-  hr <- .msrr_cox_header(result)
-  expect_no_values(result$fittedTable, labels = names(hr)[!grepl("HR", hr)])
+  expect_match(.native_notice_text(result), "No events observed")
+  expect_no_values(result$fittedTable)
 })
 
 test_that("Fine-Gray coefficients use the robust reference fit", {
@@ -179,18 +176,18 @@ test_that("Fine-Gray coefficients use the robust reference fit", {
   sm <- summary(reference)$coefficients
   robust_se <- sm[, "robust se"]
   z <- stats::qnorm(0.975)
-  expected_effect <- sprintf(
-    "%.2f (%.2f-%.2f)",
-    exp(sm[, "coef"]),
-    exp(sm[, "coef"] - z * robust_se),
-    exp(sm[, "coef"] + z * robust_se)
-  )
+  expected_effect <- unname(exp(cbind(
+    sm[, "coef"],
+    sm[, "coef"] - z * robust_se,
+    sm[, "coef"] + z * robust_se
+  )))
 
   reported <- as.data.frame(result$adjustedCoxTable)
-  expect_equal(reported$HR, unname(expected_effect))
+  expect_equal(unname(as.matrix(reported[c("hr", "lower", "upper")])), expected_effect, tolerance = 1e-10)
   expect_equal(reported$Pvalue, unname(sm[, "Pr(>|z|)"]), tolerance = 1e-12)
-  expect_true("sHR (95% CI)" %in% .msrr_cox_header(result))
-  expect_identical(as.character(result$fittedTable$asDF[[2]]), unname(expected_effect))
+  expect_true("sHR" %in% .msrr_cox_header(result))
+  main <- result$fittedTable$asDF[c("multi_hr", "multi_lower", "multi_upper")]
+  expect_equal(unname(as.matrix(main)), expected_effect, tolerance = 1e-10)
   expect_match(as.character(result$text$content), "Fine-Gray subdistribution hazards analysis")
   expect_match(as.character(result$adjustedCoxText$content), "Concordance is not reported")
   expect_match(as.character(result$adjustedCoxText$content),
@@ -212,7 +209,7 @@ test_that("Fine-Gray coefficients use the robust reference fit", {
     ]
     if (nrow(curve) == 0) next
     expect_lte(
-      abs(curve$cif[nrow(curve)] - .msrr_pct(table$surv[i])),
+      abs(curve$cif[nrow(curve)] - table$surv[i]),
       5.1e-4
     )
   }
@@ -236,7 +233,7 @@ test_that("invalid person-time cutpoints are ignored without negative exposure",
 
   expect_gt(nrow(table), 0)
   expect_true(all(table$person_time >= 0))
-  expect_match(as.character(result$warnings$content),
+  expect_match(.native_notice_text(result),
                "Invalid person-time cutpoints ignored")
   expect_false(any(grepl("-2|999", table$interval)))
 
@@ -276,7 +273,7 @@ test_that("an adjusted curve cannot vary a variable absent from the model", {
     ac_summary = TRUE
   )
 
-  expect_match(as.character(result$warnings$content),
+  expect_match(.native_notice_text(result),
                "Adjustment variable is not in the model")
   # The table keeps one blank row and says why.
   shown <- as.data.frame(result$adjustedSurvTable)
@@ -302,7 +299,7 @@ test_that("median follow-up in competing-risk mode censors competing events (rev
   wrong_median <- unname(summary(wrong_fit)$table[["median"]])
   expect_false(isTRUE(all.equal(ref_median, wrong_median)))
 
-  info <- as.character(result$infoMessages$content)
+  info <- .native_notice_text(result)
   expect_match(info, sprintf("median follow-up of %.1f months \\(reverse Kaplan-Meier\\)", ref_median))
 })
 
@@ -315,13 +312,13 @@ test_that("a plot horizon shorter than follow-up is disclosed", {
   )
 
   truncated <- .msrr_run(data, explanatory = "group", km = TRUE, endplot = 60)
-  expect_match(as.character(truncated$infoMessages$content), "Plot horizon shorter than follow-up")
+  expect_match(.native_notice_text(truncated), "Plot horizon shorter than follow-up")
 
   full <- .msrr_run(data, explanatory = "group", km = TRUE, endplot = 200)
-  expect_false(grepl("Plot horizon shorter than follow-up", as.character(full$infoMessages$content), fixed = TRUE))
+  expect_false(grepl("Plot horizon shorter than follow-up", .native_notice_text(full), fixed = TRUE))
 
   no_plot <- .msrr_run(data, explanatory = "group", km = FALSE, ac = FALSE, endplot = 60)
-  expect_false(grepl("Plot horizon shorter than follow-up", as.character(no_plot$infoMessages$content), fixed = TRUE))
+  expect_false(grepl("Plot horizon shorter than follow-up", .native_notice_text(no_plot), fixed = TRUE))
 })
 
 test_that("IR-01..IR-07 regressions: exclusion notes, HTML escaping, stratified summaries/scores, singular zph, person-time multi-explanatory, competing-risk riskGroupPlot options, and fractional time options", {
@@ -347,7 +344,7 @@ test_that("IR-01..IR-07 regressions: exclusion notes, HTML escaping, stratified 
   )
   expect_false(grepl(
     "excluded from the model because the follow-up time or at least one selected covariate was missing",
-    as.character(res_lm$infoMessages$content),
+    .native_notice_text(res_lm),
     fixed = TRUE
   ))
 
@@ -357,7 +354,7 @@ test_that("IR-01..IR-07 regressions: exclusion notes, HTML escaping, stratified 
   res_out_na <- .msrr_run(df_out_na, explanatory = "sex", contexpl = "age")
   expect_false(grepl(
     "A further 5 row(s)",
-    as.character(res_out_na$infoMessages$content),
+    .native_notice_text(res_out_na),
     fixed = TRUE
   ))
 
@@ -425,7 +422,7 @@ test_that("IR-01..IR-07 regressions: exclusion notes, HTML escaping, stratified 
     endplot = 6.5,
     byplot = 1.5
   )
-  expect_match(as.character(res_cr$infoMessages$content), "A further 6 row\\(s\\)")
+  expect_match(.native_notice_text(res_cr), "A further 6 row\\(s\\)")
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   expect_true(.msrr_quiet(res_cr$riskGroupPlot$.render()))

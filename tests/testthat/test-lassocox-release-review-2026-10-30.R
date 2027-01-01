@@ -48,7 +48,7 @@ test_that("impossible CV curve no longer empties the default model (seed 8) and 
 
     sentence <- sprintf("stopped after %d of %d lambda values", counts[1], counts[2])
     expect_match(a$results$modelSummary$notes$lambdaStop$note, sentence, fixed = TRUE)
-    expect_match(a$results$todo$content, sentence, fixed = TRUE)
+    expect_match(.native_notice_text(a$results), sentence, fixed = TRUE)
     expect_match(a$results$summaryText$content, sentence, fixed = TRUE)
 })
 
@@ -112,7 +112,7 @@ test_that("a healthy path is untouched: no stop note and the same lambda as plai
     d <- lassocox_rr_data(3, n = 200, p = 8)
     a <- lassocox_rr_run(d, random_seed = 5, showReproducibility = TRUE)
     expect_null(a$results$modelSummary$notes$lambdaStop)
-    expect_false(grepl("lambda values", a$results$todo$content, fixed = TRUE))
+    expect_false(grepl("lambda values", .native_notice_text(a$results), fixed = TRUE))
 
     X <- as.matrix(d[, -(1:2)]); X <- sweep(X, 2, colMeans(X), "-")
     cv <- glmnet::cv.glmnet(X, survival::Surv(d$time, d$ev), family = "cox", cox.ties = "breslow",

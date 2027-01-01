@@ -47,8 +47,8 @@ test_that("survTable blanks and footnotes estimates beyond a group's follow-up (
 test_that("an unsupported RMST horizon is not listed as successfully completed", {
     r <- run_sc_fix(findcut = TRUE, rmst_analysis = TRUE, rmst_tau = 100)
     expect_no_values(r$rmstTable)
-    expect_match(r$errors$content, "Unsupported RMST horizon", fixed = TRUE)
-    done <- sub(".*(Successfully completed:[^.]*).*", "\\1", r$infoMessages$content)
+    expect_true(.native_notice_has(r, "ERROR", "Unsupported RMST horizon"))
+    done <- sub(".*(Successfully completed:[^.]*).*", "\\1", .native_notice_text(r))
     expect_match(done, "Cox regression", fixed = TRUE)
     expect_false(grepl("RMST analysis", done, fixed = TRUE))
 })
@@ -56,7 +56,7 @@ test_that("an unsupported RMST horizon is not listed as successfully completed",
 test_that("a supported RMST horizon is still listed as completed", {
     r <- run_sc_fix(findcut = TRUE, rmst_analysis = TRUE, rmst_tau = 10)
     expect_gt(r$rmstTable$rowCount, 0L)
-    expect_match(r$infoMessages$content, "RMST analysis", fixed = TRUE)
+    expect_true(.native_notice_has(r, "INFO", "RMST analysis"))
 })
 
 test_that("Html panels are reset with non-empty markup, never \"\"", {

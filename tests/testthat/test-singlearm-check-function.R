@@ -129,14 +129,3 @@ test_that("competing risks still switches KM for CIF and suppresses the hazard b
   expect_true(isTRUE(r$plot_cif$visible))
   expect_false(isTRUE(r$baselineHazardTable$visible))
 })
-
-test_that("notice panels are theme-safe (translucent tint, inherited foreground)", {
-  for (type in c("ERROR", "STRONG_WARNING", "WARNING", "INFO")) {
-    html <- ClinicoPath:::.singlearmNoticeHTML("a message", type)
-    expect_match(html, "background-color: rgba\\(", fixed = FALSE)
-    expect_no_match(html, "background-color: #")
-    # every text-bearing element inherits the theme foreground
-    expect_equal(length(gregexpr("color: inherit", html)[[1]]), 2L)
-    expect_no_match(html, "color: #[0-9a-fA-F]{6};'>")
-  }
-})

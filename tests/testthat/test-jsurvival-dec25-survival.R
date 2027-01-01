@@ -181,9 +181,10 @@ test_that("heavy censoring prompts one caution without recommending endpoint swi
     t = rexp(250, 0.05), x = rnorm(250), s = factor(rep(c(1, rep(0, 11)), length.out = 250))
   )
   r <- dec25_km_run(d, "survivalcont", findcut = FALSE)
-  expect_match(r$strongWarnings$content, "High Censoring Rate")
-  expect_false(grepl("alternative endpoints", r$strongWarnings$content, fixed = TRUE))
-  expect_false(any(grepl("Low event rate", r$clinicalWarnings$content, fixed = TRUE)))
+  text <- .native_notice_text(r)
+  expect_match(text, "High Censoring Rate")
+  expect_false(grepl("alternative endpoints", text, fixed = TRUE))
+  expect_false(grepl("Low event rate", text, fixed = TRUE))
 })
 
 test_that("marker teaching text distinguishes survival probabilities from hazards", {

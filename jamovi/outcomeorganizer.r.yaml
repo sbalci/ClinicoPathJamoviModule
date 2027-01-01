@@ -6,14 +6,12 @@ jrs:   '1.1'
 items:
 
     # Recode counts are a Table (rows from .init());
-    # eventRecodeInfo below keeps the censoring, zero-event and DFS-timing caveats only
-    # The options decide this, so the condition is here and no code hides it (multistate coding has its own
-    # panel)
+    # eventRecodeInfo below keeps the censoring assumption only
     - name: eventRecodeTable
       title: 'Outcome Recode'
       type: Table
       rows: 0
-      visible: (length(outcome) > 0 && !analysistype:multistate)
+      visible: (length(outcome) > 0)
       clearWith:
           - outcome
           - outcomeLevel
@@ -84,26 +82,6 @@ items:
           - awod
           - recurrence
           - recurrenceLevel
-
-    - name:  errors
-      title: Critical Errors
-      type:  Html
-      visible: false
-
-    - name:  strongWarnings
-      title: Strong Warnings
-      type:  Html
-      visible: false
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
-    - name:  infoMessages
-      title: Information
-      type:  Html
-      visible: false
 
     - name:  summary
       refs:

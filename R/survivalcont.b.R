@@ -319,8 +319,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 val <- suppressWarnings(as.numeric(self$options$min_group_size))
                 if (length(val) != 1L || !is.finite(val) || val < 5 || val > 30) {
                     if (isTRUE(warn)) {
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Invalid minimum group size"),
                             .("Minimum group size (%) must be between 5 and 30; defaulting to 10%.")
                         )
@@ -468,7 +468,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (is.null(private$.lastAnalysisError)) return("")
                 paste0(" ", .pasteT(.("Reason reported: {reason}"), reason = private$.lastAnalysisError))
             },
-            .safeAnalysis = function(analysis_function, context = "", fallback_value = NULL) {
+            .safeAnalysis = function(analysis_function, context, fallback_value = NULL) {
                 private$.lastAnalysisError <- NULL
                 warn_env <- new.env(parent = emptyenv())
                 warn_env$reported <- character()
@@ -479,16 +479,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             warning_message <- conditionMessage(w)
                             if (!warning_message %in% warn_env$reported) {
                                 warn_env$reported <- c(warn_env$reported, warning_message)
-                                warning_title <- if (nzchar(context)) {
-                                    paste(context, .("warning"))
-                                } else {
-                                    .("Analysis warning")
-                                }
-                                private$.addHtmlMessage(
-                                    "warning",
-                                    warning_title,
-                                    warning_message
-                                )
+                                private$.addNotice("WARNING", paste(context, .("warning")), warning_message)
                             }
                             invokeRestart("muffleWarning")
                         }
@@ -506,8 +497,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             .checkClinicalAssumptions = function(data, time_var, outcome_var, contexpl_var = NULL) {
                 warnings <- list()
                 # Sample size (n < 20 / n < 50) and marker variability (< 10 / < 20 unique
-                # values) are reported once each, as notices in .run(); they are not
-                # repeated in this box.
+                # values) are reported once each in .run(); they are not repeated here.
                 n <- nrow(data)
 
                 # Event rate checks
@@ -549,15 +539,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "years"  = 0.5,
                     6)
                 if (!is.na(median_time) && median_time < short_followup) {
-                    safe_units <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
+                    time_unit <- .timeUnitWord(self$options$timetypeoutput)
                     warnings <- append(warnings, if (isTRUE(mfu$reverse)) glue::glue(
                         .('Short median follow-up ({time} {units}, reverse Kaplan-Meier). May be insufficient for meaningful survival analysis.'),
                         time = round(median_time, 1),
-                        units = safe_units
+                        units = time_unit
                     ) else glue::glue(
                         .('Short median observed time ({time} {units}). Median follow-up could not be estimated by reverse Kaplan-Meier, so this is the median time to event-or-censoring, which understates how long the cohort was observed. Interpret the adequacy of follow-up with that in mind.'),
                         time = round(median_time, 1),
-                        units = safe_units
+                        units = time_unit
                     ))
                 }
 
@@ -721,8 +711,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             .init = function() {
                 .initEventRecodeTable(self$results$eventRecodeTable, self$options, self$data)
                 private$.layoutKnownRows()
-                # Initialize HTML message outputs
-                private$.initializeMessageOutputs()
+                private$.clearNotices()
                 missing_time <- if (self$options$tint)
                     is.null(self$options$dxdate) || is.null(self$options$fudate)
                 else is.null(self$options$elapsedtime)
@@ -793,21 +782,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 ))
             }
 
-            # HTML Message Helper Methods ----
             ,
-            .initializeMessageOutputs = function() {
-                # Initialize all HTML message outputs as empty and invisible
-                self$results$errors$setContent("")
-                self$results$errors$setVisible(FALSE)
-
-                self$results$strongWarnings$setContent("")
-                self$results$strongWarnings$setVisible(FALSE)
-
-                self$results$warnings$setContent("")
-                self$results$warnings$setVisible(FALSE)
-
-                self$results$infoMessages$setContent("")
-                self$results$infoMessages$setVisible(FALSE)
+            .clearNotices = function() {
+                private$.noticeList <- list()
+                .renderNativeNotices(self, list())
             }
             ,
             .clearAnalysisOutputs = function() {
@@ -842,72 +820,32 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             # missing. A refused run never gets here, so jamovi greys the previous results.
             .startResults = function() {
                 private$.checking <- FALSE
-                private$.initializeMessageOutputs()
+                private$.clearNotices()
                 private$.clearAnalysisOutputs()
-                self$results$clinicalWarnings$setContent("<div></div>")
-                self$results$clinicalWarnings$setVisible(FALSE)
                 self$results$eventRecodeInfo$setContent("<div></div>")  # "" would leave the previous run's disclosure
-                for (held in private$.heldMessages) do.call(private$.addHtmlMessage, held)
+                for (held in private$.heldMessages) do.call(private$.addNotice, held)
                 private$.heldMessages <- list()
             },
             .rejectInputErrors = function() {
                 # A refused run shows its error only, so a warning that explains it (dates that could not be read) goes with it.
-                held <- Filter(function(m) m[[1L]] %in% c("warning", "strongWarning"), private$.heldMessages)
+                held <- Filter(function(m) m[[1L]] %in% c("WARNING", "STRONG_WARNING"), private$.heldMessages)
                 reasons <- c(private$.inputErrors, vapply(held, function(m) m[[3L]], character(1)))
                 jmvcore::reject(paste(unique(reasons), collapse = " "))
             },
-            # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-            #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
-            .addHtmlMessage = function(type, title, message) {
-                if (identical(type, "error"))
+            # Messages are native notices, see utils-native-notices.R.
+            .noticeList = list(),
+            # type: "ERROR", "STRONG_WARNING", "WARNING" or "INFO"; title "" when the message says it all
+            .addNotice = function(type, title, message) {
+                if (identical(type, "ERROR"))
                     private$.inputErrors <- c(private$.inputErrors, message)
                 # render-state: .checking - FALSE outside .run(), so a plot redrawn from a saved file never holds
                 if (private$.checking) {
                     private$.heldMessages[[length(private$.heldMessages) + 1L]] <- list(type, title, message)
                     return(invisible(NULL))
                 }
-                # Add a message to the appropriate HTML output
-                # type: "error", "strongWarning", "warning", "info"
-
-                # Determine which output to use and CSS class
-                output_name <- switch(type,
-                    "error" = "errors",
-                    "strongWarning" = "strongWarnings",
-                    "warning" = "warnings",
-                    "info" = "infoMessages",
-                    "warnings"  # default
-                )
-
-                css_class <- switch(type,
-                    "error" = "error-message",
-                    "strongWarning" = "strong-warning-message",
-                    "warning" = "warning-message",
-                    "info" = "info-message",
-                    "warning-message"  # default
-                )
-
-                # Get current content
-                current_content <- self$results[[output_name]]$content
-                if (is.null(current_content)) {
-                    current_content <- ""
-                }
-
-                # Create HTML for the new message
-                new_message <- sprintf(
-                    '<div class="%s" style="margin: 10px 0; padding: 10px; border-left: 4px solid; background-color: rgba(138, 155, 172, 0.06); color: inherit;">
-                        <strong>%s:</strong> %s
-                    </div>',
-                    css_class,
-                    htmltools::htmlEscape(title),
-                    htmltools::htmlEscape(message)
-                )
-
-                # Append to current content
-                updated_content <- paste0(current_content, new_message)
-
-                # Update the output
-                self$results[[output_name]]$setContent(updated_content)
-                self$results[[output_name]]$setVisible(TRUE)
+                private$.noticeList[[length(private$.noticeList) + 1L]] <-
+                    list(type = type, title = title, content = message)
+                .renderNativeNotices(self, private$.noticeList)
             }
 
             # todo ----
@@ -983,8 +921,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # The column carries no unit, so the option DECLARES the unit it is
                     # already in; nothing is converted. Days analysed under the default
                     # "months" printed day 12 as the 1-year survival.
-                    private$.addHtmlMessage(
-                        "info",
+                    private$.addNotice(
+                        "INFO",
                         .("Time unit"),
                         sprintf(
                             .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
@@ -995,8 +933,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     longest <- suppressWarnings(max(mydata[["mytime"]], na.rm = TRUE))
                     if (is.finite(longest) && longest / private$.oneYear() > 50)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Check the time unit"),
                             .fmt(.("The longest time in {var} is {longest} {unit}, which is more than 50 years. Check that {unit} is the unit this column is recorded in."),
                                  var = self$options$elapsedtime,
@@ -1060,10 +998,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             n_fail <- date_read$n_failed
                             n_dates <- date_read$n_inputs
                             if (!is.null(date_notes$two_digit))
-                                private$.addHtmlMessage("strongWarning", .("Two-digit years"), date_notes$two_digit)
+                                private$.addNotice("STRONG_WARNING", .("Two-digit years"), date_notes$two_digit)
                             if (n_fail > 0) {
-                                private$.addHtmlMessage(
-                                    "warning",
+                                private$.addNotice(
+                                    "WARNING",
                                     .("Unreadable dates"),
                                     paste(.fmt(.("{nfailed} of {ninputs} dates could not be read, so those patients were excluded. Check the date format: when it does not match the data, the dates that were read may have day and month swapped."),
                                          nfailed = n_fail, ninputs = n_dates), date_notes$shape))
@@ -1138,7 +1076,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 )
 
                 if (!is.null(res$error)) {
-                    private$.addHtmlMessage("error", .("Outcome variable problem"), res$error)
+                    private$.addNotice("ERROR", .("Outcome variable problem"), res$error)
                     return(NULL)
                 }
 
@@ -1175,8 +1113,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (any(non_na) && all(!is.na(num_vals[non_na]))) {
                     mydata[["myfactor"]] <- num_vals
                 } else {
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("Continuous variable problem"),
                         sprintf(
                             .("Variable \"%s\" is categorical (non-numeric) and cannot be analyzed as a continuous explanatory variable. Select a numeric variable, or use Survival Analysis for categorical predictors."),
@@ -1241,9 +1179,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # which .run() does not hide.
                 if (basic_requirements && nrow(self$data) > 0) {
                     for (misuse_warning in private$.detectCommonMisuses())
-                        private$.addHtmlMessage(
-                            "warning",
-                            .("Statistical Analysis Warning"),
+                        private$.addNotice(
+                            "WARNING",
+                            "",
                             misuse_warning)
                 }
 
@@ -1273,8 +1211,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 factor <- private$.definemyfactor()
 
                 if (is.null(time)) {
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("Survival time problem"),
                         .("Survival time could not be calculated. Check the elapsed-time variable or the selected date variables and date format.")
                     )
@@ -1284,8 +1222,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     return(NULL)
                 if (is.null(factor)) {
                     if (!length(private$.inputErrors)) {
-                        private$.addHtmlMessage(
-                            "error",
+                        private$.addNotice(
+                            "ERROR",
                             .("Continuous variable problem"),
                             .("The selected continuous explanatory variable could not be read.")
                         )
@@ -1309,8 +1247,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # instead of learning that their two date columns are swapped.
                 n_negative <- sum(cleanData$mytime < 0, na.rm = TRUE)
                 if (n_negative > 0) {
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("Negative survival time"),
                         sprintf(
                             .("%d of %d record(s) have negative follow-up time. Follow-up cannot be negative; this usually means the diagnosis and follow-up date variables are swapped, or that the elapsed-time variable contains negative values."),
@@ -1341,8 +1279,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     # Rows with a missing time leave here, so naOmit cannot count them.
                     if (n_na_time > 0) {
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Incomplete records excluded"),
                             sprintf(
                                 .("%d of %d record(s) were excluded because survival time was missing."),
@@ -1351,8 +1289,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     if (n_landmark_excluded > 0) {
                         excl_pct <- 100 * n_landmark_excluded / n_pre_landmark
-                        private$.addHtmlMessage(
-                            if (excl_pct > 30) "strongWarning" else "info",
+                        private$.addNotice(
+                            if (excl_pct > 30) "STRONG_WARNING" else "INFO",
                             .("Landmark exclusions"),
                             sprintf(
                                 paste0(.("Landmark at %.2f %s: %d of %d patient(s) (%.1f%%) had an event or censoring at or before the landmark and were excluded; %d remain at risk. Reported times are measured FROM the landmark."),
@@ -1365,8 +1303,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     if (nrow(cleanData) == 0) {
-                        private$.addHtmlMessage(
-                            "error",
+                        private$.addNotice(
+                            "ERROR",
                             .("Landmark beyond follow-up"),
                             sprintf(
                                 .("No patients remain at risk at landmark time %.2f. Choose an earlier landmark."),
@@ -1427,8 +1365,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 n_excluded <- n_before_complete_cases - nrow(cleanData)
 
                 if (n_excluded > 0) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Incomplete records excluded"),
                         sprintf(
                             .("%d of %d record(s) were excluded because survival time, outcome, or the continuous explanatory variable was missing."),
@@ -1439,8 +1377,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 if (nrow(cleanData) == 0) {
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("No complete records"),
                         .("No complete records remain after applying the selected variables and landmark restriction.")
                     )
@@ -1537,8 +1475,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # private$.eventRecode, which only exists once .cleandata() has run,
                 # so the gate has to follow it.
                 if (private$.isCompetingRisk()) {
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("Competing risks not available in this analysis"),
                         .("Cut-off analysis for a continuous predictor does not support competing risks. Use Survival Analysis or Multivariable Survival Analysis for competing-risk models, or set survival type to Overall, Cause Specific, or Disease-Free here."))
                     private$.rejectInputErrors()
@@ -1579,17 +1517,17 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # this few events would not generalise.
                     private$.lowEventCount <- n_events < 10
                     if (private$.lowEventCount) {
-                        private$.addHtmlMessage(
-                            type = "strongWarning",
-                            title = sprintf(.("Only %d event(s) observed"), n_events),
+                        private$.addNotice(
+                            type = "STRONG_WARNING",
+                            title = "",
                             message = sprintf(.("Only %d event(s) detected (n=%d total). Descriptive results are shown, but estimates from this many events are unstable with very wide confidence intervals. Cut-off determination is suppressed."), n_events, n_total)
                         )
                     }
 
                     # STRONG_WARNING: 10-19 events (very limited reliability)
                     if (n_events >= 10 && n_events < 20) {
-                        private$.addHtmlMessage(
-                            type = "strongWarning",
+                        private$.addNotice(
+                            type = "STRONG_WARNING",
                             title = .("Limited Events"),
                             message = sprintf(.("Only %d events detected (n=%d total). Survival analysis with fewer than 20 events has very limited statistical reliability. Confidence intervals will be wide, median survival may be undefined, and Cox regression estimates are unstable. Consider: (1) collecting more data, (2) combining with external datasets, or (3) performing descriptive analysis only without hypothesis testing."), n_events, n_total)
                         )
@@ -1597,8 +1535,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     # WARNING: 20-49 events (limited but acceptable)
                     if (n_events >= 20 && n_events < 50) {
-                        private$.addHtmlMessage(
-                            type = "warning",
+                        private$.addNotice(
+                            type = "WARNING",
                             title = .("Moderate Event Count"),
                             message = sprintf(.("%d events detected (n=%d total). Analysis is feasible but statistical power is limited. Confidence intervals may be wider than ideal. Results should be interpreted cautiously and ideally validated in larger cohorts."), n_events, n_total)
                         )
@@ -1606,8 +1544,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     # Small sample size warning (below 20, .validateInputs() says "Very Small Sample")
                     if (n_total >= 20 && n_total < 50) {
-                        private$.addHtmlMessage(
-                            type = "warning",
+                        private$.addNotice(
+                            type = "WARNING",
                             title = .("Small Sample Size"),
                             message = sprintf(.("Total sample size n=%d is small for survival analysis. Asymptotic assumptions for confidence intervals and hypothesis tests may not hold. Results should be considered preliminary and validated in larger datasets."), n_total)
                         )
@@ -1618,26 +1556,24 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     event_rate <- n_events / n_total
                     if (event_rate < 0.20) {
                         censoring_rate <- 100 * (1 - event_rate)
-                        private$.addHtmlMessage(
-                            type = "strongWarning",
+                        private$.addNotice(
+                            type = "STRONG_WARNING",
                             title = .("High Censoring Rate"),
                             message = sprintf(.("%.1f%% of observations are censored (%d events among %d patients). Check the risk table and confidence intervals at prespecified times. Sparse late follow-up can make estimates imprecise or unavailable. Review reasons for censoring."), censoring_rate, n_events, n_total)
                         )
                     } else if (event_rate < 0.30 && event_rate >= 0.20) {
                         censoring_rate <- 100 * (1 - event_rate)
-                        private$.addHtmlMessage(
-                            type = "warning",
+                        private$.addNotice(
+                            type = "WARNING",
                             title = .("Moderate Censoring"),
                             message = sprintf(.("%.1f%% of observations are censored. While analysis is feasible, statistical power is reduced and late survival estimates may have wide confidence intervals."), censoring_rate)
                         )
                     }
 
                     # Short median follow-up is checked once, in
-                    # .checkClinicalAssumptions() below, which renders into the
-                    # Clinical Assumptions box. A second copy lived here and fired
+                    # .checkClinicalAssumptions() below. A second copy lived here and fired
                     # only for months (< 6) and years (< 2) with hard-coded
-                    # thresholds, so month-scale data was warned twice in two
-                    # different boxes while day- and week-scale data was never
+                    # thresholds, so month-scale data was warned twice while day- and week-scale data was never
                     # warned at all. Removed in favour of the unit-aware check.
 
                     # Limited variability in continuous explanatory variable
@@ -1646,14 +1582,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         if (!is.null(cont_var)) {
                             n_unique <- length(unique(cont_var[!is.na(cont_var)]))
                             if (n_unique < 10) {
-                                private$.addHtmlMessage(
-                                    type = "strongWarning",
+                                private$.addNotice(
+                                    type = "STRONG_WARNING",
                                     title = .("Very Limited Variability"),
                                     message = sprintf(.("Continuous variable \"%s\" has only %d unique values. This severely limits cut-off analysis and Cox regression assumptions. Consider: (1) treating as categorical, (2) verifying data quality, or (3) using a different variable with more variation."), self$options$contexpl, n_unique)
                                 )
                             } else if (n_unique < 20) {
-                                private$.addHtmlMessage(
-                                    type = "warning",
+                                private$.addNotice(
+                                    type = "WARNING",
                                     title = .("Limited Variability"),
                                     message = sprintf(.("Continuous variable \"%s\" has only %d unique values. While analysis is possible, optimal cut-off determination and Cox regression may be limited. Results should be interpreted cautiously."), self$options$contexpl, n_unique)
                                 )
@@ -1668,26 +1604,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
         .publishContinuousModels = function(results) {
                 if (!is.null(results) && !is.null(results$cleanData)) {
-                    clinical_warnings <- private$.checkClinicalAssumptions(
+                    for (clinical_warning in private$.checkClinicalAssumptions(
                         results$cleanData,
                         results$name1time,
                         results$name2outcome,
                         results$name3contexpl
-                    )
-
-                    if (length(clinical_warnings) > 0) {
-                        warning_content <- private$.createInterpretationBox(
-                            .("Clinical Assumptions Warning"),
-                            paste(clinical_warnings, collapse = "<br><br>"),
-                            warning = TRUE
-                        )
-
-                        # Store warnings for display
-                        self$results$clinicalWarnings$setContent(warning_content)
-                        self$results$clinicalWarnings$setVisible(TRUE)
-
-                        # Notice removed - warnings displayed in HTML output only
-                    }
+                    )) private$.addNotice("WARNING", "", clinical_warning)
                 }
 
                 if (!is.null(results$cleanData)) {
@@ -1781,8 +1703,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         private$.footnoteNoMultipleCutoffs(.rocLabel(paste0(
                             .("The requested multiple cut-offs could not be estimated from these data"),
                             if (!is.null(reason)) paste0(": ", reason), "."), note = TRUE))
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Multiple cut-offs unavailable"),
                             paste0(
                                 .("The requested multiple cut-offs could not be estimated from these data"),
@@ -1825,8 +1747,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 res.cut <- private$.cutoff(results)
 
                 if (is.null(res.cut)) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Optimal cut-off unavailable"),
                         paste0(.("An optimal cut-off could not be estimated from these data. The continuous Cox model remains the primary analysis; check predictor variability, event count, and minimum group size."), private$.failureReason())
                     )
@@ -1865,15 +1787,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                                 # STRONG_WARNING for very small groups (n<10)
                                 if (group_counts[grp] < 10) {
-                                    private$.addHtmlMessage(
-                                        type = "strongWarning",
+                                    private$.addNotice(
+                                        type = "STRONG_WARNING",
                                         title = .("Very Small Group After Cut-off"),
                                         message = sprintf(.("Very small group size after cut-off: \"%s\" has only %d observations (%d events). Statistical tests (log-rank, Cox regression) are unreliable with such small groups. Consider: (1) alternative cut-off methods, (2) treating variable as continuous, or (3) collecting more data."), grp, group_counts[grp], n_events_grp)
                                     )
                                 } else if (group_counts[grp] < 20) {
                                     # WARNING for small groups (10-19)
-                                    private$.addHtmlMessage(
-                                        type = "warning",
+                                    private$.addNotice(
+                                        type = "WARNING",
                                         title = .("Small Group After Cut-off"),
                                         message = sprintf(.("Small group size after cut-off: \"%s\" has %d observations (%d events). Statistical power is limited. Confidence intervals may be wide. Interpret results cautiously."), grp, group_counts[grp], n_events_grp)
                                     )
@@ -1881,8 +1803,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                                 # Check events per group (minimum 5 for reliable survival analysis)
                                 if (n_events_grp < 5 && n_events_grp > 0) {
-                                    private$.addHtmlMessage(
-                                        type = "strongWarning",
+                                    private$.addNotice(
+                                        type = "STRONG_WARNING",
                                         title = .("Very Few Events in Group"),
                                         message = sprintf(.("Very few events in group \"%s\" (%d events out of %d observations). Survival estimates and confidence intervals are highly unstable. Median survival may be undefined. Cox regression unreliable."), grp, n_events_grp, group_counts[grp])
                                     )
@@ -1997,8 +1919,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (length(completed_analyses) > 0) {
                     analyses_list <- paste(completed_analyses, collapse = ", ")
-                    private$.addHtmlMessage(
-                        type = "info",
+                    private$.addNotice(
+                        type = "INFO",
                         title = .("Analysis Complete"),
                         message = sprintf(.("Successfully completed: %s. Results are displayed in the tables and plots below. Review all sections carefully, paying special attention to any warnings or clinical assumptions."), analyses_list)
                     )
@@ -2006,8 +1928,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # Methodology notice (cite if publishing)
                 if (isTRUE(private$.cutoffRan)) {
-                    private$.addHtmlMessage(
-                        type = "info",
+                    private$.addNotice(
+                        type = "INFO",
                         title = .("Methodology Reference"),
                         message = .("The cut-off is the value that maximizes the standardized log-rank statistic (maximally selected rank statistic, survminer::surv_cutpoint / maxstat). The adjusted p in the cut-off table accounts for that search. A p-value computed afterwards on the low and high groups does not, and is not a valid test. Report the continuous Cox model as the primary analysis and validate the cut-off in independent data. When publishing, cite survminer and maxstat.")
                     )
@@ -2123,17 +2045,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Check if Cox analysis was successful
                 if (is.null(tCox) || is.null(tCox[[1]]) || is.null(tCox[[2]])) {
                     if (length(.coxConvergenceFailures(private$.lastAnalysisError))) {
-                        private$.addHtmlMessage(
-                            "strongWarning",
+                        private$.addNotice(
+                            "STRONG_WARNING",
                             .("Cox model did not converge"),
                             .("Hazard ratios and their confidence intervals and p-values are withheld because the Cox model did not yield a reliable fit.")
                         )
                     }
                     error_msg <- paste0(.("Cox regression analysis failed. This may be due to insufficient data, convergence issues, or inappropriate data structure. Please check your variables and try again."), private$.failureReason()
                     )
-                    self$results$tCoxtext2$setContent(private$.createInterpretationBox(
-                        .("Analysis Error"), error_msg, warning = TRUE
-                    ))
+                    private$.addNotice("ERROR", "", error_msg)
                     .footnoteUnfilled(self$results$coxTable, character(), "all", .rocLabel(error_msg, note = TRUE))
                     return()
                 }
@@ -2155,8 +2075,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     if (!is.na(global_p) && global_p < 0.05) {
                         # PH assumption violated
-                        private$.addHtmlMessage(
-                            type = "strongWarning",
+                        private$.addNotice(
+                            type = "STRONG_WARNING",
                             title = .("Proportional Hazards Assumption Violated"),
                             message = sprintf(.("Proportional hazards assumption violated (Schoenfeld residual test, %s). Cox model estimates may be unreliable. Hazard ratios may change over time. Consider: (1) time-varying coefficients, (2) the log-log plot for a visual check, or (3) a parametric survival model. Stratifying on another variable does not address non-proportionality of the marker itself."), .pValueText(global_p))
                         )
@@ -2170,8 +2090,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         for (var_name in covariate_rows) {
                             var_p <- zph_test$table[var_name, "p"]
                             if (!is.na(var_p) && var_p < 0.05) {
-                                private$.addHtmlMessage(
-                                    type = "strongWarning",
+                                private$.addNotice(
+                                    type = "STRONG_WARNING",
                                     title = .("Variable-Specific PH Violation"),
                                     message = sprintf(.("Proportional hazards assumption violated for \"%s\" (p=%.3f). The effect of this variable on hazard changes over time. Cox HR may not accurately represent the relationship across all time points."), var_name, var_p)
                                 )
@@ -2190,8 +2110,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     fit_failure <- grepl("singular|convergence|infinite|did not converge",
                                          e$message, ignore.case = TRUE)
 
-                    private$.addHtmlMessage(
-                        type = "warning",
+                    private$.addNotice(
+                        type = "WARNING",
                         title = .("Proportional Hazards Test Could Not Be Performed"),
                         message = if (fit_failure) {
                             sprintf(.("The Cox model underlying the proportional hazards test did not converge (%s), so the assumption could NOT be tested. This is not evidence that proportional hazards holds. It usually means a covariate is collinear or perfectly separates the outcome, or that there are too few events. Check the Cox results below for implausibly large hazard ratios or very wide confidence intervals before interpreting them, and consider a log-log plot for visual assessment."),
@@ -2272,7 +2192,17 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # One continuous predictor (cont_cut = 0), so one row.
                 row_vals <- as.list(data_frame[1, ])
                 row_vals$Explanatory <- .rocLabel(row_vals$Explanatory, note = FALSE)
+                # The ratio columns are the unrounded numbers of the same model; the two text columns
+                # (combinedText) keep finalfit's wording.
+                fit_summary <- summary(cox_result$fit)
+                ratio <- unname(fit_summary$conf.int[1, c("exp(coef)", "lower .95", "upper .95")])
+                ratio[!is.finite(ratio) | ratio <= 0] <- NA
+                row_vals <- c(row_vals, list(hr = ratio[1], lower = ratio[2], upper = ratio[3],
+                                             p = unname(fit_summary$coefficients[1, "Pr(>|z|)"])))
                 .fillRow(coxTable, "predictor", row_vals)
+                .footnoteMissingCells(coxTable, "predictor", row_vals[c("hr", "lower", "upper", "p")],
+                    .("A hazard ratio or confidence limit is outside the numeric range. Choose a meaningful predictor unit and refit. The p-value tests the coefficient on the log hazard scale."))
+                private$.precisionNote(coxTable, row_vals$Explanatory, ratio[1], ratio[2], ratio[3])
 
 
                 # Continious coxTable explanation ----
@@ -2796,8 +2726,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Get rate multiplier
                 rate_multiplier <- suppressWarnings(as.numeric(self$options$rate_multiplier))
                 if (length(rate_multiplier) != 1L || !is.finite(rate_multiplier) || rate_multiplier <= 0) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Invalid rate multiplier"),
                         .("Rate multiplier must be a positive number; defaulting to 100.")
                     )
@@ -2856,8 +2786,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         raw_intervals < max(mydata[[mytime]], na.rm = TRUE)
                 ]))
                 if (length(time_intervals) < length(raw_intervals)) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Person-time intervals adjusted"),
                         .("Duplicate, non-positive, non-numeric, or out-of-range interval boundaries were ignored.")
                     )
@@ -3457,8 +3387,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # before the size rule runs; report them as ties, not as small groups.
                     n_distinct_cuts <- length(cutoff_values)
                     if (n_distinct_cuts < n_requested)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Coincident cut-offs merged"),
                             sprintf(
                                 .("%d of the %d requested cut-off(s) coincided with another cut-off because of tied marker values and were merged; %d distinct cut-off(s) remain."),
@@ -3504,8 +3434,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     final_sizes <- as.integer(table(cut(
                         mydata[[mycontexpl]], breaks = c(-Inf, cutoff_values, Inf))))
                     if (min(final_sizes) < min_n)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Minimum group size not met"),
                             sprintf(
                                 .("The smallest reported group still has %d patient(s) (%.1f%%), below the %g%% minimum. No further cut-off can be removed without collapsing the grouping entirely. Interpret group-level estimates with caution."),
@@ -3513,8 +3443,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 min_group_pct))
 
                     if (length(cutoff_values) < n_distinct_cuts)
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Cut-offs reduced to respect minimum group size"),
                             sprintf(
                                 .("%d of the %d requested cut-off(s) produced a group smaller than the %g%% minimum (%d patients) and were removed. %d cut-off(s) defining %d group(s) are reported. Lower the minimum group size, request fewer cut-offs, or use the continuous Cox model."),
@@ -3632,8 +3562,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         if (length(cutoffs) == 0L) {
                             cutoffs <- private$.quantileCutoffs(x, num_cuts)
                             fallback_method <- "quantile (recursive fallback)"  # i18n-exempt: method key compared in code
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Recursive cut-off search incomplete"),
                                 .("A recursive optimal split could not be estimated. Quantile-based cut-points were used instead.")
                             )
@@ -3658,8 +3588,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             ,
             .treeCutoffs = function(mydata, mytime, myoutcome, mycontexpl, num_cuts) {
                 quantile_fallback <- function(reason) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Tree-based cut-points unavailable"),
                         .fmt(.("The survival tree could not provide cut-points ({reason}). Quantile cut-points are shown instead."), reason = reason))
                     points <- private$.quantileCutoffs(mydata[[mycontexpl]], num_cuts)
@@ -3697,8 +3627,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             return(quantile_fallback(.("all observed times are zero")))
                         }
                         tree_data[[mytime]][!is.na(t_vals) & t_vals == 0] <- min(pos_t) * 1e-6
-                        private$.addHtmlMessage(
-                            "info",
+                        private$.addNotice(
+                            "INFO",
                             .("Zero-time adjustment for survival tree"),
                             .("Observations with follow-up time 0 were shifted by a negligible positive offset only inside the survival-tree split search; all reported Kaplan-Meier, Cox, and RMST calculations use the original unmodified times.")
                         )
@@ -3786,8 +3716,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         if (length(added) > 0L) {
                             cutoffs <- sort(unique(c(cutoffs, added)))
                             attr(cutoffs, "method") <- "tree + quantile"
-                            private$.addHtmlMessage(
-                                "warning",
+                            private$.addNotice(
+                                "WARNING",
                                 .("Tree cut-points supplemented"),
                                 .("The survival tree provided fewer cut-points than requested. Quantile cut-points supplement the tree splits; the displayed method is tree + quantile."))
                         }
@@ -3834,8 +3764,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 valid_cuts <- sorted_vals[sorted_vals >= lo & sorted_vals <= hi]
 
                 if (length(valid_cuts) < num_cuts) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Minimum p-value search not possible"),
                         sprintf(
                             .("'%s' has too few distinct values between the %g%% and %g%% quantiles to place %d cut-off(s). Quantile-based cut-points are shown instead of minimum-p-value cut-points."),
@@ -3956,8 +3886,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     if (!exhaustive) {
-                        private$.addHtmlMessage(
-                            "info",
+                        private$.addNotice(
+                            "INFO",
                             .("Approximate minimum p-value search"),
                             sprintf(
                                 .("The candidate space contains %s cut-off combinations. A reproducible random sample of %d unique combinations was drawn using seed %d, and the %d that met the minimum group size were compared. The reported solution is approximate and must be validated independently."),
@@ -3971,8 +3901,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     }
 
                     if (is.null(best_cuts)) {
-                        private$.addHtmlMessage(
-                            "warning",
+                        private$.addNotice(
+                            "WARNING",
                             .("Minimum p-value search found no admissible split"),
                             .("No evaluated combination both satisfied the minimum group-size requirement and produced a finite log-rank statistic. Quantile-based cut-points are shown instead."))
                         return(quantile_fallback())
@@ -3981,8 +3911,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     return(best_cuts)
                 }, error = function(e) {
                     if (identical(e$code, "restart")) stop(e)   # a jamovi restart is not a failure
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Minimum p-value search failed"),
                         sprintf(.("The minimum-p-value search could not be completed (%s). Quantile-based cut-points are shown instead."), conditionMessage(e)))
                     return(quantile_fallback())
@@ -4471,8 +4401,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         .("RMST time horizon must be a non-negative finite number (use 0 for the default 75th percentile horizon).")
                     )
                     # One RMST pass per run now (see .run()), so report on whichever pass runs.
-                    private$.addHtmlMessage(
-                        "error",
+                    private$.addNotice(
+                        "ERROR",
                         .("Invalid RMST horizon"),
                         .("RMST time horizon must be a non-negative finite number (use 0 for the default 75th percentile horizon).")
                     )
@@ -4488,8 +4418,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 max_supported_tau
                             )
                         )
-                        private$.addHtmlMessage(
-                            "error",
+                        private$.addNotice(
+                            "ERROR",
                             .("Unsupported RMST horizon"),
                             sprintf(
                                 .("The requested RMST horizon %.2f exceeds the common observed follow-up limit of %.2f."),
@@ -4561,8 +4491,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         if (!is.finite(rmst)) {
-                            private$.addHtmlMessage(
-                                type = "warning",
+                            private$.addNotice(
+                                type = "WARNING",
                                 title = .("Insufficient Data for RMST"),
                                 message = sprintf(.("RMST could not be estimated for group \"%s\"."), as.character(group))
                             )
@@ -4578,8 +4508,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             groups_without_events_before_tau <-
                                 c(groups_without_events_before_tau, as.character(group))
                         } else if (!is.finite(se_rmst)) {
-                            private$.addHtmlMessage(
-                                type = "warning",
+                            private$.addNotice(
+                                type = "WARNING",
                                 title = .("RMST standard error unavailable"),
                                 message = sprintf(.("The restricted mean survival time for group \"%s\" is shown without a confidence interval because its standard error could not be estimated."), as.character(group))
                             )
@@ -4788,8 +4718,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 }, error = function(e) {
                     if (identical(e$code, "restart")) stop(e)
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Residual diagnostics could not be computed"),
                         .fmt(
                             .("Cox model residual calculation failed: {msg}"),
@@ -4797,6 +4727,21 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         )
                     )
                 })
+            }
+
+            ,
+            # A marker in the thousands can have a real per-unit ratio that the cells print as 1.00.
+            .precisionNote = function(table, term, hr, lower, upper) {
+                ci_width <- unname(upper - lower)
+                if (!is.finite(ci_width) || ci_width <= 0 || ci_width >= 0.01) return(invisible(NULL))
+                # Retain narrow intervals near one as well as small positive ratios.
+                digits <- min(17L, max(6L, ceiling(log10(upper) - log10(ci_width)) + 2L))
+                table$setNote("precision", .fmt(
+                    .("Per one unit of {term} the hazard ratio is {hr} ({lower} to {upper}); the table's rounding hides it. Rescale the variable for a readable ratio."),
+                    term = term,
+                    hr = sprintf("%.*g", digits, hr),
+                    lower = sprintf("%.*g", digits, lower),
+                    upper = sprintf("%.*g", digits, upper)))
             }
 
             # Stratified Cox Regression ----
@@ -4872,8 +4817,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
                     )
                     tbl$setNote("strata_excluded", .rocLabel(strata_excl_msg))
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Missing stratification values excluded"),
                         strata_excl_msg
                     )
@@ -4928,8 +4873,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         paste(sparse_details, collapse = "; ")
                     )
                     tbl$setNote("sparse", .rocLabel(sparse_message))
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Sparse strata in stratified Cox model"),
                         sparse_message
                     )
@@ -4953,8 +4898,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }, error = function(e) e)
 
                 if (inherits(fit, "error")) {
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Stratified Cox model could not be fitted"),
                         .fmt(
                             .("Stratified Cox regression failed: {msg}"),
@@ -4970,7 +4915,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (length(failed_fit)) {
                     msg <- .("Hazard ratios and their confidence intervals and p-values are withheld because the Cox model did not yield a reliable fit.")
                     tbl$setNote("convergence", msg)
-                    private$.addHtmlMessage("strongWarning", .("Stratified Cox model did not converge"),
+                    private$.addNotice("STRONG_WARNING", .("Stratified Cox model did not converge"),
                                             paste(msg, paste(unique(failed_fit), collapse = " ")))
                     return()
                 }
@@ -5006,25 +4951,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         paste(unique(cox_warns), collapse = "; ")
                     }
                     tbl$setNote("convergence", .rocLabel(warn_detail))
-                    private$.addHtmlMessage(
-                        "warning",
+                    private$.addNotice(
+                        "WARNING",
                         .("Stratified Cox convergence warning"),
                         warn_detail
                     )
                 }
 
-                ci_width <- unname(ci[1, "upper .95"] - ci[1, "lower .95"])
-                if (is.finite(ci_width) && ci_width > 0 && ci_width < 0.01) {
-                    # Retain narrow intervals near one as well as small positive ratios.
-                    relative_digits <- log10(ci[1, "upper .95"]) - log10(ci_width)
-                    digits <- min(17L, max(6L, ceiling(relative_digits) + 2L))
-                    tbl$setNote("precision", .fmt(
-                        .("Per one unit of {term} the hazard ratio is {hr} ({lower} to {upper}); the table's rounding hides it. Rescale the variable for a readable ratio."),
-                        term = .rocLabel(unname(term_labels[1])),
-                        hr = sprintf("%.*g", digits, sm[1, "exp(coef)"]),
-                        lower = sprintf("%.*g", digits, ci[1, "lower .95"]),
-                        upper = sprintf("%.*g", digits, ci[1, "upper .95"])))
-                }
+                private$.precisionNote(tbl, .rocLabel(unname(term_labels[1])),
+                    sm[1, "exp(coef)"], ci[1, "lower .95"], ci[1, "upper .95"])
                 tbl$setNote("method", sprintf(
                     .("Baseline hazard allowed to differ across the %d levels of '%s'. Stratification removes the proportional-hazards assumption for that variable, so no hazard ratio is estimated for it."),
                     nlevels(mydata[[".strata"]]), .rocLabel(strata_var)))
@@ -5562,8 +5497,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (any(is.na(data[[time_var]]))) {
                     n_missing <- sum(is.na(data[[time_var]]))
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("Invalid Survival Time"),
                         message = sprintf(.("Survival time contains %d missing (NA) value(s) after data cleaning. Every observation must have a valid finite follow-up time. Analysis was halted. Check the time variable (and the date inputs if time is calculated from dates)."), n_missing)
                     )
@@ -5572,8 +5507,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (any(!is.finite(data[[time_var]]))) {
                     n_invalid <- sum(!is.finite(data[[time_var]]))
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("Non-Finite Survival Time"),
                         message = sprintf(.("Survival time contains %d infinite or non-numeric value(s). Analysis was halted. Correct the elapsed-time variable or date inputs."), n_invalid)
                     )
@@ -5582,8 +5517,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (any(data[[time_var]] < 0, na.rm = TRUE)) {
                     n_invalid <- sum(data[[time_var]] < 0, na.rm = TRUE)
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("Negative Survival Time"),
                         message = sprintf(.("Survival time contains %d negative value(s). Follow-up time cannot be negative. Zero-time observations are retained because right-censored survival methods permit them."), n_invalid)
                     )
@@ -5591,8 +5526,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 if (!any(data[[time_var]] > 0, na.rm = TRUE)) {
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("No Positive Follow-up"),
                         message = .("At least one observation must have positive follow-up time. Zero-time observations may be retained, but an all-zero time variable cannot support survival estimation.")
                     )
@@ -5601,8 +5536,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (any(is.na(data[[outcome_var]]))) {
                     n_missing <- sum(is.na(data[[outcome_var]]))
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("Invalid Outcome"),
                         message = sprintf(.("Outcome/event indicator contains %d missing (NA) value(s) after data cleaning. Every observation must be classified as an event or as censored. Analysis was halted. Check the outcome variable and the selected event level."), n_missing)
                     )
@@ -5612,8 +5547,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (!is.null(contexpl_var) && any(is.na(data[[contexpl_var]]))) {
                     n_missing <- sum(is.na(data[[contexpl_var]]))
                     pct_missing <- 100 * n_missing / nrow(data)
-                    private$.addHtmlMessage(
-                        type = "warning",
+                    private$.addNotice(
+                        type = "WARNING",
                         title = .("Missing Values in Explanatory Variable"),
                         message = sprintf(.("Variable \"%s\" has %d missing values (%.1f%%). These observations will be excluded from analysis. Consider investigating the pattern of missingness and whether imputation is appropriate."), contexpl_var, n_missing, pct_missing)
                     )
@@ -5621,8 +5556,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 if (!is.null(contexpl_var) && any(!is.finite(data[[contexpl_var]]))) {
                     n_invalid <- sum(!is.finite(data[[contexpl_var]]))
-                    private$.addHtmlMessage(
-                        type = "error",
+                    private$.addNotice(
+                        type = "ERROR",
                         title = .("Non-Finite Continuous Variable"),
                         message = sprintf(.("The continuous explanatory variable contains %d infinite or non-numeric value(s). Analysis was halted."), n_invalid)
                     )
@@ -5631,8 +5566,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # Check for sufficient sample size
                 if (nrow(data) < 20) {
-                    private$.addHtmlMessage(
-                        type = "strongWarning",
+                    private$.addNotice(
+                        type = "STRONG_WARNING",
                         title = .("Very Small Sample"),
                         message = sprintf(.("Sample size (n=%d) is very small for survival analysis. Statistical inference is highly unreliable. Results should be considered exploratory only. Collect more data before drawing conclusions."), nrow(data))
                     )
@@ -5646,8 +5581,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 n_rows <- nrow(data)
 
                 if (n_rows > warn_threshold) {
-                    private$.addHtmlMessage(
-                        type = "info",
+                    private$.addNotice(
+                        type = "INFO",
                         title = .("Large dataset detected"),
                         message = sprintf(
                             .("Dataset contains %d rows. Analysis may take longer than usual, especially with data-driven cut-off searches and diagnostic plots."),
@@ -5692,11 +5627,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     suppressWarnings(as.numeric(unlist(strsplit(trimws(cutp_string), "[,[:space:]]+"))))
                 }, error = function(e) NA_real_)
 
-                # This parser runs for several tables; show each warning once.
-                warn_once <- function(title, message) {
-                    if (!quiet && !isTRUE(grepl(htmltools::htmlEscape(title), self$results$warnings$content, fixed = TRUE)))
-                        private$.addHtmlMessage("warning", title, message)
-                }
+                # This parser runs for several tables; a repeated notice is shown once.
+                warn <- function(title, message) if (!quiet) private$.addNotice("WARNING", title, message)
 
                 # Remove invalid values
                 valid <- is.finite(time_points) & time_points > 0
@@ -5706,7 +5638,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (length(time_points) == 0) {
                     # Silently substituting defaults let the table label itself with
                     # times the user never asked for.
-                    warn_once(
+                    warn(
                         .("Survival time points not understood"),
                         sprintf(.("'%s' could not be read as a list of time points. Default points (%s) are shown instead. Enter positive numbers separated by commas."),
                                 cutp_string, paste(default_points, collapse = ", ")))
@@ -5714,7 +5646,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
                 # A negative, zero or non-numeric entry used to vanish without a word.
                 if (n_dropped > 0)
-                    warn_once(
+                    warn(
                         .("Some survival time points were ignored"),
                         sprintf(.("%d of the entries in '%s' were not positive numbers and were ignored. Survival is shown at: %s."),
                                 n_dropped, cutp_string, paste(sort(unique(time_points)), collapse = ", ")))

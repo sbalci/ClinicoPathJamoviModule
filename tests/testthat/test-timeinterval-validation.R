@@ -38,21 +38,6 @@ ti_rownums <- function(res) {
   res$calculated_time$.__enclos_env__$private$.rowNums
 }
 
-ti_stat <- function(html_txt, label) {
-  m <- regexec(paste0(label, ": ([0-9.eE+\\-]+)"), html_txt)
-  z <- regmatches(html_txt, m)[[1]]
-  if (length(z) != 2L) return(NA_real_)
-  as.numeric(z[2L])
-}
-
-ti_ci <- function(html_txt, conf_level = 95) {
-  pat <- paste0("\\(", conf_level, "% CI: ([0-9.eE+\\-]+) to ([0-9.eE+\\-]+)")
-  m <- regexec(pat, html_txt)
-  z <- regmatches(html_txt, m)[[1]]
-  if (length(z) != 3L) return(c(NA_real_, NA_real_))
-  as.numeric(z[2:3])
-}
-
 test_that("timeinterval matches hand-calculated standardized intervals across all 4 units and 8 formats", {
   local_load_timeinterval()
   df <- data.frame(
@@ -89,11 +74,11 @@ test_that("timeinterval matches closed-form mean, SD, median, person-time, and S
   res <- timeinterval(data = df, dx_date = "s", fu_date = "e",
                       time_format = "ymd", output_unit = "days",
                       confidence_level = 95, show_summary = TRUE)
-  expect_equal(ti_stat(res$summary$content, "Number of observations"), 5)
-  expect_equal(ti_stat(res$summary$content, "Mean time"), 14)
-  expect_equal(ti_stat(res$summary$content, "Standard deviation"), round(sqrt(122.5), 2), tolerance = 1e-6)
-  expect_equal(ti_stat(res$summary$content, "Median time"), 14)
-  expect_equal(ti_stat(res$summary$content, "Total person-time"), 70)
+  expect_equal(.ti_cell(res, "n"), 5)
+  expect_equal(.ti_cell(res, "mean"), 14)
+  expect_equal(.ti_cell(res, "sd"), sqrt(122.5))
+  expect_equal(.ti_cell(res, "median"), 14)
+  expect_equal(.ti_cell(res, "person_time"), 70)
 
   for (cl in c(90, 95, 99)) {
     r_cl <- timeinterval(data = df, dx_date = "s", fu_date = "e",
@@ -101,8 +86,9 @@ test_that("timeinterval matches closed-form mean, SD, median, person-time, and S
                          confidence_level = cl)
     alpha <- 1 - cl / 100
     margin <- stats::qt(1 - alpha / 2, df = 4) * sqrt(122.5 / 5)
-    exp_ci <- c(round(max(0, 14 - margin), 2), round(14 + margin, 2))
-    expect_equal(ti_ci(r_cl$summary$content, cl), exp_ci, tolerance = 1e-6)
+    exp_ci <- c(max(0, 14 - margin), 14 + margin)
+    expect_equal(c(.ti_cell(r_cl, "mean", "lower"), .ti_cell(r_cl, "mean", "upper")), exp_ci)
+    expect_equal(r_cl$summaryTable$getColumn("lower")$superTitle, paste0(cl, "% Confidence Interval"))
   }
 
   # Skewed fixture where lower bound is negative before clamping at 0
@@ -115,7 +101,7 @@ test_that("timeinterval matches closed-form mean, SD, median, person-time, and S
   res_skew <- timeinterval(data = df_skew, dx_date = "s", fu_date = "e",
                            time_format = "ymd", output_unit = "days",
                            confidence_level = 95)
-  expect_equal(ti_ci(res_skew$summary$content, 95)[1], 0)
+  expect_equal(.ti_cell(res_skew, "mean", "lower"), 0)
   expect_match(res_skew$summary$content, "The lower confidence limit is shown as 0, not as computed", fixed = TRUE)
 })
 
@@ -190,8 +176,9 @@ test_that("timeinterval handles boundary and degenerate inputs without silent fa
   r_n1 <- timeinterval(data = data.frame(s = "2020-01-01", e = "2020-01-11"),
                        dx_date = "s", fu_date = "e", time_format = "ymd", output_unit = "days")
   expect_equal(ti_vals(r_n1), 10)
-  expect_match(r_n1$summary$content, "Standard deviation: NA", fixed = TRUE)
-  expect_match(r_n1$messages$content, "Only one interval could be calculated", fixed = TRUE)
+  expect_identical(.ti_cell(r_n1, "sd"), "")
+  expect_match(.footnotes(r_n1$summaryTable), "No spread can be estimated from a single observation", fixed = TRUE)
+  expect_match(.native_notice_text(r_n1), "Only one interval could be calculated", fixed = TRUE)
 
   r_sd0 <- timeinterval(data = data.frame(s = rep("2020-01-01", 4), e = rep("2020-01-11", 4)),
                         dx_date = "s", fu_date = "e", time_format = "ymd", output_unit = "days")
@@ -232,8 +219,8 @@ test_that("VAL-timeinterval-02: remove_extreme operates on post-negative-filter 
                       time_format = "ymd", output_unit = "months",
                       remove_negative = TRUE, remove_extreme = TRUE, extreme_multiplier = 2)
   expect_equal(sum(!is.na(ti_vals(res))), 1L)
-  expect_false(grepl("none was removed", res$messages$content, fixed = TRUE) &&
-               grepl("Extreme-value removal dropped 1", res$messages$content, fixed = TRUE))
+  expect_false(grepl("none was removed", .native_notice_text(res), fixed = TRUE) &&
+               grepl("Extreme-value removal dropped 1", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("VAL-timeinterval-03: landmark plausibility and unit-mixup warnings use post-filter non-NA intervals", {
@@ -248,8 +235,8 @@ test_that("VAL-timeinterval-03: landmark plausibility and unit-mixup warnings us
   res_na <- timeinterval(data = df_na, dx_date = "s", fu_date = "e",
                          time_format = "ymd", output_unit = "days",
                          use_landmark = TRUE, landmark_time = 6)
-  expect_match(res_na$messages$content, "excluded no participants with known follow-up", fixed = TRUE)
-  expect_match(res_na$messages$content, "same unit as the results (days)", fixed = TRUE)
+  expect_match(.native_notice_text(res_na), "excluded no participants with known follow-up", fixed = TRUE)
+  expect_match(.native_notice_text(res_na), "same unit as the results (days)", fixed = TRUE)
 
   # (2) Late-landmark warning must not fire when only 6 of 20 (30%) post-filter observations are below landmark
   df_neg <- data.frame(
@@ -260,7 +247,7 @@ test_that("VAL-timeinterval-03: landmark plausibility and unit-mixup warnings us
   res_neg <- timeinterval(data = df_neg, dx_date = "s", fu_date = "e",
                           time_format = "ymd", output_unit = "months",
                           remove_negative = TRUE, use_landmark = TRUE, landmark_time = 6)
-  expect_false(grepl("later than the median observed interval", res_neg$messages$content,
+  expect_false(grepl("later than the median observed interval", .native_notice_text(res_neg),
                      fixed = TRUE))
 })
 
@@ -275,7 +262,7 @@ test_that("VAL-timeinterval-04: ymdhms timestamps on today's date are not falsel
   res <- timeinterval(data = df, dx_date = "s", fu_date = "e",
                       time_format = "ymdhms", output_unit = "days",
                       timezone = "utc", include_quality_metrics = TRUE)
-  expect_false(grepl("date values are in the future", res$messages$content, fixed = TRUE))
+  expect_false(grepl("date values are in the future", .native_notice_text(res), fixed = TRUE))
   expect_false(grepl("dates in the future detected", res$qualityAssessment$content, fixed = TRUE))
 })
 
@@ -288,7 +275,7 @@ test_that("VAL-timeinterval-05: negative-interval share threshold (10%) is invar
   )
   res <- timeinterval(data = df, dx_date = "s", fu_date = "e",
                       time_format = "ymd", remove_negative = TRUE, show_summary = TRUE)
-  expect_match(res$messages$content, "Strong Warning:", fixed = TRUE)
+  expect_match(.native_notice_prefixed(res), "Strong warning:", fixed = TRUE)
   expect_match(res$nlSummary$content, "Clinical Summary withheld", fixed = TRUE)
 })
 
@@ -328,7 +315,7 @@ test_that("VAL-timeinterval-08: R6 private$.formatDetectionNote resets across re
     data = df_lifecycle
   )
   ana$run()
-  expect_match(ana$results$messages$content, "Auto-detection is ambiguous", fixed = TRUE)
+  expect_match(.native_notice_text(ana$results), "Auto-detection is ambiguous", fixed = TRUE)
 
   ana$.__enclos_env__$private$.options <- timeintervalOptions$new(
     dx_date = "ser_s", fu_date = "ser_e", time_format = "auto"
@@ -341,7 +328,7 @@ test_that("VAL-timeinterval-08: R6 private$.formatDetectionNote resets across re
   expect_false(grepl("Auto-detection is ambiguous", msg, fixed = TRUE))
 })
 
-test_that("LIM-timeinterval-01: summary reports interquartile range (IQR: Q1 to Q3) alongside median", {
+test_that("LIM-timeinterval-01: summary reports the quartiles alongside the median", {
   local_load_timeinterval()
   df <- data.frame(
     s = rep("2020-01-01", 5),
@@ -350,7 +337,7 @@ test_that("LIM-timeinterval-01: summary reports interquartile range (IQR: Q1 to 
   )
   res <- timeinterval(data = df, dx_date = "s", fu_date = "e",
                       time_format = "ymd", output_unit = "days")
-  expect_match(res$summary$content, "Median time: 14 (IQR: 7 to 21)", fixed = TRUE)
+  expect_equal(c(.ti_cell(res, "median"), .ti_cell(res, "q1"), .ti_cell(res, "q3")), c(14, 7, 21))
 })
 
 test_that("LIM-timeinterval-04: auto date-format detection finds disambiguating day > 12 beyond row 50 and row 500", {
@@ -364,7 +351,7 @@ test_that("LIM-timeinterval-04: auto date-format detection finds disambiguating 
   res <- timeinterval(data = df_mdy, dx_date = "s", fu_date = "e",
                       time_format = "auto", output_unit = "days")
   expect_match(res$summary$content, "Date format used: mdy (auto-detected)", fixed = TRUE)
-  expect_false(grepl("Auto-detection is ambiguous", res$messages$content, fixed = TRUE))
+  expect_false(grepl("Auto-detection is ambiguous", .native_notice_text(res), fixed = TRUE))
   expect_equal(tail(ti_vals(res), 1L), 131)
 })
 
@@ -440,8 +427,8 @@ test_that("FIX-timeinterval-02: landmark excluding 100% of observations does not
     data = df, dx_date = "dx", fu_date = "fu",
     use_landmark = TRUE, landmark_time = 24, output_unit = "months"
   )
-  expect_match(res$messages$content, "Landmark analysis excluded every participant", fixed = TRUE)
-  expect_false(grepl("What remains is a subgroup defined by having been followed to the landmark", res$messages$content, fixed = TRUE))
+  expect_match(.native_notice_text(res), "Landmark analysis excluded every participant", fixed = TRUE)
+  expect_false(grepl("What remains is a subgroup defined by having been followed to the landmark", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("FIX-timeinterval-03: .checkDateSerial inspects up to 500 non-missing rows matching .detectDateFormat", {

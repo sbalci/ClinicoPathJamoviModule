@@ -91,7 +91,7 @@ test_that("a refused outcomeorganizer run leaves the previous results in place",
   refused_run_again(a, d, outcome = NULL)
   for (panel in c("summary", "naturalSummary", "eventRecodeInfo")) expect_identical(a$results[[panel]]$content, "<div></div>")
   expect_match(a$results$todo$content, "outcome", ignore.case = TRUE)                          # the welcome panel
-  expect_false(grepl("DOOC", paste(a$results$warnings$content, a$results$infoMessages$content)))
+  expect_false(grepl("DOOC", paste(.native_notice_of(a$results, "WARNING"), .native_notice_of(a$results, "INFO"))))
 })
 
 test_that("a refused lassocox run leaves the previous results in place", {

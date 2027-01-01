@@ -15,9 +15,6 @@ make_survivalcont_cohort <- function(n = 240) {
   )
 }
 
-# finalfit renders the HR as "1.04 (1.02-1.05, p<0.001)".
-leading_number <- function(x) as.numeric(sub("^\\s*([0-9.]+).*$", "\\1", x))
-
 test_that("Cox, cut-point, median, S(t), person-time, RMST and stratified Cox match reference packages", {
   skip_if_not_installed("survminer")
   df <- make_survivalcont_cohort()
@@ -34,7 +31,7 @@ test_that("Cox, cut-point, median, S(t), person-time, RMST and stratified Cox ma
   cox_ref <- survival::coxph(survival::Surv(time, status) ~ marker, data = df)
   hr_ref <- round(unname(summary(cox_ref)$conf.int[1, "exp(coef)"]), 2)
   cox_tbl <- res$coxTable$asDF
-  expect_equal(leading_number(cox_tbl$HR_univariable[1]), hr_ref, tolerance = 5e-3)
+  expect_equal(round(cox_tbl$hr[1], 2), hr_ref, tolerance = 5e-3)
 
   ## Maximally selected rank cut-point ----------------------------------------
   cut_ref <- survminer::surv_cutpoint(df, time = "time", event = "status",
@@ -166,7 +163,7 @@ test_that("Regression: minimum group size is enforced by every multiple cut-off 
   )
   expect_equal(nrow(res$multipleCutTable$asDF), 3L)
   expect_false(grepl("Cut-offs reduced to respect minimum group size",
-                     strip_survivalcont_html(res$warnings$content), fixed = TRUE))
+                     .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("Regression: minimum-p search is exhaustive when the candidate space is small", {
@@ -220,10 +217,8 @@ test_that("Regression: large minimum-p searches are reproducible and disclosed",
   second <- run_once()
   expect_equal(first$multipleCutTable$asDF$cutpoint_value,
                second$multipleCutTable$asDF$cutpoint_value)
-  expect_match(strip_survivalcont_html(first$infoMessages$content),
-               "1000 unique combinations", fixed = TRUE)
-  expect_match(strip_survivalcont_html(first$infoMessages$content),
-               "solution is approximate", fixed = TRUE)
+  expect_true(.native_notice_has(first, "INFO", "1000 unique combinations"))
+  expect_true(.native_notice_has(first, "INFO", "solution is approximate"))
 })
 
 test_that("Regression: recursive cut-offs follow sequential survminer splits", {
@@ -311,8 +306,7 @@ test_that("Regression: survival time points accept whitespace separators and rep
     findcut = TRUE, cutp = "abc"
   )
   expect_equal(sort(unique(junk$survTable$asDF$time)), c(12L, 36L, 60L))
-  expect_match(strip_survivalcont_html(junk$warnings$content),
-               "could not be read as a list of time points", fixed = TRUE)
+  expect_true(.native_notice_has(junk, "WARNING", "could not be read as a list of time points"))
 })
 
 test_that("Regression: the short-follow-up warning follows the selected time unit", {
@@ -323,9 +317,9 @@ test_that("Regression: the short-follow-up warning follows the selected time uni
     data = df_years, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE, timetypeoutput = "years"
   )
-  warned <- strip_survivalcont_html(years$clinicalWarnings$content)
+  warned <- .native_notice_text(years)
   expect_false(grepl("Short median follow-up", warned, fixed = TRUE))
-  # The interpretation box must never print its own warning flag as content.
+  # The notice must never print its own warning flag as content.
   expect_false(grepl("\\bTRUE\\b", warned))
 
   months <- run_survivalcont(
@@ -333,8 +327,7 @@ test_that("Regression: the short-follow-up warning follows the selected time uni
     outcome = "status", contexpl = "marker", findcut = TRUE,
     timetypeoutput = "months"
   )
-  expect_match(strip_survivalcont_html(months$clinicalWarnings$content),
-               "Short median follow-up", fixed = TRUE)
+  expect_true(.native_notice_has(months, "WARNING", "Short median follow-up"))
 })
 
 test_that("Regression: plot axis extents follow the selected time unit", {
@@ -478,8 +471,7 @@ test_that("Regression: the short-follow-up notice is emitted exactly once", {
     if (is.null(x)) return(0L)
     lengths(regmatches(x, gregexpr("Short (median )?[Ff]ollow", x)))[1]
   }
-  expect_equal(hits(res$clinicalWarnings$content), 1L)
-  expect_equal(hits(res$warnings$content), 0L)
+  expect_equal(hits(.native_notice_text(res)), 1L)
 })
 
 test_that("Regression: result tables do not duplicate rows across re-runs", {
@@ -524,7 +516,7 @@ test_that("Regression: misuse warnings reach the user instead of the hidden todo
     data = df, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE, multiple_cutoffs = TRUE
   )
-  expect_match(strip_survivalcont_html(res$warnings$content), "overfitting", fixed = TRUE)
+  expect_true(.native_notice_has(res, "WARNING", "overfitting"))
   expect_false(grepl("overfitting", paste(res$todo$content, collapse = ""), fixed = TRUE))
 
   # Plot selection is descriptive output, not a family of hypothesis tests.
@@ -534,7 +526,7 @@ test_that("Regression: misuse warnings reach the user instead of the hidden todo
     loglog = TRUE
   )
   expect_false(grepl("multiple comparisons",
-                     strip_survivalcont_html(plots$warnings$content), fixed = TRUE))
+                     .native_notice_text(plots), fixed = TRUE))
 })
 
 test_that("Regression: unusable date and stratification inputs are diagnosed, not absorbed", {
@@ -592,8 +584,7 @@ test_that("Regression: unusable date and stratification inputs are diagnosed, no
   expect_gt(res$stratifiedCoxTable$rowCount, 0L)
   expect_match(res$stratifiedCoxTable$notes$sparse$note,
                "small (n=5, events=1)", fixed = TRUE)
-  expect_match(strip_survivalcont_html(res$warnings$content),
-               "Sparse strata in stratified Cox model", fixed = TRUE)
+  expect_true(.native_notice_has(res, "WARNING", "Sparse strata in stratified Cox model"))
 })
 
 test_that("Regression: labels and narratives stay consistent with the tables beside them", {
@@ -661,7 +652,7 @@ test_that("Regression: a low-cardinality numeric predictor stays continuous in t
   )$coxTable$asDF
 
   expect_equal(nrow(tbl), 1L)
-  expect_equal(leading_number(tbl$HR_univariable[1]),
+  expect_equal(round(tbl$hr[1], 2),
                round(unname(ref$conf.int[1, "exp(coef)"]), 2), tolerance = 5e-3)
 })
 
@@ -752,8 +743,7 @@ test_that("Regression: a landmark discloses its exclusions and its time origin",
     findcut = TRUE, uselandmark = TRUE, landmark = 20, timetypeoutput = "months"
   )
   excluded <- sum(df$time < 20)
-  notices <- paste(strip_survivalcont_html(res$infoMessages$content),
-                   strip_survivalcont_html(res$strongWarnings$content))
+  notices <- .native_notice_text(res)
   expect_match(notices, "Landmark exclusions", fixed = TRUE)
   expect_match(notices, sprintf("%d of %d patient", excluded, nrow(df)), fixed = TRUE)
   # Every table printing a time on the shifted scale must say so.
@@ -774,14 +764,13 @@ test_that("Regression: the completion notice reports what ran, not what was tick
   )
   expect_no_values(suppressed$rescutTable)
   expect_false(grepl("cut-off analysis",
-                     strip_survivalcont_html(suppressed$infoMessages$content), fixed = TRUE))
+                     .native_notice_text(suppressed), fixed = TRUE))
 
   completed <- run_survivalcont(
     data = df, elapsedtime = "time", outcome = "status", contexpl = "marker",
     findcut = TRUE
   )
-  expect_match(strip_survivalcont_html(completed$infoMessages$content),
-               "cut-off analysis", fixed = TRUE)
+  expect_true(.native_notice_has(completed, "INFO", "cut-off analysis"))
 })
 
 test_that("Regression: every clearWith entry is a real option name", {
@@ -832,7 +821,6 @@ test_that("Edge cases: small sample size and single/multiple cut-offs handled sa
   })
   # Fewer than 10 events: cut-off determination must stay suppressed and said so.
   expect_no_values(res$rescutTable)
-  # a strong warning, so it is written to the strongWarnings panel
-  expect_match(strip_survivalcont_html(res$strongWarnings$content),
-               "Cut-off determination is suppressed", fixed = TRUE)
+  # a strong warning
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "Cut-off determination is suppressed"))
 })

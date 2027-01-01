@@ -70,32 +70,6 @@ items:
       title: To Do
       type:  Html
 
-    # data-caution: clinicalWarnings filled and shown only when this data has a very high event rate or a short follow-up
-    - name:  clinicalWarnings
-      title: Clinical Assumptions and Warnings
-      type:  Html
-      visible: false
-
-    - name:  errors
-      title: Critical Errors
-      type:  Html
-      visible: false
-
-    - name:  strongWarnings
-      title: Strong Warnings
-      type:  Html
-      visible: false
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
-    - name:  infoMessages
-      title: Information
-      type:  Html
-      visible: false
-
     - name:  coxSummary
       title: '`Cox Regression Summary and Table - ${contexpl}`'
       type:  Html
@@ -129,7 +103,7 @@ items:
           - timetypedata
 
     - name:  coxTable
-      title: '`Cox Table- ${contexpl}`'
+      title: '`Cox Table - ${contexpl}`'
       type:  Table
       rows: 0
       columns:
@@ -142,12 +116,29 @@ items:
         - name: 'all'
           title: "all"
           type: text
+        - name: hr
+          title: 'HR'
+          type: number
+        - name: lower
+          title: 'Lower'
+          superTitle: '95% Confidence Interval'
+          type: number
+        - name: upper
+          title: 'Upper'
+          superTitle: '95% Confidence Interval'
+          type: number
+        - name: p
+          title: 'p'
+          type: number
+          format: zto,pvalue
         - name: 'HR_univariable'
           title: "HR (Unadjusted)"
           type: text
+          visible: (combinedText)
         - name: 'HR_multivariable'
           title: "HR (One-Predictor Model)"
           type: text
+          visible: (combinedText)
       clearWith:
           - sc
           - endplot
@@ -900,7 +891,7 @@ items:
           - timetypedata
 
     - name: plot2
-      title: '`Cumulative Events  - ${contexpl} Grouped with New Cut-Off`'
+      title: '`Cumulative Events - ${contexpl} Grouped with New Cut-Off`'
       type: Image
       width:  600
       height: 450
@@ -939,7 +930,7 @@ items:
           - yend_plot
 
     - name: plot3
-      title: '`Cumulative Hazard  - ${contexpl} Grouped with New Cut-Off`'
+      title: '`Cumulative Hazard - ${contexpl} Grouped with New Cut-Off`'
       type: Image
       width:  600
       height: 450
@@ -978,7 +969,7 @@ items:
           - yend_plot
 
     - name: plot6
-      title: '`KMunicate-Style Plot  - ${contexpl} Grouped with New Cut-Off`'
+      title: '`KMunicate-Style Plot - ${contexpl} Grouped with New Cut-Off`'
       type: Image
       width:  600
       height: 450

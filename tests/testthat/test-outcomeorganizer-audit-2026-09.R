@@ -46,8 +46,8 @@ oo_run <- function(df, ...) {
   suppressWarnings(try(a$run(), silent = TRUE))
   a
 }
-warn_html <- function(a) paste(a$results$warnings$content, collapse = "")
-strong_html <- function(a) paste(a$results$strongWarnings$content, collapse = "")
+warn_html <- function(a) paste(.native_notice_of(a$results, "WARNING"), collapse = "")
+strong_html <- function(a) paste(.native_notice_of(a$results, "STRONG_WARNING"), collapse = "")
 
 # ------------------------------------------------------------- few events --
 test_that("few-events warning fires on a 2-level outcome that has missing values", {

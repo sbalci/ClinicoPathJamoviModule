@@ -31,7 +31,7 @@ library(testthat)
 
   log <- new.env(parent = emptyenv())
   log$msgs <- character()
-  add <- function(kind) function(m) log$msgs <- c(log$msgs, paste0(kind, ": ", m))
+  add <- function(kind, m) log$msgs <- c(log$msgs, paste0(kind, ": ", m))
 
   stub <- new.env(parent = ns)
   stub$. <- jmvcore::`.`
@@ -44,9 +44,7 @@ library(testthat)
     timetypeoutput = timetypeoutput,
     translate = function(text, n = NULL) text))
   stub$private <- list(
-    .addInfo    = add("INFO"),
-    .addWarning = add("WARNING"),
-    .addError   = add("ERROR"),
+    .addNotice  = add,
     .isCompetingRisk = function(...) FALSE,
     .yearInUnits         = bind(pm$.yearInUnits),
     .getDefaultCutpoints = bind(pm$.getDefaultCutpoints),

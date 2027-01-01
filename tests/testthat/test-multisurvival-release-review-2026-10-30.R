@@ -150,8 +150,8 @@ test_that("MS-06: Fine-Gray with strata matches a by-hand stratified fit", {
     e
   }))
   f <- coxph(Surv(fgstart, fgstop, fgstatus) ~ arm + age + strata(site), fg, weights = fgwt, cluster = id)
-  hr <- sprintf("%.2f", exp(coef(f)[["armB"]]))
-  expect_match(.rr_plain(paste(r$fittedTable$asString(), r$text$content)), paste0("(vs A) ", hr, " ("), fixed = TRUE)
+  rows <- r$fittedTable$asDF
+  expect_equal(rows$multi_hr[grepl("(vs A)", rows$variable, fixed = TRUE)], exp(coef(f)[["armB"]]), tolerance = 1e-6)
 })
 
 test_that("MS-07: a small rate is not rounded to zero", {
@@ -190,7 +190,7 @@ test_that("F5: unreadable dates are reported with their count", {
   d <- .rr_dates(.rr_data())
   d$dx <- as.character(d$dx); d$fu <- as.character(d$fu); d$fu[1:40] <- "not a date"
   r <- suppressWarnings(.rr_ms(d, explanatory = "arm", tint = TRUE, dxdate = "dx", fudate = "fu", elapsedtime = NULL))
-  expect_match(.rr_plain(r$warnings$content),
+  expect_match(.native_notice_text(r),
                "40 of 600 dates could not be read, so those patients were excluded.", fixed = TRUE)
 })
 
@@ -232,14 +232,14 @@ test_that("F1: a reference level emptied by exclusions is dropped and disclosed"
   d$ki67 <- rnorm(nrow(d)); d$ki67[d$grade == "G1"] <- NA
   r <- .rr_ms(d, explanatory = "grade", contexpl = "ki67", ac = TRUE, adjexplanatory = "grade", ac_summary = TRUE)
   fit <- coxph(Surv(time, status) ~ grade + ki67, droplevels(d[!is.na(d$ki67), ]))
-  expect_match(.rr_plain(r$warnings$content),
+  expect_match(.native_notice_text(r),
                "grade: no analyzed patient has G1, so that level was dropped. Hazard ratios are compared with G2, not with G1.", fixed = TRUE)
   rows <- r$adjustedCoxTable$asDF
   # G1 keeps its row, without an estimate
   expect_equal(nrow(rows), 3L)
-  expect_true(is.na(rows$HR[grepl("G1", rows$Variable)]) || rows$HR[grepl("G1", rows$Variable)] == "")
+  expect_true(is.na(rows$hr[grepl("G1", rows$Variable)]))
   expect_match(rows$Variable[2], "grade: G3 (vs G2)", fixed = TRUE)
-  expect_match(rows$HR[2], sprintf("^%.2f ", exp(coef(fit)[["gradeG3"]])))
+  expect_equal(rows$hr[2], exp(coef(fit)[["gradeG3"]]), tolerance = 1e-8)
 })
 
 test_that("F1: a level lost to exclusions is refused when one level remains", {
@@ -250,7 +250,7 @@ test_that("F1: a level lost to exclusions is refused when one level remains", {
 test_that("F16: a column named after an R keyword runs", {
   d <- .rr_data(); d$IF <- d$site
   r <- .rr_ms(d, explanatory = c("arm", "IF"))
-  expect_false(grepl("Error generating", r$text$content, fixed = TRUE))
+  expect_false(.native_notice_has(r, "ERROR"))
   expect_match(.rr_plain(paste(r$fittedTable$asString(), r$text$content)), "IF", fixed = TRUE)
 })
 
@@ -260,7 +260,7 @@ test_that("median follow-up does not count an other-cause death as still observe
               dod = "DOD", dooc = "DOOC", awod = "AWOD")
   alive <- as.integer(d$status == "AWOD")
   fit <- survfit(Surv(time, alive) ~ 1, d)
-  expect_match(.rr_plain(r$infoMessages$content),
+  expect_match(.native_notice_text(r),
                sprintf("median follow-up of %.1f months", unname(summary(fit)$table["median"])), fixed = TRUE)
   wrong <- survfit(Surv(time, as.integer(d$status != "DOD")) ~ 1, d)
   expect_false(isTRUE(all.equal(summary(fit)$table[["median"]], summary(wrong)$table[["median"]])))
@@ -299,5 +299,5 @@ test_that("Engine F2: an early return leaves no previous model's text", {
   an$run()
   expect_identical(an$results$text$content, "<div></div>")
   expect_identical(an$results$glossaryPanel$content, "static explanation")
-  expect_match(an$results$infoMessages$content, "Assign outcome levels", fixed = TRUE)
+  expect_match(.native_notice_text(an), "Assign outcome levels", fixed = TRUE)
 })

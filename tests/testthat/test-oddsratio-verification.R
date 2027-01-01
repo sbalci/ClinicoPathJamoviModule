@@ -8,7 +8,7 @@ library(testthat)
 # passes just as happily when every number on screen is wrong.
 
 # Recover the displayed cells from the native odds-ratio table.
-or_text <- function(res) paste(unlist(res$fittedTable$asDF), collapse = " ")
+or_text <- function(res) paste(unlist(res$fittedTable$asDF[c("variable", "level", "OR_univariable", "OR_multivariable")]), collapse = " ")
 # finalfit's p-value convention is "p<0.001" below the threshold, and kable
 # HTML-escapes the "<" to "&lt;". Matching only "p=" silently DROPPED every
 # strongly-significant row, which is exactly the row a reader cares about most.
@@ -19,17 +19,10 @@ or_cells <- function(res) {
 # Select the named native column so each estimator is verified separately.
 or_cells_col <- function(res, which = c("univariable", "multivariable")) {
     which <- match.arg(which)
-    headers <- vapply(res$fittedTable$columns, function(x) x$title, character(1))
-    column <- grep(paste0("OR (", which), headers, fixed = TRUE)
-    stopifnot(length(column) == 1L)
-    cells <- as.character(res$fittedTable$asDF[[column]])
+    cells <- as.character(res$fittedTable$asDF[[paste0("OR_", which)]])
     cells[grepl(OR_CELL_RE, cells)]
 }
 or_nums <- function(cell) as.numeric(regmatches(cell, gregexpr("[0-9]+\\.[0-9]+", cell))[[1]])
-diag_text <- function(res) {
-    gsub("[[:space:]]+", " ",
-         gsub("<[^>]*>", " ", paste(as.character(res$diagnosticMetrics$content), collapse = " ")))
-}
 quietly <- function(expr) {
     f <- tempfile(); sink(f); on.exit(sink(), add = TRUE); suppressWarnings(force(expr))
 }
@@ -51,7 +44,7 @@ test_that("multivariable odds ratios, CIs and p-values match stats::glm", {
     res <- quietly(oddsratio(data = df, explanatory = c("grade", "stage"),
                              outcome = "dead", outcomeLevel = "Dead",
                              outcomeNegativeLevel = "Alive",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL))
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
 
     ref <- stats::glm(dead ~ grade + stage, data = df, family = stats::binomial)
     est <- exp(stats::coef(ref))
@@ -78,10 +71,10 @@ test_that("choosing the other outcome level inverts the odds ratios", {
     df <- or_df()
     a <- quietly(oddsratio(data = df, explanatory = "grade", outcome = "dead",
                            outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
-                           predictorLevel = NULL, predictorNegativeLevel = NULL))
+                           predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
     b <- quietly(oddsratio(data = df, explanatory = "grade", outcome = "dead",
                            outcomeLevel = "Alive", outcomeNegativeLevel = "Dead",
-                           predictorLevel = NULL, predictorNegativeLevel = NULL))
+                           predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
 
     or_a <- or_nums(or_cells(a)[1])[1]
     or_b <- or_nums(or_cells(b)[1])[1]
@@ -97,7 +90,7 @@ test_that("Firth penalized odds ratios match logistf", {
     res <- quietly(oddsratio(data = df, explanatory = c("grade", "stage"),
                              outcome = "dead", outcomeLevel = "Dead",
                              outcomeNegativeLevel = "Alive",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL,
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE,
                              usePenalized = TRUE))
 
     # The penalized table mirrors the maximum-likelihood table's structure: a
@@ -140,7 +133,7 @@ test_that("diagnostic metrics and their CIs match epiR::epi.tests", {
     res <- quietly(oddsratio(data = df, explanatory = "grade", outcome = "dead",
                              outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
                              diagnosticPredictor = "grade",
-                             predictorLevel = "High", predictorNegativeLevel = "Low",
+                             predictorLevel = "High", predictorNegativeLevel = "Low", combinedText = TRUE,
                              showNomogram = TRUE))
 
     tb <- table(factor(df$grade, levels = c("High", "Low")),
@@ -149,15 +142,12 @@ test_that("diagnostic metrics and their CIs match epiR::epi.tests", {
         matrix(as.vector(t(tb)), nrow = 2, byrow = TRUE))$detail)
     ref <- function(s) as.numeric(det[det$statistic == s, c("est", "lower", "upper")][1, ])
 
-    txt <- diag_text(res)
+    shown <- res$diagnosticTable$asDF
     se <- ref("se"); sp <- ref("sp"); lp <- ref("lr.pos"); ln <- ref("lr.neg")
 
-    expect_match(txt, sprintf("Sensitivity: %.1f%% \\(95%% CI %.1f-%.1f%%\\)",
-                              se[1] * 100, se[2] * 100, se[3] * 100))
-    expect_match(txt, sprintf("Specificity: %.1f%% \\(95%% CI %.1f-%.1f%%\\)",
-                              sp[1] * 100, sp[2] * 100, sp[3] * 100))
-    expect_match(txt, sprintf("Positive LR: %.2f \\(95%% CI %.2f-%.2f\\)", lp[1], lp[2], lp[3]))
-    expect_match(txt, sprintf("Negative LR: %.2f \\(95%% CI %.2f-%.2f\\)", ln[1], ln[2], ln[3]))
+    expect_equal(shown$est,   c(se[1], sp[1], lp[1], ln[1]), tolerance = 1e-6)
+    expect_equal(shown$lower, c(se[2], sp[2], lp[2], ln[2]), tolerance = 1e-6)
+    expect_equal(shown$upper, c(se[3], sp[3], lp[3], ln[3]), tolerance = 1e-6)
 })
 
 # ---------------------------------------------------------------- regressions
@@ -171,7 +161,7 @@ test_that("a separated fit reports 'not estimable' instead of an astronomical OR
                       y = factor(c(rep("No", 30), rep("Yes", 30)), levels = c("No", "Yes")))
     res <- quietly(oddsratio(data = sep, explanatory = "x", outcome = "y",
                              outcomeLevel = "Yes", outcomeNegativeLevel = "No",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL))
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
 
     txt <- or_text(res)
     expect_match(txt, "not estimable")
@@ -179,7 +169,7 @@ test_that("a separated fit reports 'not estimable' instead of an astronomical OR
     # no giant number of any kind survives in the table
     expect_length(regmatches(txt, gregexpr("[0-9]{12,}", txt))[[1]], 0L)
     # and the reason is stated, naming the variable
-    warn <- paste(as.character(res$strongWarnings$content), collapse = " ")
+    warn <- .native_notice_text(res)
     expect_match(warn, "could not be estimated")
     expect_match(warn, "\\bx\\b")
 })
@@ -190,7 +180,7 @@ test_that("near-separation is caught too", {
                                   levels = c("No", "Yes")))
     res <- quietly(oddsratio(data = near, explanatory = "x", outcome = "y",
                              outcomeLevel = "Yes", outcomeNegativeLevel = "No",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL))
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
     expect_match(or_text(res), "not estimable")
 })
 
@@ -201,10 +191,9 @@ test_that("an ordinary analysis is untouched by the non-estimable guard", {
     res <- quietly(oddsratio(data = df, explanatory = c("grade", "stage"),
                              outcome = "dead", outcomeLevel = "Dead",
                              outcomeNegativeLevel = "Alive",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL))
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE))
     expect_false(grepl("not estimable", or_text(res)))
-    expect_false(nzchar(trimws(gsub("<[^>]*>", "",
-        paste(as.character(res$strongWarnings$content), collapse = "")))))
+    expect_false("STRONG_WARNING" %in% .native_notice_types(res))
 })
 
 test_that("a large but genuinely estimable Firth odds ratio is preserved", {
@@ -215,7 +204,7 @@ test_that("a large but genuinely estimable Firth odds ratio is preserved", {
                       y = factor(c(rep("No", 30), rep("Yes", 30)), levels = c("No", "Yes")))
     res <- quietly(oddsratio(data = sep, explanatory = "x", outcome = "y",
                              outcomeLevel = "Yes", outcomeNegativeLevel = "No",
-                             predictorLevel = NULL, predictorNegativeLevel = NULL,
+                             predictorLevel = NULL, predictorNegativeLevel = NULL, combinedText = TRUE,
                              usePenalized = TRUE))
     txt <- or_text(res)
     expect_false(grepl("not estimable", txt))
@@ -232,11 +221,13 @@ test_that("a degenerate 2x2 yields metrics without CIs rather than an error", {
         res <- quietly(oddsratio(data = z, explanatory = "p", outcome = "o",
                                  outcomeLevel = "D", outcomeNegativeLevel = "H",
                                  diagnosticPredictor = "p",
-                                 predictorLevel = "Pos", predictorNegativeLevel = "Neg",
+                                 predictorLevel = "Pos", predictorNegativeLevel = "Neg", combinedText = TRUE,
                                  showNomogram = TRUE))
     })
-    txt <- diag_text(res)
     # A perfect test: LR+ diverges (not a number), LR- is exactly 0.
-    expect_match(txt, "Positive LR: infinite")
-    expect_match(txt, "Sensitivity: 100.0%")
+    cell <- function(key) res$diagnosticTable$getCell(rowKey = key, col = "est")
+    expect_identical(cell("positive_lr")$value, "")
+    expect_match(cell("positive_lr")$footnotes, "infinite")
+    expect_equal(cell("negative_lr")$value, 0)
+    expect_equal(cell("sensitivity")$value, 1)
 })

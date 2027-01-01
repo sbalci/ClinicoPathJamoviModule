@@ -17,6 +17,7 @@ children:
             name: elapsedtime
             maxItemCount: 1
             isTarget: true
+            enable: (!tint)
       - type: TargetLayoutBox
         label: Outcome
         children:
@@ -53,7 +54,7 @@ children:
             isTarget: true
             enable: (tint)
       - type: TargetLayoutBox
-        label: Follow-Up Date
+        label: 'Follow-up Date'
         children:
           - type: VariablesListBox
             name: fudate
@@ -132,7 +133,7 @@ children:
     collapsed: true
     children:
       - type: Label
-        label: Multiple Event Levels
+        label: Event Level Assignment
         fitToGrid: true
         children:
           - type: CheckBox
@@ -153,8 +154,8 @@ children:
               - type: LevelSelector
                 name: awod
                 enable: (outcome && multievent)
-      - type: Label
-        label: Analysis Type
+      - type: LayoutBox
+        margin: large
         children:
           - type: ComboBox
             name: analysistype
@@ -358,6 +359,8 @@ children:
     label: Output and Display Options
     collapsed: true
     children:
+      - type: CheckBox
+        name: combinedText
       - type: Label
         label: Educational Content
         children:

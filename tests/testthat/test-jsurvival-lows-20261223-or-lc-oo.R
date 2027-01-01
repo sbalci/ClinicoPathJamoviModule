@@ -60,8 +60,9 @@ test_that("L-OR2: a failing Firth plot says it failed and why, not that the data
     data = lor_firth_data(), explanatory = c("x", "z"), outcome = "y",
     outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
     predictorLevel = NULL, predictorNegativeLevel = NULL, usePenalized = TRUE)
-  txt <- lor_html(res)
-  expect_true(grepl("forest plot could not be drawn: planted &lt;grob&gt; failure", txt, fixed = TRUE))
+  txt <- .native_notice_text(res)
+  # a notice writes "<grob>" as "< grob>", so the client cannot read it as a tag
+  expect_true(grepl("forest plot could not be drawn: planted < grob> failure", txt, fixed = TRUE))
   expect_false(grepl("no finite, printable odds ratios", txt, fixed = TRUE))
 })
 
@@ -103,7 +104,7 @@ test_that("L-LC1: a discarded unclipped CV pass leaves no note, so a reused fit 
   skip_if(calls < 2L, "this glmnet did not clip the lambda path")
   second <- run(showSummary = TRUE)
   expect_identical(cache$hits, 1L)
-  notes <- function(r) regmatches(r$todo$content, gregexpr("planted CV pass [0-9]+", r$todo$content))[[1]]
+  notes <- function(r) regmatches(.native_notice_text(r), gregexpr("planted CV pass [0-9]+", .native_notice_text(r)))[[1]]
   expect_false("planted CV pass 1" %in% notes(first))   # the discarded pass
   expect_identical(notes(first), notes(second))
   expect_true(length(notes(first)) > 0)

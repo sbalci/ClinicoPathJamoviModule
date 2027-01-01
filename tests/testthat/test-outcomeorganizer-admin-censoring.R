@@ -184,7 +184,7 @@ test_that("assigning no level at all is still refused", {
                  analysistype = "compete", multievent = TRUE)
     a <- outcomeorganizerClass$new(options = o, data = df)
     quietly(try(a$run(), silent = TRUE))
-    expect_match(as.character(a$results$strongWarnings$content), "no outcome level")
+    expect_match(as.character(.native_notice_of(a$results, "STRONG_WARNING")), "no outcome level")
 
     # And the shared coder rejects independently if it is ever reached directly,
     # naming the four categories. Relaxing the gate to "at least one assigned"
@@ -263,7 +263,7 @@ test_that("the event hierarchy refuses to collapse a multistate coding", {
     expect_match(on$out$diagnostics$hierarchy, "no censored code")
     # and it must not still claim it did something
     expect_false(grepl("EVERY one of their rows",
-                       paste(as.character(on$r$warnings$content), collapse = " "),
+                       paste(as.character(.native_notice_of(on$r, "WARNING")), collapse = " "),
                        fixed = TRUE))
 })
 
@@ -345,12 +345,12 @@ test_that("a censoring option ticked without its variable says so", {
     # interval censoring on, neither endpoint selected
     a <- run_outcomeorganizer_obj(df, outcome = "v", outcomeLevel = "Dead",
                                   intervalCensoring = TRUE)
-    expect_match(paste(as.character(a$results$warnings$content), collapse = " "),
+    expect_match(paste(as.character(.native_notice_of(a$results, "WARNING")), collapse = " "),
                  "Interval censoring not applied")
     # administrative censoring on, no cut-off variable
     b <- run_outcomeorganizer_obj(df, outcome = "v", outcomeLevel = "Dead",
                                   adminCensoring = TRUE)
-    expect_match(paste(as.character(b$results$warnings$content), collapse = " "),
+    expect_match(paste(as.character(.native_notice_of(b$results, "WARNING")), collapse = " "),
                  "Administrative censoring not applied")
 })
 

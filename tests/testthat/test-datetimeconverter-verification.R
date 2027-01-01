@@ -100,7 +100,7 @@ test_that("an unrecognised timezone falls back to system with a warning", {
                                          timezone = "Mars/Olympus_Mons")
     an <- datetimeconverterClass$new(options = opts, data = data.frame(d = "2024-01-15"))
     quietly(an$run())
-    expect_match(strip_html(an$results$notices$content), "not a recognized Olson timezone")
+    expect_match(strip_html(.native_notice_text(an$results)), "not a recognized Olson timezone")
 })
 
 test_that("datetime components match lubridate", {
@@ -166,7 +166,7 @@ test_that("ambiguous day/month order is chosen day-first AND flagged", {
     # The message now shows BOTH readings with a value from the data rather than
     # asserting a day/month swap, which was the wrong axis whenever the disagreement
     # was year-vs-day. The assertion still pins "this column was flagged as ambiguous".
-    n <- strip_html(an$results$notices$content)
+    n <- strip_html(.native_notice_text(an$results))
     expect_match(n, "Ambiguous Format Detected")
     expect_match(n, "can be read two ways")
     expect_match(n, "DD-MM-YYYY gives 2024-02-01")
@@ -186,7 +186,7 @@ test_that("valid dates do NOT raise a false 'Implausible Dates' warning", {
         options = opts,
         data = data.frame(d = c("2024-03-15 10:20:30", "2022-01-01 00:00:00")))
     quietly(an$run())
-    expect_false(grepl("Implausible", strip_html(an$results$notices$content)))
+    expect_false(grepl("Implausible", strip_html(.native_notice_text(an$results))))
 })
 
 test_that("genuinely implausible dates still DO raise the warning", {
@@ -195,7 +195,7 @@ test_that("genuinely implausible dates still DO raise the warning", {
         opts <- datetimeconverterOptions$new(datetime_var = "d", datetime_format = "ymd")
         an <- datetimeconverterClass$new(options = opts, data = data.frame(d = dates))
         quietly(an$run())
-        grepl("Implausible", strip_html(an$results$notices$content))
+        grepl("Implausible", strip_html(.native_notice_text(an$results)))
     }
     expect_true(run_one(c("1850-06-01", "2024-03-15")))   # before 1900
     expect_true(run_one(c("2100-06-01", "2024-03-15")))   # far future

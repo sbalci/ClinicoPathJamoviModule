@@ -289,7 +289,7 @@ options:
             Choose UTC if you need durations unaffected by daylight saving.
 
     - name: show_explanations
-      title: Explanations
+      title: 'Analysis explanations'
       type: Bool
       default: false
       description:

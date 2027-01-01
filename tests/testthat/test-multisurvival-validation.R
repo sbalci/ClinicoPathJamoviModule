@@ -320,8 +320,7 @@ test_that("VAL-A1: Multivariable Cox matches first-principles risk-set partial l
   )
   df_adj <- r$adjustedCoxTable$asDF
   expect_equal(df_adj$Pvalue, unname(pval), tolerance = 1e-8)
-  expect_match(df_adj$HR[1], sprintf("^%.2f", exp(beta[1])))
-  expect_match(df_adj$HR[2], sprintf("^%.2f", exp(beta[2])))
+  expect_equal(df_adj$hr, unname(exp(beta)), tolerance = 1e-8)
 })
 
 test_that("VAL-A2: Person-time table matches closed-form Garwood (1936) exact Poisson CIs and conservation", {

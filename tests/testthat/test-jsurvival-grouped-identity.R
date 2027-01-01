@@ -104,7 +104,7 @@ test_that("stratified diagnostics do not silently fall back to unstratified mode
     }
     expect_true(all(is.na(r$bootstrapValidationTable$asDF$corrected)))
     # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
-    expect_true(all(r$ageAdjustedCoxTable$asDF$hr_unadjusted %in% c("", NA)))
+    expect_true(all(is.na(r$ageAdjustedCoxTable$asDF[c("uni_hr", "multi_hr")])))
     expect_true(all(is.na(r$calibrationGroupTable$asDF[-1])))
     expect_null(r$rcsPlot$state)
   }
@@ -119,8 +119,7 @@ test_that("stratum names preserve the cohort and bootstrap scope after cleaning"
   strata <- survival::strata
   fit <- survival::coxph(survival::Surv(`Time obs`, `Death status`) ~ Group + strata(strat), d)
   ref <- grouped_identity_fit(d, "strat", age_adjustment = TRUE, age_variable = "age")
-  hr <- sprintf("%.2f", unname(exp(stats::coef(fit))))
-  expect_true(startsWith(ref$coxTable$asDF$HR_univariable[2], hr))
+  expect_equal(ref$coxTable$asDF$hr[2], unname(exp(stats::coef(fit))))
   expect_equal(ref$bootstrapValidationTable$asDF$apparent[1],
                round(unname(summary(fit)$concordance[1]), 4))
   for (v in c("group", "death_status", "time_obs", "source_row_index")) {
@@ -191,7 +190,7 @@ test_that("age and spline sources cannot overwrite a different cleaned group col
       tab <- r$ageAdjustedCoxTable$asDF
       expect_equal(tab$variable, c("Group", "group"))
       expect_equal(tab$levels[1], "B")
-      expect_true(all(startsWith(tab$hr_age_adjusted, sprintf("%.2f", exp(stats::coef(ref))))))
+      expect_equal(tab$multi_hr, unname(exp(stats::coef(ref))))
     } else {
       expect_equal(r$rcsTestTable$asDF$loglik[1], ref$loglik[2])
       expect_equal(r$rcsPlot$state$var_name, "group")

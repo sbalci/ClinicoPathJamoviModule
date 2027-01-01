@@ -90,7 +90,7 @@ test_that("legitimate numeric packed dates still run", {
         res <- timeinterval(data = cs$d, dx_date = "start", fu_date = "end",
                             time_format = cs$fmt, output_unit = "months")
         expect_false(grepl("cannot be read as dates unambiguously",
-                           res$messages$content, fixed = TRUE), info = cs$fmt)
+                           .native_notice_text(res), fixed = TRUE), info = cs$fmt)
     }
 })
 
@@ -106,7 +106,7 @@ test_that("a stray numeric cell in a text date column does not abort the analysi
         res <- timeinterval(data = d, dx_date = "s", fu_date = "e",
                             time_format = "ymd", output_unit = "months")
         expect_false(grepl("cannot be read as dates unambiguously",
-                           res$messages$content, fixed = TRUE))
+                           .native_notice_text(res), fixed = TRUE))
         expect_match(as.character(res$summary$content), "person-months", fixed = TRUE)
     }
 })
@@ -137,7 +137,7 @@ test_that("implausible follow-up duration raises a warning", {
     res <- timeinterval(data = df, dx_date = "start", fu_date = "end",
                         time_format = "ymd", output_unit = "months")
     expect_true(grepl("exceed the follow-up of essentially every clinical cohort",
-                      res$messages$content, fixed = TRUE))
+                      .native_notice_text(res), fixed = TRUE))
 })
 
 
@@ -152,11 +152,9 @@ test_that("landmark labels every reported duration as measured from the landmark
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months", use_landmark = TRUE, landmark_time = 12,
                       show_summary = TRUE)
-    s <- strip(r$summary$content)
-    expect_match(s, "measured from the 12-month landmark", fixed = TRUE)
-    expect_match(s, "Total post-landmark person-time", fixed = TRUE)
-    expect_match(s, "Mean post-landmark time", fixed = TRUE)
-    expect_false(grepl("Total person-time:", s, fixed = TRUE))
+    expect_match(r$summaryTable$title, "measured from the 12-month landmark", fixed = TRUE)
+    expect_match(.ti_cell(r, "person_time", "statistic"), "Total post-landmark person-time", fixed = TRUE)
+    expect_identical(.ti_cell(r, "mean", "statistic"), "Mean post-landmark time")
 
     # the pasteable sentence must disclose the reset
     nl <- strip(r$nlSummary$content)
@@ -164,14 +162,14 @@ test_that("landmark labels every reported duration as measured from the landmark
     expect_match(nl, "post-landmark person-months", fixed = TRUE)
 
     # and the completion notice too
-    expect_match(strip(r$messages$content), "post-landmark person-time", fixed = TRUE)
+    expect_match(strip(.native_notice_text(r)), "post-landmark person-time", fixed = TRUE)
 
     # ... while the plain labels come back with no landmark
     r0 <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                        output_unit = "months", show_summary = TRUE)
-    s0 <- strip(r0$summary$content)
-    expect_match(s0, "Total person-time:", fixed = TRUE)
-    expect_false(grepl("post-landmark", s0, fixed = TRUE))
+    s0 <- paste(c(r0$summaryTable$title, r0$summaryTable$asDF$statistic, strip(r0$summary$content)), collapse = " ")
+    expect_match(s0, "Total person-time, person-months", fixed = TRUE)
+    expect_false(grepl("landmark", s0, fixed = TRUE))
 })
 
 # Was: a landmark that excluded everyone printed the date-format checklist
@@ -181,11 +179,10 @@ test_that("a landmark that excludes everyone names the landmark as the cause", {
     r <- timeinterval(data = clean_df(), dx_date = "s", fu_date = "e",
                       time_format = "ymd", output_unit = "months",
                       use_landmark = TRUE, landmark_time = 9999)
-    s <- strip(r$summary$content)
-    expect_match(s, "excluded by the landmark", fixed = TRUE)
-    expect_false(grepl("Date format settings match your data", s, fixed = TRUE))
-    expect_match(strip(r$messages$content), "Landmark analysis excluded every participant",
-                 fixed = TRUE)
+    s <- .native_notice_text(r)
+    expect_match(s, "Landmark analysis excluded every participant", fixed = TRUE)
+    expect_false(grepl("date format setting", s, fixed = TRUE))
+    expect_match(r$summaryTable$notes$reason$note, "Landmark analysis excluded every participant", fixed = TRUE)
 })
 
 # The second route into the same panel: filters, not the landmark, emptied it.
@@ -195,9 +192,9 @@ test_that("filters that remove every row are named as the cause", {
                      stringsAsFactors = FALSE)
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months", remove_negative = TRUE)
-    s <- strip(r$summary$content)
+    s <- .native_notice_text(r)
     expect_match(s, "removed by the data quality filters", fixed = TRUE)
-    expect_false(grepl("Date format settings match your data", s, fixed = TRUE))
+    expect_false(grepl("date format setting", s, fixed = TRUE))
 })
 
 
@@ -209,7 +206,7 @@ test_that("n = 1 raises a strong warning rather than passing silently", {
     df <- data.frame(s = "2016-01-01", e = "2017-06-01", stringsAsFactors = FALSE)
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months")
-    expect_match(strip(r$messages$content), "Only one interval could be calculated",
+    expect_match(strip(.native_notice_text(r)), "Only one interval could be calculated",
                  fixed = TRUE)
 })
 
@@ -220,9 +217,7 @@ test_that("messages render most severe first", {
     df <- data.frame(s = "2016-01-01", e = "2017-06-01", stringsAsFactors = FALSE)
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months")
-    txt <- as.character(r$messages$content)
-    expect_lt(regexpr("Strong Warning", txt, fixed = TRUE)[[1]],
-              regexpr("Info", txt, fixed = TRUE)[[1]])
+    expect_identical(.native_notice_types(r), c("STRONG_WARNING", "INFO"))
 })
 
 
@@ -237,8 +232,8 @@ test_that("the mean CI is never reported below zero, and discloses the clamp", {
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months")
     s <- strip(r$summary$content)
-    expect_match(s, "CI: 0 to", fixed = TRUE)
-    expect_false(grepl("CI: -", s, fixed = TRUE))
+    expect_identical(.ti_cell(r, "mean", "lower"), 0)
+    expect_match(.footnotes(r$summaryTable), "Shown as 0, not as computed", fixed = TRUE)
     # the clamp must be disclosed, with the value that was actually computed
     expect_match(s, "lower confidence limit is shown as 0, not as computed", fixed = TRUE)
 })
@@ -249,12 +244,13 @@ test_that("the mean CI is never reported below zero, and discloses the clamp", {
 test_that("the mean CI appears without enabling quality metrics", {
     r <- timeinterval(data = clean_df(), dx_date = "s", fu_date = "e",
                       time_format = "ymd", output_unit = "months")
-    expect_match(as.character(r$summary$content), "95% CI", fixed = TRUE)
+    expect_true(.ti_cell(r, "mean", "lower") < .ti_cell(r, "mean") && .ti_cell(r, "mean") < .ti_cell(r, "mean", "upper"))
+    expect_identical(r$summaryTable$getColumn("lower")$superTitle, "95% Confidence Interval")
 
     # n = 1 is not estimable, so nothing is printed
     df1 <- data.frame(s = "2016-01-01", e = "2017-06-01", stringsAsFactors = FALSE)
     r1 <- timeinterval(data = df1, dx_date = "s", fu_date = "e", time_format = "ymd")
-    expect_false(grepl("CI:", as.character(r1$summary$content), fixed = TRUE))
+    expect_identical(c(.ti_cell(r1, "mean", "lower"), .ti_cell(r1, "mean", "upper")), c("", ""))
 })
 
 # Was: "Overall Quality: Good" on a cohort where 19 of 20 intervals were
@@ -277,7 +273,7 @@ test_that("the same variable on both ends is flagged", {
                      stringsAsFactors = FALSE)
     r <- timeinterval(data = df, dx_date = "s", fu_date = "s", time_format = "ymd",
                       output_unit = "months")
-    expect_match(strip(r$messages$content),
+    expect_match(strip(.native_notice_text(r)),
                  "selected as both the start and the end date", fixed = TRUE)
 })
 
@@ -287,7 +283,7 @@ test_that("the same variable on both ends is flagged", {
 test_that("selecting UTC on a date-only format says the setting has no effect", {
     r <- timeinterval(data = clean_df(), dx_date = "s", fu_date = "e",
                       time_format = "ymd", output_unit = "months", timezone = "utc")
-    expect_match(strip(r$messages$content), "timezone has no effect on the intervals",
+    expect_match(strip(.native_notice_text(r)), "timezone has no effect on the intervals",
                  fixed = TRUE)
 })
 
@@ -303,7 +299,7 @@ test_that("extreme-value removal warns that the person-time denominator shrank",
                      stringsAsFactors = FALSE)
     r <- timeinterval(data = df, dx_date = "s", fu_date = "e", time_format = "ymd",
                       output_unit = "months", remove_negative = TRUE, remove_extreme = TRUE)
-    expect_match(strip(r$messages$content), "Extreme-value removal dropped", fixed = TRUE)
+    expect_match(strip(.native_notice_text(r)), "Extreme-value removal dropped", fixed = TRUE)
 })
 
 

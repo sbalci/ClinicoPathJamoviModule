@@ -35,7 +35,7 @@ test_that("single-event DFS panel does not claim an Alive-with-Disease event", {
     expect_match(a$results$eventRecodeTable$notes$estimand$note, "disease-free survival", fixed = TRUE)
     expect_false(grepl("Alive with Disease", txt, ignore.case = TRUE))
     # The time-to-first-event advice is still given, in the warnings panel.
-    expect_match(a$results$warnings$content, "FIRST event", fixed = TRUE)
+    expect_match(.native_notice_of(a$results, "WARNING"), "FIRST event", fixed = TRUE)
 })
 
 test_that("multi-event DFS coding keeps the Alive-with-Disease timing panel", {

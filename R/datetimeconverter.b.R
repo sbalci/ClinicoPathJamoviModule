@@ -69,13 +69,24 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
-        # Initialize notice collection list
+        .init = function() {
+            labels <- list(
+                total = .("Total Observations:"),
+                missing = .("Originally Missing:"),
+                parsed = .("Successfully Parsed:"),
+                failed = .("Failed Parsing:"))
+            for (key in names(labels))
+                self$results$qualityCounts$addRow(rowKey = key, values = list(metric = labels[[key]]))
+        },
+
+        # Messages are native jmvcore notices, see utils-native-notices.R. Collected in the order
+        # they are raised and shown most severe first. While the input is being checked they are
+        # held back, so a refused run leaves the earlier results alone.
         .noticeList = list(),
+        .checking = FALSE,
         .twoDigitYearSource = FALSE,
         .pivotSuspected = FALSE,
 
-        # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-        #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
         # Midnight may be skipped. Only accept the transition if it stays on this date.
         .calendarMidnight = function(utc, tz) {
             .dateLocalMidnight(utc, tz)
@@ -127,6 +138,9 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .addNotice = function(type, title, content, class = NULL) {
+            # A notice is one line: the bullets that set off its parts become sentence ends.
+            content <- gsub("([^.!?:]) \u2022 ", "\\1. ", content)
+            content <- gsub(" \u2022 ", " ", content, fixed = TRUE)
             # Drop an exact duplicate. Some helpers are legitimately reached more than
             # once in a run -- .resolveTimezone() is now called from both
             # .prepareDatetimeInput() and .run(), which showed the "Invalid Timezone"
@@ -147,63 +161,21 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # underneath a warning saying the dates are in doubt.
                 class = class
             )
+            if (!private$.checking) .renderNativeNotices(self, private$.noticeList)
         },
 
-        # Render collected notices as HTML
-        .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                # Clear, don't bare-return: the analysis object persists across run
-                # cycles, so a clean run used to leave the PREVIOUS run's notices on
-                # screen verbatim.
-                # "<div></div>", not "": the jamovi client skips an empty Html
-                # update, so "" left the previous run's notices on screen.
-                self$results$notices$setContent("<div></div>")
-                return()
-            }
-
-            # Map notice types to colors
-            typeStyles <- list(
-                # Translucent tints, not the opaque pastels these used to be: an
-                # opaque light card is a bright island in jamovi's dark theme, and it
-                # forced an explicit dark body colour that then had to be maintained.
-                # These composite to the same shade over white and stay legible on any
-                # ground because the body text inherits.
-                ERROR = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5"),
-                STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74"),
-                WARNING = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047"),
-                INFO = list(bgcolor = "rgba(37, 99, 235, 0.09)", border = "#93c5fd")
-            )
-
-            html <- "<div style='margin: 10px 0;'>"
-
-            for (notice in private$.noticeList) {
-                # Normalise before lookup: typeStyles is keyed ERROR / STRONG_WARNING /
-                # WARNING / INFO, and an unmatched key silently fell back to INFO -- so a
-                # severity written "strong_warning" would render as a blue informational
-                # box. There is no unmatched-value signal from [[ ]], so it was silent.
-                .key <- switch(gsub("[^a-z]", "", tolower(notice$type)),
-                    "error" = "ERROR", "strongwarning" = "STRONG_WARNING",
-                    "warning" = "WARNING", "info" = "INFO", "WARNING")
-                style <- typeStyles[[.key]] %||% typeStyles$INFO
-
-                # Sanitize content for HTML (entity-encode &, <, >, ", ')
-                safe_title <- htmltools::htmlEscape(notice$title)
-                safe_content <- htmltools::htmlEscape(notice$content)
-
-                html <- paste0(html,
-                    "<div style='background-color: ", style$bgcolor, "; ",
-                    "border-left: 4px solid ", style$border, "; ",
-                    "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                    "<strong style='color: inherit;'>",
-                    safe_title, "</strong><br>",
-                    "<span style='color: inherit;'>", safe_content, "</span>",
-                    "</div>"
-                )
-            }
-
-            html <- paste0(html, "</div>")
-
-            self$results$notices$setContent(html)
+        # Everything a previous run wrote. Called once the input has been accepted, or when no
+        # variable is selected. "<div></div>", not "": these blanks are the FINAL content on the
+        # welcome return, and the jamovi client skips an empty Html update, so "" left the
+        # previous variable's panels on screen.
+        .blankResults = function() {
+            private$.checking <- FALSE
+            .renderNativeNotices(self, private$.noticeList)
+            for (name in c("conversionRows", "componentRows"))
+                .fillDeclaredTable(self$results[[name]], data.frame())
+            for (item in c("welcome", "formatInfo", "qualityMetrics", "previewTable",
+                           "componentPreview", "qualityAssessment", "nlSummary"))
+                self$results[[item]]$setContent("<div></div>")
         },
 
         # ===================================================================
@@ -1421,12 +1393,11 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .formatPreviewGuide = function(original, parsed, n_show, row_nums = seq_len(n_show)) {
             index <- seq_len(n_show)
-            values <- data.frame(row = row_nums[index], original = as.character(original[index]),
+            .fillDeclaredTable(self$results$conversionRows, data.frame(
+                row = row_nums[index], original = as.character(original[index]),
                 converted = private$.datetimeText(parsed[index]),
                 status = ifelse(is.na(original[index]), "-",
-                    ifelse(is.na(parsed[index]), .("Failed"), .("OK"))))
-            names(values) <- c(.("Row"), .("Original Value"), .("Converted DateTime"), .("Status"))
-            .populateSurvivalTable(self$results$conversionRows, values, rep("", 4))
+                    ifelse(is.na(parsed[index]), .("Failed"), .("OK")))))
             paste0("<p>", .fmt(.("Showing first {n} of {total} observations"),
                 n = n_show, total = length(original)), "</p>")
         },
@@ -1460,30 +1431,16 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .formatComponentPreviewGuide = function(components, n_show, row_nums = seq_len(n_show)) {
-            values <- data.frame(row = row_nums[seq_len(n_show)], check.names = FALSE)
-            int_components <- c("year", "month", "day", "hour", "minute",
-                                "weeknum", "quarter", "dayofyear")
+            index <- seq_len(n_show)
+            values <- data.frame(row = row_nums[index])
             for (name in names(components)) {
-                col_vals <- components[[name]][seq_len(n_show)]
-                if (name %in% int_components) {
-                    col_vals <- as.integer(round(as.numeric(col_vals)))
-                } else if (identical(name, "second")) {
-                    num_sec <- as.numeric(col_vals)
-                    fin <- !is.na(num_sec)
-                    if (!any(fin) || all(abs(num_sec[fin] - round(num_sec[fin])) < 1e-9)) {
-                        col_vals <- as.integer(round(num_sec))
-                    } else {
-                        col_vals <- num_sec
-                    }
-                }
-                values[[name]] <- col_vals
+                value <- components[[name]][index]
+                # lubridate returns whole numbers as doubles; only seconds can carry a fraction
+                values[[name]] <- if (is.factor(value)) as.character(value)
+                    else if (identical(name, "second")) as.numeric(value)
+                    else as.integer(value)
             }
-            labels <- c(row = .("Row"), year = .("Year"), month = .("Month"),
-                monthname = .("Month Name"), day = .("Day"), hour = .("Hour"),
-                minute = .("Minute"), second = .("Second"), dayname = .("Day Name"),
-                weeknum = .("Week #"), quarter = .("Quarter"), dayofyear = .("Day of Year"))
-            names(values) <- unname(labels[names(values)])
-            .populateSurvivalTable(self$results$componentRows, values)
+            .fillDeclaredTable(self$results$componentRows, values)
             note <- if ("weeknum" %in% names(components))
                 .("Week # counts 7-day blocks from 1 January (lubridate::week), not ISO-8601 weeks.") else NULL
             self$results$componentRows$setNote("week", note)
@@ -1495,15 +1452,11 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # CLINICIAN-FRIENDLY PANEL METHODS
         # ===================================================================
 
-        .populateQualityAssessment = function(quality, parsed_dates, misuse_warnings = NULL) {
+        .populateQualityAssessment = function(quality) {
             # Populate quality assessment panel (controlled by checkbox)
             if (!self$options$show_quality_metrics) {
                 return()
             }
-
-            # Detect misuse warnings (reuse the value computed in .run when supplied)
-            if (is.null(misuse_warnings))
-                misuse_warnings <- private$.detectMisuse(parsed_dates)
 
             # PARSE RATE IS NOT DATA QUALITY.
             # success_rate only measures whether lubridate returned a non-NA value. A
@@ -1530,27 +1483,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .("Poor (<70% success)")
             }
 
-            misuse_html <- if (length(misuse_warnings) > 0) {
-                paste0(
-                    paste0(
-                        '<div style="background-color: rgba(255, 202, 33, 0.23); color: inherit; padding: 10px; margin-top: 10px; border-left: 3px solid #ffc107;"><strong>',
-                        .("Warnings:"),
-                        "</strong><ul>"),
-                    paste0('<li>', htmltools::htmlEscape(misuse_warnings), '</li>', collapse = ''),
-                    "</ul></div>"
-                )
-            } else {
-                ""
-            }
-
-            quality_html <- private$.formatQualityAssessmentGuide(quality_summary, misuse_html)
-
-            self$results$qualityAssessment$setContent(quality_html)
+            self$results$qualityAssessment$setContent(private$.formatQualityAssessmentGuide(quality_summary))
         },
 
-        # The counts and percentages are the
-        # qualityCounts Table; this panel holds the parse-rate sentence and the warnings only
-        .formatQualityAssessmentGuide = function(quality_summary, misuse_html) {
+        # The counts and percentages are the qualityCounts Table; this panel holds the
+        # parse-rate sentence only
+        .formatQualityAssessmentGuide = function(quality_summary) {
             paste0(
                 "<div style='background-color: rgba(33, 137, 255, 0.07); padding: 15px; border-left: 4px solid #2196F3; color: inherit;'>\n",
                 paste0(
@@ -1558,7 +1496,6 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Data Quality Assessment"),
                     "</h4>"),
                 "    <p style='margin-top: 10px;'><strong>", .("Parse rate:"), "</strong> ", quality_summary, "</p>\n",
-                "    ", misuse_html, "\n",
                 "</div>"
             )
         },
@@ -1854,8 +1791,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Notices accumulate on the instance, which persists across run cycles;
             # without this reset the same notice is re-rendered once per option change.
             private$.noticeList <- list()
-            for (name in c("conversionRows", "componentRows", "qualityCounts"))
-                .populateSurvivalTable(self$results[[name]], data.frame())
+            private$.checking <- TRUE
 
             # Same hazard, different field: .twoDigitYearSource is set only on the
             # text-parsing branch, so a later run on a POSIXct or Excel-serial column
@@ -1864,12 +1800,6 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # no two-digit years at all. Reset every field that survives a run here.
             private$.twoDigitYearSource <- FALSE
             private$.pivotSuspected <- FALSE
-            # "<div></div>", not "": these blanks are the FINAL content on the
-            # welcome and early-error returns, and the jamovi client skips an empty
-            # Html update, so "" left the previous variable's panels on screen.
-            for (item in c("welcome", "formatInfo", "qualityMetrics", "previewTable",
-                           "componentPreview", "qualityAssessment", "nlSummary"))
-                self$results[[item]]$setContent("<div></div>")
 
             # Show welcome message if no variable selected
             if (is.null(self$options$datetime_var) || self$options$datetime_var == "") {
@@ -1914,10 +1844,9 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Perfect for preparing temporal data for survival analysis, time series, and longitudinal studies"),
                     "</em></p></div>")
 
+                private$.blankResults()
                 self$results$welcome$setVisible(TRUE)
                 self$results$welcome$setContent(welcome_msg)
-                # Clears the previous variable's notices (the list was reset above).
-                private$.renderNotices()
                 return()
             }
 
@@ -1941,59 +1870,36 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     paste(available_vars, collapse = ", ")
                 }
 
-                private$.addNotice(
-                    type = "ERROR",
-                    title = .("Variable Not Found"),
-                    content = .fmt(
-                        .("Selected variable {name} was not found in the dataset. \u2022 The column may have been renamed or removed. \u2022 Please select a different variable from the left panel. \u2022 Available variables: {available}"),
-                        name = datetime_var, available = available_preview)
-                )
-                private$.renderNotices()
-                jmvcore::reject(tail(private$.noticeList, 1)[[1]]$content)
+                jmvcore::reject(.fmt(
+                    .("Selected variable {name} was not found in the dataset. \u2022 The column may have been renamed or removed. \u2022 Please select a different variable from the left panel. \u2022 Available variables: {available}"),
+                    name = datetime_var, available = available_preview))
             }
 
             if (nrow(data) == 0) {
-                private$.addNotice(
-                    type = "ERROR",
-                    title = .("Empty Dataset"),
-                    content = .("Dataset contains no rows. \u2022 Please ensure your dataset has at least one observation. \u2022 Check for data loading or filtering issues.")
-                )
-                private$.renderNotices()
-                jmvcore::reject(tail(private$.noticeList, 1)[[1]]$content)
+                jmvcore::reject(.("Dataset contains no rows. \u2022 Please ensure your dataset has at least one observation. \u2022 Check for data loading or filtering issues."))
             }
 
             # Prepare datetime values for parsing
             datetime_vector <- data[[datetime_var]]
             if (all(is.na(datetime_vector))) {
-                private$.addNotice(
-                    type = "ERROR",
-                    title = .("All Values Missing"),
-                    content = .fmt(
-                        .("All values in {name} are missing (NA). \u2022 Please select a column with valid datetime entries before proceeding."),
-                        name = datetime_var)
-                )
-                private$.renderNotices()
-                jmvcore::reject(tail(private$.noticeList, 1)[[1]]$content)
+                jmvcore::reject(.fmt(
+                    .("All values in {name} are missing (NA). \u2022 Please select a column with valid datetime entries before proceeding."),
+                    name = datetime_var))
             }
 
             private$.checkpoint()
             prepared <- private$.prepareDatetimeInput(datetime_vector)
             if (all(is.na(prepared$quality_vector))) {
-                private$.addNotice(
-                    type = "ERROR",
-                    title = .("All Values Missing"),
-                    content = .fmt(
-                        .("All values in {name} are missing (NA). \u2022 Please select a column with valid datetime entries before proceeding."),
-                        name = datetime_var)
-                )
-                private$.renderNotices()
-                jmvcore::reject(tail(private$.noticeList, 1)[[1]]$content)
+                jmvcore::reject(.fmt(
+                    .("All values in {name} are missing (NA). \u2022 Please select a column with valid datetime entries before proceeding."),
+                    name = datetime_var))
             }
 
-            private$.parseDatetimeRun(name, data, datetime_var, prepared)
+            private$.blankResults()
+            private$.parseDatetimeRun(data, datetime_var, prepared)
         },
 
-        .parseDatetimeRun = function(name, data, datetime_var, prepared) {
+        .parseDatetimeRun = function(data, datetime_var, prepared) {
             original_display <- prepared$original_display
             parsing_vector <- prepared$parsing_vector
             quality_vector <- prepared$quality_vector
@@ -2181,20 +2087,22 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             # account. Drop it if the shift resolved every offending row.
                             .yrs <- lubridate::year(parsed_dates)
                             if (!any(!is.na(.yrs) & (.yrs < 1900 |
-                                    .yrs > as.integer(base::format(Sys.Date() + 365, "%Y")))))
+                                    .yrs > as.integer(base::format(Sys.Date() + 365, "%Y"))))) {
                                 private$.noticeList <- Filter(function(n) {
                                     !identical(n$title, .("Implausible Dates Detected"))
                                 }, private$.noticeList)
+                                .renderNativeNotices(self, private$.noticeList)
+                            }
                         }
                     }
                 }
             }
 
             # Assess quality
-            private$.assessDatetimeRun(name, data, datetime_var, prepared, original_display, quality_vector, preprocessing_notes, format_warnings, tz_info, parsed_dates, detected_format, detection)
+            private$.assessDatetimeRun(data, datetime_var, prepared, original_display, quality_vector, preprocessing_notes, format_warnings, tz_info, parsed_dates, detected_format, detection)
         },
 
-        .assessDatetimeRun = function(name, data, datetime_var, prepared, original_display, quality_vector, preprocessing_notes, format_warnings, tz_info, parsed_dates, detected_format, detection) {
+        .assessDatetimeRun = function(data, datetime_var, prepared, original_display, quality_vector, preprocessing_notes, format_warnings, tz_info, parsed_dates, detected_format, detection) {
             quality <- private$.assessQuality(quality_vector, parsed_dates)
 
             # Add quality threshold notices
@@ -2357,10 +2265,10 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 format_context,
                 notes_html,
                 "</div>")
-            private$.publishDatetimeRun(name, data, datetime_var, original_display, parsed_dates, detected_format, quality, misuse_warnings, tz_summary, format_html)
+            private$.publishDatetimeRun(data, datetime_var, original_display, parsed_dates, detected_format, quality, tz_summary, format_html)
         },
 
-        .publishDatetimeRun = function(name, data, datetime_var, original_display, parsed_dates, detected_format, quality, misuse_warnings, tz_summary, format_html) {
+        .publishDatetimeRun = function(data, datetime_var, original_display, parsed_dates, detected_format, quality, tz_summary, format_html) {
             self$results$formatInfo$setContent(format_html)
 
             # Generate quality metrics
@@ -2486,10 +2394,10 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 self$results$weeknum_out$setValues(as.numeric(components[["weeknum"]]))
             }
 
-            private$.finishDatetimeRun(name, datetime_var, parsed_dates, detected_format, quality, misuse_warnings, tz_summary, components, out_row_nums)
+            private$.finishDatetimeRun(datetime_var, parsed_dates, detected_format, quality, tz_summary, components, out_row_nums)
         },
 
-        .finishDatetimeRun = function(name, datetime_var, parsed_dates, detected_format, quality, misuse_warnings, tz_summary, components, out_row_nums) {
+        .finishDatetimeRun = function(datetime_var, parsed_dates, detected_format, quality, tz_summary, components, out_row_nums) {
             if (!is.null(components[["quarter"]]) && self$results$quarter_out$isNotFilled()) {
                 self$results$quarter_out$setRowNums(out_row_nums)
                 self$results$quarter_out$setValues(as.numeric(components[["quarter"]]))
@@ -2530,14 +2438,11 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Populate new clinician-friendly panels
-            private$.populateQualityAssessment(quality, parsed_dates, misuse_warnings)
+            private$.populateQualityAssessment(quality)
             private$.populateNaturalLanguageSummary(datetime_var, detected_format,
                                                      quality, components, tz_summary)
             private$.populateExplanatoryPanels()
             private$.populateGlossary()
-
-            # Render all collected notices
-            private$.renderNotices()
         },
 
         .run = function() {
@@ -2549,16 +2454,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .formatQualityMetricsGuide = function(quality, success_rate_display) {
-            values <- data.frame(metric = c(.("Total Observations:"), .("Originally Missing:"),
-                .("Successfully Parsed:"), .("Failed Parsing:")),
-                count = c(quality$total_observations, quality$original_missing,
-                    quality$successfully_parsed, quality$failed_parsing),
-                percentage = if (quality$total_observations > 0)
-                    100 * c(quality$total_observations, quality$original_missing,
-                        quality$successfully_parsed, quality$failed_parsing) /
-                        quality$total_observations else rep(NA_real_, 4L))
-            names(values) <- c(.("Metric"), .("Count"), .("Percentage of all observations"))
-            .populateSurvivalTable(self$results$qualityCounts, values, c("", "dp:0", "dp:1"))
+            counts <- c(total = quality$total_observations, missing = quality$original_missing,
+                parsed = quality$successfully_parsed, failed = quality$failed_parsing)
+            for (key in names(counts))
+                self$results$qualityCounts$setRow(rowKey = key, values = list(
+                    count = as.integer(counts[[key]]),
+                    percentage = counts[[key]] / quality$total_observations))
             quality_html <- "<div>"
             if (!is.na(quality$min_datetime)) {
                 quality_html <- paste0(quality_html, "<p>", .("Minimum DateTime:"), " ",

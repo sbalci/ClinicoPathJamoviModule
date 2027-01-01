@@ -228,7 +228,7 @@ test_that("multisurvival() routes the hand-off to Fine-Gray", {
     # troubleshooting panel advising the user to "verify outcome is binary".
     expect_false(grepl("id statement is required", res$todo$content, fixed = TRUE))
     expect_equal(res$fittedTable$rowCount, 2L)
-    expect_match(res$infoMessages$content, "Fine-Gray")
+    expect_match(.native_notice_text(res), "Fine-Gray")
 })
 
 test_that("multisurvival() withholds a nonconvergent Fine-Gray hand-off fit", {
@@ -237,8 +237,8 @@ test_that("multisurvival() withholds a nonconvergent Fine-Gray hand-off fit", {
     d$biomarker <- seq(2, 10, length.out = nrow(d))
     res <- run_multisurvival_handoff(d)
 
-    expect_length(shown_values(res$fittedTable, "column1"), 0)
-    expect_match(res$strongWarnings$content, "estimates are withheld", fixed = TRUE)
+    expect_length(shown_values(res$fittedTable, c("variable", "level")), 0)
+    expect_match(.native_notice_text(res), "estimates are withheld", fixed = TRUE)
 })
 
 test_that("zero events of interest does not report the competing event's incidence", {

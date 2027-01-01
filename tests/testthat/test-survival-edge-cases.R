@@ -34,7 +34,7 @@ test_that("survival handles missing values in outcome", {
     outcome = "outcome",
     explanatory = "treatment"
   )
-  expect_match(result$warnings$content, "Missing outcome", ignore.case = TRUE)
+  expect_match(.native_notice_text(result), "Missing outcome", ignore.case = TRUE)
 })
 
 test_that("survival handles all censored data", {

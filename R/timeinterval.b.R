@@ -832,6 +832,90 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(quality_metrics)
         },
 
+        # Messages are native jmvcore notices, see utils-native-notices.R. Collected in the order
+        # they are raised and shown most severe first.
+        .noticeList = list(),
+
+        .addNotice = function(type, content) {
+            private$.noticeList[[length(private$.noticeList) + 1L]] <- list(type = type, content = content)
+            .renderNativeNotices(self, private$.noticeList)
+        },
+
+        # Everything a previous run wrote. Called on the two paths that end normally (the
+        # getting-started return and a successful calculation) and NOT before a validation
+        # reject(), where the previous, greyed results under the error are jamovi's own
+        # presentation of a failed run (review guide section 5, round 8).
+        # "<div></div>", never "": the jamovi client skips an empty Html update.
+        .blankResults = function() {
+            private$.noticeList <- list()
+            .renderNativeNotices(self, private$.noticeList)
+            for (item in c("todo", "aboutPanel", "personTimeInfo",
+                           "qualityAssessment", "caveatsPanel", "summary",
+                           "nlSummary", "glossaryPanel"))
+                self$results[[item]]$setContent("<div></div>")
+        },
+
+        # .applyLandmarkAnalysis() SUBTRACTS the landmark from every retained interval, so
+        # with a landmark every duration is time measured FROM the landmark, not from the
+        # start date, and every surface that reports a duration must say so.
+        .landmarkWording = function() {
+            time <- self$options$landmark_time
+            if (!isTRUE(self$options$use_landmark) || !isTRUE(is.finite(time)))
+                return(list(on = FALSE, amount = "", adj = "", hdr_suffix = "",
+                            pt_label   = .("Total person-time"),
+                            mean_label = .("Mean time"),
+                            fu_phrase  = .("mean follow-up"),
+                            pt_phrase  = .("The total person-time")))
+            # Rounded before it reaches any label: the raw option value can be a
+            # non-terminating decimal, which would print 15 significant digits.
+            value  <- round(time, 4)
+            unit   <- self$options$output_unit
+            unit_1 <- sub("s$", "", unit)                                  # "months" -> "month"
+            amount <- paste(value, if (isTRUE(value == 1)) unit_1 else unit)  # "6 months"
+            adj    <- paste0(value, "-", unit_1)                           # "6-month"
+            list(on = TRUE, amount = amount, adj = adj,
+                 hdr_suffix = paste0(", ", .fmt(.("measured from the {adj} landmark"), adj = adj)),
+                 pt_label   = .fmt(.("Total post-landmark person-time (from {amount} onward)"), amount = amount),
+                 mean_label = .("Mean post-landmark time"),
+                 fu_phrase  = .("mean post-landmark follow-up"),
+                 pt_phrase  = .("The total post-landmark person-time"))
+        },
+
+        # Every row, label and title of the two tables follows from the options; .run() fills them.
+        .init = function() {
+            wording <- private$.landmarkWording()
+            unit <- self$options$output_unit
+            table <- self$results$summaryTable
+            table$setTitle(.pasteT(.("Time Interval Summary ({outputUnit}{lmHdrSuffix})"), outputUnit = unit, lmHdrSuffix = wording$hdr_suffix))
+            for (col in c("lower", "upper"))
+                table$getColumn(col)$setSuperTitle(
+                    .fmt(.("{level}% Confidence Interval"), level = self$options$confidence_level))
+            labels <- list(
+                n = .("Number of observations"),
+                person_time = .fmt(.("{label}, person-{unit}"), label = wording$pt_label, unit = unit),
+                mean = wording$mean_label,
+                median = .("Median time"),
+                q1 = .("First quartile"),
+                q3 = .("Third quartile"),
+                sd = .("Standard deviation"),
+                min = .("Minimum"),
+                max = .("Maximum"),
+                missing = .("Missing values"))
+            for (key in names(labels))
+                table$addRow(rowKey = key, values = list(statistic = labels[[key]]))
+
+            labels <- list(
+                total = .("Total Observations"),
+                missing = .("Missing Values"),
+                missing_start = .("Start dates missing or unreadable"),
+                missing_end = .("End dates missing or unreadable"),
+                negative = .("Negative Intervals"),
+                zero = .("Zero Intervals"),
+                extreme = .("Extreme Values"))
+            for (key in names(labels))
+                self$results$qualityCounts$addRow(rowKey = key, values = list(metric = labels[[key]]))
+        },
+
         # Main enhanced calculation function
         .calculate_survival_time = function(data,
                                             dx_date = NULL,
@@ -1127,7 +1211,6 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Run analysis ----
         .prepareIntervalRun = function() {
-            .populateSurvivalTable(self$results$qualityCounts, data.frame())
             # Per-run state reset so a note from a previous run cannot persist.
             private$.formatDetectionNote <- NULL
             private$.extremeSkipReason <- NULL
@@ -1145,82 +1228,6 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.dstGapCount <- 0L
             private$.dstGapExample <- NULL
 
-            # None of the Html items declare clearWith, so anything written on a
-            # previous run survives into this one: deselect a date variable after a
-            # successful run and the old summary, quality panel and message banner
-            # stay on screen next to "Getting Started". The panels are blanked on
-            # the two paths that end normally -- the getting-started return and a
-            # successful calculation -- and NOT before a validation reject(), where
-            # the previous, greyed results under the error are jamovi's own
-            # presentation of a failed run (review guide section 5, round 8).
-            # "<div></div>", never "": the jamovi client skips an empty Html update,
-            # so "" left the previous run's text on screen.
-            blank_panels <- function()
-                for (item in c("messages", "aboutPanel", "personTimeInfo",
-                               "qualityAssessment", "caveatsPanel", "summary",
-                               "nlSummary", "glossaryPanel"))
-                    self$results[[item]]$setContent("<div></div>")
-            self$results$todo$setContent("<div></div>")
-
-            # Initialize messages list (backed by an environment so the nested
-            # add_message() helper can append without `<<-`).
-            msg_env <- new.env(parent = emptyenv())
-            msg_env$messages <- list()
-
-            # Helper function to add messages. Messages are collected with their
-            # severity and only ordered at render time (see .renderMessages below),
-            # because they are raised in computation order: the "analysis completed"
-            # INFO is emitted before the data-quality warnings, so insertion order
-            # used to put a reassuring green banner above a strong warning.
-            SEVERITY <- c(error = 1L, strong_warning = 2L, warning = 3L, info = 4L)
-            add_message <- function(type, content) {
-                color <- switch(type,
-                    "error" = list(bg = "#f8d7da", border = "#dc3545", text = "#721c24", icon = ""),
-                    "strong_warning" = list(bg = "#fff3cd", border = "#ff8800", text = "#856404", icon = ""),
-                    "warning" = list(bg = "#fff3cd", border = "#ffc107", text = "#856404", icon = ""),
-                    "info" = list(bg = "#d1ecf1", border = "#17a2b8", text = "#0c5460", icon = ""),
-                    list(bg = "#e2e3e5", border = "#6c757d", text = "#383d41", icon = "\u2022")
-                )
-                rank <- SEVERITY[[type]]
-                if (is.null(rank)) rank <- 5L
-                # The severity label is user-visible, so it has to be translatable.
-                # A switch() on the severity KEY is the only way to get a literal
-                # the catalogue can hold: tools::toTitleCase() derives its output
-                # from the already-built English word, and a derived string has no
-                # msgid. The fallback branch keeps the old derivation for any
-                # severity not in the list above, so behaviour is unchanged there.
-                # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
-                #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
-                label <- switch(type,
-                    "error" = .("Error"),
-                    "strong_warning" = .("Strong Warning"),
-                    "warning" = .("Warning"),
-                    "info" = .("Info"),
-                    .("Notice"))
-                msg_env$messages <- c(msg_env$messages, list(list(
-                    rank = rank,
-                    html = sprintf(
-                        "<div style='background-color: %s; padding: 12px; border-left: 4px solid %s; margin: 10px 0; color: %s;'>
-                        <strong>%s %s:</strong> %s
-                    </div>",
-                        color$bg, color$border, color$text, color$icon,
-                        label,
-                        gsub("\n", "<br>", htmltools::htmlEscape(content))
-                    ))))
-            }
-
-            # Render collected messages most-severe first. order() is stable, so
-            # messages of equal severity keep the order they were raised in.
-            render_messages <- function() {
-                if (length(msg_env$messages) == 0) {
-                    self$results$messages$setContent("<div></div>")
-                    return(invisible(NULL))
-                }
-                ranks <- vapply(msg_env$messages, function(m) m$rank, integer(1))
-                html  <- vapply(msg_env$messages, function(m) m$html, character(1))
-                self$results$messages$setContent(paste(html[order(ranks)], collapse = "\n"))
-            }
-
             # Validate required inputs
             if (is.null(self$options$dx_date) || is.null(self$options$fu_date)) {
                 # Show initial message
@@ -1231,23 +1238,9 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "<br><br>",
                     .("To begin, select your <b>Start Date</b> and <b>End Date</b> variables, then choose a date format (or leave it on Auto-detect) and an output time unit (days, weeks, months, or years)."))
 
-                blank_panels()
-                html <- self$results$todo
-                html$setContent(todo)
+                private$.blankResults()
+                self$results$todo$setContent(todo)
                 return()
-            }
-
-            # (The getting-started panel no longer needs clearing here; the blanket
-            # reset at the top of .run() already did it, for every panel.)
-
-            # Same column chosen for both ends: every interval is exactly zero, so
-            # the person-time denominator is zero and no rate can be computed from
-            # it. Cheap to do by accident in the variable supplier, and silent until
-            # now.
-            if (identical(self$options$dx_date, self$options$fu_date)) {
-                add_message("strong_warning", .fmt(
-                    .("The same variable ({variable}) is selected as both the start and the end date, so every interval is exactly zero and the total person-time is zero. Select the follow-up or event date as the End Date Variable."),
-                    variable = self$options$dx_date))
             }
 
             # (The timezone notice is raised AFTER parsing, once the format actually
@@ -1256,10 +1249,10 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Backend option backstops (defense-in-depth for run(noThrow = TRUE)).
             # reject(), not an Html error and return(): these are fatal.
-            private$.validateIntervalRun(blank_panels, add_message, color, rank, render_messages)
+            private$.validateIntervalRun()
         },
 
-        .validateIntervalRun = function(blank_panels, add_message, color, rank, render_messages) {
+        .validateIntervalRun = function() {
             if (!is.character(self$options$output_unit) ||
                 length(self$options$output_unit) != 1L ||
                 !self$options$output_unit %in% c("days", "weeks", "months", "years")) {
@@ -1391,13 +1384,23 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Every panel is rewritten (or hidden by its visible:) from here on;
             # blank them so a panel this run does not produce cannot keep the
             # previous run's text.
-            blank_panels()
+            private$.blankResults()
+
+            # Same column chosen for both ends: every interval is exactly zero, so
+            # the person-time denominator is zero and no rate can be computed from
+            # it. Cheap to do by accident in the variable supplier, and silent until
+            # now.
+            if (identical(self$options$dx_date, self$options$fu_date)) {
+                private$.addNotice("STRONG_WARNING", .fmt(
+                    .("The same variable ({variable}) is selected as both the start and the end date, so every interval is exactly zero and the total person-time is zero. Select the follow-up or event date as the End Date Variable."),
+                    variable = self$options$dx_date))
+            }
 
             # Surface ambiguous auto-detection so users can verify the chosen
             # format instead of relying on a silent dmy/mdy guess.
             if (identical(self$options$time_format, "auto") &&
                 !is.null(private$.formatDetectionNote)) {
-                add_message("warning", private$.formatDetectionNote)
+                private$.addNotice("WARNING", private$.formatDetectionNote)
             }
 
             # Rows that look like they were typed in the other day/month order.
@@ -1405,13 +1408,13 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # and the user is the one who can check the named rows against the
             # source records. It names rows because "check your dates" is not
             # actionable and "check rows 16, 17, 18" is.
-            private$.describeIntervalParsing(add_message, color, rank, render_messages, parse_caveats, calculated_times)
+            private$.describeIntervalParsing(parse_caveats, calculated_times)
         },
 
-        .describeIntervalParsing = function(add_message, color, rank, render_messages, parse_caveats, calculated_times) {
+        .describeIntervalParsing = function(parse_caveats, calculated_times) {
             mox <- private$.mixedOrderNote
             if (!is.null(mox)) {
-                add_message("strong_warning", .fmt(
+                private$.addNotice("STRONG_WARNING", .fmt(
                     .("Some rows may have been entered with the day and month the other way round from the rest of this column. {count} of {total} rows read as a valid date under both \"{format}\" and \"{swapped}\"; the other {others} can only be read as \"{format}\", which is how the format was chosen. Those two groups should have the same follow-up on average, because the day of the month has nothing to do with how long a patient is followed - but here the ambiguous rows run at a median of {medianamb} days against {medianref} days for the rest (rank-sum p = {p}), which is what a mis-typed day/month order looks like. Check rows {rows} first: the largest of them spans {examplechosen} days as read and {exampleswapped} days with the day and month swapped. Dates typed in two different orders in one column parse without error and stay positive, so nothing else on this page can see them, and the total person-time is wrong by however much those rows are wrong."),
                     count = mox$n, total = mox$total, format = mox$fmt, swapped = mox$swap,
                     others = mox$proven_by,
@@ -1425,12 +1428,12 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             for (caveat in parse_caveats())
-                add_message("warning", caveat)
+                private$.addNotice("WARNING", caveat)
 
-            for (note in calculated_times$civil_notes) add_message("warning", note)
+            for (note in calculated_times$civil_notes) private$.addNotice("WARNING", note)
             if (identical(calculated_times$detected_format, "unix_epoch")) {
                 converted <- calculated_times$epoch_columns
-                add_message("info", if (length(converted) == 2L)
+                private$.addNotice("INFO", if (length(converted) == 2L)
                     .("Both date columns were read as Unix epoch seconds (seconds since 1970-01-01 UTC).")
                 else if (self$options$dx_date %in% converted)
                     .("The start date column was read as Unix epoch seconds (seconds since 1970-01-01 UTC).")
@@ -1443,7 +1446,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # ACTUALLY used, because under "auto" the detector may pick a time format and
             # the setting would then be live.
             if (identical(self$options$timezone, "utc") && calculated_times$calendar_dates_only) {
-                add_message("info", .fmt(
+                private$.addNotice("INFO", .fmt(
                     .("The UTC timezone setting applies only to values carrying a time of day. These dates were read as \"{format}\", so they are calendar days and the timezone has no effect on the intervals."),
                     format = calculated_times$detected_format))
             }
@@ -1572,10 +1575,10 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "</li><li>",
                 .("Optionally enable quality assessment to check data integrity"),
                 "</li></ol></div>")
-            private$.describeIntervalFilters(add_message, color, render_messages, calculated_times, about_html)
+            private$.describeIntervalFilters(calculated_times, about_html)
         },
 
-        .describeIntervalFilters = function(add_message, color, render_messages, calculated_times, about_html) {
+        .describeIntervalFilters = function(calculated_times, about_html) {
             self$results$aboutPanel$setContent(about_html)
 
             # Extract time values from the result list
@@ -1596,35 +1599,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 list(excluded_count = 0, landmark_time = NA)
             }
 
-            # .applyLandmarkAnalysis() SUBTRACTS the landmark from every retained
-            # interval, so with a landmark active every duration reported below is
-            # time measured FROM the landmark, not from the start date. Every surface
-            # that reports a duration must say so. isTRUE() absorbs the NA carried by
-            # the fallback landmark_info above; a bare `&&` would throw there.
-            lm_on   <- isTRUE(self$options$use_landmark) && is.finite(landmark_info$landmark_time)
-            lm_unit <- self$options$output_unit
-            if (lm_on) {
-                # Rounded before it reaches any label: the raw option value can be a
-                # non-terminating decimal, which would print 15 significant digits.
-                lm_val    <- round(landmark_info$landmark_time, 4)
-                lm_unit_1 <- sub("s$", "", lm_unit)                                          # "months" -> "month"
-                lm_amount <- paste(lm_val, if (isTRUE(lm_val == 1)) lm_unit_1 else lm_unit)  # "6 months"
-                lm_adj    <- paste0(lm_val, "-", lm_unit_1)                                  # "6-month"
-                lm_hdr_suffix <- paste0(", ", .fmt(.("measured from the {adj} landmark"), adj = lm_adj))
-                lm_pt_label   <- .fmt(.("Total post-landmark person-time (from {amount} onward)"), amount = lm_amount)
-                lm_mean_label <- .("Mean post-landmark time")
-                lm_fu_phrase  <- .("mean post-landmark follow-up")
-                lm_pt_phrase  <- .("The total post-landmark person-time")
-            } else {
-                lm_val <- NA
-                lm_amount <- ""
-                lm_adj <- ""
-                lm_hdr_suffix <- ""
-                lm_pt_label   <- .("Total person-time")
-                lm_mean_label <- .("Mean time")
-                lm_fu_phrase  <- .("mean follow-up")
-                lm_pt_phrase  <- .("The total person-time")
-            }
+            wording <- private$.landmarkWording()
 
             filter_lines <- c()
             if (self$options$remove_negative && filter_info$removed_negative > 0) {
@@ -1663,13 +1638,13 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (neg_systematic)
                     neg_msg <- paste(neg_msg,
                         .("At this share the fault is systematic rather than sporadic: the rows that were kept came from the same two columns and the same parsing, so they cannot be assumed correct merely because their interval came out positive - check the date columns and the Date Format setting before using any number on this page."))
-                add_message(if (neg_systematic) "strong_warning" else "warning", neg_msg)
+                private$.addNotice(if (neg_systematic) "STRONG_WARNING" else "WARNING", neg_msg)
             }
             if (self$options$remove_extreme && !is.null(private$.extremeSkipReason)) {
                 filter_lines <- c(filter_lines, private$.extremeSkipReason)
                 # A filter the user switched on and that cannot act deserves a
                 # banner, not only one line of small print in the summary panel.
-                add_message("warning", private$.extremeSkipReason)
+                private$.addNotice("WARNING", private$.extremeSkipReason)
             } else if (self$options$remove_extreme && filter_info$removed_extreme == 0 &&
                        !is.na(filter_info$extreme_threshold)) {
                 # "0 removed" is only reassuring if the threshold is stated with it.
@@ -1694,7 +1669,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # the denominator of every incidence rate computed downstream. The
                 # summary already lists the filter, but a denominator that moved
                 # deserves a message of its own rather than one line of small print.
-                add_message("warning", .fmt(
+                private$.addNotice("WARNING", .fmt(
                     .("Extreme-value removal dropped {count} of the longest interval(s) (above {threshold} {unit}) from the analysis. These rows are excluded from the mean, the median and the total person-time, so the person-time denominator here is smaller than the follow-up actually observed. Long follow-up is not automatically an error: check the removed rows before using this person-time for an incidence rate."),
                     count = filter_info$removed_extreme, threshold = threshold_txt,
                     unit = self$options$output_unit))
@@ -1707,18 +1682,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # them silently absorbed into "excluded by landmark".
                 #
                 # Use words here. The same sentence is rendered on three
-                # surfaces with two different escaping rules -- this one goes to
-                # setContent() raw (a bare "<" is invalid markup and breaks the
-                # XML-based Word/PDF export), while add_message() below htmlEscapes
-                # its content (where "&lt;" would show up literally as "&amp;lt;").
-                # One plain-English phrase is correct on both and lets the panels be
-                # read side by side. paste0, not glue: filter_text is interpolated
+                # surfaces -- this one goes to setContent() raw (a bare "<" is invalid
+                # markup and breaks the XML-based Word/PDF export), while a notice is
+                # plain text. One plain-English phrase is correct on both and lets the
+                # panels be read side by side. paste0, not glue: filter_text is interpolated
                 # into a glue::glue() block and must carry no braces.
                 lm_below <- if (!is.null(landmark_info$below_excluded)) landmark_info$below_excluded else 0
                 lm_na    <- if (!is.null(landmark_info$na_excluded)) landmark_info$na_excluded else 0
-                lm_why   <- c(if (lm_below > 0) .pasteT(.("{lmBelow} with follow-up at or below {lmAmount}"), lmBelow = lm_below, lmAmount = lm_amount),
+                lm_why   <- c(if (lm_below > 0) .pasteT(.("{lmBelow} with follow-up at or below {lmAmount}"), lmBelow = lm_below, lmAmount = wording$amount),
                               if (lm_na > 0) .pasteT(.("{lmNa} with missing follow-up"), lmNa = lm_na))
-                filter_lines <- c(filter_lines, .pasteT(.("{excludedCount} participant(s) excluded by landmark ({lmAmount}){v1}"), excludedCount = landmark_info$excluded_count, lmAmount = lm_amount, v1 = if (length(lm_why) > 0) paste0(": ", paste(lm_why, collapse = paste0(" ", .("and"), " "))) else ""))
+                filter_lines <- c(filter_lines, .pasteT(.("{excludedCount} participant(s) excluded by landmark ({lmAmount}){v1}"), excludedCount = landmark_info$excluded_count, lmAmount = wording$amount, v1 = if (length(lm_why) > 0) paste0(": ", paste(lm_why, collapse = paste0(" ", .("and"), " "))) else ""))
 
                 # A landmark excludes early cases BY DESIGN, so attrition alone is
                 # not a defect and a bare percentage threshold would fire on routine
@@ -1744,46 +1717,23 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     # here would contradict the glossary in one results pane.
                     # Conditional, not assertive, about selection: this analysis has no
                     # event indicator, so it cannot tell early death from recent accrual.
-                    add_message("warning", .fmt(
+                    private$.addNotice("WARNING", .fmt(
                         .("The {landmark} landmark is later than the median observed interval ({median} {unit}). The analysis excluded {excluded} of {total} observations. Only participants followed beyond {amount} contribute person-time, so use this denominator for that subgroup only. This analysis has no event indicator and cannot distinguish early death from recent enrollment. Report the landmark, exclusion count and reasons for exclusion with any rate."),
-                        landmark = lm_adj,
+                        landmark = wording$adj,
                         median = base::formatC(lm_median, format = "f", digits = 1),
-                        unit = lm_unit,
+                        unit = self$options$output_unit,
                         excluded = landmark_info$excluded_count,
-                        total = landmark_info$original_n, amount = lm_amount))
+                        total = landmark_info$original_n, amount = wording$amount))
                 }
             } else if (isTRUE(self$options$use_landmark) &&
                        isTRUE(landmark_info$landmark_time == 0)) {
-                add_message("info", .("The landmark time is 0. The landmark left all available intervals unchanged."))
+                private$.addNotice("INFO", .("The landmark time is 0. The landmark left all available intervals unchanged."))
             }
-            private$.publishIntervalStatistics(add_message, color, render_messages, calculated_times, time_values, filter_info, landmark_info, lm_on, lm_unit, lm_amount, lm_adj, lm_hdr_suffix, lm_pt_label, lm_mean_label, lm_fu_phrase, lm_pt_phrase, filter_lines, lm_median)
+            private$.publishIntervalStatistics(calculated_times, time_values, filter_info, landmark_info, wording, filter_lines)
         },
 
-        .publishIntervalStatistics = function(add_message, color, render_messages, calculated_times, time_values, filter_info, landmark_info, lm_on, lm_unit, lm_amount, lm_adj, lm_hdr_suffix, lm_pt_label, lm_mean_label, lm_fu_phrase, lm_pt_phrase, filter_lines, lm_median) {
-            # Missing intervals cannot tell us whether this landmark is too short.
-            if (lm_on && landmark_info$landmark_time > 0 && isTRUE(landmark_info$below_excluded == 0)) {
-                # The landmark excluded no valid intervals yet still subtracted
-                # itself from every interval. Legitimate in a cohort with
-                # uniformly long follow-up, but it is also the exact signature
-                # of a unit mix-up: landmark_time is expressed in output_unit
-                # and defaults to 6, so a user who means "6 months" while the
-                # results are in days silently shortens every interval by 6 days
-                # and changes nothing else. That produces a wrong number that
-                # looks entirely reasonable, which is worse than an error.
-                lm_median <- if (!is.null(landmark_info$input_median))
-                                 landmark_info$input_median
-                             else calculated_times$quality$median_interval
-                if (!is.null(lm_median) && is.finite(lm_median) && lm_median > 0 &&
-                    landmark_info$landmark_time < 0.05 * lm_median) {
-                    add_message("warning", .fmt(
-                        .("The {landmark} landmark excluded no participants with known follow-up. It is only {share}% of the median observed interval ({median} {unit}). Each observed interval was shortened by {amount}. Check that the landmark uses the same unit as the results ({unit})."),
-                        landmark = lm_adj,
-                        share = base::formatC(100 * landmark_info$landmark_time / lm_median,
-                                              format = "f", digits = 1),
-                        median = base::formatC(lm_median, format = "f", digits = 1),
-                        unit = lm_unit, amount = lm_amount))
-                }
-            }
+        .publishIntervalStatistics = function(calculated_times, time_values, filter_info, landmark_info, wording, filter_lines) {
+            private$.warnEarlyLandmark(calculated_times, landmark_info, wording)
             filter_text <- if (length(filter_lines) > 0) paste(filter_lines, collapse = "; ") else "None"
 
             # Generate summary statistics
@@ -1792,7 +1742,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # .applyLandmarkAnalysis() DROPS the rows whose interval is NA, so the
             # post-landmark vector never holds one and sum(is.na()) would report 0
-            # while the messages panel warns about those very rows -- two
+            # while a notice warns about those very rows -- two
             # contradictory statements on one screen. The landmark step already
             # counted them separately; take its count.
             #
@@ -1809,12 +1759,12 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             #                   were excluded BY the landmark, which is why the
             #                   count has to come from landmark_info.
             # Either way it counts rows that are absent from `summary_stats$n`,
-            # which is what the rendered line says. Consumers today:
-            #   * the "Missing values:" line in the summary panel (via missing_text)
+            # which is what its footnote says. Consumers today:
+            #   * the "Missing values" row of the summaryTable
             #   * the Clinical Summary note, suppressed under a landmark because
             #     landmark_text already itemises the same rows
             # A third consumer must re-read the two cases above before using it.
-            missing_n <- if (lm_on && !is.null(landmark_info$na_excluded)) {
+            missing_n <- if (wording$on && !is.null(landmark_info$na_excluded)) {
                 landmark_info$na_excluded
             } else if (!is.null(time_values)) {
                 sum(is.na(time_values))
@@ -1822,335 +1772,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 0
             }
 
-            if (!is.null(time_values) && length(valid_time_values) > 0) {
-                q_25_75 <- unname(stats::quantile(valid_time_values, probs = c(0.25, 0.75), na.rm = TRUE))
-                summary_stats <- list(
-                    n = length(valid_time_values),
-                    mean = mean(valid_time_values, na.rm = TRUE),
-                    median = stats::median(valid_time_values, na.rm = TRUE),
-                    q1 = q_25_75[1L],
-                    q3 = q_25_75[2L],
-                    iqr = q_25_75[2L] - q_25_75[1L],
-                    sd = stats::sd(valid_time_values, na.rm = TRUE),
-                    min = min(valid_time_values, na.rm = TRUE),
-                    max = max(valid_time_values, na.rm = TRUE),
-                    missing = missing_n,
-                    # (`negative` used to be computed here and was never read. It was
-                    # also provably always 0: without remove_negative the run is
-                    # rejected on the first negative interval, with it they are
-                    # filtered out, and the landmark keeps only values above the
-                    # landmark before subtracting it.)
-                    total_person_time = sum(valid_time_values, na.rm = TRUE)
-                )
-
-                # The CI on the mean is an ordinary descriptive statistic, not part
-                # of the quality panel, so it is not gated. .calculateCI() returns NA
-                # for n <= 1 and ci_text below collapses to "" in that case.
-                ci <- private$.calculateCI(
-                    summary_stats$mean,
-                    summary_stats$sd,
-                    summary_stats$n,
-                    self$options$confidence_level
-                )
-                summary_stats$ci_lower     <- ci$lower
-                summary_stats$ci_upper     <- ci$upper
-                summary_stats$ci_raw_lower <- ci$raw_lower
-                summary_stats$ci_truncated <- isTRUE(ci$truncated)
-
-                # Create summary text with person-time metrics
-                ci_text <- if (!is.na(summary_stats$ci_lower)) {
-                    paste0(" (", self$options$confidence_level, "% CI: ",
-                           round(summary_stats$ci_lower, 2), " to ",
-                           round(summary_stats$ci_upper, 2), ")",
-                           if (isTRUE(summary_stats$ci_truncated)) " *" else "")
-                } else {
-                    ""
-                }
-
-                # The clamp changes a printed number, so the computed limit has to be
-                # disclosed. Built with paste0, not glue: this string is later
-                # interpolated into a glue::glue() block and must contain no braces.
-                # sd == 0 means every interval is identical, so the t interval
-                # collapses to a point. Printing "95% CI: 12.02 to 12.02" with no
-                # comment reads as extreme precision rather than as no spread.
-                ci_degenerate <- isTRUE(is.finite(summary_stats$sd) && summary_stats$sd == 0 &&
-                                        summary_stats$n > 1)
-                ci_note <- if (ci_degenerate) {
-                    paste0(
-                        "<span style='font-size: 0.9em;'>",
-                        .pasteT(.("All {n} intervals are identical, so the confidence interval has zero width. It reflects the absence of any spread in these data, not precision of estimation."), n = summary_stats$n),
-                        "</span><br>")
-                } else if (isTRUE(summary_stats$ci_truncated)) {
-                    paste0(
-                        "<span style='font-size: 0.9em;'>",
-                        .pasteT(.("* The lower confidence limit is shown as 0, not as computed: the {confidenceLevel}% normal-theory (t) limit was {ciRawLower} {outputUnit}, and a mean follow-up duration cannot be negative. Restricting the interval to the possible range does not change its coverage, but a computed limit below zero means the t interval approximates these data poorly (strongly right-skewed or zero-inflated follow-up, or too few observations): read the median and range instead. The mean and the total person-time are unaffected."), confidenceLevel = self$options$confidence_level, ciRawLower = signif(summary_stats$ci_raw_lower, 3), outputUnit = self$options$output_unit),
-                        "</span><br>")
-                } else {
-                    ""
-                }
-
-                # A missing interval is never part of the observation count above,
-                # with or without a landmark, so the number needs that said next to
-                # it -- a bare "Missing values: 10" one line under "Number of
-                # observations: 26" reads as though the 10 were inside the 26.
-                # Built with paste0, not glue: this string is interpolated into a
-                # glue::glue() block and must therefore contain no braces (the same
-                # constraint the neighbouring ci_note documents).
-                missing_text <- if (summary_stats$missing > 0) {
-                    .pasteT(.("{missing} (no interval could be calculated; these rows are excluded from the observations above)"), missing = summary_stats$missing)
-                } else {
-                    "0"
-                }
-
-                # "Divide by this" is an instruction, and it was printed
-                # unconditionally -- including for a cohort whose total person-time
-                # is exactly 0 (telling the reader to divide by zero), and on the
-                # same page as a strong warning saying a systematic date fault had
-                # just been filtered out and the surviving rows could not be assumed
-                # correct. A denominator that has just been declared unusable must
-                # not carry an unqualified instruction to use it. paste0, not glue:
-                # this is interpolated into a glue block and must stay brace-free.
-                pt_zero <- isTRUE(summary_stats$total_person_time <= 0)
-                neg_denom <- if (!is.null(filter_info$n_calculable) && filter_info$n_calculable > 0)
-                                 filter_info$n_calculable else max(nrow(self$data), 1)
-                pt_suspect <- isTRUE(self$options$remove_negative) &&
-                              isTRUE(filter_info$removed_negative / neg_denom >= 0.10)
-                denominator_clause <- if (pt_zero) {
-                    .("is zero, so no incidence rate can be computed from it. Every interval is zero-length or missing; check the date columns before going further.")
-                } else if (pt_suspect) {
-                    .("would normally serve as the denominator for incidence rates, but a systematic share of rows was removed as impossible above. Resolve that first: a rate computed from this denominator describes only the rows that happened to survive the filter.")
-                } else {
-                    .pasteT(.("serves as the denominator for calculating incidence rates (for example, events per 100 person-{outputUnit})."), outputUnit = self$options$output_unit)
-                }
-
-                # The fuller explanation lives in the Data Quality panel, but that
-                # panel is off by default -- and the residual undetectable case
-                # (one or two mis-typed rows in fifty, which no test can separate
-                # from chance) is precisely the case with no banner. So the bare
-                # fact goes here, in the always-visible summary, as one small-print
-                # line. It is a property of the data, not an accusation, so it is
-                # phrased as such and is not a banner. paste0: brace-free for glue.
-                axp0 <- private$.ambiguousExposure
-                amb_line <- if (is.null(axp0)) "" else paste0(
-                    "<span style='font-size: 0.9em;'>",
-                    .pasteT(.("Day/month ambiguity: {n} of {total} rows could have been typed in either order and cannot be verified here{v1}."), n = axp0$n, total = axp0$total, v1 = if (is.finite(axp0$pt_share)) paste0(
-                        " ",
-                        .pasteT(.("({ptShare}% of the raw person-time in days, before filters or landmark)"), ptShare = round(axp0$pt_share))) else ""),
-                    "</span><br>")
-
-                # Surface the date format actually used (auto-detected or manual)
-                detected_fmt <- if (is.list(calculated_times) && !is.null(calculated_times$detected_format)) {
-                    calculated_times$detected_format
-                } else {
-                    self$options$time_format
-                }
-                fmt_label <- if (identical(self$options$time_format, "auto")) {
-                    .pasteT(.("{format} (auto-detected)"), format = detected_fmt)
-                } else {
-                    detected_fmt
-                }
-
-                summary_text <- paste0(
-                    " <br><b>",
-                    .pasteT(.("Time Interval Summary ({outputUnit}{lmHdrSuffix})"), outputUnit = self$options$output_unit, lmHdrSuffix = lm_hdr_suffix),
-                    "</b><br> ",
-                    .pasteT(.("Number of observations: {n}"), n = summary_stats$n),
-                    "<br> ",
-                    .pasteT(.("Date format used: {fmtLabel}"), fmtLabel = fmt_label),
-                    if (.dateHasTime(detected_fmt)) paste0("<br> ", .pasteT(.("Timezone: {zone}"),
-                        zone = if (identical(self$options$timezone, "utc")) "UTC" else
-                            .pasteT(.("this computer's ({name}); the same file can give other durations on a computer in another zone"), name = Sys.timezone()))),
-                    if (self$options$output_unit %in% c("months", "years")) paste0("<br> ",
-                        .pasteT(.("Time basis: {basis}"), basis = if (self$options$time_basis == 'calendar')
-                            .("Calendar-aware (actual month lengths)") else .("Standardized (30.4375-day months, 365.25-day years)"))),
-                    "<br> ",
-                    .pasteT(.("{label}: {value} person-{unit}"), label = lm_pt_label,
-                        value = round(summary_stats$total_person_time, 2), unit = self$options$output_unit),
-                    "<br> ",
-                    lm_mean_label,
-                    ": ",
-                    round(summary_stats$mean, 2),
-                    ci_text,
-                    "<br> ",
-                    .pasteT(.("Median time: {median} (IQR: {q1} to {q3})"), median = round(summary_stats$median, 2), q1 = round(summary_stats$q1, 2), q3 = round(summary_stats$q3, 2)),
-                    "<br> ",
-                    .pasteT(.("Standard deviation: {sd}"), sd = round(summary_stats$sd, 2)),
-                    "<br> ",
-                    .pasteT(.("Range: {min} to {max}"), min = round(summary_stats$min, 2), max = round(summary_stats$max, 2)),
-                    "<br> ",
-                    .pasteT(.("Missing values: {text}"), text = missing_text),
-                    "<br> ",
-                    .pasteT(.("Filters applied: {text}"), text = filter_text),
-                    "<br> ",
-                    amb_line,
-                    " ",
-                    ci_note,
-                    paste0(
-                        "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 12px; margin-top: 12px; border-left: 3px solid #4caf50; color: inherit;'><strong>",
-                        .("Interpretation Example:"),
-                        "</strong><br>"),
-                    .pasteT(.("With a {lmFuPhrase} of {mean} {outputUnit} (range: {min} to {max} {outputUnit}), {v1} (no skewness coefficient is computed here; compare the Median time and Range lines above). {lmPtPhrase} ({totalPersonTime} person-{outputUnit}) {denominatorClause}"), lmFuPhrase = lm_fu_phrase, mean = round(summary_stats$mean, 1), outputUnit = self$options$output_unit, min = round(summary_stats$min, 1), max = round(summary_stats$max, 1), v1 = if(summary_stats$mean > summary_stats$median) .("the mean sits above the median, which usually indicates a right-skewed follow-up distribution - a minority of cases followed much longer than the rest") else .("the mean sits at or below the median, which gives no indication of a right-skewed follow-up distribution"), lmPtPhrase = lm_pt_phrase, totalPersonTime = round(summary_stats$total_person_time, 1), denominatorClause = denominator_clause),
-                    " </div> ")
-
-                self$results$summary$setContent(summary_text)
-
-                # Small sample size guards. n == 1 is the MOST degenerate case, not an
-                # exempt one: the old "n > 1" lower bound let a single observation
-                # through with no warning at all, beside a summary reporting
-                # "Standard deviation: NA".
-                if (summary_stats$n == 1) {
-                    add_message("strong_warning", .("Only one interval could be calculated. No spread can be estimated from a single observation, so the standard deviation and the confidence interval are reported as NA, and the mean, median and range are all that one value. This is not a basis for any statistical statement."))
-                } else if (summary_stats$n < 10) {
-                    add_message("strong_warning", .fmt(
-                        .("Critically small sample (n={n}). Statistical summaries are unreliable with fewer than 10 observations. Results should be considered exploratory only. Minimum n=20 recommended for basic descriptive analysis."),
-                        n = summary_stats$n))
-                } else if (summary_stats$n < 20) {
-                    add_message("warning", .fmt(
-                        .("Small sample size (n={n}). Confidence intervals may be very wide and unreliable with fewer than 20 observations. Consider collecting more data or interpreting results cautiously."),
-                        n = summary_stats$n))
-                }
-
-                # Implausible-duration backstop for a misparse the serial guard
-                # cannot see (mixed columns, two-digit years read as 19xx). 50 years
-                # exceeds the per-patient follow-up of essentially every clinical
-                # cohort and is below the ~100-year ceiling of a legitimate
-                # birth-to-event interval; the measured signature of a two-digit-year
-                # misparse is a ~66-year mean, which a 100-year rule would miss.
-                # Expressed in years so the trigger does not move with output_unit.
-                years_per_unit <- switch(self$options$output_unit,
-                    days = 1 / 365.25, weeks = 7 / 365.25, months = 1 / 12,
-                    years = 1, NA_real_)
-                # Test the RAW longest interval, before any landmark or filter.
-                # summary_stats$max is post-landmark, and subtracting a landmark
-                # shortens every interval -- on the misparsed data this exists to
-                # catch, a landmark would drag the max under 50 years and silently
-                # switch the backstop off. Fall back to the post-landmark max only
-                # if the quality object is unavailable.
-                raw_max <- if (!is.null(calculated_times$quality$max_interval))
-                               calculated_times$quality$max_interval else summary_stats$max
-                max_years <- raw_max * years_per_unit
-                if (!is.na(max_years) && is.finite(max_years) && max_years > 50) {
-                    add_message("warning", .fmt(
-                        .("Longest interval in the data is {years} years ({value} {unit}, before any landmark or filter). Intervals beyond 50 years exceed the follow-up of essentially every clinical cohort, and usually mean the dates were parsed with the wrong format rather than observed. Check the Date Format setting and the raw date columns before reporting this person-time. If the intervals are genuinely this long (a lifetime cohort, or an age computed from date of birth), this message can be ignored."),
-                        years = base::formatC(max_years, format = "f", digits = 1),
-                        value = base::formatC(raw_max, format = "f", digits = 2),
-                        unit = self$options$output_unit))
-                }
-
-                # Same-day intervals contribute no person-time. The quality panel
-                # already lists the count, but it is off by default, so a cohort
-                # whose denominator has collapsed would otherwise be announced with
-                # nothing but a green "analysis completed" banner.
-                zshare <- calculated_times$quality$zero_share
-                if (!is.null(zshare) && !is.na(zshare) && zshare >= 0.2) {
-                    add_message("warning", .fmt(
-                        .("{pct}% of intervals are zero-length (start and end date on the same day). These contribute nothing to total person-time, so the denominator here is smaller than the number of participants suggests. Check whether unfilled follow-up dates were defaulted to the start date."),
-                        pct = base::formatC(100 * zshare, format = "f", digits = 0)))
-                }
-
-                # Add completion info message
-                if (lm_on) {
-                    add_message("info", .fmt(
-                        .("For {n} observations with follow-up beyond the {landmark} landmark, subtracting {amount} from each interval gave a mean post-landmark follow-up of {mean} {unit} and total post-landmark person-time of {total} person-{unit}."),
-                        n = summary_stats$n, landmark = lm_adj, amount = lm_amount,
-                        mean = base::formatC(summary_stats$mean, format = "f", digits = 1),
-                        unit = lm_unit,
-                        total = base::formatC(summary_stats$total_person_time,
-                                              format = "f", digits = 1)))
-                } else {
-                    add_message("info", .fmt(
-                        .("Analysis completed using {n} observations with mean follow-up {mean} {unit} (total person-time: {total} person-{unit})."),
-                        n = summary_stats$n,
-                        mean = base::formatC(summary_stats$mean, format = "f", digits = 1),
-                        unit = lm_unit,
-                        total = base::formatC(summary_stats$total_person_time,
-                                              format = "f", digits = 1)))
-                }
-
+            summary_stats <- NULL
+            self$results$summary$setVisible(length(valid_time_values) > 0)
+            if (length(valid_time_values) > 0) {
+                summary_stats <- private$.summarizeIntervals(valid_time_values, missing_n)
+                private$.fillSummaryTable(summary_stats)
+                self$results$summary$setContent(
+                    private$.summaryPanelHtml(summary_stats, calculated_times, filter_info, filter_text, wording))
+                private$.noticeIntervalStatistics(summary_stats, calculated_times, wording)
             } else {
-                # No intervals survived. There are three routes here and they need
-                # different advice: the landmark excluded everyone, the quality
-                # filters removed everyone, or the dates genuinely did not parse.
-                # Previously all three printed the date-format checklist, which sent
-                # users hunting a parsing bug that did not exist -- and printed no
-                # message at all, so the results pane looked merely empty.
-                lm_emptied <- lm_on && isTRUE(landmark_info$original_n > 0) &&
-                              isTRUE(landmark_info$final_n == 0)
-                removed_n  <- (if (is.null(filter_info$removed_negative)) 0 else filter_info$removed_negative) +
-                              (if (is.null(filter_info$removed_extreme))  0 else filter_info$removed_extreme)
-                filters_emptied <- !lm_emptied && removed_n > 0
-
-                if (lm_emptied) {
-                    # paste0, not glue: glue would also evaluate any brace inside a translated string
-                    cause_html <- paste0(
-                        "<p>",
-                        if (landmark_info$original_n == 1)
-                            .pasteT(.("The {n} participant was excluded by the landmark because follow-up did not exceed <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount)
-                        else
-                            .pasteT(.("All {n} participants were excluded by the landmark. None had recorded follow-up beyond <strong>{amount}</strong>."), n = landmark_info$original_n, amount = lm_amount),
-                        "</p>",
-                        paste0(
-                            "<p><strong>",
-                            .("What to do:"),
-                            "</strong></p>"),
-                        "<ul>",
-                        paste0(
-                            "<li>",
-                            .("Lower the landmark time, or switch it off, and re-read the interval range in the summary"),
-                            "</li>"),
-                        "<li>", .pasteT(.("Check that the landmark is expressed in the same unit as the results ({unit})"), unit = lm_unit), "</li>",
-                        "</ul>")
-                    add_message("error", .fmt(
-                        .("Landmark analysis excluded every participant. None of the {n} observations had recorded follow-up beyond {amount}. Review the threshold and the dates, or switch off landmark analysis."),
-                        n = landmark_info$original_n, amount = lm_amount))
-                } else if (filters_emptied) {
-                    cause_html <- paste0(
-                        "<p>", .pasteT(.("Every observation was removed by the data quality filters ({n} in total)."), n = removed_n), "</p>",
-                        paste0(
-                            "<p><strong>",
-                            .("What to do:"),
-                            "</strong></p>"),
-                        "<ul>",
-                        paste0(
-                            "<li>",
-                            .("Switch off the quality filters under Data Quality &amp; Statistics and inspect the raw intervals first"),
-                            "</li>"),
-                        paste0(
-                            "<li>",
-                            .("If every interval was negative, the start and end date columns are probably swapped"),
-                            "</li>"),
-                        "</ul>")
-                    add_message("error", .fmt(
-                        .("All observations were removed by the data quality filters ({n} rows). Switch the filters off to inspect the raw intervals; if every interval was negative, the start and end date columns are probably swapped."),
-                        n = removed_n))
-                } else {
-                    cause_html <- paste0(
-                        "<p>",
-                        .("No valid time intervals could be calculated from the provided data."),
-                        "</p><p><strong>",
-                        .("Please check:"),
-                        "</strong></p><ul><li>",
-                        .("Date format settings match your data"),
-                        "</li><li>",
-                        .("Date columns contain valid dates"),
-                        "</li><li>",
-                        .("End dates occur after start dates"),
-                        "</li><li>",
-                        .("Data contains non-missing values"),
-                        "</li></ul>")
-                    add_message("error", .("No valid time intervals could be calculated. Check that the date format setting matches the data and that both date columns contain readable dates."))
-                }
-
-                error_summary <- paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); padding: 15px; border-left: 4px solid #dc3545; margin: 15px 0; color: inherit;'>",
-                    paste0(
-                        "<h4 style='margin-top: 0; color: inherit;'>",
-                        .("No Valid Time Intervals"),
-                        "</h4>"),
-                    cause_html,
-                    "</div>")
-
-                self$results$summary$setContent(error_summary)
+                private$.publishNoIntervals(missing_n, filter_info, landmark_info, wording)
             }
 
             # Generate natural-language summary if requested
@@ -2162,10 +1793,295 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # already surfaced as banners: rows that look mis-typed in the other
             # day/month order or an order the dates could not settle, and a systematic (>=10%) negative-interval fault that
             # was filtered away rather than corrected at source.
-            private$.publishIntervalQuality(add_message, color, render_messages, calculated_times, filter_info, lm_on, lm_amount, lm_adj, lm_fu_phrase, filter_lines, filter_text, valid_time_values, summary_stats, neg_denom)
+            private$.publishIntervalQuality(calculated_times, filter_info, wording, filter_lines, filter_text, valid_time_values, summary_stats)
         },
 
-        .publishIntervalQuality = function(add_message, color, render_messages, calculated_times, filter_info, lm_on, lm_amount, lm_adj, lm_fu_phrase, filter_lines, filter_text, valid_time_values, summary_stats, neg_denom) {
+        .warnEarlyLandmark = function(calculated_times, landmark_info, wording) {
+            # Missing intervals cannot tell us whether this landmark is too short.
+            if (wording$on && landmark_info$landmark_time > 0 && isTRUE(landmark_info$below_excluded == 0)) {
+                # The landmark excluded no valid intervals yet still subtracted
+                # itself from every interval. Legitimate in a cohort with
+                # uniformly long follow-up, but it is also the exact signature
+                # of a unit mix-up: landmark_time is expressed in output_unit
+                # and defaults to 6, so a user who means "6 months" while the
+                # results are in days silently shortens every interval by 6 days
+                # and changes nothing else. That produces a wrong number that
+                # looks entirely reasonable, which is worse than an error.
+                lm_median <- if (!is.null(landmark_info$input_median))
+                                 landmark_info$input_median
+                             else calculated_times$quality$median_interval
+                if (!is.null(lm_median) && is.finite(lm_median) && lm_median > 0 &&
+                    landmark_info$landmark_time < 0.05 * lm_median) {
+                    private$.addNotice("WARNING", .fmt(
+                        .("The {landmark} landmark excluded no participants with known follow-up. It is only {share}% of the median observed interval ({median} {unit}). Each observed interval was shortened by {amount}. Check that the landmark uses the same unit as the results ({unit})."),
+                        landmark = wording$adj,
+                        share = base::formatC(100 * landmark_info$landmark_time / lm_median,
+                                              format = "f", digits = 1),
+                        median = base::formatC(lm_median, format = "f", digits = 1),
+                        unit = self$options$output_unit, amount = wording$amount))
+                }
+            }
+        },
+
+        .summarizeIntervals = function(values, missing_n) {
+            q_25_75 <- unname(stats::quantile(values, probs = c(0.25, 0.75), na.rm = TRUE))
+            summary_stats <- list(
+                n = length(values),
+                mean = mean(values, na.rm = TRUE),
+                median = stats::median(values, na.rm = TRUE),
+                q1 = q_25_75[1L],
+                q3 = q_25_75[2L],
+                iqr = q_25_75[2L] - q_25_75[1L],
+                sd = stats::sd(values, na.rm = TRUE),
+                min = min(values, na.rm = TRUE),
+                max = max(values, na.rm = TRUE),
+                missing = missing_n,
+                # (`negative` used to be computed here and was never read. It was
+                # also provably always 0: without remove_negative the run is
+                # rejected on the first negative interval, with it they are
+                # filtered out, and the landmark keeps only values above the
+                # landmark before subtracting it.)
+                total_person_time = sum(values, na.rm = TRUE)
+            )
+
+            # The CI on the mean is an ordinary descriptive statistic, not part
+            # of the quality panel, so it is not gated. .calculateCI() returns NA
+            # for n <= 1 and the two cells stay blank in that case.
+            ci <- private$.calculateCI(
+                summary_stats$mean,
+                summary_stats$sd,
+                summary_stats$n,
+                self$options$confidence_level
+            )
+            summary_stats$ci_lower     <- ci$lower
+            summary_stats$ci_upper     <- ci$upper
+            summary_stats$ci_raw_lower <- ci$raw_lower
+            summary_stats$ci_truncated <- isTRUE(ci$truncated)
+            summary_stats
+        },
+
+        # Cases are counted in an integer column: beside the mean they would be shown as "26.0".
+        .summaryCells = function(key, value) {
+            cells <- list(count = "", value = "", lower = "", upper = "")
+            if (!is.na(value))
+                cells[[if (key %in% c("n", "missing")) "count" else "value"]] <- value
+            cells
+        },
+
+        # Unrounded numbers: jamovi applies the user's own number format.
+        .fillSummaryTable = function(stats) {
+            table <- self$results$summaryTable
+            table$setNote("reason", NULL, init = FALSE)
+            for (key in table$rowKeys) {
+                value <- switch(key, person_time = stats$total_person_time, stats[[key]])
+                table$setRow(rowKey = key, values = private$.summaryCells(key, value))
+            }
+            if (!is.na(stats$ci_lower))
+                table$setRow(rowKey = "mean", values = list(lower = stats$ci_lower, upper = stats$ci_upper))
+            if (isTRUE(stats$ci_truncated))
+                table$addFootnote(rowKey = "mean", col = "lower",
+                    .("Shown as 0, not as computed. The panel below gives the computed limit."))
+            if (stats$n == 1)
+                for (cell in list(c("mean", "lower"), c("mean", "upper"), c("sd", "value")))
+                    table$addFootnote(rowKey = cell[1], col = cell[2],
+                        .("No spread can be estimated from a single observation."))
+            # A missing interval is never part of the observation count, with or without a
+            # landmark: a bare "10" under "26 observations" reads as though it were.
+            if (stats$missing > 0)
+                table$addFootnote(rowKey = "missing", col = "count",
+                    .("No interval could be calculated for these rows; they are excluded from the observations above."))
+        },
+
+        .summaryPanelHtml = function(summary_stats, calculated_times, filter_info, filter_text, wording) {
+            # The clamp changes a shown number, so the computed limit has to be disclosed.
+            # sd == 0 means every interval is identical, so the t interval
+            # collapses to a point. Printing "95% CI: 12.02 to 12.02" with no
+            # comment reads as extreme precision rather than as no spread.
+            ci_degenerate <- isTRUE(is.finite(summary_stats$sd) && summary_stats$sd == 0 &&
+                                    summary_stats$n > 1)
+            ci_note <- if (ci_degenerate) {
+                paste0(
+                    "<span style='font-size: 0.9em;'>",
+                    .pasteT(.("All {n} intervals are identical, so the confidence interval has zero width. It reflects the absence of any spread in these data, not precision of estimation."), n = summary_stats$n),
+                    "</span><br>")
+            } else if (isTRUE(summary_stats$ci_truncated)) {
+                paste0(
+                    "<span style='font-size: 0.9em;'>",
+                    sub("^\\* ", "", .pasteT(.("* The lower confidence limit is shown as 0, not as computed: the {confidenceLevel}% normal-theory (t) limit was {ciRawLower} {outputUnit}, and a mean follow-up duration cannot be negative. Restricting the interval to the possible range does not change its coverage, but a computed limit below zero means the t interval approximates these data poorly (strongly right-skewed or zero-inflated follow-up, or too few observations): read the median and range instead. The mean and the total person-time are unaffected."), confidenceLevel = self$options$confidence_level, ciRawLower = signif(summary_stats$ci_raw_lower, 3), outputUnit = self$options$output_unit)),
+                    "</span><br>")
+            } else {
+                ""
+            }
+
+            # "Divide by this" is an instruction, and it was printed
+            # unconditionally -- including for a cohort whose total person-time
+            # is exactly 0 (telling the reader to divide by zero), and on the
+            # same page as a strong warning saying a systematic date fault had
+            # just been filtered out and the surviving rows could not be assumed
+            # correct. A denominator that has just been declared unusable must
+            # not carry an unqualified instruction to use it.
+            pt_zero <- isTRUE(summary_stats$total_person_time <= 0)
+            neg_denom <- if (!is.null(filter_info$n_calculable) && filter_info$n_calculable > 0)
+                             filter_info$n_calculable else max(nrow(self$data), 1)
+            pt_suspect <- isTRUE(self$options$remove_negative) &&
+                          isTRUE(filter_info$removed_negative / neg_denom >= 0.10)
+            denominator_clause <- if (pt_zero) {
+                .("is zero, so no incidence rate can be computed from it. Every interval is zero-length or missing; check the date columns before going further.")
+            } else if (pt_suspect) {
+                .("would normally serve as the denominator for incidence rates, but a systematic share of rows was removed as impossible above. Resolve that first: a rate computed from this denominator describes only the rows that happened to survive the filter.")
+            } else {
+                .pasteT(.("serves as the denominator for calculating incidence rates (for example, events per 100 person-{outputUnit})."), outputUnit = self$options$output_unit)
+            }
+
+            # The fuller explanation lives in the Data Quality panel, but that
+            # panel is off by default -- and the residual undetectable case
+            # (one or two mis-typed rows in fifty, which no test can separate
+            # from chance) is precisely the case with no banner. So the bare
+            # fact goes here, in the always-visible summary, as one small-print
+            # line. It is a property of the data, not an accusation, so it is
+            # phrased as such and is not a banner.
+            axp0 <- private$.ambiguousExposure
+            amb_line <- if (is.null(axp0)) "" else paste0(
+                "<span style='font-size: 0.9em;'>",
+                .pasteT(.("Day/month ambiguity: {n} of {total} rows could have been typed in either order and cannot be verified here{v1}."), n = axp0$n, total = axp0$total, v1 = if (is.finite(axp0$pt_share)) paste0(
+                    " ",
+                    .pasteT(.("({ptShare}% of the raw person-time in days, before filters or landmark)"), ptShare = round(axp0$pt_share))) else ""),
+                "</span><br>")
+
+            # Surface the date format actually used (auto-detected or manual)
+            detected_fmt <- if (is.list(calculated_times) && !is.null(calculated_times$detected_format)) {
+                calculated_times$detected_format
+            } else {
+                self$options$time_format
+            }
+            fmt_label <- if (identical(self$options$time_format, "auto")) {
+                .pasteT(.("{format} (auto-detected)"), format = detected_fmt)
+            } else {
+                detected_fmt
+            }
+
+            paste0(
+                .pasteT(.("Date format used: {fmtLabel}"), fmtLabel = fmt_label),
+                if (.dateHasTime(detected_fmt)) paste0("<br> ", .pasteT(.("Timezone: {zone}"),
+                    zone = if (identical(self$options$timezone, "utc")) "UTC" else
+                        .pasteT(.("this computer's ({name}); the same file can give other durations on a computer in another zone"), name = Sys.timezone()))),
+                if (self$options$output_unit %in% c("months", "years")) paste0("<br> ",
+                    .pasteT(.("Time basis: {basis}"), basis = if (self$options$time_basis == 'calendar')
+                        .("Calendar-aware (actual month lengths)") else .("Standardized (30.4375-day months, 365.25-day years)"))),
+                "<br> ",
+                .pasteT(.("Filters applied: {text}"), text = filter_text),
+                "<br> ",
+                amb_line,
+                " ",
+                ci_note,
+                paste0(
+                    "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 12px; margin-top: 12px; border-left: 3px solid #4caf50; color: inherit;'><strong>",
+                    .("Interpretation Example:"),
+                    "</strong><br>"),
+                .pasteT(.("With a {lmFuPhrase} of {mean} {outputUnit} (range: {min} to {max} {outputUnit}), {v1} (no skewness coefficient is computed here; compare the median and the range in the table above). {lmPtPhrase} ({totalPersonTime} person-{outputUnit}) {denominatorClause}"), lmFuPhrase = wording$fu_phrase, mean = round(summary_stats$mean, 1), outputUnit = self$options$output_unit, min = round(summary_stats$min, 1), max = round(summary_stats$max, 1), v1 = if(summary_stats$mean > summary_stats$median) .("the mean sits above the median, which usually indicates a right-skewed follow-up distribution - a minority of cases followed much longer than the rest") else .("the mean sits at or below the median, which gives no indication of a right-skewed follow-up distribution"), lmPtPhrase = wording$pt_phrase, totalPersonTime = round(summary_stats$total_person_time, 1), denominatorClause = denominator_clause),
+                " </div> ")
+        },
+
+        .noticeIntervalStatistics = function(summary_stats, calculated_times, wording) {
+            # Small sample size guards. n == 1 is the MOST degenerate case, not an
+            # exempt one: the old "n > 1" lower bound let a single observation
+            # through with no warning at all.
+            if (summary_stats$n == 1) {
+                private$.addNotice("STRONG_WARNING", .("Only one interval could be calculated. No spread can be estimated from a single observation, so the standard deviation and the confidence interval are left blank, and the mean, median and range are all that one value. This is not a basis for any statistical statement."))
+            } else if (summary_stats$n < 10) {
+                private$.addNotice("STRONG_WARNING", .fmt(
+                    .("Critically small sample (n={n}). Statistical summaries are unreliable with fewer than 10 observations. Results should be considered exploratory only. Minimum n=20 recommended for basic descriptive analysis."),
+                    n = summary_stats$n))
+            } else if (summary_stats$n < 20) {
+                private$.addNotice("WARNING", .fmt(
+                    .("Small sample size (n={n}). Confidence intervals may be very wide and unreliable with fewer than 20 observations. Consider collecting more data or interpreting results cautiously."),
+                    n = summary_stats$n))
+            }
+
+            # Implausible-duration backstop for a misparse the serial guard
+            # cannot see (mixed columns, two-digit years read as 19xx). 50 years
+            # exceeds the per-patient follow-up of essentially every clinical
+            # cohort and is below the ~100-year ceiling of a legitimate
+            # birth-to-event interval; the measured signature of a two-digit-year
+            # misparse is a ~66-year mean, which a 100-year rule would miss.
+            # Expressed in years so the trigger does not move with output_unit.
+            years_per_unit <- switch(self$options$output_unit,
+                days = 1 / 365.25, weeks = 7 / 365.25, months = 1 / 12,
+                years = 1, NA_real_)
+            # Test the RAW longest interval, before any landmark or filter.
+            # summary_stats$max is post-landmark, and subtracting a landmark
+            # shortens every interval -- on the misparsed data this exists to
+            # catch, a landmark would drag the max under 50 years and silently
+            # switch the backstop off. Fall back to the post-landmark max only
+            # if the quality object is unavailable.
+            raw_max <- if (!is.null(calculated_times$quality$max_interval))
+                           calculated_times$quality$max_interval else summary_stats$max
+            max_years <- raw_max * years_per_unit
+            if (!is.na(max_years) && is.finite(max_years) && max_years > 50) {
+                private$.addNotice("WARNING", .fmt(
+                    .("Longest interval in the data is {years} years ({value} {unit}, before any landmark or filter). Intervals beyond 50 years exceed the follow-up of essentially every clinical cohort, and usually mean the dates were parsed with the wrong format rather than observed. Check the Date Format setting and the raw date columns before reporting this person-time. If the intervals are genuinely this long (a lifetime cohort, or an age computed from date of birth), this message can be ignored."),
+                    years = base::formatC(max_years, format = "f", digits = 1),
+                    value = base::formatC(raw_max, format = "f", digits = 2),
+                    unit = self$options$output_unit))
+            }
+
+            # Same-day intervals contribute no person-time. The quality panel
+            # already lists the count, but it is off by default, so a cohort
+            # whose denominator has collapsed would otherwise be announced with
+            # nothing but a green "analysis completed" banner.
+            zshare <- calculated_times$quality$zero_share
+            if (!is.null(zshare) && !is.na(zshare) && zshare >= 0.2) {
+                private$.addNotice("WARNING", .fmt(
+                    .("{pct}% of intervals are zero-length (start and end date on the same day). These contribute nothing to total person-time, so the denominator here is smaller than the number of participants suggests. Check whether unfilled follow-up dates were defaulted to the start date."),
+                    pct = base::formatC(100 * zshare, format = "f", digits = 0)))
+            }
+
+            # Add completion info message
+            if (wording$on) {
+                private$.addNotice("INFO", .fmt(
+                    .("For {n} observations with follow-up beyond the {landmark} landmark, subtracting {amount} from each interval gave a mean post-landmark follow-up of {mean} {unit} and total post-landmark person-time of {total} person-{unit}."),
+                    n = summary_stats$n, landmark = wording$adj, amount = wording$amount,
+                    mean = base::formatC(summary_stats$mean, format = "f", digits = 1),
+                    unit = self$options$output_unit,
+                    total = base::formatC(summary_stats$total_person_time,
+                                          format = "f", digits = 1)))
+            } else {
+                private$.addNotice("INFO", .fmt(
+                    .("Analysis completed using {n} observations with mean follow-up {mean} {unit} (total person-time: {total} person-{unit})."),
+                    n = summary_stats$n,
+                    mean = base::formatC(summary_stats$mean, format = "f", digits = 1),
+                    unit = self$options$output_unit,
+                    total = base::formatC(summary_stats$total_person_time,
+                                          format = "f", digits = 1)))
+            }
+        },
+
+        .publishNoIntervals = function(missing_n, filter_info, landmark_info, wording) {
+            # No intervals survived. There are three routes here and they need
+            # different advice: the landmark excluded everyone, the quality
+            # filters removed everyone, or the dates genuinely did not parse.
+            removed_n  <- (if (is.null(filter_info$removed_negative)) 0 else filter_info$removed_negative) +
+                          (if (is.null(filter_info$removed_extreme))  0 else filter_info$removed_extreme)
+            reason <- if (wording$on && isTRUE(landmark_info$original_n > 0) && isTRUE(landmark_info$final_n == 0))
+                .fmt(
+                    .("Landmark analysis excluded every participant. None of the {n} observations had recorded follow-up beyond {amount}. Lower the landmark time or switch landmark analysis off, and check that the landmark is in the same unit as the results ({unit})."),
+                    n = landmark_info$original_n, amount = wording$amount, unit = self$options$output_unit)
+            else if (removed_n > 0)
+                .fmt(
+                    .("All observations were removed by the data quality filters ({n} rows). Switch the filters off to inspect the raw intervals; if every interval was negative, the start and end date columns are probably swapped."),
+                    n = removed_n)
+            else
+                .("No valid time intervals could be calculated. Check that the date format setting matches the data, that both date columns contain readable dates, and that the end dates come after the start dates.")
+
+            private$.addNotice("ERROR", reason)
+            table <- self$results$summaryTable
+            for (key in table$rowKeys)
+                table$setRow(rowKey = key,
+                    values = private$.summaryCells(key, switch(key, n = 0L, missing = missing_n, NA)))
+            table$setNote("reason", reason, init = FALSE)
+        },
+
+        .publishIntervalQuality = function(calculated_times, filter_info, wording, filter_lines, filter_text, valid_time_values, summary_stats) {
             neg_denom <- if (!is.null(filter_info$n_calculable) && filter_info$n_calculable > 0)
                              filter_info$n_calculable else max(nrow(self$data), 1)
             manuscript_unsafe <- !is.null(private$.mixedOrderNote) ||
@@ -2175,7 +2091,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (self$options$show_summary && manuscript_unsafe) {
                 self$results$nlSummary$setContent(paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); padding: 15px; border-left: 4px solid #dc3545; margin: 15px 0; color: inherit;'><h3 style='margin-top: 0; color: inherit;'>",
+                    "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-left: 4px solid #007bff; margin: 15px 0; color: inherit;'><h3 style='margin-top: 0; color: inherit;'>",
                     .("Clinical Summary withheld"),
                     "</h3><p>",
                     .("A copy-ready sentence is not produced while the dates in this analysis are under suspicion - see the warning above. Resolve that first: a sentence written to be pasted into a report would carry the number out of this window, leaving the warning behind."),
@@ -2196,13 +2112,12 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     excl_parts <- c()
                     if (below_n > 0)
                         # Use words here. The same
-                        # exclusion is stated on three surfaces with two different
-                        # escaping rules (this one and the summary render raw, where
-                        # a bare "<" breaks the XML-based Word/PDF export; the
-                        # messages banner is htmlEscaped, where "&lt;" would appear
-                        # literally). One plain-English phrase is right everywhere.
+                        # exclusion is stated on three surfaces (this one and the
+                        # summary render raw, where a bare "<" breaks the XML-based
+                        # Word/PDF export; a notice is plain text). One plain-English
+                        # phrase is right everywhere.
                         excl_parts <- c(excl_parts, .fmt(.("{n} with follow-up at or below {amount}"),
-                                        n = below_n, amount = lm_amount))
+                                        n = below_n, amount = wording$amount))
                     if (na_n > 0)
                         excl_parts <- c(excl_parts, .fmt(.("{n} with missing follow-up"), n = na_n))
                     if (length(excl_parts) > 0)
@@ -2217,7 +2132,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # Under a landmark these same rows are already itemised in
                 # landmark_text above as "N with missing follow-up"; repeating them
                 # here would state one exclusion twice in a single sentence.
-                quality_text <- if (!lm_on && summary_stats$missing > 0) {
+                quality_text <- if (!wording$on && summary_stats$missing > 0) {
                     paste0(" ", .fmt(.("Note: {n} missing values were detected."), n = summary_stats$missing))
                 } else {
                     ""
@@ -2226,10 +2141,10 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # A landmark re-zeroes the clock; the pasted sentence must state it.
                 # It asserts only the follow-up-time criterion -- this analysis has no
                 # event indicator, so it cannot claim participants were event-free.
-                lm_clause <- if (lm_on)
+                lm_clause <- if (wording$on)
                     paste0(
                         " ",
-                        .pasteT(.("Follow-up time was measured from the {lmAdj} landmark."), lmAdj = lm_adj))
+                        .pasteT(.("Follow-up time was measured from the {lmAdj} landmark."), lmAdj = wording$adj))
                 else ""
                 # The sentence must say what was measured and what a unit is. The
                 # mean/median here are of the OBSERVED time between the two dates,
@@ -2242,8 +2157,8 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         paste0("; ", .pasteT(.("calendar {unit}"), unit = unit))
                     else if (unit == "months") paste0("; ", .("1 month = 30.4375 days"))
                     else paste0("; ", .("1 year = 365.25 days"))
-                copy_sentence <- if (lm_on)
-                    .pasteT(.("\"The landmark analysis included {nObs} {v1} with more than {lmAmount} of follow-up. Follow-up was measured from the landmark. Mean post-landmark follow-up was {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} post-landmark person-{unit} of observation time.\""), lmAmount = lm_amount, nObs = n_obs, v1 = if (n_obs == 1) .("participant") else .("participants"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
+                copy_sentence <- if (wording$on)
+                    .pasteT(.("\"The landmark analysis included {nObs} {v1} with more than {lmAmount} of follow-up. Follow-up was measured from the landmark. Mean post-landmark follow-up was {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} post-landmark person-{unit} of observation time.\""), lmAmount = wording$amount, nObs = n_obs, v1 = if (n_obs == 1) .("participant") else .("participants"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
                 else
                     .pasteT(.("\"Follow-up data {v1} available for {nObs} {v2}; the observed time from the start date to the end date had a mean of {meanTime} {unit} (median {medianTime} {unit}{unitDef}), contributing {totalPt} person-{unit} of observation time.\""), v1 = if (n_obs == 1) .("was") else .("were"), nObs = n_obs, v2 = if (n_obs == 1) .("participant") else .("participants"), meanTime = mean_time, unit = unit, medianTime = median_time, unitDef = unit_def, totalPt = total_pt)
 
@@ -2254,7 +2169,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         "</h3><p style='font-size: 1.1em; line-height: 1.6;'>"),
                     .pasteT(.("<strong>Time interval analysis</strong> was performed on <strong>{nObs} {v1}</strong>{landmarkText}."), nObs = n_obs, v1 = if (n_obs == 1) .("participant") else .("participants"), landmarkText = landmark_text),
                     lm_clause, " ",
-                    .pasteT(.("The {lmFuPhrase} was <strong>{meanTime} {unit}</strong> (median: {medianTime} {unit}), contributing a total of <strong>{totalPt} {v2}person-{unit}</strong> of observation."), lmFuPhrase = lm_fu_phrase, meanTime = mean_time, unit = unit, medianTime = median_time, totalPt = total_pt, v2 = if (lm_on) paste0(.("post-landmark"), " ") else ''),
+                    .pasteT(.("The {lmFuPhrase} was <strong>{meanTime} {unit}</strong> (median: {medianTime} {unit}), contributing a total of <strong>{totalPt} {v2}person-{unit}</strong> of observation."), lmFuPhrase = wording$fu_phrase, meanTime = mean_time, unit = unit, medianTime = median_time, totalPt = total_pt, v2 = if (wording$on) paste0(.("post-landmark"), " ") else ''),
                     quality_text,
                     " </p> <div style='background-color: rgba(33, 137, 255, 0.07); padding: 15px; margin-top: 15px; border-radius: 5px; color: inherit;'> <p style='font-size: 0.95em; color: inherit; margin: 0;'> <strong> Copy-Ready Sentence:</strong><br> <em style='color: inherit;'>",
                     copy_sentence,
@@ -2299,10 +2214,10 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             # Generate contextual warnings for data quality issues using static Notices
-            private$.finishIntervalRun(add_message, color, render_messages, calculated_times, filter_lines, filter_text, unit)
+            private$.finishIntervalRun(calculated_times, filter_lines, filter_text)
         },
 
-        .finishIntervalRun = function(add_message, color, render_messages, calculated_times, filter_lines, filter_text, unit) {
+        .finishIntervalRun = function(calculated_times, filter_lines, filter_text) {
             if (!is.null(calculated_times) && is.list(calculated_times) &&
                 !is.null(calculated_times$quality)) {
                 quality <- calculated_times$quality
@@ -2314,7 +2229,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (quality$missing_values > 0) {
                     pct <- round(100 * quality$missing_values / quality$total_observations, 1)
                     if (pct > 10) {
-                        add_message("warning", .fmt(
+                        private$.addNotice("WARNING", .fmt(
                             .("{count} observations ({pct}%) have missing time intervals. Investigate missing date values as this may affect study conclusions."),
                             count = quality$missing_values,
                             pct = base::formatC(pct, format = "f", digits = 1)))
@@ -2323,7 +2238,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 # Future dates STRONG_WARNING
                 if (quality$future_dates > 0) {
-                    add_message("strong_warning", .fmt(
+                    private$.addNotice("STRONG_WARNING", .fmt(
                         .("{count} date values are in the future. Review date columns for data entry errors or incorrect date formats."),
                         count = quality$future_dates))
                 }
@@ -2404,11 +2319,6 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</li> </ul> </div>")
                 self$results$caveatsPanel$setContent(caveats_html)
             }
-
-            # Output all collected messages, most severe first. Called
-            # unconditionally: with no messages it blanks the element, so a banner
-            # from a previous run cannot survive into a clean one.
-            render_messages()
         },
 
         .run = function() {
@@ -2419,25 +2329,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             hdr_title <- .("Data Quality Assessment")
             lbl_overall <- .("Overall Quality:")
             txt_counts_note <- .("Counts below describe the data as supplied, before any filter or landmark is applied, so the total may exceed the number of observations in the statistical summary.")
-            hdr_metric <- .("Metric")
-            hdr_count <- .("Count")
-            lbl_total <- .("Total Observations")
-            lbl_missing <- .("Missing Values")
-            lbl_missing_start <- .("Start dates missing or unreadable")
-            lbl_missing_end <- .("End dates missing or unreadable")
-            lbl_negative <- .("Negative Intervals")
-            lbl_zero <- .("Zero Intervals")
-            lbl_extreme <- .("Extreme Values")
             lbl_filters <- .("Filters applied:")
             lbl_warnings <- .("Warnings:")
-            counts <- c(quality$total_observations, quality$missing_values,
-                quality$missing_start_dates, quality$missing_end_dates,
-                quality$negative_intervals, quality$zero_intervals, quality$extreme_values)
-            values <- data.frame(metric = c(lbl_total, lbl_missing, lbl_missing_start,
-                lbl_missing_end, lbl_negative, lbl_zero, lbl_extreme), count = counts,
-                percentage = c(100, 100 * counts[-1] / quality$total_observations))
-            names(values) <- c(hdr_metric, hdr_count, .("Percentage"))
-            .populateSurvivalTable(self$results$qualityCounts, values, c("", "dp:0", "dp:1"))
+            counts <- c(total = quality$total_observations, missing = quality$missing_values,
+                missing_start = quality$missing_start_dates, missing_end = quality$missing_end_dates,
+                negative = quality$negative_intervals, zero = quality$zero_intervals,
+                extreme = quality$extreme_values)
+            for (key in names(counts))
+                self$results$qualityCounts$setRow(rowKey = key, values = list(
+                    count = as.integer(counts[[key]]),
+                    percentage = counts[[key]] / quality$total_observations))
             glue::glue(
                 "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-left: 4px solid #007bff; margin: 15px 0; color: inherit;'>",
                     "<h4 style='margin-top: 0; color: inherit;'> {hdr_title}</h4>",

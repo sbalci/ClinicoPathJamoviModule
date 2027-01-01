@@ -4,10 +4,6 @@ title: Comprehensive Time Interval Calculator
 jrs:   '1.1'
 
 items:
-    # === MESSAGES HTML (for errors, warnings, info) ===
-    - name: messages
-      type: Html
-
     # === HTML PANELS ===
     - name: todo
       title: 'Getting Started'
@@ -28,8 +24,29 @@ items:
       title: Data Quality Counts
       type: Table
       rows: 0
-      columns: []
+      columns:
+        - name: metric
+          title: Metric
+          type: text
+        - name: count
+          title: Count
+          type: integer
+        - name: percentage
+          title: Percentage
+          type: number
+          format: pc
       visible: (include_quality_metrics && length(dx_date) > 0 && length(fu_date) > 0)
+      clearWith:
+          - dx_date
+          - fu_date
+          - time_format
+          - output_unit
+          - time_basis
+          - timezone
+          - remove_negative
+          - remove_extreme
+          - extreme_multiplier
+          - include_quality_metrics
 
     - name: qualityAssessment
       title: Data Quality Assessment
@@ -40,6 +57,44 @@ items:
       title: Caveats & Assumptions
       type: Html
       visible: (include_quality_metrics)
+
+    # The title, the row labels and the level of the interval are set in .init()
+    - name: summaryTable
+      title: Time Interval Summary
+      type: Table
+      rows: 0
+      columns:
+        - name: statistic
+          title: Statistic
+          type: text
+        - name: count
+          title: Count
+          type: integer
+        - name: value
+          title: Value
+          type: number
+        - name: lower
+          title: Lower
+          type: number
+          superTitle: '95% Confidence Interval'
+        - name: upper
+          title: Upper
+          type: number
+          superTitle: '95% Confidence Interval'
+      visible: (length(dx_date) > 0 && length(fu_date) > 0)
+      clearWith:
+          - dx_date
+          - fu_date
+          - time_format
+          - output_unit
+          - time_basis
+          - timezone
+          - remove_negative
+          - remove_extreme
+          - extreme_multiplier
+          - use_landmark
+          - landmark_time
+          - confidence_level
 
     - name: summary
       title: Statistical Summary & Person-Time Analysis

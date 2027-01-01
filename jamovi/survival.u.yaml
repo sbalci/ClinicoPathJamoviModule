@@ -43,7 +43,7 @@ children:
             isTarget: true
             enable: (tint)
       - type: TargetLayoutBox
-        label: Follow-Up Date
+        label: 'Follow-up Date'
         children:
           - type: VariablesListBox
             name: fudate
@@ -101,7 +101,7 @@ children:
               - type: CheckBox
                 name: tint
                 fitToGrid: true
-                label: Time from dates
+                label: 'Survival time from dates'
               - type: Label
                 label: Time Type Settings
                 fitToGrid: true
@@ -114,7 +114,7 @@ children:
                       - type: ComboBox
                         name: timetypedata
                         enable: (tint)
-                        label: Input time type
+                        label: 'Time type in data (e.g., YYYY-MM-DD)'
                       - type: ComboBox
                         name: timetypeoutput
                         label: Time type in output
@@ -148,7 +148,7 @@ children:
               - type: CheckBox
                 name: multievent
                 enable: (outcome)
-                label: Multiple event analysis
+                label: 'Multiple event levels'
               - type: Label
                 label: Event Level Assignment
                 children:
@@ -187,16 +187,19 @@ children:
             children:
               - type: CheckBox
                 name: ph_cox
-                label: Proportional hazards test
+                label: 'Proportional hazards assumption'
               - type: CheckBox
                 name: stratified_cox
-                label: Stratified Cox model
+                label: 'Stratified Cox regression'
               - type: CheckBox
                 name: residual_diagnostics
                 label: Residual diagnostics
               - type: CheckBox
                 name: loglog
                 label: Log-log plot
+              - type: CheckBox
+                name: combinedText
+                label: Ratio, interval and p-value in one column
       - type: Label
         label: Age Adjustment
         children:
@@ -319,11 +322,11 @@ children:
             children:
               - type: CheckBox
                 name: rmst_analysis
-                label: RMST analysis
+                label: 'Restricted mean survival time (RMST)'
               - type: TextBox
                 name: rmst_tau
                 format: number
-                label: Tau (Restriction Time)
+                label: 'Tau (restriction time)'
                 enable: (rmst_analysis)
   - type: CollapseBox
     label: Survival Plots
@@ -337,13 +340,13 @@ children:
             children:
               - type: CheckBox
                 name: sc
-                label: Survival curves
+                label: 'Survival plot'
               - type: CheckBox
                 name: kmunicate
-                label: KMunicate plot
+                label: 'KMunicate-style plot'
               - type: CheckBox
                 name: ce
-                label: Cumulative events
+                label: 'Cumulative event probability'
               - type: CheckBox
                 name: ch
                 label: Cumulative hazard
@@ -361,10 +364,10 @@ children:
                 label: Risk table
               - type: CheckBox
                 name: censored
-                label: Censored points
+                label: 'Censored observations'
               - type: CheckBox
                 name: pplot
-                label: P-values
+                label: 'p-value'
               - type: ComboBox
                 name: medianline
                 label: Median survival line
@@ -385,11 +388,11 @@ children:
               - type: TextBox
                 name: ybegin_plot
                 format: number
-                label: Y-axis start
+                label: 'Start y-axis'
               - type: TextBox
                 name: yend_plot
                 format: number
-                label: Y-axis end
+                label: 'End y-axis'
   - type: CollapseBox
     label: Survival Tables
     collapsed: true
@@ -414,13 +417,13 @@ children:
             children:
               - type: CheckBox
                 name: person_time
-                label: Person-time rates
+                label: 'Person-time metrics'
               - type: TextBox
                 name: time_intervals
                 format: string
                 enable: (person_time)
                 width: large
-                label: Time intervals
+                label: 'Time interval stratification'
               - type: TextBox
                 name: rate_multiplier
                 format: number

@@ -71,8 +71,9 @@ test_that("LASSO distinguishes unselected inputs from an empty filtered cohort",
   expect_match(blank, "Welcome")
   expect_false(grepl("filter", blank, fixed = TRUE))
   empty <- .audit_export_model("lassocox", d[FALSE, ], list(
-    elapsedtime = "t", outcome = "s", explanatory = "x"))$todo$content
-  expect_match(empty, "filter")
+    elapsedtime = "t", outcome = "s", explanatory = "x"))
+  expect_match(.native_notice_text(empty), "filter")
+  expect_false(grepl("Welcome", empty$todo$content, fixed = TRUE))
 })
 
 test_that("LASSO code reproduces adjacent numeric event and censor levels", {
@@ -128,10 +129,11 @@ test_that("Cox summaries preserve small positive ratios, finite times and transl
     expect_false(grepl("Inf month", inf$survTableSummary$content, fixed = TRUE))
     expect_match(r$tCoxtext2$content, "COHORT 160/160/0 EVENTS 89")
   }
-  val <- r$coxTable$asDF$HR_univariable[1]
+  val <- r$coxTable$getCell(rowNo = 1, col = "HR_univariable")$value
   expected <- summary(survival::coxph(survival::Surv(t, s == "1") ~ x, d))$conf.int
   est <- strsplit(val, " ", fixed = TRUE)[[1]][1]
   expect_equal(as.numeric(est)/expected[1, 1], 1, tolerance = .005)
+  expect_equal(unname(unlist(r$coxTable$asDF[1, c("hr", "lower", "upper")])), unname(expected[1, c(1, 3, 4)]))
   expect_match(r$coxSummary$content, paste("multiplied by", est), fixed = TRUE)
   expect_false(grepl("(0.0000-", val, fixed = TRUE))
 
@@ -163,8 +165,11 @@ test_that("ordinary and penalized logistic tables show finite small ORs and CI l
       stats::glm(y ~ z + age + x, d, family = stats::binomial())
     r <- .audit_export_model("oddsratio", d, list(
       outcome = "y", outcomeLevel = "1", outcomeNegativeLevel = "0",
-      explanatory = c("z", "age", "x"), usePenalized = pen))
-    cell <- tail(r$fittedTable$asDF$column6, 1)
+      explanatory = c("z", "age", "x"), usePenalized = pen, combinedText = TRUE))
+    shown <- tail(r$fittedTable$asDF, 1)
+    expect_equal(shown$multi_or, exp(unname(coef(fit)["x"])), tolerance = 1e-6)
+    expect_gt(shown$multi_lower, 0)
+    cell <- shown$OR_multivariable
     expect_equal(as.numeric(sub(" .*", "", cell)) / exp(unname(coef(fit)["x"])), 1,
                  tolerance = .005)
     expect_false(grepl("(0.00-", cell, fixed = TRUE))

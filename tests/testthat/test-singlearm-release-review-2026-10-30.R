@@ -9,7 +9,7 @@ sa <- function(d, ...) {
     do.call(ClinicoPath::singlearm, args)
 }
 plain <- function(x) gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(as.character(x), collapse = " ")))
-notices <- function(r) paste(plain(r$errors$content), plain(r$warnings$content), plain(r$info$content))
+notices <- function(r) paste(plain(.native_notice_of(r, "ERROR")), plain(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))), plain(.native_notice_of(r, "INFO")))
 note_text <- function(tb) paste(vapply(tb$notes, function(n) n$note, ""), collapse = " ")
 xlab_of <- function(el) {
     f <- tempfile(fileext = ".png")
@@ -34,7 +34,7 @@ cause_cohort <- function() {
     s <- ifelse(tm == round(ad, 2), "AWOD", ifelse(tm == round(tt, 2), "DOD", "DOOC"))
     data.frame(t = tm, s = factor(s))
 }
-followup_value <- function(r) as.numeric(sub(" .*", "", r$dataQualityTable$asDF$value[5]))
+followup_value <- function(r) round(as.numeric(r$dataQualityTable$getCell(rowKey = "median_followup", col = "time")$value), 1)
 
 # ---- F1 and the shared date decisions -----------------------------------------
 
@@ -69,13 +69,13 @@ test_that("epoch seconds and true Date columns are still read correctly", {
                        e = c(1, 0, 1, 1, 0, 1))
     r <- sa(secs, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e",
             timetypeoutput = "days", cutp = "100")
-    expect_false(nzchar(plain(r$errors$content)))
+    expect_false(nzchar(plain(.native_notice_of(r, "ERROR"))))
     expect_equal(r$medianTable$asDF$records, 6)
 
     dates <- data.frame(dx = dx, fu = fu, e = c(1, 0, 1, 1, 0, 1))
     r <- sa(dates, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e",
             timetypeoutput = "days", cutp = "100")
-    expect_false(nzchar(plain(r$errors$content)))
+    expect_false(nzchar(plain(.native_notice_of(r, "ERROR"))))
     expect_equal(r$medianTable$asDF$median, 366)
 })
 
@@ -95,10 +95,10 @@ test_that("unreadable dates are counted once in a warning, with no literal brace
                     fu = c(sprintf("2021-01-%02d", 1:4), "not a date", "2021-13-45"),
                     e = c(1, 0, 1, 1, 0, 1))
     r <- sa(d, tint = TRUE, dxdate = "dx", fudate = "fu", outcome = "e", timetypedata = "ymd")
-    expect_match(plain(r$warnings$content),
+    expect_match(plain(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))),
                  "2 of 12 dates could not be read, so those patients were excluded. Check the date format.",
                  fixed = TRUE)
-    expect_false(grepl("Calculated time from dates contains", plain(r$warnings$content), fixed = TRUE))
+    expect_false(grepl("Calculated time from dates contains", plain(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))), fixed = TRUE))
     expect_equal(r$medianTable$asDF$records, 4)
 })
 
@@ -109,7 +109,7 @@ test_that("the landmark keeps T > L: a subject at the landmark is not event-free
     r <- sa(d, elapsedtime = "t", outcome = "e", uselandmark = TRUE, landmark = 12, cutp = "1")
     expect_equal(r$medianTable$asDF$records, 4)
     expect_equal(r$medianTable$asDF$events, 2)
-    expect_match(plain(r$warnings$content), "removed 3 subject(s)", fixed = TRUE)
+    expect_match(plain(.native_notice_of(r, c("STRONG_WARNING", "WARNING"))), "removed 3 subject(s)", fixed = TRUE)
 })
 
 test_that("a landmark is named wherever a shifted time appears, and only then (F3)", {
@@ -204,16 +204,16 @@ test_that("recode caveats reach a default run (F4)", {
     dfs <- sa(df, elapsedtime = "t", outcome = "s", multievent = TRUE, analysistype = "dfs",
               dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD", cutp = "12")
     expect_true(dfs$eventRecodeInfo$visible)
-    expect_match(plain(dfs$warnings$content), "recurrence or progression", fixed = TRUE)
+    expect_match(plain(.native_notice_of(dfs, c("STRONG_WARNING", "WARNING"))), "recurrence or progression", fixed = TRUE)
 
     level <- sa(df, elapsedtime = "t", outcome = "s", outcomeLevel = "DOD", cutp = "12")
     expect_true(level$eventRecodeInfo$visible)
-    expect_match(plain(level$warnings$content), "DOOC", fixed = TRUE)
+    expect_match(plain(.native_notice_of(level, c("STRONG_WARNING", "WARNING"))), "DOOC", fixed = TRUE)
 
     cause <- sa(df, elapsedtime = "t", outcome = "s", multievent = TRUE, analysistype = "cause",
                 dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD", cutp = "12")
     expect_true(cause$eventRecodeInfo$visible)
-    expect_match(plain(cause$warnings$content), "overstates the absolute risk", fixed = TRUE)
+    expect_match(plain(.native_notice_of(cause, c("STRONG_WARNING", "WARNING"))), "overstates the absolute risk", fixed = TRUE)
 })
 
 test_that("ordinary recodes stay quiet on a default run (F4)", {
@@ -247,7 +247,7 @@ test_that("Disease-Free with nobody Alive with Disease says it is overall surviv
               dod = "DOD", dooc = "DOOC", awod = "AWOD", cutp = "12")
     os <- sa(df, elapsedtime = "t", outcome = "s", multievent = TRUE, analysistype = "overall",
              dod = "DOD", dooc = "DOOC", awod = "AWOD", cutp = "12")
-    expect_match(plain(dfs$warnings$content), "equals overall survival", fixed = TRUE)
+    expect_match(plain(.native_notice_of(dfs, c("STRONG_WARNING", "WARNING"))), "equals overall survival", fixed = TRUE)
     expect_match(plain(dfs$eventRecodeInfo$content), "No Alive with Disease rows", fixed = TRUE)
     expect_equal(dfs$survTable$asDF$surv, os$survTable$asDF$surv)
 })

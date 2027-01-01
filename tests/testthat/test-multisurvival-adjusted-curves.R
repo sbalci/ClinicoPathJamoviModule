@@ -62,8 +62,8 @@ skip_if(is.null(.msac_ns), "multisurvival not available in this distribution")
                cutp = "12, 36, 60"), list(...))))
 }
 
-# Percentages are stored as formatted text ("73.6%").
-.msac_pct <- function(x) as.numeric(sub("%", "", x))
+# The cells hold proportions; the comparisons below are in percentage points.
+.msac_pct <- function(x) 100 * x
 
 # Render the adjusted plot and hand back the data frame it actually drew.
 # last_plot() keeps the PREVIOUS plot when a render returns early without

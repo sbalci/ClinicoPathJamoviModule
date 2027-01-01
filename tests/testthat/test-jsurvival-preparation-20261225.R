@@ -78,7 +78,7 @@ test_that("hyphenated dates trigger the two-digit year caveat", {
     data <- data.frame(a = rep(a, 10), b = rep(b, 10))
     r <- run(data, dx_date = "a", fu_date = "b", time_format = "dmy", output_unit = "days")
     expect_equal(prep25_values(r$calculated_time), rep(366, 10))
-    expect_match(r$messages$content, "20 date value(s) were written with a two-digit year",
+    expect_match(.native_notice_text(r), "20 date value(s) were written with a two-digit year",
                  fixed = TRUE)
   }
 })
@@ -94,7 +94,7 @@ test_that("landmark reports match the strict time rule, including zero", {
              show_summary = TRUE, include_quality_metrics = TRUE, show_glossary = TRUE)
     keep <- which(observed > landmark)
     expect_equal(prep25_values(r$calculated_time), observed[keep] - landmark)
-    expect_match(r$summary$content, "Missing values: 1", fixed = TRUE)
+    expect_equal(r$summaryTable$getCell(rowKey = "missing", col = "count")$value, 1)
     amount <- if (landmark == 0) "0 days" else "1 day"
     expect_match(r$summary$content, paste0("excluded by landmark (", amount, ")"), fixed = TRUE)
     expect_match(r$summary$content, paste(landmark + 1, "with follow-up at or below", amount),
@@ -139,9 +139,9 @@ test_that("administrative messages identify the cut-off time and follow-up time"
   no_cut <- prep25_competing(adminCensoring = TRUE, followupTime = "time")
   no_fu <- prep25_competing(adminCensoring = TRUE, adminDate = "cut")
   for (r in list(no_cut, no_fu)) {
-    expect_match(r$warnings$content, "Administrative Censoring Time", fixed = TRUE)
+    expect_match(.native_notice_of(r, "WARNING"), "Administrative Censoring Time", fixed = TRUE)
     expect_true(any(grepl("Administrative Censoring Time", r$diagnosticsTable$asDF$result)))
-    expect_false(grepl("cut-off date", r$warnings$content, fixed = TRUE))
+    expect_false(grepl("cut-off date", .native_notice_of(r, "WARNING"), fixed = TRUE))
     expect_equal(r$outputTable$asDF$count, c(6, 3, 3))
   }
   applied <- prep25_competing(adminCensoring = TRUE, adminDate = "cut", followupTime = "time")
@@ -162,8 +162,8 @@ test_that("whole Excel days survive a midnight gap but explicit invalid clocks s
     offset <- if (fmt == "excel_serial_1904") 1462 else 0
     r <- preview(c(43407, 43408, 43409, 43408 + 1/48, NA) - offset, fmt)
     expect_equal(as.character(r$conversionRows$asDF[[3L]]), c(expected, NA, NA))
-    expect_match(r$notices$content, "1 value(s) could not be converted", fixed = TRUE)
-    expect_match(r$notices$content, "2018-11-04 00:30:00", fixed = TRUE)
+    expect_match(.native_notice_text(r), "1 value(s) could not be converted", fixed = TRUE)
+    expect_match(.native_notice_text(r), "2018-11-04 00:30:00", fixed = TRUE)
   }
   # Samoa skipped the entire day. A different calendar date would mislabel the record.
   skipped <- as.numeric(as.Date("2011-12-30") - as.Date("1899-12-30"))

@@ -103,17 +103,18 @@ test_that("an outcome cannot serve as its own diagnostic test in oddsratio", {
   }
   valid <- run("test", "1")
   expect_equal(valid$diagnosticContingency$rowCount, 2L)
-  expect_match(valid$diagnosticMetrics$content, "Sensitivity:")
+  expect_false(anyNA(valid$diagnosticTable$asDF$est))
   for (positive in c("0", "1")) {
     invalid <- run("event", positive)
     expect_equal(invalid$fittedTable$asDF, valid$fittedTable$asDF)
-    expect_identical(as.character(invalid$diagnosticContingency$getCell(rowKey = "1", col = "column2")$value), "")
-    expect_match(invalid$diagnosticMetrics$content, "different from the outcome")
-    expect_false(grepl("Sensitivity:|Specificity:", invalid$diagnosticMetrics$content))
+    expect_identical(as.character(invalid$diagnosticContingency$getCell(rowKey = "1", col = "outcome_positive")$value), "")
+    expect_match(.native_notice_text(invalid), "different from the outcome")
+    expect_identical(as.character(invalid$diagnosticTable$getCell(rowKey = "sensitivity", col = "est")$value), "")
+    expect_identical(as.character(invalid$diagnosticTable$getCell(rowKey = "specificity", col = "est")$value), "")
     expect_false(is.null(invalid$plot_nomogram$state))
   }
   hidden <- run("event", "1", FALSE)
-  expect_false(grepl("same as the outcome|different from the outcome", hidden$warnings$content))
+  expect_false(grepl("same as the outcome|different from the outcome", .native_notice_text(hidden)))
 })
 
 test_that("stratifying a Cox model clears previously calculated pooled risk outputs", {
@@ -141,7 +142,7 @@ test_that("stratifying a Cox model clears previously calculated pooled risk outp
   expect_gt(results$fittedTable$rowCount, 0L)
   expect_equal(results$riskScoreTable$rowCount, 0L)
   expect_null(results$riskGroupPlot$state)
-  expect_match(results$riskScoreMetrics$content, "Pooled risk scores")
+  expect_match(.native_notice_text(analysis), "Pooled risk scores")
   expect_equal(saved("addRiskScore"), rep(NA_real_, nrow(d)))
   expect_equal(saved("addRiskGroup"), rep(NA_integer_, nrow(d)))
   expect_equal(results$addRiskScore$.__enclos_env__$private$.rowNums, as.integer(rownames(d)))
@@ -178,8 +179,7 @@ test_that("session contrasts cannot relabel reference comparisons in Cox and odd
                                            family = stats::binomial()))[-1L])
   baseline_cox <- cox(d)$fittedTable$asDF
   baseline_or <- odds(d)$fittedTable$asDF
-  expect_equal(as.numeric(sub(" .*", "", baseline_or$column6[-1L])),
-               unname(round(expected_or, 2L)))
+  expect_equal(baseline_or$multi_or[-1L], unname(expected_or), tolerance = 1e-6)
 
   withr::local_options(contrasts = c("contr.sum", "contr.poly"))
   original <- getOption("contrasts")
@@ -216,7 +216,7 @@ test_that("an invalid diagnostic comparison explains the missing table", {
                "must be different", "valid paired")
   for (i in seq_along(invalid)) {
     result <- invalid[[i]]
-    expect_identical(as.character(result$diagnosticContingency$getCell(rowKey = "1", col = "column2")$value), "")
+    expect_identical(as.character(result$diagnosticContingency$getCell(rowKey = "1", col = "outcome_positive")$value), "")
     expect_match(note(result), reasons[i])
     expect_false(grepl("Select the Diagnostic Predictor", note(result)))
     expect_gt(result$fittedTable$rowCount, 0L)
@@ -235,7 +235,7 @@ test_that("ordinary forest failures display a message on every render", {
   )
   im <- result$plot
   draw <- im$analysis$.__enclos_env__$private$.plot
-  warning_text <- result$warnings$content
+  warning_text <- .native_notice_text(result)
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off(), add = TRUE)
   testthat::local_mocked_bindings(
@@ -247,6 +247,6 @@ test_that("ordinary forest failures display a message on every render", {
     names <- grid::grid.ls(print = FALSE)$name
     text <- vapply(names, function(n) paste(grid::grid.get(n)$label, collapse = " "), "")
     expect_match(paste(text, collapse = " "), "forest plot could not be drawn")
-    expect_identical(result$warnings$content, warning_text)
+    expect_identical(.native_notice_text(result), warning_text)
   }
 })

@@ -16,16 +16,20 @@ test_that("tiny odds ratios are distinguished from ordinary limits rounded to ze
   analyse <- function(x, firth = FALSE) {
     run(data = x, outcome = "y", explanatory = c("frac", "age"),
         outcomeLevel = "1", outcomeNegativeLevel = "0", predictorLevel = NULL,
-        predictorNegativeLevel = NULL, usePenalized = firth)
+        predictorNegativeLevel = NULL, usePenalized = firth, combinedText = TRUE)
   }
 
   for (firth in c(FALSE, TRUE)) {
     extreme <- analyse(d, firth)
     ordinary <- analyse(transform(d, frac = 10 * frac), firth)
-    for (col in c("column5", "column6")) {
+    for (col in c("OR_univariable", "OR_multivariable")) {
       expect_identical(extreme$fittedTable$asDF[[col]][1], "too extreme to print")
       expect_false(ordinary$fittedTable$asDF[[col]][1] == "too extreme to print")
       expect_identical(extreme$fittedTable$asDF[[col]][2], ordinary$fittedTable$asDF[[col]][2])
+    }
+    for (col in c("uni_or", "uni_lower", "uni_upper", "multi_or", "multi_lower", "multi_upper")) {
+      expect_identical(extreme$fittedTable$getCell(rowNo = 1, col = col)$value, "")
+      expect_true(is.finite(ordinary$fittedTable$asDF[[col]][1]))
     }
     if (!firth) {
       expect_identical(extreme$plot$state$excludedFitIds, "frac")

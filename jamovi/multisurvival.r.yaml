@@ -86,26 +86,6 @@ items:
           - landmark
           - timetypedata
 
-    - name:  errors
-      title: Critical Errors
-      type:  Html
-      visible: false
-
-    - name:  strongWarnings
-      title: Strong Warnings
-      type:  Html
-      visible: false
-
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
-    - name:  infoMessages
-      title: Information
-      type:  Html
-      visible: false
-
     # - name:  mydataview
     #   title: mydataview
     #   type:  Preformatted
@@ -124,7 +104,59 @@ items:
       title: Model Estimates
       type: Table
       rows: 0
-      columns: []
+      columns:
+          # .init() names the endpoint in this title, and turns HR into sHR for a Fine-Gray model
+          - name: variable
+            title: 'Variable'
+            type: text
+          - name: level
+            title: 'Level'
+            type: text
+          - name: all
+            title: 'all'
+            type: text
+          - name: uni_hr
+            title: 'HR'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_lower
+            title: '95% CI Lower'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_upper
+            title: '95% CI Upper'
+            superTitle: 'Univariable'
+            type: number
+          - name: uni_p
+            title: 'p'
+            superTitle: 'Univariable'
+            type: number
+            format: zto,pvalue
+          - name: multi_hr
+            title: 'HR'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_lower
+            title: '95% CI Lower'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_upper
+            title: '95% CI Upper'
+            superTitle: 'Multivariable'
+            type: number
+          - name: multi_p
+            title: 'p'
+            superTitle: 'Multivariable'
+            type: number
+            format: zto,pvalue
+          - name: HR_univariable
+            title: 'HR (univariable)'
+            type: text
+            visible: (combinedText)
+          - name: HR_multivariable
+            title: 'HR (multivariable)'
+            type: text
+            visible: (combinedText)
       refs: finalfit
       clearWith:
           - outcome
@@ -348,7 +380,7 @@ items:
 
     # Statistical Glossary Panel
     - name: glossaryPanel
-      title: ' Statistical Glossary'
+      title: Statistical Glossary
       type: Html
       visible: (showExplanations)
 
@@ -1613,13 +1645,16 @@ items:
           type: integer
         - name: surv
           title: "Adjusted Estimate"
-          type: text
+          type: number
+          format: pc
         - name: lower
           title: "95% CI Lower"
-          type: text
+          type: number
+          format: pc
         - name: upper
           title: "95% CI Upper"
-          type: text
+          type: number
+          format: pc
       clearWith:
           - ac
           - ac_summary
@@ -1781,13 +1816,25 @@ items:
         - name: Variable
           title: "Variable"
           type: text
-        - name: HR
-          title: "Effect (95% CI)"
-          type: text
+        - name: hr
+          title: "HR"
+          type: number
+        - name: lower
+          title: "Lower"
+          superTitle: "95% Confidence Interval"
+          type: number
+        - name: upper
+          title: "Upper"
+          superTitle: "95% Confidence Interval"
+          type: number
         - name: Pvalue
           title: "P-value"
           type: number
           format: zto,pvalue
+        - name: HR
+          title: "Effect (95% CI)"
+          type: text
+          visible: (combinedText)
       clearWith:
           - ac
           - ac_summary
@@ -2103,6 +2150,34 @@ items:
           - use_stratify
           - stratvar
           - outcome
+
+    - name: medianFollowUpExplanation
+      title: 'Understanding Median Follow-Up'
+      type: Html
+      visible: (showExplanations)
+      clearWith:
+        - outcome
+        - outcomeLevel
+        - elapsedtime
+        - explanatory
+        - contexpl
+        - fudate
+        - dxdate
+        - tint
+        - multievent
+        - analysistype
+        - dod
+        - dooc
+        - awd
+        - awod
+        - timetypeoutput
+        - use_stratify
+        - stratvar
+        - interactions
+        - uselandmark
+        - landmark
+        - timetypedata
+        - showExplanations
 
     # Survival Plots Explanation
     - name: survivalPlotsExplanation

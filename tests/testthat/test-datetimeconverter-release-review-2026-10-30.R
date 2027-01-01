@@ -13,7 +13,7 @@ dc <- function(v, datetime_format = "auto", timezone = "UTC", ...) {
         data = data.frame(x = v, stringsAsFactors = FALSE), datetime_var = "x",
         datetime_format = datetime_format, timezone = timezone, ...)))
     list(ch = r$corrected_datetime_char$.__enclos_env__$private$.values[[1]],
-         notices = strip_html(r$notices$content), info = strip_html(r$formatInfo$content))
+         notices = strip_html(.native_notice_text(r)), info = strip_html(r$formatInfo$content))
 }
 ti <- function(s, e, ...) {
     r <- tryCatch(suppressWarnings(suppressMessages(ClinicoPath::timeinterval(
@@ -22,7 +22,7 @@ ti <- function(s, e, ...) {
         error = function(err) err)
     if (inherits(r, "error")) return(list(err = conditionMessage(r)))
     list(vals = r$calculated_time$.__enclos_env__$private$.values[[1]],
-         msg = strip_html(r$messages$content))
+         msg = strip_html(.native_notice_text(r)))
 }
 cohort <- function(n, from = "2018-01-01", days = 2000, seed = 20261030) {
     set.seed(seed)

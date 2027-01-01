@@ -315,7 +315,7 @@ options:
 
 
     - name: analysistype
-      title: 'Survival type'
+      title: 'Analysis type'
       type: List
       options:
         - title: Overall
@@ -476,7 +476,7 @@ options:
 
 
     - name: ci95
-      title: '95 percent CI'
+      title: '95% confidence intervals'
       type: Bool
       default: false
       description:
@@ -492,7 +492,7 @@ options:
           If true, displays the number of subjects at risk at each time point below the survival plot.
 
     - name: censored
-      title: Censored
+      title: 'Censored observations'
       type: Bool
       default: false
       description:
@@ -500,7 +500,7 @@ options:
           If true, marks censored observations (e.g., using tick marks) on the survival plot.
 
     - name: medianline
-      title: Median line
+      title: 'Median survival line'
       type: List
       options:
         - title: None
@@ -530,7 +530,7 @@ options:
 
     # number-list: open-ended
     - name: cutp
-      title: Cutpoints
+      title: 'Time points for table'
       type: String
       default: '12, 36, 60'
       description:
@@ -606,7 +606,7 @@ options:
           compute.
 
     - name: seed
-      title: Bootstrap seed
+      title: 'Random seed'
       type: Integer
       default: 1234
       min: 1
@@ -877,7 +877,7 @@ options:
   #                       stretchFactor: 1
 
     - name: person_time
-      title: "Calculate person-time metrics"
+      title: 'Person-time metrics'
       type: Bool
       default: false
       description: >-
@@ -942,6 +942,16 @@ options:
       description:
         R: >
           Display a plot of the IPCW Brier score across follow-up time.
+
+    - name: combinedText
+      title: "Ratio, interval and p-value in one column"
+      type: Bool
+      default: false
+      description:
+        R: >
+          Also show each hazard ratio with its confidence interval and p-value
+          as one text cell, ready to paste into a manuscript. The number
+          columns are always shown.
 
     - name: showExplanations
       title: "Analysis explanations"

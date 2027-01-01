@@ -64,7 +64,7 @@ options:
             The data as a data frame.
 
     - name: outcome
-      title: 'Outcome Variable'
+      title: 'Outcome'
       type: Variable
       default: null
       suggested: [ ordinal, nominal, continuous ]
@@ -133,7 +133,7 @@ options:
             the previous behavior.
 
     - name: analysistype
-      title: 'Survival analysis type'
+      title: 'Analysis type'
       type: List
       options:
         - title: Overall Survival (OS)

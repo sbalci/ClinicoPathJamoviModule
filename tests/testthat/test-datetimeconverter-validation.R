@@ -266,7 +266,7 @@ test_that("D1-D6, E1-E6, H1: Guard boundaries, filtered rownames, option wiring,
     datetime_format = "ymd", timezone = "UTC",
     show_quality_metrics = TRUE, show_summary = TRUE
   ))
-  all_h <- paste(html_text(res_xss$notices), html_text(res_xss$previewTable),
+  all_h <- paste(.native_notice_text(res_xss), html_text(res_xss$previewTable),
                  html_text(res_xss$qualityMetrics), html_text(res_xss$nlSummary), collapse = "\n")
   expect_false(grepl("<script>alert(1)</script>", all_h, fixed = TRUE))
   expect_false(grepl("<img src=x onerror=alert(2)>", all_h, fixed = TRUE))
@@ -303,23 +303,22 @@ test_that("VAL-datetimeconverter-02 (S1): Auto-detection is invariant to row ord
   expect_identical(out_vals(res_dmy2$corrected_datetime_char), exp_dmy2)
 })
 
-test_that("VAL-datetimeconverter-03 (S2): Whitespace-only character column triggers All Values Missing error and never renders 'NA%' in nlSummary", {
+test_that("VAL-datetimeconverter-03 (S2): Whitespace-only character column raises the all-missing error and never renders 'NA%' in nlSummary", {
   df_blank <- data.frame(dt = c("", "   ", "\t"))
-  # The error is now also a jmvcore::reject() (jamovi's error state), raised after the
-  # notice is rendered. Run the instance so the panels can be read after the error.
+  # The error is a jmvcore::reject() (jamovi's error state) and has no banner beside it.
+  # Run the instance so the panels can be read after the error.
   ana_man <- dtc_class$new(
     options = dtc_opts$new(datetime_var = "dt", datetime_format = "ymd", timezone = "UTC", show_summary = TRUE),
     data = df_blank)
   expect_error(ana_man$run(), "All values in dt are missing (NA)", fixed = TRUE)
-  expect_true(grepl("All Values Missing", html_text(ana_man$results$notices), fixed = TRUE))
-  expect_identical(html_text(ana_man$results$nlSummary), "<div></div>")
+  expect_identical(.native_notice_text(ana_man$results), "")
   expect_false(grepl("NA%", html_text(ana_man$results$nlSummary), fixed = TRUE))
 })
 
 test_that("VAL-datetimeconverter-04 (S3): Unambiguous ISO-8601 YYYY-MM-DD dates with days <= 12 do not trigger false ydm ambiguity warning", {
   df_iso <- data.frame(dt = c("2024-01-02", "2024-03-05", "2024-06-10", "2024-09-12", "2024-11-08"))
   res_iso <- dtc_fn(data = df_iso, datetime_var = "dt", datetime_format = "auto", timezone = "UTC", show_quality_metrics = TRUE)
-  expect_false(grepl("Ambiguous Format Detected", html_text(res_iso$notices), fixed = TRUE))
+  expect_false(grepl("Ambiguous Format Detected", .native_notice_text(res_iso), fixed = TRUE))
   expect_true(grepl("Excellent", html_text(res_iso$qualityAssessment), fixed = TRUE))
 })
 
@@ -335,13 +334,13 @@ test_that("VAL-datetimeconverter-05 (S3): qualityMetrics HTML table formats midn
 test_that("VAL-datetimeconverter-06 (S4): .warnAmbiguousFormat() fires at exact 80% tie and copy-ready summary uses human-readable format label", {
   df_tie <- data.frame(dt = c(rep("01/02/2024", 16), rep("03/04/2024", 16), rep("not_a_date", 8)))
   res_tie <- suppressWarnings(dtc_fn(data = df_tie, datetime_var = "dt", datetime_format = "auto", timezone = "UTC", show_summary = TRUE))
-  expect_true(grepl("Ambiguous Format Detected", html_text(res_tie$notices), fixed = TRUE))
+  expect_true(grepl("Ambiguous Format Detected", .native_notice_text(res_tie), fixed = TRUE))
   expect_false(grepl("We extracted none (preview only)", html_text(res_tie$nlSummary), fixed = TRUE))
 })
 
 test_that("VAL-datetimeconverter-07 (S3): Manual excel_serial / excel_serial_1904 applies the <10000 / >55000 magnitude guard", {
   res_age <- dtc_fn(data = data.frame(age = c(45, 62, 71)), datetime_var = "age", datetime_format = "excel_serial", timezone = "UTC")
-  expect_true(grepl("Numeric Column May Not Be Dates", html_text(res_age$notices), fixed = TRUE))
+  expect_true(grepl("Numeric Column May Not Be Dates", .native_notice_text(res_age), fixed = TRUE))
 })
 
 # =============================================================================
@@ -375,7 +374,7 @@ test_that("IR-datetimeconverter-03 (S3): 4-digit-year ISO-8601 column with >=1 u
   df_iso_mix <- data.frame(dt = c(sprintf("2024-%02d-%02d", (0:18 %% 11) + 1, ((0:18 + 1) %% 11) + 1), "unknown"))
   res_iso_mix <- suppressWarnings(dtc_fn(data = df_iso_mix, datetime_var = "dt", datetime_format = "auto",
                                          timezone = "UTC", show_quality_metrics = TRUE))
-  expect_false(grepl("Ambiguous Format Detected", html_text(res_iso_mix$notices), fixed = TRUE))
+  expect_false(grepl("Ambiguous Format Detected", .native_notice_text(res_iso_mix), fixed = TRUE))
 })
 
 test_that("IR-datetimeconverter-04 (S3): nlSummary does not claim standardization using 'UNSURE (unsure) format' when 0 values parse", {
@@ -385,7 +384,7 @@ test_that("IR-datetimeconverter-04 (S3): nlSummary does not claim standardizatio
   expect_true(grepl("No valid dates could be parsed", html_text(res_bad$nlSummary), fixed = TRUE))
 })
 
-test_that("IR-datetimeconverter-05 (S3): Re-running on an all-NA column clears stale previewTable and qualityMetrics HTML", {
+test_that("IR-datetimeconverter-05 (S3): Re-running on an all-NA column is refused and leaves the earlier results alone", {
   df_rerun <- data.frame(
     valid_dt = c("2024-01-15", "2024-02-20", "2024-03-25"),
     all_na_dt = c(NA_character_, NA_character_, NA_character_)
@@ -406,15 +405,12 @@ test_that("IR-datetimeconverter-05 (S3): Re-running on an all-NA column clears s
   # jmvcore keeps only the selected column after a run, so hand the full data back:
   # otherwise the second run stops at "Variable Not Found" and never sees the all-NA column.
   ana_r$.__enclos_env__$private$.data <- df_rerun
-  # An all-NA column is a jmvcore::reject() now; the stale panels are cleared before it.
+  # jamovi shows a refused run as its error over the analysis, so nothing is written first.
+  before <- html_text(ana_r$results$previewTable)
   expect_error(ana_r$.__enclos_env__$private$.run(), "All values in all_na_dt are missing (NA)", fixed = TRUE)
-  # Cleared with "<div></div>", not "": the jamovi client skips an empty Html
-  # update, so "" left the stale HTML on screen (2026-10-30).
-  expect_identical(html_text(ana_r$results$previewTable), "<div></div>")
-  expect_identical(html_text(ana_r$results$qualityMetrics), "<div></div>")
-  # The preview rows and the counts are Tables now; they must be emptied as well.
-  expect_equal(ana_r$results$conversionRows$rowCount, 0)
-  expect_equal(ana_r$results$qualityCounts$rowCount, 0)
+  expect_identical(html_text(ana_r$results$previewTable), before)
+  expect_equal(ana_r$results$conversionRows$rowCount, 3)
+  expect_equal(ana_r$results$qualityCounts$asDF[[2]], c(3, 0, 3, 0))
 })
 
 test_that("IR-datetimeconverter-06 (S4): monthname and dayname extraction pass explicit C locale", {
@@ -436,10 +432,10 @@ test_that("CF-datetimeconverter-01: 10-digit Unix epoch with manual ymdhms/ymdhm
     )
   })
   expect_true(all(!is.na(out_vals(res_unix_hms$year_out))))
-  expect_true(grepl("text date format is selected but this column is numeric", html_text(res_unix_hms$notices), fixed = TRUE))
+  expect_true(grepl("text date format is selected but this column is numeric", .native_notice_text(res_unix_hms), fixed = TRUE))
 })
 
-test_that("CF-datetimeconverter-02: .updateOutputTitles preserves literal backslashes and .renderNotices uses theme-safe title color", {
+test_that("CF-datetimeconverter-02: .updateOutputTitles preserves literal backslashes and its notice is plain text", {
   df_bs <- data.frame(check.names = FALSE, "Date\\1Time" = c("2024-01-15", "not_a_date"))
   expect_silent({
     res_bs <- dtc_fn(
@@ -451,7 +447,8 @@ test_that("CF-datetimeconverter-02: .updateOutputTitles preserves literal backsl
     )
   })
   expect_identical(res_bs$year_out$.__enclos_env__$private$.titles[1], "Year - from Date\\1Time")
-  expect_true(grepl("<strong style='color: inherit;'>", html_text(res_bs$notices), fixed = TRUE))
+  expect_true(nzchar(.native_notice_text(res_bs)))
+  expect_false(grepl("<[a-z]", .native_notice_text(res_bs)))
 })
 
 test_that("RV-datetimeconverter-01: .generateComponentPreview handles n=0 safely and appends weeknum definition note", {
@@ -471,7 +468,7 @@ test_that("RV-datetimeconverter-01: .generateComponentPreview handles n=0 safely
   expect_identical(gen_comp(list(year = integer(0)), n = 10), "<p>No data to preview.</p>")
 })
 
-test_that("SA-datetimeconverter-01: .sourcifyOption escapes quote-breaking strings and drops undeclared options, and .populateQualityAssessment escapes misuse_warnings", {
+test_that("SA-datetimeconverter-01: .sourcifyOption escapes quote-breaking strings and drops undeclared options, and a notice carries no markup from the data", {
   df_sa <- data.frame(dt = c("2024-01-15", "2024-02-20"))
   payload <- 'UTC", datetime_var = {system("id")}, timezone = "UTC'
   opts <- datetimeconverterOptions$new(datetime_var = "dt", timezone = payload)
@@ -488,22 +485,10 @@ test_that("SA-datetimeconverter-01: .sourcifyOption escapes quote-breaking strin
   expect_identical(call_obj[["timezone"]], payload)
   expect_identical(call_obj[["datetime_var"]], "dt")
 
-  opts_qa <- datetimeconverterOptions$new(datetime_var = "dt", show_quality_metrics = TRUE)
-  an_qa <- dtc_class$new(options = opts_qa, data = df_sa)
-  an_qa$.__enclos_env__$private$.populateQualityAssessment(
-    quality = list(
-      total_observations = 2L,
-      original_missing = 0L,
-      successfully_parsed = 2L,
-      failed_parsing = 0L,
-      success_rate = 100
-    ),
-    parsed_dates = as.POSIXct(c("2024-01-15", "2024-02-20"), tz = "UTC"),
-    misuse_warnings = "<img src=x onerror=alert(1)>"
-  )
-  qa_html <- html_text(an_qa$results$qualityAssessment)
-  expect_false(grepl("<img src=x", qa_html, fixed = TRUE))
-  expect_true(grepl("&lt;img src=x onerror=alert(1)&gt;", qa_html, fixed = TRUE))
+  an_qa <- dtc_class$new(options = datetimeconverterOptions$new(datetime_var = "dt"), data = df_sa)
+  an_qa$.__enclos_env__$private$.addNotice("WARNING", "Potential Data Quality Issues", "Found <img src=x onerror=alert(1)> in the data")
+  expect_match(.native_notice_text(an_qa$results), "Potential Data Quality Issues: Found", fixed = TRUE)
+  expect_false(grepl("<img", .native_notice_text(an_qa$results), fixed = TRUE))
 })
 
 test_that("FF-datetimeconverter-01: infinite numeric values (Inf/-Inf) are masked to NA without breaking Excel/Unix conversion or leaking Inf into outputs", {

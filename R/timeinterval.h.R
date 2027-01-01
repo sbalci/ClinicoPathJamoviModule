@@ -193,13 +193,13 @@ timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
     "timeintervalResults",
     inherit = jmvcore::Group,
     active = list(
-        messages = function() private$.items[["messages"]],
         todo = function() private$.items[["todo"]],
         aboutPanel = function() private$.items[["aboutPanel"]],
         personTimeInfo = function() private$.items[["personTimeInfo"]],
         qualityCounts = function() private$.items[["qualityCounts"]],
         qualityAssessment = function() private$.items[["qualityAssessment"]],
         caveatsPanel = function() private$.items[["caveatsPanel"]],
+        summaryTable = function() private$.items[["summaryTable"]],
         summary = function() private$.items[["summary"]],
         nlSummary = function() private$.items[["nlSummary"]],
         glossaryPanel = function() private$.items[["glossaryPanel"]],
@@ -217,9 +217,6 @@ timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "glue",
                     "htmltools",
                     "Dafni2011"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="messages"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -240,8 +237,32 @@ timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 name="qualityCounts",
                 title="Data Quality Counts",
                 rows=0,
-                columns=list(),
-                visible="(include_quality_metrics && length(dx_date) > 0 && length(fu_date) > 0)"))
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="percentage", 
+                        `title`="Percentage", 
+                        `type`="number", 
+                        `format`="pc")),
+                visible="(include_quality_metrics && length(dx_date) > 0 && length(fu_date) > 0)",
+                clearWith=list(
+                    "dx_date",
+                    "fu_date",
+                    "time_format",
+                    "output_unit",
+                    "time_basis",
+                    "timezone",
+                    "remove_negative",
+                    "remove_extreme",
+                    "extreme_multiplier",
+                    "include_quality_metrics")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="qualityAssessment",
@@ -252,6 +273,48 @@ timeintervalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 name="caveatsPanel",
                 title="Caveats & Assumptions",
                 visible="(include_quality_metrics)"))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="summaryTable",
+                title="Time Interval Summary",
+                rows=0,
+                columns=list(
+                    list(
+                        `name`="statistic", 
+                        `title`="Statistic", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="value", 
+                        `title`="Value", 
+                        `type`="number"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `type`="number", 
+                        `superTitle`="95% Confidence Interval"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `type`="number", 
+                        `superTitle`="95% Confidence Interval")),
+                visible="(length(dx_date) > 0 && length(fu_date) > 0)",
+                clearWith=list(
+                    "dx_date",
+                    "fu_date",
+                    "time_format",
+                    "output_unit",
+                    "time_basis",
+                    "timezone",
+                    "remove_negative",
+                    "remove_extreme",
+                    "extreme_multiplier",
+                    "use_landmark",
+                    "landmark_time",
+                    "confidence_level")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
@@ -396,13 +459,13 @@ timeintervalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   use it, and what person-time means.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$messages} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aboutPanel} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$personTimeInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qualityCounts} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$qualityAssessment} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$caveatsPanel} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$nlSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$glossaryPanel} \tab \tab \tab \tab \tab a html \cr

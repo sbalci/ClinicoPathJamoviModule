@@ -26,7 +26,7 @@
     data = d, elapsedtime = "time", outcome = "status", outcomeLevel = "1",
     dod = NULL, dooc = NULL, awd = NULL, awod = NULL, explanatory = "stage",
     contexpl = continuous, interactions = terms, ac = TRUE, adjexplanatory = "stage",
-    ac_summary = TRUE, showSummaries = TRUE
+    ac_summary = TRUE, showSummaries = TRUE, combinedText = TRUE
   ))
 }
 
@@ -43,18 +43,18 @@ test_that("factor contrast and continuous variable with the same coefficient nam
     result <- .cox_identity_fit(d, x)
     tab <- result$fittedTable$asDF
     expect_equal(nrow(tab), 5)
-    i <- which(tab$column1 == "stage2")
+    i <- which(tab$variable == "stage2")
     expect_length(i, 1)
-    expect_true(all(startsWith(tab$column4[i], interval(single, 1))))
-    expect_true(all(startsWith(tab$column5[i], interval(reference, 3))))
-    expect_true(startsWith(tab$column5[2], interval(reference, 1)))
+    expect_true(all(startsWith(tab$HR_univariable[i], interval(single, 1))))
+    expect_true(all(startsWith(tab$HR_multivariable[i], interval(reference, 3))))
+    expect_true(startsWith(tab$HR_multivariable[2], interval(reference, 1)))
     adj <- result$adjustedCoxTable$asDF
     expect_true(startsWith(adj$HR[startsWith(adj$Variable, "stage2 ")], interval(reference, 3)))
   }
   result <- .cox_identity_fit(d, c("stage2", "bio"), list(c("stage", "bio")))
   tab <- result$fittedTable$asDF
   expect_equal(nrow(tab), 7)
-  labels <- tab$column1[which(tab$column2 == "Interaction")]
+  labels <- tab$variable[which(tab$level == "Interaction")]
   expect_length(labels, 2)
   expect_true(all(grepl("stage", labels) & grepl("bio", labels)))
   expect_true(all(grepl("stage", result$interactionTest$asDF$term)))
@@ -71,7 +71,7 @@ test_that("interaction components preserve literal labels and never resolve to i
     terms <- result$interactionTest$asDF
     expect_equal(c(terms$hr, terms$p), expected, tolerance = 1e-9)
     expect_match(terms$term, label, fixed = TRUE)
-    expect_match(tail(result$fittedTable$asDF$column1, 1), label, fixed = TRUE)
+    expect_match(tail(result$fittedTable$asDF$variable, 1), label, fixed = TRUE)
   }
   names(d)[2] <- "marker"
   formula_fit <- .cox_identity_fit(d, c("marker", "bio"), ~bio:marker)

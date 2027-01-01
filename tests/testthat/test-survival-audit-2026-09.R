@@ -57,8 +57,8 @@ library(testthat)
   stub$self <- list(options = options, results = results)
   priv <- list(
     .checkpoint          = function(...) invisible(NULL),
-    .addHtmlMessage      = function(type, title, message)
-      rec$msgs <- c(rec$msgs, paste0(type, ": ", title, " | ", message)),
+    .addNotice           = function(type, title, content)
+      rec$msgs <- c(rec$msgs, paste0(type, ": ", title, " | ", content)),
     .setExplanationContent = function(nm, html) rec$explain <- c(rec$explain, nm),
     .buildSurvFormula    = bind(pm$.buildSurvFormula),
     .competingRiskCumInc = bind(pm$.competingRiskCumInc),
@@ -181,7 +181,7 @@ test_that("a group with zero events triggers a named warning; balanced data does
   d$myoutcome[d$myfactor == "B"] <- 0L
   r <- .median_run(e, d)
 
-  hit <- grep("^warning: No events in one or more groups", r$msgs, value = TRUE)
+  hit <- grep("^WARNING: No events in one or more groups", r$msgs, value = TRUE)
   expect_length(hit, 1)
   expect_match(hit, "zero events: B")
   expect_false(grepl("A", sub(".*zero events: ", "", hit)))
@@ -257,7 +257,7 @@ test_that("PH-violation banner is a strong warning that carries the p-value", {
   res <- suppressWarnings(suppressMessages(ClinicoPath::survival(
     data = v, elapsedtime = "time", outcome = "status", outcomeLevel = "1",
     explanatory = "celltype", dod = NULL, dooc = NULL, awd = NULL, awod = NULL, ph_cox = TRUE)))
-  expect_match(res$strongWarnings$content, sprintf("smallest cox.zph p = %.3f", p), fixed = TRUE)
+  expect_true(.native_notice_has(res, "STRONG_WARNING", sprintf("smallest cox.zph p = %.3f", p)))
 })
 
 test_that("results schema: residuals columns, clearWith completeness, bootstrap enable", {

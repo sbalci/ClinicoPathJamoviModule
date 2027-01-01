@@ -81,7 +81,8 @@ survivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             rcs_knots = 4,
             bootstrapValidation = FALSE,
             bootstrapValN = 200,
-            seed = 42, ...) {
+            seed = 42,
+            combinedText = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -506,6 +507,10 @@ survivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "seed",
                 seed,
                 default=42)
+            private$..combinedText <- jmvcore::OptionBool$new(
+                "combinedText",
+                combinedText,
+                default=FALSE)
 
             self$.addOption(private$..cif_all_causes)
             self$.addOption(private$..show_followup_support)
@@ -586,6 +591,7 @@ survivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..bootstrapValidation)
             self$.addOption(private$..bootstrapValN)
             self$.addOption(private$..seed)
+            self$.addOption(private$..combinedText)
         }),
     active = list(
         cif_all_causes = function() private$..cif_all_causes$value,
@@ -666,7 +672,8 @@ survivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         rcs_knots = function() private$..rcs_knots$value,
         bootstrapValidation = function() private$..bootstrapValidation$value,
         bootstrapValN = function() private$..bootstrapValN$value,
-        seed = function() private$..seed$value),
+        seed = function() private$..seed$value,
+        combinedText = function() private$..combinedText$value),
     private = list(
         ..cif_all_causes = NA,
         ..show_followup_support = NA,
@@ -746,7 +753,8 @@ survivalOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..rcs_knots = NA,
         ..bootstrapValidation = NA,
         ..bootstrapValN = NA,
-        ..seed = NA)
+        ..seed = NA,
+        ..combinedText = NA)
 )
 
 survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -758,9 +766,6 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         eventRecodeInfo = function() private$.items[["eventRecodeInfo"]],
         subtitle = function() private$.items[["subtitle"]],
         todo = function() private$.items[["todo"]],
-        strongWarnings = function() private$.items[["strongWarnings"]],
-        warnings = function() private$.items[["warnings"]],
-        infoMessages = function() private$.items[["infoMessages"]],
         medianSummary = function() private$.items[["medianSummary"]],
         medianTable = function() private$.items[["medianTable"]],
         medianSurvivalExplanation = function() private$.items[["medianSurvivalExplanation"]],
@@ -1041,21 +1046,6 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "tint",
                     "timetypedata",
                     "multievent")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="strongWarnings",
-                title="Strong Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="infoMessages",
-                title="Information",
-                visible=FALSE))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="medianSummary",
@@ -1182,7 +1172,7 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Table$new(
                 options=options,
                 name="coxTable",
-                title="`Cox Table- ${explanatory}`",
+                title="`Cox Table - ${explanatory}`",
                 visible="(length(outcome) > 0 && length(explanatory) > 0 && (length(elapsedtime) > 0 || (tint && length(dxdate) > 0 && length(fudate) > 0)))",
                 rows=0,
                 columns=list(
@@ -1199,9 +1189,29 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="N", 
                         `type`="text"),
                     list(
+                        `name`="hr", 
+                        `title`="HR", 
+                        `type`="number"),
+                    list(
+                        `name`="lower", 
+                        `title`="Lower", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="upper", 
+                        `title`="Upper", 
+                        `superTitle`="95% Confidence Interval", 
+                        `type`="number"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
                         `name`="HR_univariable", 
                         `title`="HR (Univariable)", 
-                        `type`="text")),
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 clearWith=list(
                     "explanatory",
                     "outcome",
@@ -1313,13 +1323,57 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="N", 
                         `type`="text"),
                     list(
+                        `name`="uni_hr", 
+                        `title`="HR", 
+                        `superTitle`="Unadjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Unadjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Unadjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="uni_p", 
+                        `title`="p", 
+                        `superTitle`="Unadjusted", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="multi_hr", 
+                        `title`="HR", 
+                        `superTitle`="Age-Adjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_lower", 
+                        `title`="95% CI Lower", 
+                        `superTitle`="Age-Adjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_upper", 
+                        `title`="95% CI Upper", 
+                        `superTitle`="Age-Adjusted", 
+                        `type`="number"),
+                    list(
+                        `name`="multi_p", 
+                        `title`="p", 
+                        `superTitle`="Age-Adjusted", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
                         `name`="hr_unadjusted", 
                         `title`="HR (Unadjusted)", 
-                        `type`="text"),
+                        `type`="text", 
+                        `visible`="(combinedText)"),
                     list(
                         `name`="hr_age_adjusted", 
                         `title`="HR (Age-Adjusted)", 
-                        `type`="text")),
+                        `type`="text", 
+                        `visible`="(combinedText)")),
                 clearWith=list(
                     "age_adjustment",
                     "age_variable",
@@ -1679,7 +1733,27 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="remarkItems",
                 title="REMARK Reporting Items",
                 rows=0,
-                columns=list(),
+                columns=list(
+                    list(
+                        `name`="number", 
+                        `title`="Number", 
+                        `type`="integer"),
+                    list(
+                        `name`="section", 
+                        `title`="Section", 
+                        `type`="text"),
+                    list(
+                        `name`="item", 
+                        `title`="Item", 
+                        `type`="text"),
+                    list(
+                        `name`="status", 
+                        `title`="Status", 
+                        `type`="text"),
+                    list(
+                        `name`="note", 
+                        `title`="Note", 
+                        `type`="text")),
                 visible="(remark_checklist)",
                 clearWith=list(
                     "remark_checklist",
@@ -3484,6 +3558,9 @@ survivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param seed Random seed for the reproducible bootstrap internal validation.
 #'   Change this value to obtain a different bootstrap draw; the default (42)
 #'   reproduces the previous fixed behavior.
+#' @param combinedText Add text columns to the Cox tables that give each
+#'   hazard ratio with its 95 percent confidence interval in one cell, ready to
+#'   paste into a manuscript. The number columns are always shown.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$cifTable} \tab \tab \tab \tab \tab a table \cr
@@ -3491,9 +3568,6 @@ survivalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$eventRecodeInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$strongWarnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$infoMessages} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$medianSummary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$medianTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$medianSurvivalExplanation} \tab \tab \tab \tab \tab a html \cr
@@ -3645,7 +3719,8 @@ survival <- function(
     rcs_knots = 4,
     bootstrapValidation = FALSE,
     bootstrapValN = 200,
-    seed = 42) {
+    seed = 42,
+    combinedText = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("survival requires jmvcore to be installed (restart may be required)")
@@ -3749,7 +3824,8 @@ survival <- function(
         rcs_knots = rcs_knots,
         bootstrapValidation = bootstrapValidation,
         bootstrapValN = bootstrapValN,
-        seed = seed)
+        seed = seed,
+        combinedText = combinedText)
 
     analysis <- survivalClass$new(
         options = options,

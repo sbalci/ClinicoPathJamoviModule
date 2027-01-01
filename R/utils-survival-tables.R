@@ -70,35 +70,22 @@
   invisible(table)
 }
 
-# Populate a native result grid without interpreting its display strings.
-# finalfit combines estimates and intervals in text cells; retain that precision.
-# Titles and text cells go through .rocLabel(): the client parses both as HTML, so a level or
-# variable named "<LOD" would open a tag and render blank. "p<0.001" is untouched.
-.populateSurvivalTable <- function(table, data, formats = NULL) {
+# Fill a table whose columns are declared in the .r.yaml (or added in .init() when the options decide
+# them). `data` has one column per table column, by name; what it leaves out stays blank. A missing value
+# is a blank cell ("" - the client draws a missing number as "NaN"). Text goes through .rocLabel(): the
+# client parses cells as HTML, so a level named "<LOD" would open a tag and render blank.
+.fillDeclaredTable <- function(table, data) {
   .deleteTableRows(table)
-  for (column in table$columns) column$setVisible(FALSE)
   for (key in names(table$notes)) table$setNote(key, NULL, init = FALSE)
-  data <- as.data.frame(data, check.names = FALSE, stringsAsFactors = FALSE)
-  ids <- paste0("column", seq_along(data))
-  for (i in seq_along(data)) {
-    is_int <- is.integer(data[[i]])
-    is_num <- is.numeric(data[[i]]) && !is_int
-    table$addColumn(name = ids[i], title = .rocLabel(names(data)[i], note = FALSE),
-      type = if (is_int) "integer" else if (is_num) "number" else "text",
-      format = if (!is.null(formats)) formats[i] else if (is_num) "sf:6" else "")
-  }
+  columns <- names(table$columns)
+  stopifnot(all(names(data) %in% columns))
   for (i in seq_len(nrow(data))) {
-    values <- lapply(data, function(x) {
-      val <- x[i]
-      if (is.factor(x) || is.character(x)) {
-        if (is.na(val)) NA_character_ else .rocLabel(val, note = FALSE)
-      } else if (is.numeric(x) && !is.integer(x) && is.na(val)) {
-        NULL
-      } else {
-        val
-      }
+    values <- lapply(stats::setNames(columns, columns), function(name) {
+      value <- if (name %in% names(data)) data[[name]][i]
+      if (is.null(value) || is.na(value)) "" else if (is.numeric(value)) value
+      else .rocLabel(as.character(value), note = FALSE)
     })
-    table$addRow(rowKey = as.character(i), values = stats::setNames(values, ids))
+    table$addRow(rowKey = as.character(i), values = values)
   }
   invisible(table)
 }

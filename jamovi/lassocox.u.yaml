@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Follow-up Time
+        label: 'Time Elapsed'
         children:
           - type: VariablesListBox
             name: elapsedtime

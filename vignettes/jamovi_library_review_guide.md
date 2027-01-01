@@ -23,6 +23,8 @@ reviewer against this project's submodules, with external learning sources ident
 | `jamovi-library-audit/2026-12-29 meddecide.md` | meddecide 1.2.2 (round 11; "on its way" email on `c7e89a6`, fifteen findings: 1 HIGH, 3 MEDIUM, 10 LOW, 1 INFO, on a build the gate read as 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
 | `jamovi-library-audit/2026-12-29 OncoPath.md` | OncoPath 1.2.2 (round 12; "on its way" email on `16aa9b7`, twelve findings: 2 MEDIUM, 10 LOW, most of them about the new `pathagreement`; the gate read 0 blocking; report dated 2026-12-27) | 2026-12-27 / 2026-12-29 |
 | `jamovi-library-audit/2026-12-29 jjstatsplot.md` | jjstatsplot 1.2.2 (round 13; audited at `8eda266`, ten findings: 5 MEDIUM, 4 LOW, 1 INFO; **the update was rejected**) | 2026-12-29 |
+| `jamovi-library-audit/2026-12-29 ClinicoPathDescriptives.md` | ClinicoPathDescriptives 1.2.2 (round 14; eleven findings, one HIGH; **the update was rejected**) | 2026-12-29 |
+| `jamovi-library-audit/2027-01-01 jsurvival.md` | jsurvival 1.2.2 (round 15; ten findings: 1 HIGH, 4 MEDIUM, 5 LOW; two of them were already fixed in 1.2.3) | 2027-01-01 |
 | User-supplied `2026-10-03 jYS.md` and `MODIFICATIONS_REPORT_EN.md` | external jYS 1.1.5; audit plus remediation account, not our closure evidence | 2026-10-03 / 2026-10-10 |
 
 Every rule below is something the reviewer *actually raised*, on real files, with
@@ -69,6 +71,7 @@ reported remedies and test counts remain attributed until independently verified
 29. [Rule: nothing may be derived from which analyses a module holds today](#29-rule-nothing-may-be-derived-from-which-analyses-a-module-holds-today)
 30. [The official process: requirements, submission, updates](#30-the-official-process-requirements-submission-updates)
 31. [Learning from external audits](#31-learning-from-external-audits)
+32. [Rule: an estimate, its interval and its p-value are columns](#32-rule-an-estimate-its-interval-and-its-p-value-are-columns)
 
 ---
 
@@ -239,6 +242,9 @@ Plus the cheap metadata gates the reviewer checks first:
   empty state, and `ggtheme` rather than a module theme option (sections 6, 11, 23, 25, 26).
   Every one of these is a `release_gate.py` WARN since round 8 (2026-10-24): read them for the
   shipped analyses before the version bump.
+- Every estimate, confidence limit and p-value has its own `number` column, every table declares its columns, and
+  no panel lists the main numbers as text lines
+  ([section 32](#32-rule-an-estimate-its-interval-and-its-p-value-are-columns)).
 - No `library-audit` tag in `README.md`, `DESCRIPTION` or `NEWS.md`, and no test that requires one
   ([section 14](#14-encoding-review-findings-as-tests)).
 - `description: main:` is one `>` folded paragraph with no blank line, in every `.a.yaml`
@@ -356,6 +362,9 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 60 | A divider line that can be selected | JJ 2 (round 13) → 0 everywhere; `check_divider_choices` **FAIL** | LOW |
 | 61 | A `Label` that repeats its only control; one option with several titles | JJ 11 panels and 5 titles (round 13), JS 5 and 0, MD 8 and 2, CPD 2 and 1 → 0 (2026-12-31); `check_label_repeats_control` **FAIL**, `check_shared_option_titles` WARN (in this repository it also compares names between modules, where 5 still differ) | LOW |
 | 62 | A method over 350 lines | JJ 5 (round 13), JS 3, OP 1, MD 4, CPD 9 → 0 (2026-12-31); `check_method_length` **FAIL** | LOW |
+| 63 | An estimate, its interval and its p-value in one text cell | JS 3 analyses detected, 4 named (round 15), OP 1 → 0 shipped (2027-01-01); `check_combined_cells` | MEDIUM |
+| 64 | `columns: []`, filled while the analysis runs | JS 9 tables in 6 analyses (round 15), CPD 1 → 0 shipped (2027-01-01); `check_undeclared_columns` | MEDIUM |
+| 65 | The main numbers as "Label: value" lines in a text panel | JS 2 (round 15) → 0 shipped (2027-01-01); `check_number_lines` | HIGH |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -3258,6 +3267,34 @@ Four lessons:
    in the `.u.yaml` keep scripts and saved files working.
 4. **Our comments are read too.** A finished finding leaves the reason in the code and no record of the process.
 
+### Round 15 (2027-01-01 jsurvival, release 1.2.2)
+
+Ten findings, one HIGH, on a build the gate read as 0 blocking.
+
+| Finding | Class | Why it was there |
+|---|---|---|
+| 1. Main numbers as text lines [HIGH] | RECURRED / DETECTOR-GAP | Same class as rounds 8, 9 and 13. The checks looked for `<table>` and lists, and here it was "Mean: 4.2" line by line. |
+| 2. Ratio, interval and p-value in one cell [MEDIUM] | NEW / TAUGHT | Our tables guide showed this cell as the example to follow. |
+| 3. Nine tables without declared columns [MEDIUM] | NEW / OUR-FIX | The round 9 conversion from HTML used one helper that adds the columns while the analysis runs. |
+| 4. Lists of R codes [MEDIUM] | Answered | Round 13 class, fixed in 1.2.3 before this report. |
+| 5. Adjusted results disappear [MEDIUM] | Answered | Same. |
+| 6. `dp:` and `sf:` in number formats [LOW] | RECURRED / DETECTOR-GAP | The check read the `.r.yaml` and not the formats written in R code. |
+| 7. HTML banners [LOW] | Standing, now DONE | Deferred in round 9. The author chose native notices for all nine analyses. |
+| 8. Controls that do not apply [LOW] | RECURRED / INSTANCE | The time box stayed active while dates gave the time. |
+| 9. One option, several names [LOW] | RECURRED / DETECTOR-GAP | The check compares checkboxes that five analyses share; these are shared by three or four, and some are text boxes. |
+| 10. Long methods [LOW] | RECURRED | Under the limit of 350 lines, but still doing several jobs. Split while their results moved into tables. |
+
+Four lessons:
+
+1. **Converting HTML to a Table is half the work.** Round 9 was closed when the grids were native. A table with
+   `column1`, `column2` and "1.45 (1.10-1.92, p=0.009)" still cannot be sorted, rounded or read from R.
+2. **Read our own examples when a class is new.** The combined cell and `columns: []` both stood in the guides. Until
+   the example changes, the next analysis repeats it.
+3. **A formatted string hides how the number was obtained.** Each number column now comes straight from the model, and the
+   old text is compared with it. Keep that text, if readers want it for a manuscript, behind a checkbox that is off.
+4. **Replace a shared helper in one step.** The helper was removed from the common base before the analyses were converted,
+   so no single copy could run the whole suite. Keep the old one until the merge, and delete it there.
+
 ---
 
 ## 19. Rule: a bare symbol must be importable from the submodule's own namespace
@@ -4431,3 +4468,53 @@ prove these semantic properties. Add analysis-specific numerical or lifecycle te
 on an affected analysis; do not mark a module clean because a generic gate passed. A documentation
 learning pass records those gaps and updates the teaching material without inventing a fix count
 or importing the external module's build restrictions, punctuation rules or unverified overrides.
+
+---
+
+## 32. Rule: an estimate, its interval and its p-value are columns
+
+### Why
+
+Round 15 (jsurvival 1.2.2, [HIGH] and two [MEDIUM]). The hazard ratio tables of four analyses held
+`1.45 (1.10-1.92, p=0.009)` as text in one cell, Time Interval Calculator printed its mean and confidence limits as lines
+in an HTML panel, and nine tables got `column1`, `column2` while the analysis ran. These are the numbers people copy
+into papers. As text they ignore the user's number format, cannot be sorted and arrive in R as strings to take apart.
+
+### The rule
+
+- One `number` column each for the estimate, the lower limit, the upper limit and the p-value, filled with the
+  unrounded value from the model. `superTitle:` keeps the limits together, and names the model when two stand side by side.
+- A probability is a proportion with `format: pc`. A p-value has `format: zto,pvalue`. A ratio has no format.
+- A value that does not exist is `""`, with a footnote on the estimate that gives the reason: reference level, not
+  estimable, no patients. Never `NA`, which prints as `NaN`.
+- The ready-made text for a manuscript may stay as one more column, `visible: (combinedText)`, behind a checkbox that is off.
+- Every column is declared in the `.r.yaml` with a real name. If the options or the levels of a variable decide the
+  columns, add them in `.init()`. `columns: []` without that is a fault.
+- The main result of an analysis is a Table. A panel can explain it, not replace it.
+
+```yaml
+# WRONG
+- name: fittedTable
+  type: Table
+  columns: []                 # or one text column, title: HR (95% CI, p)
+
+# RIGHT
+- name: fittedTable
+  type: Table
+  columns:
+    - {name: variable, title: Variable, type: text}
+    - {name: hr,    title: HR,    type: number}
+    - {name: lower, title: Lower, type: number, superTitle: 95% Confidence Interval}
+    - {name: upper, title: Upper, type: number, superTitle: 95% Confidence Interval}
+    - {name: p,     title: p,     type: number, format: 'zto,pvalue'}
+    - {name: HR_text, title: 'HR (95% CI, p)', type: text, visible: (combinedText)}
+```
+
+### Enforce it
+
+`check_combined_cells`, `check_undeclared_columns`, `check_number_lines` and, for formats written in R code,
+`check_inert_formats` in `tools/release_gate.py`. They read names, titles and `sprintf()` patterns, so a combined cell built
+in a helper under a neutral title passes. Test the numbers as well: compare each column with the model at 1e-8, and read
+the blank cells with `getCell()$value`, because `$asDF` shows `""` in a number column as `NA`.
+
+Renaming or splitting a column breaks scripts that read it. List the old and new names in `NEWS.md`.

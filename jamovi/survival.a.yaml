@@ -70,7 +70,7 @@ options:
 
 
     - name: tint
-      title: Using dates to calculate survival time
+      title: 'Survival time from dates'
       type: Bool
       default: false
       description:
@@ -178,7 +178,7 @@ options:
             The level of the outcome variable that indicates alive without disease.
 
     - name: analysistype
-      title: 'Survival Type'
+      title: 'Analysis type'
       type: List
       options:
         - title: Overall
@@ -210,7 +210,7 @@ options:
 
     # number-list: open-ended
     - name: cutp
-      title: Cutpoints
+      title: 'Time points for table'
       type: String
       default: '12, 36, 60'
       description:
@@ -219,7 +219,7 @@ options:
 
 
     - name: timetypedata
-      title: 'Time Type in Data (e.g., YYYY-MM-DD)'
+      title: 'Time type in data (e.g., YYYY-MM-DD)'
       type: List
       options:
         - title: 'YYYY-MM-DD HH:MM:SS'
@@ -242,7 +242,7 @@ options:
 
 
     - name: timetypeoutput
-      title: Time Type in Output
+      title: 'Time type in output'
       type: List
       options:
         - title: Days
@@ -268,7 +268,7 @@ options:
             and resets their follow-up clock to zero at that point.
 
     - name: landmark
-      title: Landmark Time
+      title: 'Landmark time'
       type: Number
       min: 0
       default: 3
@@ -366,7 +366,7 @@ options:
 
 
     - name: ce
-      title: Cumulative events
+      title: 'Cumulative event probability'
       type: Bool
       default: false
       description:
@@ -384,7 +384,7 @@ options:
 
 
     - name: endplot
-      title: Plot End Time
+      title: 'Plot end time'
       type: Integer
       default: 60
       description:
@@ -392,7 +392,7 @@ options:
             Upper limit of the time axis for survival plots. The factory value 60 means five years in the selected time unit (1825 days, 260 weeks, 60 months, 5 years); any other value is used as entered.
 
     - name: ybegin_plot
-      title: Start Y-axis
+      title: 'Start y-axis'
       type: Number
       default: 0.00
       description:
@@ -400,7 +400,7 @@ options:
             Lower limit of the probability axis for survival plots.
 
     - name: yend_plot
-      title: End Y-axis
+      title: 'End y-axis'
       type: Number
       default: 1.00
       description:
@@ -409,7 +409,7 @@ options:
 
 
     - name: byplot
-      title: Time Interval
+      title: 'Time interval'
       type: Integer
       default: 12
       description:
@@ -426,7 +426,7 @@ options:
             Enables explicit assignment of multiple outcome levels to event and censoring categories.
 
     - name: ci95
-      title: '95 percent CI'
+      title: '95% confidence intervals'
       type: Bool
       default: false
       description:
@@ -442,7 +442,7 @@ options:
             Displays numbers at risk beneath supported survival plots.
 
     - name: censored
-      title: Censor marks
+      title: 'Censored observations'
       type: Bool
       default: false
       description:
@@ -458,7 +458,7 @@ options:
             Displays the survival-distribution test p-value on supported plots.
 
     - name: medianline
-      title: Median line
+      title: 'Median survival line'
       type: List
       options:
         - title: None
@@ -477,7 +477,7 @@ options:
 
 
     - name: person_time
-      title: "Calculate person-time metrics"
+      title: 'Person-time metrics'
       type: Bool
       default: false
       description: >-
@@ -487,7 +487,7 @@ options:
 
     # number-list: open-ended
     - name: time_intervals
-      title: "Time Interval Stratification"
+      title: 'Time interval stratification'
       type: String
       default: '12, 36, 60'
       description: >-
@@ -496,7 +496,7 @@ options:
         "12, 36, 60" will create intervals 0-12, 12-36, 36-60, and 60+.
 
     - name: rate_multiplier
-      title: "Rate Multiplier"
+      title: 'Rate multiplier'
       type: Integer
       default: 100
       description: >-
@@ -513,7 +513,7 @@ options:
         or for comparing survival over a specific time period.
 
     - name: rmst_tau
-      title: "RMST Time Horizon"
+      title: 'Tau (restriction time)'
       type: Number
       default: 0
       description: >-
@@ -648,7 +648,7 @@ options:
         output and those to report in the manuscript.
 
     - name: residual_diagnostics
-      title: "Model residual diagnostics"
+      title: 'Residual diagnostics'
       type: Bool
       default: false
       description: >-
@@ -877,7 +877,7 @@ options:
             Number of bootstrap resamples used for internal validation.
 
     - name: seed
-      title: "Random Seed"
+      title: 'Random seed'
       type: Integer
       default: 42
       description:
@@ -885,6 +885,15 @@ options:
             Random seed for the reproducible bootstrap internal validation.
             Change this value to obtain a different bootstrap draw; the default
             (42) reproduces the previous fixed behavior.
+
+    - name: combinedText
+      title: "Ratio, interval and p-value in one column"
+      type: Bool
+      default: false
+      description: >-
+        Add text columns to the Cox tables that give each hazard ratio with its 95 percent
+        confidence interval in one cell, ready to paste into a manuscript. The number columns
+        are always shown.
 
 
 ...

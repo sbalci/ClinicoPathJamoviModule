@@ -26,7 +26,7 @@ af23_html <- function(a) {
     item <- a$results[[nm]]
     if (inherits(item, "Html") && is.character(item$content)) paste(item$content, collapse = " ") else ""
   }, character(1))
-  paste(parts, collapse = "\n")
+  paste(c(parts, .native_notice_text(a)), collapse = "\n")
 }
 
 test_that("the multi-state recode panel counts the status column, not the data frame", {
@@ -36,9 +36,9 @@ test_that("the multi-state recode panel counts the status column, not the data f
     t = c(5, 6, 7, 8, 9, 10, 11))
   a <- af23_run("outcomeorganizer", d, list(outcome = "status", multievent = TRUE,
     analysistype = "multistate", dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD"))
-  panel <- a$results$eventRecodeInfo$content
-  expect_true(nzchar(panel))
-  expect_match(panel, "AWOD \\(n = 2\\).*AWD \\(n = 1\\).*DOD \\(n = 3\\).*DOOC \\(n = 0\\)")
+  counts <- a$results$eventRecodeTable$asDF
+  expect_equal(counts$levels, c("AWOD", "AWD", "DOD", "DOOC"))
+  expect_equal(as.numeric(counts$n), c(2, 1, 3, 0))
 })
 
 test_that("time to progression names the recurrence variable it was coded from", {
@@ -233,7 +233,7 @@ af23_multi_args <- list(elapsedtime = "time", outcome = "status", outcomeLevel =
 
 test_that("the follow-up explanation is shown as markup, not as escaped source", {
   a <- af23_run("multisurvival", af23_surv_data(), c(af23_multi_args, list(showExplanations = TRUE)))
-  info <- a$results$infoMessages$content
+  info <- a$results$medianFollowUpExplanation$content
   expect_false(grepl("&lt;div", info, fixed = TRUE))
   expect_false(grepl("&lt;b&gt;", info, fixed = TRUE))
   expect_match(info, "Schemper", fixed = TRUE)
@@ -275,7 +275,7 @@ af23_dtc <- function(x, ...) af23_run("datetimeconverter", data.frame(x = x), li
 
 test_that("a numeric column straddling the serial-date range is questioned", {
   a <- af23_dtc(c(4500, 6000, 9000, 12000, 15000, 8000))
-  expect_match(a$results$notices$content, "outside the range a date column", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "outside the range a date column", fixed = TRUE)
 })
 
 test_that("a text format replaced by the serial reading is reported as replaced", {
@@ -287,13 +287,13 @@ test_that("a text format replaced by the serial reading is reported as replaced"
 
 test_that("serial dates with a too-large value get advice about that value", {
   a <- af23_dtc(c(44000, 44010, 44020, 44100, 44200, 999999))
-  expect_match(a$results$notices$content, "too large to be serial dates", fixed = TRUE)
-  expect_match(a$results$notices$content, "999999", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "too large to be serial dates", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "999999", fixed = TRUE)
 })
 
 test_that("the copy-ready sentence carries the caveat that withheld the grade", {
   a <- af23_dtc(c(100, 200, 300, 400, 500), show_summary = TRUE)   # small serials: a date-suspect notice
-  expect_match(a$results$notices$content, "May Not Be Dates", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "May Not Be Dates", fixed = TRUE)
   expect_match(a$results$nlSummary$content, "question how these values were read", fixed = TRUE)
 })
 
@@ -339,7 +339,7 @@ test_that("Time Interval counts values it could not read apart from missing ones
   fu <- sprintf("2021-03-%02d", 1:30)
   a <- af23_run("timeinterval", data.frame(dx = dx, fu = fu, stringsAsFactors = FALSE),
     list(dx_date = "dx", fu_date = "fu", time_format = "ymd"))
-  out <- af23_html(a)
+  out <- .native_notice_text(a)
   expect_match(out, "could not be read", fixed = TRUE)
   expect_match(out, "unknown", fixed = TRUE)
 })
@@ -432,9 +432,9 @@ test_that("a short custom plot window still gets several ticks", {
 
 test_that("a forced Excel reading of a straddling column is questioned too", {
   a <- af23_dtc(c(4500, 6000, 9000, 12000, 15000, 8000), datetime_format = "excel_serial")
-  expect_match(a$results$notices$content, "outside the range a date column", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "outside the range a date column", fixed = TRUE)
   b <- af23_dtc(c(44000, 44010, 44020, 44100, 44200, 999999))
-  expect_false(grepl("set DateTime Format to Excel Serial", b$results$notices$content, fixed = TRUE))
+  expect_false(grepl("set DateTime Format to Excel Serial", .native_notice_text(b$results), fixed = TRUE))
 })
 
 test_that("LASSO Cox words a one-valued outcome for either kind of cohort", {
@@ -582,9 +582,9 @@ test_that("an all-missing time column is reported as missing data even with a la
 
 test_that("Single Arm notice cards show a readable severity, not the internal key", {
   d <- data.frame(time = c(0, 0, 3:30), status = factor(rep(c("Dead", "Alive"), 15), levels = c("Alive", "Dead")))
-  out <- af23_html(af23_run("singlearm", d, list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead")))
-  expect_false(grepl("STRONG_WARNING:|WARNING:|INFO:", out))
-  expect_match(out, "Warning:", fixed = TRUE)
+  a <- af23_run("singlearm", d, list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead"))
+  expect_false(grepl("STRONG_WARNING:|WARNING:|INFO:", af23_html(a)))
+  expect_true("WARNING" %in% .native_notice_types(a))          # the banner itself shows the severity
 })
 
 test_that("Continuous Survival reads the factory person-time intervals as typed and says how to get years", {
@@ -678,7 +678,7 @@ test_that("LASSO Cox reuses the cross-validated fit when only a display option c
   cache$entry$warnings <- "planted fit warning"
   third <- af23_run("lassocox", d, c(base_args, list(showSummary = TRUE)))
   expect_identical(cache$hits, 2L)
-  expect_match(third$results$todo$content, "planted fit warning", fixed = TRUE)
+  expect_match(.native_notice_text(third), "planted fit warning", fixed = TRUE)
   # anything that changes the fit is a different fit
   af23_run("lassocox", d, c(base_args, list(random_seed = 99)))
   af23_run("lassocox", d[-1, ], base_args)

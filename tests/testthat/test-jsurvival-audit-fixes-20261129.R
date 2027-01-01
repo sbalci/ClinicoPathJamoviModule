@@ -47,31 +47,6 @@ test_that("utils-dateshape preserves midnight POSIXct under ymdhms", {
   expect_equal(as.character(as.Date(parsed)), c("2022-01-15", "2022-06-20"))
 })
 
-test_that(".populateSurvivalTable handles empty frames and NA_real_ cleanly", {
-  ns <- af29_namespace()
-  pop_fn <- get(".populateSurvivalTable", ns, inherits = FALSE)
-
-  d <- data.frame(
-    time = c(10, 20, 30, 40, 50, 60),
-    status = c(1, 0, 1, 0, 1, 0),
-    grp = factor(c("A", "A", "A", "B", "B", "B"))
-  )
-  a <- af29_run("survival", d, list(
-    elapsedtime = "time", outcome = "status", outcomeLevel = "1",
-    dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
-    explanatory = "grp", remark_checklist = TRUE
-  ))
-  tbl <- a$results$remarkItems
-  pop_fn(tbl, data.frame(label = c("<LOD", "OK"), count = c(1L, NA_integer_), val = c(1.5, NA_real_)))
-  expect_equal(tbl$rowCount, 2L)
-  expect_match(tbl$getCell(rowNo = 1, col = 1)$value, "< LOD")
-  expect_null(tbl$getCell(rowNo = 2, col = 3)$value)
-
-  pop_fn(tbl, data.frame())
-  expect_equal(tbl$rowCount, 0L)
-  expect_equal(nrow(tbl$asDF), 0L)
-})
-
 # ---- Single Arm Survival ---------------------------------------------------
 
 test_that("singlearm results schema has no literal $ in second placeholders", {
@@ -117,9 +92,9 @@ test_that("timeinterval handles native Date/POSIXct and non-integer character ro
     dx_date = "dx", fu_date = "fu",
     time_format = "dmy", output_unit = "days"
   ))
-  expect_match(a$results$summary$content, "Number of observations: 3")
-  expect_match(a$results$summary$content, "Mean time: 91")
-  expect_match(a$results$summary$content, "Missing values: 0")
+  expect_equal(a$results$summaryTable$getCell(rowKey = "n", col = "count")$value, 3)
+  expect_equal(a$results$summaryTable$getCell(rowKey = "mean", col = "value")$value, 91)
+  expect_equal(a$results$summaryTable$getCell(rowKey = "missing", col = "count")$value, 0)
 })
 
 # ---- Outcome Organizer -----------------------------------------------------
@@ -337,8 +312,8 @@ test_that("survival rejects Inf time, guards strata==explanatory, and handles 0-
     bootstrapValidation = TRUE, bootstrapValN = 50
   ))
   # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): known rows stay, their cells are blank
-  expect_true(all(a_same$results$coxTable$asDF$HR_univariable %in% c("", NA)))
-  expect_true(all(a_same$results$ageAdjustedCoxTable$asDF$hr_unadjusted %in% c("", NA)))
+  expect_identical(as.numeric(a_same$results$coxTable$asDF$hr), rep(NA_real_, 3))
+  expect_true(all(is.na(a_same$results$ageAdjustedCoxTable$asDF[c("uni_hr", "multi_hr")])))
 })
 
 test_that("survival handles spaced calibration covariates, strata NA reference drop, all-tied cox.zph, and Preformatted <", {
@@ -393,7 +368,7 @@ test_that("survival handles spaced calibration covariates, strata NA reference d
   age_df <- a_drop$results$ageAdjustedCoxTable$asDF
   # .rocLabel neutralizes "<Group" to "< Group" in table cells
   # The level that became the reference keeps a blank row; one level has a hazard ratio.
-  expect_equal(sum(age_df$variable == "Risk < Group" & !age_df$hr_unadjusted %in% c("", NA)), 1L)
+  expect_equal(sum(age_df$variable == "Risk < Group" & !is.na(age_df$uni_hr)), 1L)
   expect_true("High" %in% age_df$levels)
 
   # C3: all-tied event times with ph_cox = TRUE must not crash

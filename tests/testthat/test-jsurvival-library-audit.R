@@ -522,7 +522,7 @@ test_that("fixed-row jsurvival tables are scaffolded before .run()", {
     sa <- after_init("singlearm", d, elapsedtime = "time", outcome = "status", outcomeLevel = "1",
                      advancedDiagnostics = TRUE)
     expect_identical(sa("dataQualityTable"),
-                     c("n_total", "n_events", "event_rate", "followup_range", "median_followup", "memory",
+                     c("n_total", "n_events", "event_rate", "followup_min", "followup_max", "median_followup",
                        "time_complete", "outcome_complete"))
   }
   if ("multisurvival" %in% loaded) {
@@ -786,9 +786,8 @@ testthat::test_that("adjusted curves honor baseline, age and crossed stratificat
     ref <- .sac_oracle(d, mode, times)
     testthat::expect_equal(.sac_at(actual, levels(d$group), times), ref$curves$surv,
                           tolerance = 1e-8, info = mode)
-    hr <- a$results$ageAdjustedCoxTable$asDF$hr_age_adjusted[1]
-    testthat::expect_equal(as.numeric(sub(" .*", "", hr)),
-      unname(exp(stats::coef(ref$fit)["groupB"])), tolerance = .0051, info = mode)
+    testthat::expect_equal(a$results$ageAdjustedCoxTable$asDF$multi_hr[1],
+      unname(exp(stats::coef(ref$fit)["groupB"])), info = mode)
   }
 })
 
@@ -1328,13 +1327,13 @@ survival_audit_run <- function(a, data = NULL, ...) {
   utils::capture.output(suppressWarnings(suppressMessages(p$.run())))
   invisible(a)
 }
-# What a reader sees of a result: visibility, cells, notes, text and plot state.
-survival_audit_seen <- function(a) lapply(a$results$items, function(x) {
+# What a reader sees of a result: banners, visibility, cells, notes, text and plot state.
+survival_audit_seen <- function(a) c(.native_notice_text(a), Filter(Negate(is.null), lapply(a$results$items, function(x) {
   if (inherits(x, "Table")) list(x$visible, x$rowKeys, if (length(x$notes)) lapply(x$notes, function(n) n$note),
     lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
   else if (inherits(x, "Image")) list(x$visible, x$state)
   else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
-})
+})))
 survival_audit_data <- function(n = 160) {
   set.seed(5)
   arm <- factor(rep(c("A", "B", "C", "D"), length.out = n)); time <- stats::rexp(n, .03 * exp(.3 * as.integer(arm)))
@@ -1361,7 +1360,7 @@ test_that("a refused survival run leaves the previous tables and plots in place"
   refused("No complete records", transform(d, arm = replace(arm, TRUE, NA)))                  # the last check
   # The messages of a refused run are dropped, those of a good one are shown.
   survival_audit_run(a, transform(d, time = replace(time, 1:3, NA)))
-  expect_match(a$results$warnings$content, "3 with missing time", fixed = TRUE)
+  expect_match(.native_notice_text(a), "3 with missing time", fixed = TRUE)
   survival_audit_run(a, d)
   expect_identical(survival_audit_seen(a), before)
 })
@@ -1483,11 +1482,14 @@ rerun_audit_run <- function(a, data, ...) {
   invisible(a)
 }
 # What a reader sees: visibility, cells, notes, text and plot state.
-rerun_audit_seen <- function(a) lapply(stats::setNames(a$results$items, vapply(a$results$items, function(x) x$name, "")), function(x) {
+rerun_audit_seen <- function(a) lapply({
+  items <- Filter(function(x) !inherits(x, "Notice") || x$visible, a$results$items)
+  stats::setNames(items, vapply(items, function(x) x$name, ""))
+}, function(x) {
   if (inherits(x, "Table")) list(x$visible, x$rowKeys, if (length(x$notes)) lapply(x$notes, function(n) n$note),
     lapply(x$columns, function(k) lapply(k$cells, function(z) list(z$value, z$footnotes))))
   else if (inherits(x, "Image")) list(x$visible, x$state)
-  else if (inherits(x, "Html") || inherits(x, "Preformatted")) list(x$visible, x$content)
+  else if (inherits(x, "Html") || inherits(x, "Preformatted") || inherits(x, "Notice")) list(x$visible, x$content)
 })
 rerun_audit_refused <- function(a, message, data, ...) {
   before <- rerun_audit_seen(a)
@@ -1542,7 +1544,7 @@ test_that("the odds-ratio 2x2 table stays, blank and explained, when it cannot b
     predictorNegativeLevel = "A")
   rerun_audit_run(a, d)
   tbl <- a$results$diagnosticContingency
-  counts <- function() c(rerun_audit_cell(tbl, "1", "column2"), rerun_audit_cell(tbl, "2", "column3"))
+  counts <- function() c(rerun_audit_cell(tbl, "1", "outcome_positive"), rerun_audit_cell(tbl, "2", "outcome_negative"))
   observed <- c(sum(d$arm == "B" & d$status == "Dead"), sum(d$arm == "A" & d$status == "Alive"))
   expect_equal(as.numeric(counts()), observed)
   expect_length(Filter(Negate(is.null), tbl$notes), 0)
@@ -1555,7 +1557,7 @@ test_that("the odds-ratio 2x2 table stays, blank and explained, when it cannot b
 })
 
 # library-audit 2026-12-29 jjstatsplot [MEDIUM] DONE (same class): a warning is a message, not an amber box in a result
-test_that("a sparse 2x2 table is reported in the odds-ratio Warnings panel only", {
+test_that("a sparse 2x2 table is reported in one odds-ratio warning only", {
   audit_skip_unloaded("oddsratio")
   d <- rerun_audit_data()
   d$test <- factor(ifelse(d$status == "Dead", "pos", "neg"))
@@ -1563,11 +1565,10 @@ test_that("a sparse 2x2 table is reported in the odds-ratio Warnings panel only"
     explanatory = "age", showNomogram = TRUE, diagnosticPredictor = "test", predictorLevel = "pos", predictorNegativeLevel = "neg")
   for (i in 1:2) {
     rerun_audit_run(a, d)
-    expect_length(gregexpr("Zero cells detected", a$results$warnings$content)[[1]], 1)
-    expect_match(a$results$warnings$content, "Zero cells detected")
-    expect_true(a$results$warnings$visible)
+    expect_length(gregexpr("Zero cells detected", .native_notice_text(a))[[1]], 1)
+    expect_true(.native_notice_has(a, "WARNING", "Zero cells detected"))
     expect_no_match(a$results$diagnosticMetrics$content, "Zero cells detected")
-    expect_match(a$results$diagnosticMetrics$content, "Sensitivity: 100.0%", fixed = TRUE)
+    expect_equal(rerun_audit_cell(a$results$diagnosticTable, "sensitivity", "est"), 1)
   }
 })
 
@@ -1597,7 +1598,7 @@ test_that("a refused single-arm run leaves the previous tables and plots in plac
   for (name in c("medianTable", "survTable", "eventRecodeTable", "baselineHazardTable")) {
     expect_true(r[[name]]$visible, info = name); expect_gt(r[[name]]$rowCount, 0)
   }
-  expect_true(r$plot$visible); expect_false(is.null(r$plot$state)); expect_true(r$info$visible)
+  expect_true(r$plot$visible); expect_false(is.null(r$plot$state)); expect_match(.native_notice_text(r), "Analysis completed")
   rerun_audit_refused(a, "must be different variables", d, elapsedtime = "status")
   rerun_audit_refused(a, "infinite", transform(d, time = replace(time, 3, Inf)))
   rerun_audit_refused(a, "only missing values", transform(d, status = factor(NA, levels = c("Alive", "Dead"))))
@@ -1640,10 +1641,13 @@ test_that("the outcome recode table follows the analysis type before and after a
     dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD")
   for (type in c("compete", "multistate")) {
     a <- make(type)
-    expect_identical(rerun_audit_declared(a, "outcomeorganizer", "eventRecodeTable"), type == "compete")
-    expect_identical(a$results$eventRecodeTable$visible, type == "compete")
+    expect_true(rerun_audit_declared(a, "outcomeorganizer", "eventRecodeTable"))
+    expect_true(a$results$eventRecodeTable$visible)
+    keys <- if (type == "compete") c("event", "censored", "competing", "excluded") else as.character(0:3)
+    expect_identical(unlist(a$results$eventRecodeTable$rowKeys), keys)
     rerun_audit_run(a, d)
-    expect_identical(a$results$eventRecodeTable$visible, type == "compete")
+    expect_true(a$results$eventRecodeTable$visible)
+    expect_identical(unlist(a$results$eventRecodeTable$rowKeys), keys)
   }
   a <- make("compete")
   rerun_audit_run(a, d)
@@ -1864,7 +1868,7 @@ test_that("survival lays out its result rows before .run()", {
   # A level nobody has, and a time point nobody was followed to: blank cells, never NA, with the reason.
   for (at in list(c("medianTable", "None", "records"), c("coxTable", "None", "all"), c("survTable", "None|12", "surv"),
                   c("rmstTable", "None", "rmst"), c("pairwiseTable", "None|A", "value"),
-                  c("ageAdjustedCoxTable", "group:None", "hr_unadjusted"), c("ageTimeScaleTable", "group:None", "hr"),
+                  c("ageAdjustedCoxTable", "group:None", "uni_hr"), c("ageTimeScaleTable", "group:None", "hr"),
                   c("ageInteractionTable", "group:None:age", "coef"))) {
     expect_identical(cell(a, at[1], at[2], at[3])$value, "", info = at[1])
     expect_match(cell(a, at[1], at[2], at[3])$footnotes, "No patients remain", fixed = TRUE, info = at[1])
@@ -1876,7 +1880,7 @@ test_that("survival lays out its result rows before .run()", {
   no_a <- transform(d, arm = replace(arm, arm == "A", NA))
   rerun_audit_run(a, no_a)
   expect_identical(keys(a), laid_out)
-  expect_match(cell(a, "ageAdjustedCoxTable", "group:B", "hr_unadjusted")$footnotes, "reference after exclusions", fixed = TRUE)
+  expect_match(cell(a, "ageAdjustedCoxTable", "group:B", "uni_hr")$footnotes, "reference after exclusions", fixed = TRUE)
   fresh <- make(no_a)
   rerun_audit_run(fresh, no_a)
   expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])   # nothing left of the first run
@@ -1962,7 +1966,7 @@ test_that("survivalcont lays out its result rows before .run()", {
   rerun_audit_run(a, flat)
   expect_identical(cell(a, "coxTable", "predictor", "all")$value, "")
   expect_match(cell(a, "coxTable", "predictor", "all")$footnotes, "constant", fixed = TRUE)
-  expect_no_match(a$results$infoMessages$content, "Cox regression\\b[^.]*\\. Results are displayed")
+  expect_no_match(.native_notice_text(a), "Cox regression\\b[^.]*\\. Results are displayed")
 
   # The next run starts from the laid-out rows again.
   rerun_audit_run(a, d)
@@ -2008,16 +2012,16 @@ test_that("multisurvival lays out its result rows before .run()", {
 
   # The values belong to the row they are in.
   fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ sex + arm + age, data = droplevels(d))
-  expect_match(rows_audit_cell(a, "adjustedCoxTable", "armC", "HR")$value, sprintf("%.2f (", exp(stats::coef(fit)[["armC"]])), fixed = TRUE)
-  expect_match(rows_audit_cell(a, "fittedTable", "6", "column5")$value, sprintf("%.2f (", exp(stats::coef(fit)[["armC"]])), fixed = TRUE)
+  expect_equal(rows_audit_cell(a, "adjustedCoxTable", "armC", "hr")$value, exp(stats::coef(fit)[["armC"]]))
+  expect_equal(rows_audit_cell(a, "fittedTable", "6", "multi_hr")$value, exp(stats::coef(fit)[["armC"]]))
   expect_equal(rows_audit_cell(a, "adjustedMedianTable", "C", "records")$value, sum(d$arm == "C"))
   expect_equal(rows_audit_cell(a, "modelContributionTable", "arm", "aic")$value,
                stats::AIC(survival::coxph(survival::Surv(time, status == "Dead") ~ sex + age, data = d)))
   expect_equal(rows_audit_cell(a, "survMetricsTable", "c", "value")$value, unname(summary(fit)$concordance[1]))
 
   # A level nobody has, and a time nobody was followed to: blank cells, never NA, with the reason.
-  rows_audit_blank(a, "fittedTable", "5", "column3", "No patients remain")
-  rows_audit_blank(a, "adjustedCoxTable", "armNone", "HR", "No patients remain")
+  rows_audit_blank(a, "fittedTable", "5", "multi_hr", "No patients remain")
+  rows_audit_blank(a, "adjustedCoxTable", "armNone", "hr", "No patients remain")
   rows_audit_blank(a, "adjustedMedianTable", "None", "records", "No patients remain")
   rows_audit_blank(a, "adjustedSurvTable", "None|6", "surv", "No patients remain")
   rows_audit_blank(a, "adjustedSurvTable", "B|900", "surv", "Beyond the observed follow-up")
@@ -2028,7 +2032,7 @@ test_that("multisurvival lays out its result rows before .run()", {
   rerun_audit_run(a, no_a)
   expect_equal(lengths(rows_audit_keys(a, tables)), lengths(laid_out))
   expect_identical(rows_audit_cell(a, "adjustedCoxTable", "armA", "Variable")$value, "arm: A (vs B)")
-  rows_audit_blank(a, "adjustedCoxTable", "armA", "HR", "No patients remain")
+  rows_audit_blank(a, "adjustedCoxTable", "armA", "hr", "No patients remain")
   fresh <- make(no_a)
   rerun_audit_run(fresh, no_a)
   expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])
@@ -2081,7 +2085,7 @@ test_that("multisurvival lays out interaction, Fine-Gray and nomogram rows befor
   expect_equal(lengths(laid_out), c(fittedTable = 5, eventRecodeTable = 4, modelContributionTable = 0))
   rerun_audit_run(b, cr)
   expect_identical(rows_audit_keys(b, tables), laid_out)
-  rows_audit_blank(b, "fittedTable", "3", "column2", "No patients remain")
+  rows_audit_blank(b, "fittedTable", "3", "multi_hr", "No patients remain")
 
   # The scale of a numeric variable is chosen by the fit; the levels of a factor are not.
   m <- make(d[0, ], showNomogram = TRUE)
@@ -2231,4 +2235,790 @@ test_that("timeinterval explains itself only when asked, and its start-up help l
   expect_identical(shown(dx_date = "from", fu_date = "to"), c(FALSE, FALSE, FALSE, TRUE))
   expect_identical(shown(dx_date = "from", fu_date = "to", show_explanations = TRUE), c(FALSE, TRUE, TRUE, TRUE))
   expect_identical(shown(show_explanations = TRUE)[1:3], c(TRUE, FALSE, FALSE))
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the Cox table of multisurvival holds numbers; the text columns are an option
+test_that("the multisurvival table shows model numbers, and the text columns only on request", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  make <- function(...) rerun_audit_run(rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status",
+    outcomeLevel = "Dead", explanatory = c("arm", "site"), contexpl = "age", ...), d)
+  a <- make()
+  tab <- a$results$fittedTable
+  numbers <- function(table, pre) unname(vapply(c("_hr", "_lower", "_upper", "_p"), function(col) {
+    value <- rerun_audit_cell(table, "4", paste0(pre, col)); expect_type(value, "double"); value }, 0))
+  oracle <- function(terms, term) {
+    fit <- summary(survival::coxph(stats::reformulate(terms, "survival::Surv(time, status == 'Dead')"), data = d))
+    unname(c(fit$conf.int[term, c(1, 3, 4)], fit$coefficients[term, 5]))
+  }
+  expect_identical(c(rerun_audit_cell(tab, "4", "variable"), rerun_audit_cell(tab, "4", "level")), c("", "S"))
+  expect_equal(numbers(tab, "multi"), oracle(c("arm", "site", "age"), "siteS"), tolerance = 1e-10)
+  expect_equal(numbers(tab, "uni"), oracle("site", "siteS"), tolerance = 1e-10)
+  for (col in c("uni_hr", "multi_hr")) rows_audit_blank(a, "fittedTable", "1", col, "Reference level")
+  expect_identical(rerun_audit_cell(tab, "1", "multi_p"), "")
+  expect_match(tab$getColumn("variable")$title, "^Dependent: Surv\\(")
+
+  text <- c("HR_univariable", "HR_multivariable")
+  shown <- function(table, cols) vapply(cols, function(col) isTRUE(table$getColumn(col)$visible), NA, USE.NAMES = FALSE)
+  expect_identical(shown(tab, text), c(FALSE, FALSE))
+  both <- make(combinedText = TRUE)$results$fittedTable
+  expect_identical(shown(both, c(text, "multi_hr")), c(TRUE, TRUE, TRUE))
+  ref <- oracle(c("arm", "site", "age"), "siteS")
+  expect_match(rerun_audit_cell(both, "4", "HR_multivariable"), sprintf("%.2f (%.2f-%.2f, p", ref[1], ref[2], ref[3]), fixed = TRUE)
+  expect_identical(rerun_audit_cell(both, "1", "HR_multivariable"), "-")
+  expect_identical(numbers(both, "multi"), numbers(tab, "multi"))
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: a number that the model does not give is blank and says why
+test_that("interaction, stratified and aliased rows of the multisurvival table give the reason for a blank number", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  d$arm2 <- factor(ifelse(d$arm == "B", "y", "x"))
+  make <- function(...) rerun_audit_run(rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status",
+    outcomeLevel = "Dead", contexpl = "age", ...), d)
+  row <- function(a, label, level = NULL) {
+    cells <- function(col) vapply(a$results$fittedTable$rowKeys, function(k) paste(rerun_audit_cell(a$results$fittedTable, k, col)), "")
+    unlist(a$results$fittedTable$rowKeys)[if (is.null(level)) grepl(label, cells("variable"), fixed = TRUE) else cells("level") == level]
+  }
+  crossed <- make(explanatory = c("arm", "site"), interactions = list(c("arm", "site")))
+  key <- row(crossed, "armB:siteN"); if (!length(key)) key <- row(crossed, "armB:siteS")
+  rows_audit_blank(crossed, "fittedTable", key[1], "uni_hr", "multivariable model only")
+  expect_type(rerun_audit_cell(crossed$results$fittedTable, key[1], "multi_hr"), "double")
+
+  strata <- make(explanatory = c("arm", "site"), use_stratify = TRUE, stratvar = "site")
+  rows_audit_blank(strata, "fittedTable", row(strata, level = "W"), "multi_hr", "Stratification variable")
+  expect_type(rerun_audit_cell(strata$results$fittedTable, row(strata, level = "W"), "uni_hr"), "double")
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm + age + survival::strata(site), data = d)
+  expect_equal(rerun_audit_cell(strata$results$fittedTable, row(strata, level = "B"), "multi_hr"), exp(stats::coef(fit)[["armB"]]), tolerance = 1e-10)
+
+  twice <- make(explanatory = c("arm", "arm2"))
+  rows_audit_blank(twice, "fittedTable", row(twice, level = "y"), "multi_hr", "aliased")
+  expect_type(rerun_audit_cell(twice$results$fittedTable, row(twice, level = "y"), "uni_hr"), "double")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: adjusted probabilities and hazard ratios are numbers, not formatted text
+test_that("the adjusted multisurvival tables hold numbers", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  a <- rerun_audit_run(rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+    explanatory = "arm", contexpl = "age", ac = TRUE, ac_summary = TRUE, adjexplanatory = "arm", cutp = "12"), d)
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm + age, data = d)
+  average <- mean(summary(survival::survfit(fit, newdata = transform(d, arm = factor("B", levels(arm)))), times = 12)$surv)
+  expect_equal(rerun_audit_cell(a$results$adjustedSurvTable, "B|12", "surv"), average, tolerance = 1e-8)
+  cox <- a$results$adjustedCoxTable
+  expect_equal(vapply(c("hr", "lower", "upper"), function(col) rerun_audit_cell(cox, "armB", col), 0, USE.NAMES = FALSE),
+               unname(summary(fit)$conf.int["armB", c(1, 3, 4)]), tolerance = 1e-10)
+  expect_false(cox$getColumn("HR")$visible)
+  expect_match(rerun_audit_cell(cox, "armB", "HR"), sprintf("%.2f (", exp(stats::coef(fit)[["armB"]])), fixed = TRUE)
+  expect_identical(cox$getColumn("hr")$title, "HR")
+  fine_gray <- rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "code", outcomeLevel = "Event",
+    explanatory = "arm", contexpl = "age", ac = TRUE, ac_summary = TRUE, adjexplanatory = "arm")$results
+  expect_identical(c(fine_gray$adjustedCoxTable$getColumn("hr")$title, fine_gray$fittedTable$getColumn("multi_hr")$title), c("sHR", "sHR"))
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: messages are native notices of their own run
+test_that("multisurvival messages are banners that a later or refused run treats correctly", {
+  audit_skip_unloaded("multisurvival")
+  d <- rerun_audit_data()
+  few <- transform(d, status = factor(ifelse(seq_along(time) <= 7, "Dead", "Alive"), levels = levels(status)))
+  a <- rerun_audit_object("multisurvival", few, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+                          explanatory = "arm", contexpl = "age")
+  expect_identical(.native_notice_text(a), "")
+  rerun_audit_run(a, few)
+  expect_true(.native_notice_has(a, "STRONG_WARNING", "event"))
+  many <- .native_notice_text(a)
+  rerun_audit_refused(a, "must be different variables", few, elapsedtime = "status")   # the earlier table and banners stay
+  expect_identical(.native_notice_text(a), many)
+  rerun_audit_run(a, d)
+  fresh <- rerun_audit_run(rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+                                              explanatory = "arm", contexpl = "age"), d)
+  expect_lt(nchar(.native_notice_text(a)), nchar(many))
+  expect_identical(.native_notice_text(a), .native_notice_text(fresh))
+  expect_no_match(.native_notice_text(a), "</?[a-z]+[ >]|&lt;")
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: a control that the run would ignore is disabled
+test_that("the elapsed-time box of multisurvival is off while dates give the time", {
+  skip_if_not(jsurvival_source_available, "package source tree not available")
+  nodes <- collect_jsurvival_nodes(read_jsurvival_definition("multisurvival", "u")$children)
+  enabled <- unlist(lapply(nodes, function(node) if (identical(as.character(node$name), "elapsedtime")) node$enable))
+  expect_identical(enabled, "(!tint)")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the hazard ratio, its limits and the p-value are number columns,
+#   unrounded from the model; the combined text is a column behind a checkbox
+test_that("the survival Cox table gives its estimates as numbers and the combined text on request", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  d$sex <- factor(rep(c("F", "M"), c(70, 90)))
+  numbers <- c("hr", "lower", "upper", "p")
+  row <- function(a, key, cols = numbers) vapply(cols, function(col) a$results$coxTable$getCell(rowKey = key, col = col)$value, 0)
+  expected <- function(fit, term) { s <- summary(fit); unname(c(s$conf.int[term, c(1, 3, 4)], s$coefficients[term, 5])) }
+  title <- function(a, col) a$results$coxTable$getColumn(col)$title
+
+  a <- survival_audit_object(d, combinedText = FALSE)
+  survival_audit_run(a)
+  table <- a$results$coxTable
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm, data = d)
+  for (key in c("B", "C", "D")) expect_equal(unname(row(a, key)), expected(fit, paste0("arm", key)), info = key)
+  expect_true(all(vapply(numbers, function(col) table$getColumn(col)$visible && table$getColumn(col)$type == "number", NA)))
+  expect_false(table$getColumn("HR_univariable")$visible)
+
+  # The reference level is blank and says so, once, also after a second run.
+  survival_audit_run(a)
+  for (col in numbers) expect_identical(table$getCell(rowKey = "A", col = col)$value, "", info = col)
+  expect_identical(as.character(table$getCell(rowKey = "A", col = "hr")$footnotes), "Reference level")
+
+  on <- survival_audit_object(d, combinedText = TRUE)
+  survival_audit_run(on)
+  expect_true(on$results$coxTable$getColumn("HR_univariable")$visible)
+  expect_match(on$results$coxTable$getCell(rowKey = "B", col = "HR_univariable")$value,
+               sprintf("%.2f (%.2f-%.2f, p", row(on, "B")[1], row(on, "B")[2], row(on, "B")[3]), fixed = TRUE)
+
+  # A stratified model replaces the numbers as well, and both titles say so.
+  strata <- survival::strata
+  by_sex <- survival_audit_object(d, stratified_cox = TRUE, strata_variable = "sex")
+  survival_audit_run(by_sex)
+  fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm + strata(sex), data = d)
+  expect_equal(unname(row(by_sex, "C")), expected(fit, "armC"))
+  expect_identical(c(title(by_sex, "hr"), title(by_sex, "HR_univariable")), rep("HR (stratified)", 2))
+  expect_identical(title(a, "hr"), "HR")
+
+  # No event in one group: its cells are blank and the note names it; the other groups keep their numbers.
+  none <- transform(d, status = replace(status, arm == "D", "Alive"))
+  a <- survival_audit_object(none)
+  survival_audit_run(a)
+  for (col in numbers) expect_identical(a$results$coxTable$getCell(rowKey = "D", col = col)$value, "", info = col)
+  expect_match(a$results$coxTable$notes$not_estimable$note, "not estimable for D", fixed = TRUE)
+  expect_true(all(is.finite(row(a, "B"))))
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the age-adjusted table has one set of number columns per model
+test_that("the survival age-adjusted table gives both models as numbers", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  cells <- c("hr", "lower", "upper", "p")
+  cell <- function(a, key, col) a$results$ageAdjustedCoxTable$getCell(rowKey = key, col = col)
+  row <- function(a, key, set) vapply(paste0(set, cells), function(col) cell(a, key, col)$value, 0, USE.NAMES = FALSE)
+  expected <- function(fit, term) { s <- summary(fit); unname(c(s$conf.int[term, c(1, 3, 4)], s$coefficients[term, 5])) }
+  text <- c("hr_unadjusted", "hr_age_adjusted")
+
+  a <- survival_audit_object(d, age_adjustment = TRUE, age_variable = "age")
+  survival_audit_run(a)
+  plain <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm, data = d)
+  adjusted <- survival::coxph(survival::Surv(time, status == "Dead") ~ arm + age, data = d)
+  for (level in c("B", "C", "D")) {
+    expect_equal(row(a, paste0("group:", level), "uni_"), expected(plain, paste0("arm", level)), info = level)
+    expect_equal(row(a, paste0("group:", level), "multi_"), expected(adjusted, paste0("arm", level)), info = level)
+  }
+  # The p-value of age is in its column, not inside the level name; the unadjusted model has no age.
+  expect_equal(row(a, "age", "multi_"), expected(adjusted, "age"))
+  expect_identical(cell(a, "age", "levels")$value, "per unit")
+  for (col in paste0("uni_", cells)) expect_identical(cell(a, "age", col)$value, "", info = col)
+  expect_match(cell(a, "age", "uni_hr")$footnotes, "not in the unadjusted model", fixed = TRUE)
+  shown <- function(a) vapply(text, function(col) a$results$ageAdjustedCoxTable$getColumn(col)$visible, NA, USE.NAMES = FALSE)
+  expect_identical(shown(a), c(FALSE, FALSE))
+  expect_identical(shown(survival_audit_object(d, age_adjustment = TRUE, age_variable = "age", combinedText = TRUE)), c(TRUE, TRUE))
+
+  none <- transform(d, status = replace(status, arm == "D", "Alive"))
+  a <- survival_audit_object(none, age_adjustment = TRUE, age_variable = "age")
+  survival_audit_run(a)
+  for (col in paste0(rep(c("uni_", "multi_"), each = 4), cells))
+    expect_identical(cell(a, "group:D", col)$value, "", info = col)
+  expect_match(a$results$ageAdjustedCoxTable$notes$not_estimable$note, "not estimable", fixed = TRUE)
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: messages are native notices, and a refused run leaves the earlier ones
+test_that("survival reports its messages as native notices", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  a <- survival_audit_object(d)
+  expect_false(any(c("strongWarnings", "warnings", "infoMessages") %in% names(a$results$items)))
+  survival_audit_run(a, transform(d, time = replace(time, 1:3, NA), status = replace(status, arm == "D", "Alive")))
+  expect_true(.native_notice_has(a, "WARNING", "3 with missing time"))
+  expect_true(.native_notice_has(a, "WARNING", "Group(s) with zero events: D"))
+  expect_true(.native_notice_has(a, "INFO", "Survival analysis completed on 157 observations"))
+
+  # A refused run: same banners, same table.
+  seen <- function() list(.native_notice_text(a), lapply(a$results$coxTable$columns, function(k) lapply(k$cells, function(z) z$value)))
+  before <- seen()
+  expect_error(survival_audit_run(a, transform(d, time = replace(time, 3, -5))), "negative survival times")
+  expect_identical(seen(), before)
+
+  # A run with fewer messages hides the banners it has no use for.
+  survival_audit_run(a, d)
+  expect_false(.native_notice_has(a, pattern = "missing time"))
+  expect_false(.native_notice_has(a, pattern = "zero events"))
+  expect_length(.native_notices(a), 1)
+
+  # Plain text: a level named "<LOD" is readable, not "&lt;LOD".
+  named <- transform(d, arm = factor(arm, labels = c("A & E", "B", "C", "<LOD")), status = replace(status, arm == "D", "Alive"))
+  a <- survival_audit_object(named)
+  survival_audit_run(a)
+  expect_match(.native_notice_text(a), "zero events: < LOD", fixed = TRUE)
+  expect_no_match(.native_notice_text(a), "&lt;|&amp;|<[a-zA-Z/]")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: every column is declared in the .r.yaml under a plain name
+test_that("the survival REMARK table has named columns from the start", {
+  audit_skip_unloaded("survival")
+  d <- survival_audit_data()
+  columns <- c("number", "section", "item", "status", "note")
+  a <- survival_audit_object(d, remark_checklist = TRUE)
+  expect_identical(names(a$results$remarkItems$columns), columns)
+  expect_equal(a$results$remarkItems$rowCount, 20)
+  survival_audit_run(a)
+  survival_audit_run(a)
+  shown <- a$results$remarkItems$asDF
+  expect_named(shown, columns)
+  expect_identical(shown$number, 1:20)
+  expect_true(all(nzchar(shown$status)))
+  expect_match(shown$note[1], "Variable analyzed here: arm", fixed = TRUE)
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: ratio, limits and p are number columns; the combined text is opt-in
+test_that("survivalcont shows the hazard ratio as numbers and the combined text only on request", {
+  audit_skip_unloaded("survivalcont")
+  d <- rerun_audit_data()
+  d$tiny <- d$age / 1e6
+  d$wide <- d$age * 5000
+  make <- function(marker, ...) {
+    a <- rerun_audit_object("survivalcont", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", contexpl = marker, ...)
+    rerun_audit_run(a, d)
+  }
+  fit <- function(marker) summary(survival::coxph(survival::Surv(d$time, d$status == "Dead") ~ d[[marker]]))
+  cell <- function(a, col) rerun_audit_cell(a$results$coxTable, "predictor", col)
+  numbers <- c("hr", "lower", "upper")
+  shown <- function(a, col) a$results$coxTable$columns[[col]]$visible
+
+  off <- make("age"); on <- make("age", combinedText = TRUE)
+  for (a in list(off, on)) {
+    expect_equal(vapply(numbers, function(x) cell(a, x), 1), fit("age")$conf.int[1, c(1, 3, 4)], ignore_attr = TRUE)
+    expect_equal(cell(a, "p"), fit("age")$coefficients[1, 5])
+    expect_true(all(vapply(c(numbers, "p"), function(x) shown(a, x), TRUE)))
+  }
+  text <- c("HR_univariable", "HR_multivariable")
+  expect_identical(vapply(text, function(x) shown(off, x), TRUE, USE.NAMES = FALSE), c(FALSE, FALSE))
+  expect_identical(vapply(text, function(x) shown(on, x), TRUE, USE.NAMES = FALSE), c(TRUE, TRUE))
+  for (x in text) expect_match(cell(on, x), "^[0-9.]+ \\([0-9.]+-[0-9.]+, p[=<][0-9.]+\\)$")
+
+  # A limit that cannot be written as a number: blank cells with the reason; the p-value stands.
+  out <- make("tiny")
+  for (x in numbers) rows_audit_blank(out, "coxTable", "predictor", x, "outside the numeric range")
+  expect_equal(cell(out, "p"), fit("tiny")$coefficients[1, 5])
+
+  # No model: every cell is blank, and the row says why.
+  d$flat <- 5
+  none <- make("flat")
+  for (x in c(numbers, "p", text)) expect_identical(cell(none, x), "")
+  rows_audit_blank(none, "coxTable", "predictor", "all", "constant")
+
+  # A per-unit ratio the cells can only print as 1.00 is written out below the table.
+  expect_null(off$results$coxTable$notes$precision)
+  expect_match(make("wide")$results$coxTable$notes$precision$note, sprintf("the hazard ratio is %.8g", fit("wide")$conf.int[1, 1]), fixed = TRUE)
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: messages are native notices; no Html item carries them
+test_that("survivalcont and lassocox give their messages as native notices", {
+  audit_skip_unloaded(c("survivalcont", "lassocox"))
+  skip_if_not_installed("glmnet")
+  gone <- c("errors", "strongWarnings", "warnings", "infoMessages", "clinicalWarnings", "info", "notices", "messages")
+  banners <- function(a) stats::setNames(vapply(.native_notices(a), function(n) n$content, ""), .native_notice_types(a))
+
+  d <- rerun_audit_data()
+  few <- d[1:30, ]
+  few$status[which(few$status == "Dead")[-(1:6)]] <- "Alive"
+  few$time <- few$time / 40
+  a <- rerun_audit_object("survivalcont", few, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", contexpl = "age")
+  expect_false(any(gone %in% names(a$results$items)))
+  rerun_audit_run(a, few)
+  many <- banners(a)
+  expect_true(any(grepl("^Only 6 event\\(s\\) detected", many[names(many) == "STRONG_WARNING"])))
+  expect_true(any(grepl("^Short median follow-up", many[names(many) == "WARNING"])))   # was the clinicalWarnings box
+  expect_false(any(grepl("<[a-z/]|&[a-z#0-9]+;", many)))
+  expect_false(is.unsorted(match(names(many), c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))))
+
+  # A refused run leaves the table and its banners; a clean one hides the banners it no longer raises.
+  before <- rerun_audit_cell(a$results$coxTable, "predictor", "hr")
+  expect_error(rerun_audit_run(a, transform(few, time = -1)), "negative")
+  expect_identical(rerun_audit_cell(a$results$coxTable, "predictor", "hr"), before)
+  expect_identical(banners(a), many)
+  rerun_audit_run(a, d)
+  expect_lt(length(banners(a)), length(many))
+  expect_false(any(grepl("Only 6 event|Short median", banners(a))))
+
+  # A Cox model that cannot be fitted is an error banner, not a box in the metrics panel.
+  rerun_audit_run(a, transform(d, age = 5))
+  expect_match(banners(a)[["ERROR"]], "Cox regression analysis failed.*is constant")
+  expect_identical(a$results$tCoxtext2$content, "<div></div>")
+
+  set.seed(3)
+  n <- 120
+  l <- data.frame(time = stats::rexp(n, .05) + .1, status = factor(ifelse(stats::runif(n) < .6, "Dead", "Alive")),
+                  x = stats::rnorm(n), y = stats::rnorm(n), z = stats::rnorm(n))
+  gaps <- l
+  gaps$x[1:15] <- NA
+  gaps$status[which(gaps$status == "Dead")[-(1:20)]] <- "Alive"
+  gaps$status[which(!is.na(gaps$x) & gaps$status == "Dead")[-(1:8)]] <- "Alive"
+  b <- rerun_audit_object("lassocox", l, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", censorLevel = "Alive",
+                          explanatory = c("x", "y", "z"), nfolds = 3)
+  expect_false(any(gone %in% names(b$results$items)))
+  rerun_audit_run(b, gaps)
+  many <- banners(b)
+  expect_match(many[["STRONG_WARNING"]], "^Only 8 events")
+  expect_true(any(grepl("^Excluded 15 row", many[names(many) == "WARNING"])))
+  expect_identical(b$results$todo$content, "<div></div>")
+  expect_error(rerun_audit_run(b, transform(gaps, time = -1)), "negative")
+  expect_identical(banners(b), many)
+  rerun_audit_run(b, l)
+  expect_false(any(grepl("Only 8 events|Excluded 15", banners(b))))
+  # An empty cohort is a banner; the welcome text stays in its panel.
+  rerun_audit_run(b, l[0, ])
+  expect_match(banners(b), "no rows", fixed = TRUE)
+  start <- rerun_audit_object("lassocox", l)
+  expect_match(start$results$todo$content, "Welcome")
+  expect_length(banners(start), 0)
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the suitability checks are a table with declared columns
+test_that("lassocox declares the columns of its suitability table", {
+  audit_skip_unloaded("lassocox")
+  skip_if_not_installed("glmnet")
+  declared <- get("lassocoxResults", jsurvival_test_ns(), inherits = FALSE)$new(
+    options = get("lassocoxOptions", jsurvival_test_ns(), inherits = FALSE)$new())
+  expect_identical(names(declared$suitabilityChecks$columns), c("status", "check", "value", "detail"))
+  set.seed(4)
+  n <- 100
+  d <- data.frame(time = stats::rexp(n, .05) + .1, status = factor(rep(c("Dead", "Alive"), n / 2)),
+                  x = stats::rnorm(n), y = stats::rnorm(n))
+  a <- rerun_audit_object("lassocox", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", censorLevel = "Alive",
+                          explanatory = c("x", "y"), nfolds = 3, suitabilityCheck = TRUE)
+  checks <- a$results$suitabilityChecks$asDF$check
+  expect_length(checks, 7)
+  for (i in 1:2) rerun_audit_run(a, d)
+  shown <- a$results$suitabilityChecks$asDF
+  expect_identical(shown$check, checks)                       # the rows laid out before the run, filled once
+  expect_identical(shown$value[checks == "Events-Per-Variable"], "25.0 (nEvents=50, p=2)")
+  expect_true(all(nzchar(shown$status)) && all(nzchar(shown$detail)))
+
+  # A verdict that asks for attention is a banner; the panel keeps the all-clear and the recommendations.
+  overall <- function(few) {
+    d$status <- factor(ifelse(seq_len(n) %% 2 == 1 & seq_len(n) <= 2 * few, "Dead", "Alive"))
+    b <- rerun_audit_run(a, d)
+    expect_no_match(b$results$suitabilityReport$content, "Some issues require attention|Data is usable")
+    Filter(function(x) startsWith(x$content, "Data Suitability Assessment: "), .native_notices(b))
+  }
+  verdict <- overall(6)
+  expect_length(verdict, 1)
+  expect_match(verdict[[1]]$content, "Some issues require attention", fixed = TRUE)
+  expect_true(.native_notice_has(a, "WARNING", verdict[[1]]$content))
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: a choice the analysis refuses says so in the list
+test_that("survivalcont labels competing risks as not available and refuses it", {
+  audit_skip_unloaded("survivalcont")
+  files <- file.path(jsurvival_audit_root, "jamovi", "survivalcont.a.yaml")
+  for (file in files[file.exists(files)]) {
+    type <- Filter(function(o) identical(o$name, "analysistype"), yaml::read_yaml(file)$options)[[1]]
+    titles <- vapply(type$options, function(o) o$title, "")
+    names(titles) <- vapply(type$options, function(o) o$name, "")
+    expect_identical(titles[["compete"]], "Competing Risks (not available here)")
+  }
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("survivalcont", d, elapsedtime = "time", outcome = "code", contexpl = "age", multievent = TRUE,
+                          analysistype = "compete", dod = "Event", dooc = "Competing", awod = "Censored")
+  expect_error(rerun_audit_run(a, d), "does not support competing risks")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: ratio, limits and p are number columns; the combined text is opt-in
+test_that("oddsratio shows both odds ratios as numbers and the combined text only on request", {
+  audit_skip_unloaded("oddsratio")
+  skip_if_not_installed("logistf")
+  d <- rerun_audit_data()
+  make <- function(...) {
+    a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+                            explanatory = c("arm", "age"), ...)
+    # The levels decide the rows, so the table is laid out before any model is fitted.
+    expect_identical(a$results$fittedTable$asDF$level, c("A", "B", "Mean (SD)"))
+    rerun_audit_run(a, d)
+  }
+  d$event <- as.integer(d$status == "Dead")
+  ml <- function(terms) {
+    fit <- stats::glm(stats::reformulate(terms, "event"), stats::binomial(), d)
+    cbind(exp(cbind(stats::coef(fit), suppressMessages(stats::confint(fit)))), summary(fit)$coefficients[, 4])[-1, , drop = FALSE]
+  }
+  firth <- function(terms) {
+    fit <- logistf::logistf(stats::reformulate(terms, "event"), d)
+    cbind(exp(cbind(fit$coefficients, fit$ci.lower, fit$ci.upper)), fit$prob)[-1, , drop = FALSE]
+  }
+  shown <- function(a, model) unname(as.matrix(a$results$fittedTable$asDF[2:3, paste0(model, c("_or", "_lower", "_upper", "_p"))]))
+  text <- c("OR_univariable", "OR_multivariable")
+  for (penalized in c(FALSE, TRUE)) {
+    fit <- if (penalized) firth else ml
+    off <- make(usePenalized = penalized)
+    on <- make(usePenalized = penalized, combinedText = TRUE)
+    for (a in list(off, on)) {
+      expect_equal(shown(a, "uni"), unname(rbind(fit("arm"), fit("age"))), tolerance = 1e-6)
+      expect_equal(shown(a, "multi"), unname(fit(c("arm", "age"))), tolerance = 1e-6)
+      for (col in c("uni_or", "multi_or")) {
+        reference <- a$results$fittedTable$getCell(rowKey = "1", col = col)
+        expect_identical(reference$value, "")
+        expect_match(reference$footnotes, "Reference level")
+      }
+    }
+    expect_false(any(text %in% names(off$results$fittedTable$asDF)))
+    expect_true(all(text %in% names(on$results$fittedTable$asDF)))
+    expect_match(rerun_audit_cell(on$results$fittedTable, "2", "OR_multivariable"), "^[0-9.]+ \\([0-9.]+-[0-9.]+, p[=<][0-9.]+\\)$")
+    firth_title <- grepl("Firth", on$results$fittedTable$getColumn("multi_or")$superTitle)
+    expect_identical(firth_title, penalized)
+  }
+  # The counts stand under the outcome level they belong to.
+  counts <- table(d$arm, d$status)
+  for (level in c("Alive", "Dead")) {
+    column <- Filter(function(x) identical(x$title, level), off$results$fittedTable$columns)[[1]]
+    expect_match(rerun_audit_cell(off$results$fittedTable, "2", column$name), paste0("^", counts["B", level], " "))
+  }
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: a withheld odds ratio is a blank cell with one reason
+test_that("oddsratio leaves the cells of a withheld odds ratio blank and says why", {
+  audit_skip_unloaded("oddsratio")
+  skip_if_not_installed("logistf")
+  make <- function(d, v, ...) rerun_audit_run(rerun_audit_object("oddsratio", d, outcome = "y", outcomeLevel = "yes",
+    outcomeNegativeLevel = "no", explanatory = v, combinedText = TRUE, ...), d)
+  blank <- function(a, row, models, reason) for (model in models) {
+    for (col in c("or", "lower", "upper", "p"))
+      expect_identical(rerun_audit_cell(a$results$fittedTable, row, paste0(model, "_", col)), "", info = paste(model, col))
+    notes <- a$results$fittedTable$getCell(rowKey = row, col = paste0(model, "_or"))$footnotes
+    expect_length(notes, 1L)
+    expect_match(notes, reason, fixed = TRUE)
+  }
+  both <- c("uni", "multi")
+  d <- data.frame(y = factor(rep(c("no", "yes", "no"), c(50, 50, 100))), g = factor(rep(c("a", "b"), each = 100)))
+  blank(make(d, "g"), "2", both, "no finite odds ratio exists")
+  expect_gt(rerun_audit_cell(make(d, "g", usePenalized = TRUE)$results$fittedTable, "2", "multi_or"), 0)
+
+  # A real estimate that no cell can print is not called separation.
+  set.seed(5)
+  x <- stats::rnorm(400, .002, .001)
+  tiny <- data.frame(x = x, y = factor(ifelse(stats::runif(400) < stats::plogis(-2 + 1000 * (x - .002)), "yes", "no")))
+  blank(make(tiny, "x"), "1", both, "This is not separation")
+  expect_identical(rerun_audit_cell(make(tiny, "x")$results$fittedTable, "1", "OR_multivariable"), "too extreme to print")
+
+  # One univariable Firth model that fails leaves only its own cells empty.
+  set.seed(6)
+  two <- data.frame(y = factor(sample(c("no", "yes"), 80, TRUE)), x = stats::rnorm(80), z = stats::rnorm(80))
+  real <- logistf::logistf
+  testthat::local_mocked_bindings(logistf = function(formula, ...)
+    if (identical(all.vars(formula)[-1], "z")) stop("planted") else real(formula, ...), .package = "logistf")
+  a <- make(two, c("x", "z"), usePenalized = TRUE)
+  blank(a, "2", "uni", "The univariable Firth model could not be fitted")
+  expect_true(all(is.finite(unlist(a$results$fittedTable$asDF[2, c("multi_or", "multi_lower", "multi_upper", "multi_p")]))))
+  expect_true(is.finite(a$results$fittedTable$asDF$uni_or[1]))
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the diagnostic estimates are a table, not a text panel
+test_that("oddsratio gives the four diagnostic measures as unrounded numbers with their intervals", {
+  audit_skip_unloaded("oddsratio")
+  d <- rerun_audit_data()
+  d$d <- d$status == "Dead"
+  a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+    explanatory = "age", showNomogram = TRUE, diagnosticPredictor = "arm", predictorLevel = "B", predictorNegativeLevel = "A")
+  measures <- a$results$diagnosticTable; counts <- a$results$diagnosticContingency
+  expect_identical(unlist(measures$rowKeys), c("sensitivity", "specificity", "positive_lr", "negative_lr"))
+  rerun_audit_run(a, d)
+
+  n <- c(tp = sum(d$arm == "B" & d$d), fp = sum(d$arm == "B" & !d$d), fn = sum(d$arm == "A" & d$d), tn = sum(d$arm == "A" & !d$d))
+  expect_equal(unlist(lapply(c("1", "2"), function(row) lapply(c("outcome_positive", "outcome_negative"), function(col)
+    rerun_audit_cell(counts, row, col)))), unname(n))
+  expect_true(is.integer(rerun_audit_cell(counts, "1", "outcome_positive")))
+  expect_match(counts$getColumn("outcome_positive")$title, "Dead", fixed = TRUE)
+  expect_match(counts$getColumn("outcome_negative")$title, "Alive", fixed = TRUE)
+
+  pos <- n[["tp"]] + n[["fn"]]; neg <- n[["fp"]] + n[["tn"]]
+  se <- stats::binom.test(n[["tp"]], pos); sp <- stats::binom.test(n[["tn"]], neg)
+  ratio <- function(x, y) {
+    lr <- (x / pos) / (y / neg)
+    lr * exp(c(0, -1, 1) * stats::qnorm(.975) * sqrt(1 / x - 1 / pos + 1 / y - 1 / neg))
+  }
+  expected <- rbind(c(se$estimate, se$conf.int), c(sp$estimate, sp$conf.int), ratio(n[["tp"]], n[["fp"]]), ratio(n[["fn"]], n[["tn"]]))
+  expect_equal(unname(as.matrix(measures$asDF[c("est", "lower", "upper")])), unname(expected), tolerance = 1e-8)
+  expect_match(measures$notes$method$note, "Clopper-Pearson")
+  expect_no_match(a$results$diagnosticMetrics$content, "Sensitivity: [0-9]")
+
+  # No false positive: the ratio is infinite, so the cell is blank with the reason.
+  d$test <- factor(ifelse(d$d & seq_len(nrow(d)) %% 3 > 0, "pos", "neg"))
+  rerun_audit_run(a, d, diagnosticPredictor = "test", predictorLevel = "pos", predictorNegativeLevel = "neg")
+  expect_equal(rerun_audit_cell(measures, "specificity", "est"), 1)
+  cell <- measures$getCell(rowKey = "positive_lr", col = "est")
+  expect_identical(cell$value, "")
+  expect_match(cell$footnotes, "infinite (no false positives)", fixed = TRUE)
+  expect_identical(rerun_audit_cell(measures, "positive_lr", "lower"), "")
+
+  # Nothing to compute: four named rows without numbers, and the reason.
+  rerun_audit_run(a, d, predictorLevel = "absent")
+  expect_equal(measures$rowCount, 4)
+  expect_true(all(is.na(measures$asDF$est)))
+  expect_match(measures$notes$pending$note, "positive predictor level 'absent'", fixed = TRUE)
+  rerun_audit_run(a, d)
+  expect_equal(measures$asDF$est, expected[, 1], tolerance = 1e-8)
+  expect_null(measures$notes$pending)
+  expect_length(unlist(lapply(unlist(measures$rowKeys), function(k) measures$getCell(rowKey = k, col = "est")$footnotes)), 0)
+})
+
+# library-audit 2027-01-01 jsurvival [LOW] DONE: messages are native notices; no Html item carries them
+test_that("oddsratio gives its messages as native notices and a later run drops the old ones", {
+  audit_skip_unloaded("oddsratio")
+  d <- rerun_audit_data()
+  d$sep <- factor(ifelse(d$status == "Dead" & d$arm == "B", "hi", "lo"))
+  d$arm <- factor(d$arm, labels = c("A<1>", "B&2"))
+  a <- rerun_audit_object("oddsratio", d, outcome = "status", outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
+                          explanatory = c("sep", "age"))
+  expect_false(any(c("errors", "strongWarnings", "warnings", "infoMessages") %in% names(a$results$items)))
+  banners <- function() stats::setNames(vapply(.native_notices(a), function(n) n$content, ""), .native_notice_types(a))
+  rerun_audit_run(a, d)
+  many <- banners()
+  expect_length(grep("could not be estimated for: sep", many[names(many) == "STRONG_WARNING"], fixed = TRUE), 1L)
+  expect_false(any(grepl("<[a-z/]|&[a-z#0-9]+;", many)))
+
+  rerun_audit_run(a, d)
+  expect_identical(banners(), many)
+  rerun_audit_run(a, d, explanatory = "age")
+  expect_no_match(.native_notice_text(a), "could not be estimated")
+  expect_lt(length(banners()), length(many))
+
+  # A refused choice keeps the earlier table and its messages, and adds none of its own.
+  rerun_audit_run(a, d)
+  table <- a$results$fittedTable$asDF
+  expect_error(rerun_audit_run(a, d, outcomeNegativeLevel = "Dead"), "different")
+  expect_identical(a$results$fittedTable$asDF, table)
+  expect_identical(banners(), many)
+  rerun_audit_refused(a, "different", d, outcomeNegativeLevel = "Dead")
+})
+
+# library-audit 2027-01-01 jsurvival [HIGH] DONE: the main numbers of Time Interval are table cells, unrounded, not lines of text
+test_that("the Time Interval summary table equals an independent calculation, with and without a landmark", {
+  audit_skip_unloaded("timeinterval")
+  days <- c(20, 45, 70, 110, 150, 151, 203, 260, 311, 400, 502, 613, NA, NA)
+  d <- data.frame(from = rep("2020-01-01", 14), to = as.character(as.Date("2020-01-01") + days))
+  a <- rerun_audit_object("timeinterval", d, dx_date = "from", fu_date = "to", time_format = "ymd", output_unit = "months",
+    time_basis = "standardized", use_landmark = TRUE, landmark_time = 3, confidence_level = 90)
+  tbl <- a$results$summaryTable
+  cell <- function(key, col = if (key %in% c("n", "missing")) "count" else "value") rerun_audit_cell(tbl, key, col)
+  expect_identical(unlist(tbl$rowKeys), c("n", "person_time", "mean", "median", "q1", "q3", "sd", "min", "max", "missing"))
+  expect_identical(tbl$getColumn("lower")$superTitle, "90% Confidence Interval")
+  expect_match(tbl$title, "measured from the 3-month landmark", fixed = TRUE)
+  expect_match(cell("person_time", "statistic"), "post-landmark person-time (from 3 months onward), person-months", fixed = TRUE)
+  check <- function(x, level, missing) {
+    quart <- unname(stats::quantile(x, c(.25, .75)))
+    expect_equal(vapply(unlist(tbl$rowKeys), cell, 0, USE.NAMES = FALSE),
+      c(length(x), sum(x), mean(x), stats::median(x), quart, stats::sd(x), min(x), max(x), missing))
+    expect_equal(c(cell("mean", "lower"), cell("mean", "upper")), as.numeric(stats::t.test(x, conf.level = level)$conf.int))
+    expect_identical(c(cell("sd", "lower"), cell("n", "upper")), c("", ""))
+  }
+  months <- stats::na.omit(days) / 30.4375
+  for (i in 1:2) rerun_audit_run(a, d)                       # a rerun adds no row and no second footnote
+  check(months[months > 3] - 3, .90, 2)
+  expect_length(tbl$getCell(rowKey = "missing", col = "count")$footnotes, 1)
+  expect_no_match(a$results$summary$content, "Number of observations|Mean post-landmark time")
+  expect_match(a$results$summary$content, "Filters applied")
+
+  plain <- rerun_audit_object("timeinterval", d, dx_date = "from", fu_date = "to", time_format = "ymd", output_unit = "days")
+  rerun_audit_run(plain, d)
+  tbl <- plain$results$summaryTable
+  check(as.numeric(stats::na.omit(days)), .95, 2)
+  expect_identical(cell("person_time", "statistic"), "Total person-time, person-days")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: a statistic that cannot be estimated is a blank cell with its reason
+test_that("Time Interval leaves what it cannot estimate blank and says why", {
+  audit_skip_unloaded("timeinterval")
+  d <- data.frame(from = "2020-01-01", to = as.character(as.Date("2020-01-01") + c(10, 20, 30)))
+  a <- rerun_audit_object("timeinterval", d, dx_date = "from", fu_date = "to", time_format = "ymd", output_unit = "days")
+  tbl <- a$results$summaryTable
+  shown <- function() list(sd = rerun_audit_cell(tbl, "sd", "value"), lower = rerun_audit_cell(tbl, "mean", "lower"),
+    upper = rerun_audit_cell(tbl, "mean", "upper"), mean = rerun_audit_cell(tbl, "mean", "value"))
+  rerun_audit_run(a, transform(d, to = c(to[1], NA, NA)))
+  expect_identical(shown(), list(sd = "", lower = "", upper = "", mean = 10))
+  expect_match(tbl$getCell(rowKey = "sd", col = "value")$footnotes, "single observation", fixed = TRUE)
+  rerun_audit_run(a, transform(d, to = replace(to, 3, NA)), use_landmark = TRUE, landmark_time = 50)   # longer than every interval
+  expect_identical(shown(), list(sd = "", lower = "", upper = "", mean = ""))
+  expect_equal(c(rerun_audit_cell(tbl, "n", "count"), rerun_audit_cell(tbl, "missing", "count")), c(0, 1))
+  expect_match(tbl$notes[["reason"]]$note, "Landmark analysis excluded every participant", fixed = TRUE)
+  expect_match(.native_notice_text(a), tbl$notes[["reason"]]$note, fixed = TRUE)
+  rerun_audit_run(a, d)
+  expect_equal(shown()[c("sd", "mean")], list(sd = 10, mean = 20))
+  expect_length(tbl$notes, 0)
+  expect_length(tbl$getCell(rowKey = "sd", col = "value")$footnotes, 0)
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: Time Interval messages are native notices that leave with their cause; a refused run changes nothing
+test_that("Time Interval banners are native, never pile up, and survive a refused run", {
+  audit_skip_unloaded("timeinterval")
+  d <- data.frame(from = "2020-01-01", to = as.character(as.Date("2020-01-01") + 20 * 1:30))
+  a <- rerun_audit_object("timeinterval", d, dx_date = "from", fu_date = "to", time_format = "ymd", output_unit = "days",
+    include_quality_metrics = TRUE)
+  expect_false("messages" %in% names(a$results$items))
+  few <- transform(d, to = replace(to, 1:22, NA))
+  for (i in 1:2) {
+    rerun_audit_run(a, few)
+    expect_length(gregexpr("Critically small sample", .native_notice_text(a), fixed = TRUE)[[1]], 1)
+    expect_match(.native_notice_text(a), "Critically small sample (n=8)", fixed = TRUE)
+  }
+  rerun_audit_run(a, d)
+  expect_identical(.native_notice_types(a), "INFO")
+  expect_no_match(.native_notice_text(a), "Critically small sample")
+  before <- .native_notice_text(a)
+  rerun_audit_refused(a, "Negative time intervals", transform(d, to = replace(to, 3, "2019-05-05")))
+  expect_identical(.native_notice_text(a), before)
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: table columns have names, percentages are proportions, rows stand before the run
+test_that("the count tables of the two date analyses declare their columns and hold proportions", {
+  audit_skip_unloaded(c("timeinterval", "datetimeconverter"))
+  d <- data.frame(from = "2020-01-01", to = as.character(as.Date("2020-01-01") + c(0, 20, 40, NA)),
+                  seen = c("2020-03-01 10:20:30", "2020-04-02 11:00:00", "no date", NA))
+  counts <- function(a, n) {
+    tbl <- a$results$qualityCounts
+    expect_identical(names(tbl$columns), c("metric", "count", "percentage"))
+    expect_identical(c(tbl$getColumn("count")$type, tbl$getColumn("percentage")$format), c("integer", "pc"))
+    rows <- tbl$rowCount
+    for (i in 1:2) rerun_audit_run(a, d)
+    expect_equal(tbl$rowCount, rows)
+    expect_equal(as.numeric(tbl$asDF$count), n)
+    expect_equal(as.numeric(tbl$asDF$percentage), n / nrow(d))
+  }
+  counts(rerun_audit_object("timeinterval", d, dx_date = "from", fu_date = "to", time_format = "ymd",
+    include_quality_metrics = TRUE), c(4, 1, 0, 1, 0, 1, 0))
+  b <- rerun_audit_object("datetimeconverter", d, datetime_var = "seen", datetime_format = "ymdhms",
+    show_quality_metrics = TRUE, extract_year = TRUE, extract_second = TRUE)
+  counts(b, c(4, 1, 2, 1))
+  expect_identical(names(b$results$conversionRows$asDF), c("row", "original", "converted", "status"))
+  parts <- b$results$componentRows
+  expect_identical(names(parts$asDF), c("row", "year", "second"))
+  expect_equal(c(parts$asDF$year[1:2], parts$asDF$second[1:2]), c(2020, 2020, 30, 0))
+  expect_identical(rerun_audit_cell(parts, "3", "year"), "")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: DateTime Converter messages are native plain-text notices; a refused run keeps the earlier rows
+test_that("DateTime Converter banners leave with their cause and a refused column changes nothing", {
+  audit_skip_unloaded("datetimeconverter")
+  d <- data.frame(seen = c("2020-01-01", "<b>no</b> & date", "2020-03-01", "2020-03-02"))
+  a <- rerun_audit_object("datetimeconverter", d, datetime_var = "seen", datetime_format = "ymd", show_quality_metrics = TRUE)
+  expect_false("notices" %in% names(a$results$items))
+  for (i in 1:2) rerun_audit_run(a, d)
+  faulty <- .native_notice_table(a)$title
+  expect_gt(length(faulty), 1)
+  expect_no_match(.native_notice_text(a), "&lt;|&amp;|<b>|\u2022")
+  clean <- transform(d, seen = replace(seen, 2, "2020-02-01"))
+  rerun_audit_run(a, clean)
+  expect_identical(.native_notice_table(a)$title, "Conversion Completed")
+  expect_equal(a$results$conversionRows$rowCount, 4)
+  rerun_audit_refused(a, "are missing", transform(d, seen = NA_character_))
+  expect_identical(.native_notice_table(a)$title, "Conversion Completed")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: single-arm messages are native notices that never pile up and leave with their cause
+test_that("single-arm messages are native banners, and a rerun or a refusal leaves the right ones", {
+  audit_skip_unloaded("singlearm")
+  d <- rerun_audit_data()
+  a <- rerun_audit_object("singlearm", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead")
+  expect_length(intersect(c("errors", "warnings", "info", "notices"), names(a$results$items)), 0)
+  gap <- transform(d, time = replace(time, 1:3, NA))
+  for (i in 1:2) {
+    rerun_audit_run(a, gap)
+    said <- .native_notice_text(a)
+    expect_length(gregexpr("contains 3 missing value(s)", said, fixed = TRUE)[[1]], 1)
+    expect_match(said, "contains 3 missing value(s)", fixed = TRUE)
+    expect_match(said, "Analysis completed")
+  }
+  rerun_audit_run(a, d)
+  expect_no_match(.native_notice_text(a), "missing value")
+  before <- list(rerun_audit_seen(a), .native_notice_text(a))
+  expect_error(rerun_audit_run(a, transform(d, time = replace(time, 3, -1))), "1 time value\\(s\\) are negative")
+  expect_identical(list(rerun_audit_seen(a), .native_notice_text(a)), before)
+  rerun_audit_run(a, d, outcome = NULL)
+  expect_identical(.native_notice_text(a), "")
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: the severity of a single-arm message is the type of its banner
+test_that("a single-arm run without events is a strong warning in plain text", {
+  audit_skip_unloaded("singlearm")
+  d <- rerun_audit_data()
+  d$status <- factor(rep("<b>Alive & well</b>", nrow(d)), levels = c("<b>Alive & well</b>", "<LOD>"))
+  a <- rerun_audit_object("singlearm", d, elapsedtime = "time", outcome = "status", outcomeLevel = "<LOD>")
+  rerun_audit_run(a, d)
+  said <- Filter(function(n) grepl("No events of interest were observed among", n$content), .native_notices(a))
+  expect_length(said, 1)
+  expect_true("STRONG_WARNING" %in% .native_notice_types(a))
+  expect_no_match(said[[1]]$content, "&lt;|&amp;|<b>")
+  expect_match(said[[1]]$content, "LOD>", fixed = TRUE)
+})
+
+# library-audit 2027-01-01 jsurvival [HIGH] DONE: a data-quality row holds a number in the column of its kind, not formatted text
+test_that("single-arm data quality gives counts, proportions and times as numbers", {
+  audit_skip_unloaded("singlearm")
+  d <- rerun_audit_data()
+  d$time[1:20] <- NA
+  a <- rerun_audit_object("singlearm", d, elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
+    advancedDiagnostics = TRUE, timetypeoutput = "years")
+  tbl <- a$results$dataQualityTable
+  expect_identical(tbl$getColumn("time")$title, "Time (years)")
+  expect_identical(rerun_audit_cell(tbl, "n_total", "count"), "")
+  for (i in 1:2) {
+    rerun_audit_run(a, d)
+    ok <- d[!is.na(d$time), ]
+    cell <- function(key, col) rerun_audit_cell(tbl, key, col)
+    expect_equal(cell("n_total", "count"), nrow(ok))
+    expect_equal(cell("n_events", "count"), sum(ok$status == "Dead"))
+    expect_equal(cell("event_rate", "percentage"), mean(ok$status == "Dead"))
+    expect_equal(cell("time_complete", "percentage"), 0.9)
+    expect_equal(c(cell("followup_min", "time"), cell("followup_max", "time")), range(ok$time))
+    reverse <- survival::survfit(survival::Surv(time, status != "Dead") ~ 1, data = ok)
+    expect_equal(cell("median_followup", "time"), unname(summary(reverse)$table[["median"]]))
+    expect_identical(c(cell("n_total", "percentage"), cell("n_total", "time"), cell("event_rate", "count")), c("", "", ""))
+    expect_match(tbl$notes$memory$note, "^Memory used by the analyzed data: .+\\.$")
+  }
+})
+
+# library-audit 2027-01-01 jsurvival [MEDIUM] DONE: outcome-organizer messages are native notices, and its caution texts are not hidden in a panel
+test_that("outcome-organizer messages are native banners that leave with their cause", {
+  audit_skip_unloaded("outcomeorganizer")
+  set.seed(4)
+  d <- data.frame(cause = factor(sample(c("AWOD", "DOD", "DOOC", "AWD"), 80, TRUE)), rec = factor(rep(c("No", "Yes"), 40)))
+  a <- rerun_audit_object("outcomeorganizer", d, outcome = "cause", multievent = TRUE, analysistype = "dfs",
+    dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD")
+  expect_length(intersect(c("errors", "strongWarnings", "warnings", "infoMessages"), names(a$results$items)), 0)
+  for (i in 1:2) {
+    rerun_audit_run(a, d)
+    expect_length(gregexpr("it is placed at whatever time", .native_notice_text(a), fixed = TRUE)[[1]], 1)
+    expect_match(.native_notice_text(a), "it is placed at whatever time")
+    expect_no_match(a$results$eventRecodeInfo$content, "it is placed at whatever time")
+  }
+  expect_true(any(c("WARNING", "STRONG_WARNING") %in% .native_notice_types(a)))
+  before <- list(rerun_audit_seen(a), .native_notice_text(a))
+  expect_error(rerun_audit_run(a, d[0, , drop = FALSE]))
+  expect_identical(list(rerun_audit_seen(a), .native_notice_text(a)), before)
+  rerun_audit_run(a, d, analysistype = "os")
+  expect_no_match(.native_notice_text(a), "it is placed at whatever time")
+})
+
+# library-audit 2027-01-01 jsurvival [HIGH] DONE: multistate counts are rows of the recode table, not lines of text
+test_that("the multistate recode counts are table rows laid out before the run", {
+  audit_skip_unloaded("outcomeorganizer")
+  set.seed(4)
+  d <- data.frame(cause = factor(sample(c("AWOD", "DOD", "DOOC", "AWD"), 80, TRUE)))
+  a <- rerun_audit_object("outcomeorganizer", d, outcome = "cause", multievent = TRUE, analysistype = "multistate",
+    dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD")
+  tbl <- a$results$eventRecodeTable
+  expect_identical(unlist(tbl$rowKeys), as.character(0:3))
+  expect_identical(rerun_audit_cell(tbl, "0", "n"), "")
+  for (i in 1:2) rerun_audit_run(a, d)
+  states <- c("0" = "AWOD", "1" = "AWD", "2" = "DOD", "3" = "DOOC")
+  for (key in names(states)) {
+    expect_equal(as.numeric(rerun_audit_cell(tbl, key, "n")), sum(d$cause == states[[key]]), info = key)
+    expect_match(rerun_audit_cell(tbl, key, "levels"), states[[key]], fixed = TRUE, info = key)
+  }
+  expect_identical(unlist(tbl$rowKeys), as.character(0:3))
+  expect_no_match(a$results$eventRecodeInfo$content, "AWOD")
 })

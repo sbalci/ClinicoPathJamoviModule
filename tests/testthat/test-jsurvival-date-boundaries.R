@@ -25,9 +25,9 @@ test_that("a skipped civil date stays missing across date input types", {
     expected <- as.character(dates)
     expected[3] <- NA_character_
     expect_equal(substr(vals, 1L, 10L), expected, info = fmt)
-    expect_match(r$notices$content, "2011-12-30", fixed = TRUE)
-    expect_match(r$notices$content, "calendar date", fixed = TRUE)
-    expect_false(grepl("hour skipped", r$notices$content, fixed = TRUE))
+    expect_match(.native_notice_text(r), "2011-12-30", fixed = TRUE)
+    expect_match(.native_notice_text(r), "calendar date", fixed = TRUE)
+    expect_false(grepl("hour skipped", .native_notice_text(r), fixed = TRUE))
     expect_true(is.na(.boundary_values(r$corrected_datetime_numeric)[3L]))
   }
 })
@@ -103,18 +103,18 @@ test_that("a small landmark warns only when no known interval ends at or before 
   warning <- "excluded no participants with known follow-up"
   for (days in list(known, c(NA, known))) {
     r <- run(days)
-    expect_match(r$messages$content, warning, fixed = TRUE)
-    expect_match(r$messages$content, "1.5% of the median observed interval", fixed = TRUE)
-    expect_match(r$messages$content, "same unit as the results (days)", fixed = TRUE)
+    expect_match(.native_notice_text(r), warning, fixed = TRUE)
+    expect_match(.native_notice_text(r), "1.5% of the median observed interval", fixed = TRUE)
+    expect_match(.native_notice_text(r), "same unit as the results (days)", fixed = TRUE)
     if (anyNA(days)) expect_match(r$summary$content, "1 with missing follow-up", fixed = TRUE)
   }
   for (early in c(5, 6)) {
     r <- run(c(early, NA, known))
-    expect_false(grepl("same unit as the results", r$messages$content, fixed = TRUE))
+    expect_false(grepl("same unit as the results", .native_notice_text(r), fixed = TRUE))
     expect_match(r$summary$content, "1 with follow-up at or below 6 days", fixed = TRUE)
   }
   for (landmark in c(0, 20, 21)) {
     r <- run(c(NA, known), landmark)
-    expect_false(grepl("same unit as the results", r$messages$content, fixed = TRUE))
+    expect_false(grepl("same unit as the results", .native_notice_text(r), fixed = TRUE))
   }
 })

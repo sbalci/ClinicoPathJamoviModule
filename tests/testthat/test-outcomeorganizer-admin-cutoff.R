@@ -16,7 +16,7 @@ test_that("outcomeorganizer refuses an administrative duration before time zero"
   invalid <- run(cohort)
   expect_true(invalid$addAdminTime$isNotFilled())
   expect_equal(output(invalid$addOutcome), c(1, 0, 1, 0, 0, 0))
-  expect_match(invalid$strongWarnings$content, "cut-off durations before the time origin", fixed = TRUE)
+  expect_match(.native_notice_of(invalid, "STRONG_WARNING"), "cut-off durations before the time origin", fixed = TRUE)
 
   # A cut-off exactly at enrollment is a valid zero duration. An event exactly
   # at the cut-off is kept, whereas an event after the cut-off becomes censored.

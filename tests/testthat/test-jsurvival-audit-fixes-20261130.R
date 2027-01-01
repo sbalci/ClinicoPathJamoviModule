@@ -29,7 +29,7 @@ af30_html <- function(a) {
     item <- a$results[[nm]]
     if (inherits(item, "Html") && is.character(item$content)) paste(item$content, collapse = " ") else ""
   }, character(1))
-  paste(parts, collapse = "\n")
+  paste(c(parts, .native_notice_text(a)), collapse = "\n")
 }
 
 af30_notes <- function(table) {
@@ -50,9 +50,8 @@ test_that("survival blanks a zero-event group's divergent Cox HR and keeps it ou
     elapsedtime = "t", outcome = "s", outcomeLevel = "1", explanatory = "g",
     cutp = "5, 10", showSummaries = TRUE))
   cox <- a$results$coxTable$asDF
-  hr <- as.character(cox$HR_univariable)
-  expect_true(is.na(hr[3]) || !nzchar(hr[3]))            # C: was "0.00 (0.00-Inf, p=0.997)"
-  expect_match(hr[2], "^1\\.21 \\(0\\.57-2\\.60")         # B: estimable, unchanged
+  expect_true(all(is.na(cox[3, c("hr", "lower", "upper", "p")])))                            # C: was 0.00 (0.00-Inf)
+  expect_equal(round(unlist(cox[2, c("hr", "lower", "upper")], use.names = FALSE), 2), c(1.21, 0.57, 2.60))  # B: unchanged
   expect_match(af30_notes(a$results$coxTable), "Hazard ratio not estimable for C")
   # coxSummary is Preformatted; the two narratives are Html. The B rows prove they were written.
   text <- paste(c(a$results$coxSummary$content, af30_html(a)), collapse = "\n")
@@ -67,8 +66,7 @@ test_that("survival blanks every contrast when the reference level has no events
   z$g <- stats::relevel(z$g, "C")
   a <- af30_run("survival", z, list(
     elapsedtime = "t", outcome = "s", outcomeLevel = "1", explanatory = "g", cutp = "5, 10"))
-  hr <- as.character(a$results$coxTable$asDF$HR_univariable)[-1]
-  expect_true(all(is.na(hr) | !nzchar(hr)))
+  expect_identical(as.numeric(a$results$coxTable$asDF$hr[-1]), c(NA_real_, NA_real_))
   expect_match(af30_notes(a$results$coxTable), "not estimable for A, B")
 })
 
@@ -76,7 +74,7 @@ test_that("survival leaves an estimable Cox HR unchanged", {
   a <- af30_run("survival", survival::lung, list(
     elapsedtime = "time", outcome = "status", outcomeLevel = "2", explanatory = "sex",
     timetypeoutput = "days"))
-  expect_match(as.character(a$results$coxTable$asDF$HR_univariable[2]), "^0\\.59 \\(0\\.42-0\\.82")
+  expect_equal(round(unlist(a$results$coxTable$asDF[2, c("hr", "lower", "upper")], use.names = FALSE), 2), c(0.59, 0.42, 0.82))
   expect_no_match(af30_notes(a$results$coxTable), "not estimable")
 })
 

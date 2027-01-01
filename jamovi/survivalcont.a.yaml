@@ -23,7 +23,7 @@ options:
             The data as a data frame.
 
     - name: elapsedtime
-      title: 'Time elapsed'
+      title: 'Time Elapsed'
       type: Variable
       default: null
       suggested: [ continuous ]
@@ -35,7 +35,7 @@ options:
 
 
     - name: tint
-      title: Using dates to calculate survival time
+      title: 'Survival time from dates'
       type: Bool
       default: false
       description: >-
@@ -44,7 +44,7 @@ options:
         and want to calculate the time elapsed between them.
 
     - name: dxdate
-      title: 'Diagnosis date'
+      title: 'Diagnosis Date'
       type: Variable
       default: null
       suggested: [ continuous, nominal ]
@@ -55,7 +55,7 @@ options:
         (3) Numeric datetime values from R. Time intervals calculated as difference from follow-up date.
 
     - name: fudate
-      title: 'Follow-up date'
+      title: 'Follow-up Date'
       type: Variable
       default: null
       suggested: [ continuous, nominal ]
@@ -66,14 +66,14 @@ options:
         (3) Numeric datetime values from R. Must be in same format as diagnosis date.
 
     - name: calculatedtime
-      title: Calculated survival time
+      title: 'Add Calculated Time to Data'
       type: Output
       description: >-
         If you enable this option, the calculated time-to-event or follow-up duration will be
         added to your data as a new variable.
 
     - name: contexpl
-      title: Continuous explanatory variable
+      title: 'Continuous Explanatory Variable'
       type: Variable
       default: null
       suggested: [ continuous ]
@@ -93,7 +93,7 @@ options:
     # allowNone: without it the jamovi client pre-fills levels[0], so the first level - not
     # the one the user means - becomes the event. Empty is handled below, never inferred.
     - name: outcomeLevel
-      title: Event level
+      title: 'Event Level'
       type: Level
       variable: (outcome)
       allowNone: true
@@ -104,22 +104,22 @@ options:
         read as 1 = event.
 
     - name: dod
-      title: Dead of disease
+      title: 'Dead of Disease'
       type: Level
       variable: (outcome)
       allowNone: true
     - name: dooc
-      title: Dead of other causes
+      title: 'Dead of Other Causes'
       type: Level
       variable: (outcome)
       allowNone: true
     - name: awd
-      title: Alive with disease
+      title: 'Alive with Disease'
       type: Level
       variable: (outcome)
       allowNone: true
     - name: awod
-      title: Alive without disease
+      title: 'Alive without Disease'
       type: Level
       variable: (outcome)
       allowNone: true
@@ -129,7 +129,7 @@ options:
         "Alive w Disease" in a survival analysis of cancer patients.
 
     - name: analysistype
-      title: 'Survival type'
+      title: 'Analysis type'
       type: List
       options:
         - title: Overall
@@ -138,7 +138,7 @@ options:
           name: cause
         - title: Disease-Free
           name: dfs
-        - title: Competing Risks (use dedicated analysis)
+        - title: Competing Risks (not available here)
           name: compete
       default: overall
       description: >-
@@ -149,7 +149,7 @@ options:
         continuous cut-off function; select it to receive guidance to a competing-risk analysis.
 
     - name: outcomeredefined
-      title: Redefined survival outcome
+      title: 'Add Redefined Outcome to Data'
       type: Output
       description: >-
         If you enable this option, the redefined outcome variable will be added to your data
@@ -158,7 +158,7 @@ options:
 
     # number-list: open-ended
     - name: cutp
-      title: Survival estimate time points
+      title: 'Time points for table'
       type: String
       default: '12, 36, 60'
       description: >-
@@ -171,7 +171,7 @@ options:
 
 
     - name: timetypedata
-      title: 'Input time type (e.g., YYYY-MM-DD)'
+      title: 'Time type in data (e.g., YYYY-MM-DD)'
       type: List
       options:
         - title: 'YYYY-MM-DD HH:MM:SS'
@@ -194,7 +194,7 @@ options:
 
 
     - name: timetypeoutput
-      title: Time Type in Output
+      title: 'Time type in output'
       type: List
       options:
         - title: Days
@@ -235,7 +235,7 @@ options:
 
 
     - name: sc
-      title: Survival curves after grouping
+      title: 'Survival plot'
       type: Bool
       default: false
       description: >-
@@ -252,7 +252,7 @@ options:
 
 
     - name: ce
-      title: Cumulative events
+      title: 'Cumulative event probability'
       type: Bool
       default: false
       description: >-
@@ -403,7 +403,7 @@ options:
         survival analyses.
 
     - name: ci95
-      title: '95 percent CI'
+      title: '95% confidence intervals'
       type: Bool
       default: false
       description: >-
@@ -419,7 +419,7 @@ options:
         analysis.
 
     - name: censored
-      title: Censored
+      title: 'Censored observations'
       type: Bool
       default: false
       description: >-
@@ -476,7 +476,7 @@ options:
         100 units of the selected output time scale).
 
     - name: rmst_analysis
-      title: "RMST summary"
+      title: 'Restricted mean survival time (RMST)'
       type: Bool
       default: false
       description: >-
@@ -485,7 +485,7 @@ options:
         are compared descriptively at a common observed horizon.
 
     - name: rmst_tau
-      title: "RMST time horizon (τ)"
+      title: 'Tau (restriction time)'
       type: Number
       default: 0
       description: >-
@@ -511,7 +511,7 @@ options:
         across strata while maintaining proportional hazards within strata.
 
     - name: strata_variable
-      title: "Stratification variable"
+      title: 'Stratification Variable'
       type: Variable
       default: null
       suggested: [ nominal, ordinal ]
@@ -554,6 +554,15 @@ options:
       description: >-
         Random seed used to select candidate combinations when the minimum-P-value
         search space is too large for exhaustive evaluation.
+
+    - name: combinedText
+      title: "Ratio, interval and p-value in one column"
+      type: Bool
+      default: false
+      description: >-
+        Add text columns to the Cox table that give the hazard ratio, its 95 percent confidence
+        interval and the p-value together, ready to paste into a manuscript. The number columns
+        are always shown.
 
 
 

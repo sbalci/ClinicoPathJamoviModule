@@ -102,7 +102,7 @@ test_that("unusual user column names are safe in survival formulas", {
     awod = NULL
   )
 
-  expect_equal(result$errors$content, "")
+  expect_equal(.native_notice_of(result, "ERROR"), "")
   expect_equal(result$medianTable$rowCount, 1)
   expect_equal(result$medianTable$getCell(rowNo = 1, "events")$value, 4)
 })
@@ -127,7 +127,7 @@ test_that("selecting the same variable for elapsed time and outcome is rejected"
 
   expect_error(analysis$run(), "Elapsed time and outcome must be different variables", fixed = TRUE)
   # The error message says it; the panel of the previous run is left alone.
-  expect_false(nzchar(analysis$results$errors$content))
+  expect_false(nzchar(.native_notice_of(analysis$results, "ERROR")))
   expect_no_values(analysis$results$medianTable)
 })
 

@@ -542,11 +542,11 @@ test_that("D3: Sample size thresholds fire at exact n = 9, 10, 29, 30 boundaries
   r29 <- run_outcomeorganizer(data = mk_n(29), outcome = "vital", outcomeLevel = "Dead")
   r30 <- run_outcomeorganizer(data = mk_n(30), outcome = "vital", outcomeLevel = "Dead")
 
-  expect_match(.val_html(r9$strongWarnings), "Very small sample size: 9 observations", fixed = TRUE)
-  expect_false(grepl("Very small sample size", .val_html(r10$strongWarnings), fixed = TRUE))
-  expect_match(.val_html(r10$warnings), "Small sample size: 10 observations", fixed = TRUE)
-  expect_match(.val_html(r29$warnings), "Small sample size: 29 observations", fixed = TRUE)
-  expect_false(grepl("Small sample size", .val_html(r30$warnings), fixed = TRUE))
+  expect_match(.native_notice_of(r9, "STRONG_WARNING"), "Very small sample size: 9 observations", fixed = TRUE)
+  expect_false(grepl("Very small sample size", .native_notice_of(r10, "STRONG_WARNING"), fixed = TRUE))
+  expect_match(.native_notice_of(r10, "WARNING"), "Small sample size: 10 observations", fixed = TRUE)
+  expect_match(.native_notice_of(r29, "WARNING"), "Small sample size: 29 observations", fixed = TRUE)
+  expect_false(grepl("Small sample size", .native_notice_of(r30, "WARNING"), fixed = TRUE))
 })
 
 test_that("D4: Missing outcome proportion thresholds fire at 10% (info), 13.3% (warning), and 53.3% (strongWarning)", {
@@ -559,10 +559,10 @@ test_that("D4: Missing outcome proportion thresholds fire at 10% (info), 13.3% (
   r53 <- run_outcomeorganizer(data = d53, outcome = "vital", multievent = TRUE,
                               dod = "DOD", awod = "AWOD", analysistype = "os")
 
-  expect_match(.val_html(r10$infoMessages), "Missing outcome data: 10% (3 out of 30 rows)", fixed = TRUE)
-  expect_false(grepl("Large amount of missing outcome data", .val_html(r10$warnings), fixed = TRUE))
-  expect_match(.val_html(r13$warnings), "Large amount of missing outcome data: 13.3% (4 out of 30 rows)", fixed = TRUE)
-  expect_match(.val_html(r53$strongWarnings), "Most rows have no usable outcome", fixed = TRUE)
+  expect_match(.native_notice_of(r10, "INFO"), "Missing outcome data: 10% (3 out of 30 rows)", fixed = TRUE)
+  expect_false(grepl("Large amount of missing outcome data", .native_notice_of(r10, "WARNING"), fixed = TRUE))
+  expect_match(.native_notice_of(r13, "WARNING"), "Large amount of missing outcome data: 13.3% (4 out of 30 rows)", fixed = TRUE)
+  expect_match(.native_notice_of(r53, "STRONG_WARNING"), "Most rows have no usable outcome", fixed = TRUE)
 })
 
 test_that("D5: Few-events warning fires at 4 events and clears at 5 events when outcomeLevel is specified", {
@@ -570,8 +570,8 @@ test_that("D5: Few-events warning fires at 4 events and clears at 5 events when 
   d5 <- data.frame(vital = factor(c(rep("Dead", 5), rep("Alive", 25)), levels = c("Alive", "Dead")))
   r4 <- run_outcomeorganizer(data = d4, outcome = "vital", outcomeLevel = "Dead")
   r5 <- run_outcomeorganizer(data = d5, outcome = "vital", outcomeLevel = "Dead")
-  expect_match(.val_html(r4$warnings), "Few events: only 4 of 30 non-missing outcomes", fixed = TRUE)
-  expect_false(grepl("Few events", .val_html(r5$warnings), fixed = TRUE))
+  expect_match(.native_notice_of(r4, "WARNING"), "Few events: only 4 of 30 non-missing outcomes", fixed = TRUE)
+  expect_false(grepl("Few events", .native_notice_of(r5, "WARNING"), fixed = TRUE))
 })
 
 test_that("D6: Multi-event partition & RFS+multievent guards reject invalid configurations", {
@@ -621,15 +621,15 @@ test_that("D7: Interval censoring guards detect missing endpoint, numeric L>R, D
   r_ok    <- .val_run(data = d_int, outcome = "vital", outcomeLevel = "Dead",
                       intervalCensoring = TRUE, intervalStart = "L_ok", intervalEnd = "R_ok", outputTable = TRUE)
 
-  expect_match(.val_html(r_miss$results$warnings),
+  expect_match(.native_notice_of(r_miss$results, "WARNING"),
                "Interval censoring is switched on but needs BOTH an Interval Start and an Interval End variable",
                fixed = TRUE)
   expect_false(isTRUE(r_num$org$applied$interval))
-  expect_match(.val_html(r_num$results$warnings), "1 row(s) have an interval start later than their interval end", fixed = TRUE)
+  expect_match(.native_notice_of(r_num$results, "WARNING"), "1 row(s) have an interval start later than their interval end", fixed = TRUE)
   expect_false(isTRUE(r_date$org$applied$interval))
-  expect_match(.val_html(r_date$results$warnings), "1 row(s) have an interval start later than their interval end", fixed = TRUE)
+  expect_match(.native_notice_of(r_date$results, "WARNING"), "1 row(s) have an interval start later than their interval end", fixed = TRUE)
   expect_false(isTRUE(r_scale$org$applied$interval))
-  expect_match(.val_html(r_scale$results$warnings), "Interval endpoints not on the same scale", fixed = TRUE)
+  expect_match(.native_notice_of(r_scale$results, "WARNING"), "Interval endpoints not on the same scale", fixed = TRUE)
   expect_true(isTRUE(r_ok$org$applied$interval))
   expect_identical(r_ok$out_df$count, c(15L, 15L))
 })
@@ -674,20 +674,20 @@ test_that("D8: Administrative censoring checks inputs and flags extreme time-sca
                       adminCensoring = TRUE, followupTime = "fu_neg0", adminDate = "cut_part")
 
   expect_false(isTRUE(r_miss$org$applied$admin))
-  expect_match(.val_html(r_miss$results$warnings), "No Administrative Censoring Time variable is selected", fixed = TRUE)
+  expect_match(.native_notice_of(r_miss$results, "WARNING"), "No Administrative Censoring Time variable is selected", fixed = TRUE)
   expect_false(isTRUE(r_scale$org$applied$admin))
-  expect_match(.val_html(r_scale$results$warnings), "the follow-up time is a number and the cut-off is a date", fixed = TRUE)
+  expect_match(.native_notice_of(r_scale$results, "WARNING"), "the follow-up time is a number and the cut-off is a date", fixed = TRUE)
   expect_false(isTRUE(r_ms$org$applied$admin))
-  expect_match(.val_html(r_ms$results$warnings), "multistate coding has no censored code", fixed = TRUE)
+  expect_match(.native_notice_of(r_ms$results, "WARNING"), "multistate coding has no censored code", fixed = TRUE)
   expect_identical(r_ms$out_df$count, c(3L, 3L, 4L, 2L))
   expect_false(isTRUE(r_all$org$applied$admin))
-  expect_match(.val_html(r_all$results$strongWarnings), "every one of the 15 events would be reset to censored", fixed = TRUE)
+  expect_match(.native_notice_of(r_all$results, "STRONG_WARNING"), "every one of the 15 events would be reset to censored", fixed = TRUE)
   expect_equal(sum(d_extreme$fu > d_extreme$cut_wipe), 29)
   expect_gte(median(d_extreme$fu) / median(d_extreme$cut_wipe), 10)
   expect_false(r_extreme$org$applied$admin)
   expect_null(r_extreme$admin_time)
   expect_identical(r_extreme$myoutcome, rep(c(1L, 0L), each = 15))
-  expect_match(.val_html(r_extreme$results$strongWarnings),
+  expect_match(.native_notice_of(r_extreme$results, "STRONG_WARNING"),
                "every one of the 15 events would be reset to censored", fixed = TRUE)
 
   # Assigning cut-offs by endpoint is a misuse the unit heuristic does not detect.
@@ -698,13 +698,13 @@ test_that("D8: Administrative censoring checks inputs and flags extreme time-sca
   expect_true(r_wev$org$applied$admin)
   expect_equal(r_wev$admin_time, c(rep(5, 15), seq(15, 155, by = 10)))
   expect_identical(r_wev$myoutcome, rep(0L, 30))
-  expect_match(.val_html(r_wev$results$warnings),
+  expect_match(.native_notice_of(r_wev$results, "WARNING"),
                "truncated for 15 of 30 patient(s) and 15 of 15 event(s)", fixed = TRUE)
   expect_false(isTRUE(r_ser$org$applied$admin))
-  expect_match(.val_html(r_ser$results$strongWarnings), "Administrative censoring had no effect", fixed = TRUE)
-  expect_match(.val_html(r_neg0$results$warnings), "1 patient(s) have a NEGATIVE follow-up time", fixed = TRUE)
-  expect_match(.val_html(r_neg0$results$warnings), "1 patient(s) have a follow-up time of zero", fixed = TRUE)
-  expect_match(.val_html(r_neg0$results$warnings), "5 patient(s) were left untouched", fixed = TRUE)
+  expect_match(.native_notice_of(r_ser$results, "STRONG_WARNING"), "Administrative censoring had no effect", fixed = TRUE)
+  expect_match(.native_notice_of(r_neg0$results, "WARNING"), "1 patient(s) have a NEGATIVE follow-up time", fixed = TRUE)
+  expect_match(.native_notice_of(r_neg0$results, "WARNING"), "1 patient(s) have a follow-up time of zero", fixed = TRUE)
+  expect_match(.native_notice_of(r_neg0$results, "WARNING"), "5 patient(s) were left untouched", fixed = TRUE)
 })
 
 test_that("D9: Non-contiguous filtered row names are preserved through .prepareData()", {
@@ -898,9 +898,7 @@ test_that("H1: Malicious HTML/XSS payloads in variable names and factor levels a
     showNaturalSummary = TRUE, showGlossary = TRUE
   )
   all_html <- paste(
-    .val_html(res$eventRecodeInfo), .val_html(res$errors),
-    .val_html(res$strongWarnings), .val_html(res$warnings),
-    .val_html(res$infoMessages), .val_html(res$summary),
+    .val_html(res$eventRecodeInfo), .native_notice_text(res), .val_html(res$summary),
     .val_html(res$naturalSummary), .val_html(res$glossary),
     collapse = "\n"
   )
@@ -1008,7 +1006,7 @@ test_that("VAL-outcomeorganizer-05: Factor with explicit NA level (addNA) is tre
                      outcomeLevel = "Dead", analysistype = "os", outputTable = TRUE)
   expect_identical(res_me$out_df$count, c(10L, 10L))
   expect_false(grepl("\"NA\"", .val_html(res_se$results$eventRecodeInfo), fixed = TRUE))
-  expect_match(.val_html(res_se$results$warnings), "Large amount of missing outcome data", fixed = TRUE)
+  expect_match(.native_notice_of(res_se$results, "WARNING"), "Large amount of missing outcome data", fixed = TRUE)
 })
 
 test_that("VAL-outcomeorganizer-06: Event hierarchy keeps 1 event per patient when priority and non-priority rows tie at earliest time", {
@@ -1037,8 +1035,8 @@ test_that("VAL-outcomeorganizer-08: Few-events (<5) warning checks post-recode e
   r_fp <- run_outcomeorganizer(data = d_fp, outcome = "num01", outcomeLevel = NULL)
   r_fn <- run_outcomeorganizer(data = d_fn, outcome = "status3", multievent = TRUE,
                                dod = "DOD", awd = "AWD", awod = "AWOD", analysistype = "os")
-  expect_false(grepl("Few events", .val_html(r_fp$warnings), fixed = TRUE))
-  expect_match(.val_html(r_fn$warnings), "Few events", fixed = TRUE)
+  expect_false(grepl("Few events", .native_notice_of(r_fp, "WARNING"), fixed = TRUE))
+  expect_match(.native_notice_of(r_fn, "WARNING"), "Few events", fixed = TRUE)
 })
 
 test_that("VAL-outcomeorganizer-09: outcomeorganizer.r.yaml declares only used package refs", {
@@ -1057,7 +1055,7 @@ test_that("IR-outcomeorganizer-01: TTP emits a visible warning to pair the TTP s
   res <- .val_run(data = d_ir01, outcome = "vital", outcomeLevel = "Dead",
                   analysistype = "ttp", recurrence = "prog", recurrenceLevel = "Yes",
                   outputTable = TRUE, diagnostics = TRUE)
-  warn_txt <- .val_html(res$results$warnings)
+  warn_txt <- .native_notice_of(res$results, "WARNING")
   expect_match(warn_txt, "TTP status produced - pair it with time to progression", fixed = TRUE)
   expect_match(warn_txt, "Pairing this status with overall survival or death time overstates time to progression", fixed = TRUE)
   expect_match(res$org$diagnostics$ttp_handling, "(2 events, 2 censored, 1 missing)", fixed = TRUE)
@@ -1074,7 +1072,7 @@ test_that("IR-outcomeorganizer-02: Event hierarchy with followupTime emits a vis
                   dod = "Dead", awod = "Alive", analysistype = "os",
                   useHierarchy = TRUE, eventPriority = 1,
                   patientID = "pid", followupTime = "time", outputTable = TRUE)
-  warn_txt <- .val_html(res$results$warnings)
+  warn_txt <- .native_notice_of(res$results, "WARNING")
   expect_match(warn_txt, "Event hierarchy applied using follow-up time", fixed = TRUE)
   expect_match(warn_txt, "does not collapse the dataset to one row per patient", fixed = TRUE)
   expect_match(warn_txt, "double-counts censored person-time", fixed = TRUE)
@@ -1091,10 +1089,10 @@ test_that("IR-outcomeorganizer-03: Sample-size, missingness, and few-events warn
   r_miss <- run_outcomeorganizer(data = d_miss, outcome = "vital", outcomeLevel = "Dead")
   r_few  <- run_outcomeorganizer(data = d_few, outcome = "vital", outcomeLevel = "Dead")
 
-  expect_match(.val_html(r_n9$strongWarnings), "general rule of thumb", fixed = TRUE)
-  expect_match(.val_html(r_n15$warnings), "general rule of thumb", fixed = TRUE)
-  expect_match(.val_html(r_miss$warnings), "general rule of thumb", fixed = TRUE)
-  expect_match(.val_html(r_few$warnings), "general rule of thumb", fixed = TRUE)
+  expect_match(.native_notice_of(r_n9, "STRONG_WARNING"), "general rule of thumb", fixed = TRUE)
+  expect_match(.native_notice_of(r_n15, "WARNING"), "general rule of thumb", fixed = TRUE)
+  expect_match(.native_notice_of(r_miss, "WARNING"), "general rule of thumb", fixed = TRUE)
+  expect_match(.native_notice_of(r_few, "WARNING"), "general rule of thumb", fixed = TRUE)
 })
 
 test_that("IR-outcomeorganizer-04: .describeEventIndicator() distinguishes 1-KM risk overstatement from KM survival overstatement", {

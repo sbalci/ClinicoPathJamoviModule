@@ -70,8 +70,7 @@ test_that("low event notices use the intended severity and explain suppression",
       bootstrapValidation = TRUE
     )
   )
-  expect_true(very_low$strongWarnings$visible)
-  expect_match(strip_survival_html(very_low$strongWarnings$content), "Only 5 event")
+  expect_true(.native_notice_has(very_low, "STRONG_WARNING", "Only 5 event"))
   expect_no_values(very_low$coxTable)
   expect_match(
     very_low$calibrationTable$notes$lowevents$note,
@@ -85,12 +84,10 @@ test_that("low event notices use the intended severity and explain suppression",
   )
 
   limited <- do.call(survival, survival_audit_args(data = make_events(15)))
-  expect_true(limited$strongWarnings$visible)
-  expect_match(strip_survival_html(limited$strongWarnings$content), "Only 15 events")
+  expect_true(.native_notice_has(limited, "STRONG_WARNING", "Only 15 events"))
 
   moderate <- do.call(survival, survival_audit_args(data = make_events(30)))
-  expect_true(moderate$warnings$visible)
-  expect_match(strip_survival_html(moderate$warnings$content), "Limited event count: 30")
+  expect_true(.native_notice_has(moderate, "WARNING", "Limited event count: 30"))
 })
 
 test_that("survival result invalidation covers repaired dependencies", {
