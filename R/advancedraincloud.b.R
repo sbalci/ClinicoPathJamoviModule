@@ -391,7 +391,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .footnoteRows = function(name, filled, note) {
                 table <- self$results[[name]]
                 for (key in setdiff(unlist(table$rowKeys), filled))
-                    table$addFootnote(rowKey = key, col = names(table$columns)[1L], note = note)
+                    table$addFootnote(rowKey = key, col = names(table$columns)[1L], note = .safeNoteText(note))
             },
             # An arm keeps its blank rows when nobody in it has a change score, or when the arm variable
             # changes within subjects (`shown`, the arms with values, is then NULL).

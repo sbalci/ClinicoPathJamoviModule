@@ -1456,6 +1456,23 @@ test_that("advancedraincloud change tables give each arm its own rows next to th
   expect_equal(dec$denominator, c(20L, 10L, 10L))
 })
 
+# Security review 2027-01-01: jamovi reads footnotes as HTML, and the one that names the split variable
+# did not escape the column name.
+test_that("advancedraincloud footnotes do not pass on markup from a column name", {
+  skip_if_not(exists("advancedraincloudClass"))
+  arm <- "<img src=x> [mg]"
+  d <- data.frame(id = rep(sprintf("P%02d", 1:10), each = 2), visit = factor(rep(c("Baseline", "Week12"), 10)),
+                  score = 50 + sin(1:20), arm = factor(rep(c("A", "B"), 10)))
+  names(d)[4] <- arm                                            # changes within subjects, so it is no arm
+  a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "score", x_var = "visit",
+    id_var = "id", fill_var = arm, show_change_scores = TRUE, baseline_group = "Baseline"), data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  t <- a$results$changeSummaryTable
+  notes <- unlist(lapply(t$rowKeys, function(k) t$getCell(rowKey = k, col = 1L)$footnotes))
+  expect_true(any(grepl("img src", notes, fixed = TRUE)))
+  expect_false(any(grepl("<[A-Za-z/!?]", notes)))
+})
+
 # Release review 2026-12-06 [MEDIUM]: a one-observation group in jjdotchart showed SD "NaN" and a
 # zero-width "95% CI" (61 to 61) in all four statistic types. Both are blank and footnoted now.
 test_that("jjdotchart leaves SD and CI blank for a one-observation group", {
