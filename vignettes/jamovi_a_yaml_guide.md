@@ -291,8 +291,9 @@ Single variable selection from the dataset.
 
 **Properties**:
 
-- `suggested: [continuous, ordinal, nominal]` - Variable types to highlight
-- `permitted: [numeric, factor]` - Variable types allowed
+- `suggested: [continuous, ordinal, nominal]` - Measure types the option is meant for (`continuous`, `ordinal`, `nominal`, `id`); a hint only, other types can still be assigned
+- `permitted: [numeric, factor]` - Data types accepted (`numeric`, `factor`, `id`); defaults to `[numeric, factor]`
+- `rejectInf` - errors on infinite values; the default is `false` (upstream `5205396`, 2026-12-23) (an earlier copy of the page said `true`)
 - `default: NULL` - Use NULL for optional variables
 
 #### `Variables`
@@ -313,8 +314,12 @@ Multiple variable selection from the dataset.
 **Properties**:
 
 - Same `suggested` and `permitted` as Variable
-- Returns vector of variable names in R
+- Returns vector of variable names in R; with nothing assigned it is `NULL` (upstream 2026-12-23), so test `length(self$options$covariates) == 0` rather than `character(0)`
 - Users can select multiple variables
+
+#### `Group` (option) and `Array` with `template`
+
+A `Group` *option* combines several values into one option (each is an `elements:` entry with its own `name` and `type`); it does **not** arrange controls in the UI (use `Label`, `LayoutBox` or `CollapseBox` for that) and the old `items:` property is gone. It is mostly the `template` of an `Array` option; in R each item is a named list (`for (c in self$options$contrasts) c$type`). Example and details: vendored `development-documentations-dev.jamovi.org-master/api_option-group.md`; jmv example: `jamovi/anovarm.a.yaml`. Do not confuse it with the results `Group` in `.r.yaml`, which does take `items:`.
 
 #### `Level`
 

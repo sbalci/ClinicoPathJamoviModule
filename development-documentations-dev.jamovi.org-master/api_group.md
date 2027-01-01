@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/group.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/group.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -49,6 +49,7 @@ A `Group` is defined in the `.r.yaml` file and can contain other results element
     - name: statsTable
       type: Table
       title: Statistics
+      columns: []
 ```
 
 ### 2. Access the Group in R

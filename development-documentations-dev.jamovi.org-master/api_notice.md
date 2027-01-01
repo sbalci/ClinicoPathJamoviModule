@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/notice.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/notice.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -15,37 +15,26 @@ The `Notice` element is used to display informational messages, warnings, or err
 
 ## Notice Types
 
-The `jmvcore::NoticeType` object provides the following constants for setting the notice type:
+The `jmvcore::NoticeType` object provides the following constants for specifying the notice type. If you don't specify one, `ERROR` is used:
 
 - `jmvcore::NoticeType$INFO`: Blue background, informational icon.
 - `jmvcore::NoticeType$WARNING`: Yellow background, warning icon.
 - `jmvcore::NoticeType$STRONG_WARNING`: Orange background, strong warning icon.
 - `jmvcore::NoticeType$ERROR`: Red background, error icon.
 
-## Examples
+## Methods
 
-### 1. Define the Notice in YAML
+### setContent(content)
 
-A `Notice` can be defined in the `.r.yaml` file as part of the results structure.
+sets the message of the notice.
 
-```yaml
-results:
-    - name: dataNote
-      type: Notice
-```
+### set(type, content)
 
-### 2. Implementation in R
+sets both the type and the message of the notice.
 
-#### Static Definition
-Setting the content of a notice defined in the YAML:
+## Example
 
-```r
-self$results$dataNote$setContent("Note: 5 cases were excluded due to missing values.")
-self$results$dataNote$setType(jmvcore::NoticeType$INFO)
-```
-
-#### Dynamic Creation
-Notices can also be created dynamically in R and inserted into the results tree.
+Notices aren't defined in the `.r.yaml` file. Instead, you create them in R when they're needed, and insert them into the results:
 
 ```r
 if (violation) {
@@ -58,3 +47,5 @@ if (violation) {
     self$results$insert(1, notice)
 }
 ```
+
+`insert()` places the notice at the given position, so `1` places it at the top of the results. Each notice needs a unique `name`.

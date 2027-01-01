@@ -1,54 +1,64 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/option-group.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/option-group.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
 title: Group Option
-description: "Documentation for the Group option, used to organize analysis parameters into logical UI sections."
+description: "Documentation for the Group option, used to combine several values into a single analysis option."
 type: article
 ---
 
-The `Group` option is a container used to organize related options into logical sections within the jamovi analysis panel.
+The `Group` option combines several values into a single option. Each value is defined as an *element*, with a name and type of its own.
 
 ## Description
 
-In the jamovi UI, a `Group` option does not represent a data value itself. Instead, it acts as a visual container (often with a title) for other controls. This is essential for keeping complex analyses organized and readable.
+A `Group` is mostly used as the `template` of an `Array` option (not to be confused with the [Array results element](/api/array)), where each item in the array consists of several values. For example, each item might pair a variable with the contrast to use for it.
+
+> [!NOTE]
+> A `Group` option describes the structure of a *value*. It doesn't affect how options are arranged in the UI. To place options together under a heading, use a [Label](/ui/label), [LayoutBox](/ui/layoutbox) or [CollapseBox](/ui/collapsebox) in your `.u.yaml` file. It's also different from the [Group results element](/api/group), which organizes your output.
 
 ## YAML Properties
 
 | Property | Type | Description |
 |----------|------|-------------|
-| `name` | string | The unique name of the group. |
+| `name` | string | The unique name of the option. Not needed when used as a `template`. |
 | `type` | string | Must be `Group`. |
-| `title` | string | The heading displayed above the grouped options. |
-| `items` | array | A list of option definitions that belong to this group. |
+| `elements` | array | A list of option definitions that make up the group. Each requires a `name` and a `type`. |
 
 ## R Implementation
 
-The `Group` option has **no direct R implementation** for data processing, as it is a UI-only construct. The options contained within the group are accessed directly via `self$options$optionName`, regardless of their nesting in a group.
+In R, a `Group` option is represented as a **named list**, with one entry per element. The elements aren't available at the top level of `self$options`; they're accessed through the group.
 
 ## Examples
 
 ### 1. Define in YAML
 
+The following defines an array, where each item consists of a variable (`var`) and a contrast type (`type`):
+
 ```yaml
-- name: optionsGroup
-  type: Group
-  title: Analysis Options
-  items:
-    - name: check1
-      type: Bool
-      title: Perform normality test
-    - name: check2
-      type: Bool
-      title: Perform homogeneity test
+- name: contrasts
+  title: Contrasts
+  type: Array
+  template:
+    type: Group
+    elements:
+      - name: var
+        type: Variable
+      - name: type
+        type: List
+        options:
+          - none
+          - deviation
+          - simple
 ```
 
 ### 2. Implementation in R
 
-Access the nested options as if they were at the top level:
+Each item in the array is a named list:
 
 ```r
-if (self$options$check1) {
-    # Normality test logic
+for (contrast in self$options$contrasts) {
+    if (contrast$type != 'none') {
+        # calculate the contrast for the variable contrast$var
+    }
 }
 ```

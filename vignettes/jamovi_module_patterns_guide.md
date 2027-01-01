@@ -105,7 +105,7 @@ analyses:
   `copied icons/<file>.svg`; a missing, non-`.svg` or out-of-`jamovi/` file stops the build naming the
   menu group (jmvtools 29.x `index.js`).
 
-### jmv 29.0 patterns (checked 2026-12-20)
+### jmv 29.0 patterns (checked 2026-12-20; upstream `d068cbc` 2026-12-30 re-checked 2027-01-01)
 
 Source: the official `jamovi/jmv` fork `main` (186 commits since the old `master`, tip `f108f51`, `Version 29`,
 2026-12-17); details and hashes in `vignettes/jamovi_docs_sync_2026-12.md`. None of this is required by jamovi;
@@ -415,7 +415,9 @@ ignore `mode`, and render the image as raster". (Earlier snapshots of these page
 | 28.5, 28.6, 28.8 | NA handling in computed variables, language selection, bug fixes | none |
 | jamovi 2.7.16 | `setSize2` responsive image sizing | optional, guarded: [plots guide](jamovi_plots_guide.md#responsive-sizing-with-setsize2-jamovi-2716) |
 | Tutorial 02b (weighted data) | `weightsSupport` header key | [a.yaml guide](jamovi_a_yaml_guide.md#weightssupport-optional-upstream-tutorial-02b) |
-| `api/notice` page | `type: Notice` in `.r.yaml` documented | contradicts our empirical result: [notices guide](jamovi_notices_guide.md) |
+| `api/notice` page | `type: Notice` in `.r.yaml` documented 2026-10-08; **corrected 2026-12-23**: notices are created in R, not declared in `.r.yaml` | now agrees with our empirical result: [notices guide](jamovi_notices_guide.md) |
+| jamovi 28.17-28.25 (to 2026-12-27) | release notes list only "general bug-fixes and improvements" (checked 2027-01-01); jmvcore `6502c2a` (2027-01-01) restricts `visible`/`enable`/`items` binding expressions to a small function whitelist (`length`, `is.null`, `min`, `unique`, `as.numeric`, `strsplit`, `c`, `%in%`, comparison and logic operators) | keep bindings simple; our yamls comply (scan 2027-01-01) |
+| Reference sweep 2026-12-23 (`5205396`) | `api/*` and `ui/*` reference pages reconciled with jmv: `Group` option `elements`, `Array` `template`, `ListBox` `template`/`columns`, `TextBox` needs `format`, `Supplier` needs `_updated` handler, `Variables` empty = `NULL`, Image renderer may return the plot | no action; details in the [a.yaml](jamovi_a_yaml_guide.md), [r.yaml](jamovi_r_yaml_guide.md), [u.yaml](jamovi_u_yaml_guide.md) and [plots](jamovi_plots_guide.md) guides |
 
 The reports with sources and open decisions: `vignettes/jamovi_docs_sync_2026-10.md`, `vignettes/jamovi_docs_sync_2026-11.md`.
 
@@ -593,7 +595,7 @@ Defines UI layout and controls.
 ```yaml
 name: ttestOneS
 title: One Sample T-Test
-jus: '2.0'
+jus: '3.0'
 children:
   - type: VariableSupplier
     persistentItems: false

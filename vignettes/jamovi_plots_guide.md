@@ -700,6 +700,8 @@ All jamovi plot functions follow this signature:
 }
 ```
 
+> **Upstream now prefers returning the plot (2026-12-23).** The `api/image` page and the plot tutorials now show `.plot = function(image, ggtheme, theme, ...)` ending in `return(p)` with `+ ggtheme` on the ggplot, and say: if a plotting function draws by itself, call it and `return(TRUE)`; `return(FALSE)` when there is nothing to draw. The `print(p); TRUE` form above still works and is what our analyses do; no migration needed. Also from that page: `requiresData` means jamovi keeps `self$data` available during rendering, and `setState()` should hold only the small values the plot needs (the new example stores `tapply` means, not `self$data`), as our CLAUDE.md already says.
+
 ### Error Handling in Plot Functions
 
 ```R

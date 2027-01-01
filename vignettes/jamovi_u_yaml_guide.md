@@ -280,14 +280,14 @@ Text input for `String`, `Number`, and `Integer` options.
 - type: TextBox
   name: confidenceLevel
   suffix: "%"
-  inputPattern: "[0-9]+\\.?[0-9]*"
+  format: number
   enable: includeConfidenceIntervals
 ```
 
 **Properties**:
 - `name`: Must match option in `.a.yaml`
 - `suffix`: Text appended after input (e.g., units)
-- `inputPattern`: Regular expression validation
+- `format`: required upstream (2026-12-23), e.g. `number` or `string` (a [standard format](https://dev.jamovi.org/ui/standard-formats) or a custom one). **`inputPattern` is no longer supported: jamovi-compiler 29.3 rejects it** (`uicompiler.js`: 'The property "inputPattern" is no longer supported'); none of our `.u.yaml` files use it
 - `enable`: Conditional enabling
 
 #### `VariablesListBox`
@@ -1130,7 +1130,7 @@ Choose UI components that match data types and user expectations:
 # Numeric input -> TextBox with validation
 - type: TextBox
   name: significanceLevel
-  inputPattern: "0\\.[0-9]+"
+  format: number
 
 # Variable selection -> VariablesListBox
 - type: VariablesListBox
@@ -1939,3 +1939,16 @@ After mastering `.u.yaml` files, explore:
 - Accessibility and internationalization considerations
 
 This guide establishes the foundation for creating intuitive, professional interfaces that make complex statistical analyses accessible to clinical and research users.
+
+---
+
+## Upstream reference corrections (dev.jamovi.org `5205396`, 2026-12-23)
+
+The upstream UI reference was reconciled with jmv on 2026-12-23. Differences from what older copies of the pages (and this guide) said:
+
+- **`ListBox` needs `template` or `columns`** (a module without either does not compile). `template` is one control (`TermLabel`, `VariableLabel`, a `LayoutBox`); `columns` is a list of `{name, template, label, selectable}` for side-by-side values. It displays `Terms`, `Array`, `Variable` (with `maxItemCount: 1`), `Variables` and `Pairs` options; the old "bound to `List`/`NMXList`" text is gone. Other properties: `isTarget`, `valueFilter: unique`, `maxItemCount`, `showColumnHeaders`, `addButton`, `height`. For variables use `VariablesListBox`.
+- **`TermLabel` and `VariableLabel`** are mainly the `template` of a `ListBox`; `name` is not needed in that position. `Variable`/`Variables` options compile to a `TargetLayoutBox` holding a `VariablesListBox`, no longer a bare `VariableLabel`. `TargetLayoutBox` and `Supplier` `children` are required.
+- **`Supplier` does not fill itself**: it needs a `<name>_updated` handler in the analysis JavaScript that calls `ui.<name>.setValue()` (see [js guide](jamovi_js_guide.md)). `format` (e.g. `term`) and `persistentItems` are supplier properties.
+- **`jus: '3.0'`** is what new analyses get (jamovi-compiler 29.3 accepts `1.0`-`4.0`); with it handlers attach by name and the `events:` map is not needed. The view event is `updated`, the control event `changed` (older pages said `update` / `change`).
+- **`compilerMode`** is set to `aggressive` when an analysis is created; a missing property is treated as `tame` (no longer described as the default).
+- Example in jmv: `jamovi/anovarm.u.yaml` (`ListBox` with `columns`). Vendored pages: `development-documentations-dev.jamovi.org-master/ui_listbox.md`, `ui_supplier.md`, `ui_textbox.md` and siblings.

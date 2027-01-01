@@ -442,7 +442,7 @@ Creates new variables in the original dataset.
 **Properties**:
 - `varTitle`: Name for the new variable
 - `varDescription`: Description of the variable
-- `measureType`: Data type (`continuous`, `nominal`, `ordinal`)
+- `measureType`: Data type (`continuous`, `nominal`, `ordinal`; `id` is no longer listed upstream as of 2026-12-23)
 
 #### `Group`
 Organizes multiple result elements into collapsible sections.
@@ -1737,3 +1737,13 @@ After mastering `.r.yaml` files, explore:
 - Integration patterns between all jamovi module components
 
 This guide establishes the foundation for creating publication-quality analysis results that serve researchers and clinicians effectively.
+
+---
+
+## Upstream reference corrections (dev.jamovi.org `5205396`, 2026-12-23)
+
+- **`Notice` is not declared in `.r.yaml`.** The upstream `api/notice` page was rewritten: notices are created in R (`jmvcore::Notice$new(options=, name=, type=)`, then `self$results$insert(pos, notice)`; each needs a unique `name`; methods `setContent()` and `set(type, content)`; `ERROR` if no type). This now agrees with our empirical result that `type: Notice` does not compile (jamovi-compiler 29.3 results enum: `Table, Group, Array, Image, Preformatted, Text, Html, Svg, State, Property, Output, Notification, Action`). See [notices guide](jamovi_notices_guide.md).
+- **`Array` takes `template:`** (not `items:`) for the element definition; `items: (option)` may additionally bind one element per value of an option. Keys come from `addRow(rowKey=)`; `columns: []` is valid for a table filled at run time.
+- **Versions:** `jrs: '1.1'`, and the `.a.yaml` `jas: '1.2'`, as we already use.
+- **Cell-addressing methods** (`setRow`, `setCell`, ...): always name `rowKey=` or `rowNo=`, as upstream now stresses; `Output` `setValues(values, key, index)`, `setTitle(title, index)`, `setDescription(description, index)`.
+

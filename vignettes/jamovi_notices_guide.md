@@ -2893,7 +2893,9 @@ The notice helpers in this project stay hand-rolled HTML for a different reason:
 renders as escaped plain text and takes no newlines, and these panels are multi-line. That is a
 standing product decision, not a workaround for a bug.
 
-> **Upstream docs now show it (2026-10-08).** <https://dev.jamovi.org/api/notice> documents
+> **Resolved 2026-12-23: upstream docs corrected.** The `api/notice` page (`5205396`) no longer shows `type: Notice` in `.r.yaml`; it now says notices are not defined there and are created in R, inserted with `insert()`, with `setContent()` / `set(type, content)`. jamovi-compiler 29.3 (jmvtools 29.3) still has no `Notice` in its results enum. Our empirical result and this guide were right; the re-test recommended below is no longer needed for the YAML form. The next paragraph is kept as history.
+>
+> **Upstream docs showed it (2026-10-08).** <https://dev.jamovi.org/api/notice> documents
 > `- name: dataNote` / `type: Notice` in `.r.yaml`, `$setContent()`, `$setType(jmvcore::NoticeType$INFO)`
 > (`INFO`, `WARNING`, `STRONG_WARNING`, `ERROR`) and the dynamic `jmvcore::Notice$new(options=,
 > name=, type=)` + `self$results$insert(1, notice)`, with no minimum version stated. This

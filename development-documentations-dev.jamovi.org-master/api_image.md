@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/image.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/image.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -41,7 +41,7 @@ a string, one of `'complete'`, `'error'`, `'inited'`, `'running'`.
 
 ### state
 
-the state object associated with the image.
+the state object associated with the image: an R object stored with the results, typically the values needed to draw the plot. See [State](/tutorial/tuts0203-state).
 
 ### width
 
@@ -57,13 +57,9 @@ either `'raster'` (the default) or `'vector'`. A `'vector'` image is rendered as
 
 Older versions of jamovi ignore `mode`, and render the image as raster, so using it doesn't require a `minApp`.
 
-### renderFun
-
-a string specifying the name of the private method in the analysis class used for rendering the image.
-
 ### requiresData
 
-`TRUE` or `FALSE`, whether the image requires data to be rendered. If `TRUE`, the image will only be rendered if data is available.
+`TRUE` or `FALSE`, whether the render function needs access to the dataset. If `TRUE`, jamovi makes sure `self$data` is available while the image is being rendered. If `FALSE`, the render function should rely on the image's `state` instead. See [Image State Performance](/tutorial/tuts0301-image-state-performance).
 
 ## Methods
 
@@ -99,7 +95,7 @@ sets the image's mode, either `'raster'` or `'vector'`.
 
 ### 1. Define the Image in YAML
 
-First, you must define the image in your `.r.yaml` file and specify the `renderFun`.
+First, you must define the image in your `.r.yaml` file and specify the `renderFun`: the name of the private method that draws the image.
 
 ```yaml
 - name: plot
@@ -117,32 +113,32 @@ To render the image as an SVG, add `mode: vector`.
 In jamovi, images are typically rendered by defining a **private method** in your analysis class. In R6, private methods are functions defined in the `private` list of your class and their names usually start with a dot (e.g., `.plot`).
 
 #### Prepare the Image
-Inside the `.run()` function of your `.b.R` file, you can prepare the image. While you can access `self$data` directly in the rendering function, it is recommended to use `setState()` to store the specific data or objects needed for the plot. This allows jamovi to cache the image and avoid re-rendering it unnecessarily.
+Inside the `.run()` function of your `.b.R` file, you can prepare the image. Use `setState()` to store the specific values needed for the plot, and keep them as small as possible. If the plot needs the whole dataset, set `requiresData: true` instead of storing the dataset in the state (see [Image State Performance](/tutorial/tuts0301-image-state-performance)).
 
 ```r
 .run = function() {
     image <- self$results$plot
     
-    # Store data in state for caching and rendering
-    image$setState(self$data)
+    # Store only what the plot needs
+    means <- tapply(self$data$y, self$data$x, mean, na.rm=TRUE)
+    image$setState(data.frame(x=names(means), y=as.numeric(means)))
 }
 ```
 
 #### The Rendering Function
-The rendering function is where the actual plotting happens. It must return `TRUE` if successful.
+The rendering function is where the actual plotting happens. It should return the plot object, which jamovi then draws. Return `FALSE` if there's nothing to draw.
 
 ```r
-.plot = function(image, ...) {
+.plot = function(image, ggtheme, theme, ...) {
     if (is.null(image$state))
         return(FALSE)
         
     plot_data <- image$state
-    p <- ggplot(plot_data, aes(x=x, y=y)) + geom_point()
-    print(p)
+    p <- ggplot(plot_data, aes(x=x, y=y)) + geom_point() + ggtheme
     
-    TRUE
+    return(p)
 }
 ```
 
 > [!IMPORTANT]
-> The `renderFun` must be a private method and it must **print** the plot object (e.g., using `print(p)`) to the active device.
+> The `renderFun` must be a private method. If your plotting function draws the plot itself, rather than returning a plot object, return `TRUE` after calling it to let jamovi know that the plot was drawn.

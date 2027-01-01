@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/option-terms.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/option-terms.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -20,7 +20,6 @@ In the jamovi UI, the `Terms` option is typically paired with a `ListBox` and a 
 | `name` | string | The unique name of the option. |
 | `type` | string | Must be `Terms`. |
 | `title` | string | The label displayed in the UI. |
-| `sources` | array | A list of option names (of type `Variable` or `Variables`) that provide the components for these terms. |
 
 ## R Implementation
 
@@ -34,9 +33,6 @@ In R, a `Terms` option is represented as a **list of character vectors**. Each c
 - name: modelTerms
   type: Terms
   title: Model Terms
-  sources:
-    - factors
-    - covariates
 ```
 
 ### 2. Implementation in R

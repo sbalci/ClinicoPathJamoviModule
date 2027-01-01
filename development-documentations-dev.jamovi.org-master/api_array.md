@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/array.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/array.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -41,7 +41,7 @@ a string, one of `'complete'`, `'error'`, `'inited'`, `'running'`.
 
 ### state
 
-the state object associated with the array.
+the state object associated with the array: an R object stored with the results, so it can be re-used later. See [State](/tutorial/tuts0203-state).
 
 ## Methods
 
@@ -77,13 +77,13 @@ retrieves an item from the array by its `key`.
 
 ### 1. Define the Array in YAML
 
-In your `.r.yaml` file, you define an `Array` and provide an `items` template. This template defines what each element in the array will look like (e.g., a `Table`).
+In your `.r.yaml` file, you define an `Array` and provide a `template`. This defines what each element in the array will look like (e.g., a `Table`).
 
 ```yaml
 - name: modelResults
   title: Model Results
   type: Array
-  items:
+  template:
     type: Table
     title: Results for Variable
     columns:
@@ -95,9 +95,11 @@ In your `.r.yaml` file, you define an `Array` and provide an `items` template. T
         type: number
 ```
 
+If there should be one element per value of an option, you can also bind `items` to that option, e.g. `items: (deps)` (the parentheses mean "use the value of this option"). The elements are then created for you, and you retrieve them with `get()` rather than creating them with `addItem()`.
+
 ### 2. Implementation in R
 
-In the `.run()` function of your `.b.R` file, you can dynamically add items to the array using unique **keys**. Keys are typically strings (like variable names or factor levels) that uniquely identify each element in the array.
+The following example doesn't bind `items`, so it creates the elements itself. In the `.run()` function of your `.b.R` file, you can dynamically add items to the array using unique **keys**. Keys are typically strings (like variable names or factor levels) that uniquely identify each element in the array.
 
 ```r
 .run = function() {
@@ -115,7 +117,7 @@ In the `.run()` function of your `.b.R` file, you can dynamically add items to t
         table$setTitle(paste("Results for", dep))
         
         # Add a row to the new table
-        table$setRow(rowNo=1, values=list(
+        table$addRow(rowKey=1, values=list(
             var=dep,
             value=mean(self$data[[dep]], na.rm=TRUE)
         ))

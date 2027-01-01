@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/7145eb8/src/content/docs/reference/api/output.md (fetched 2026-11-09; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/5205396/src/content/docs/reference/api/output.md (fetched 2027-01-01; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -20,7 +20,7 @@ The `Output` element is declared in `.r.yaml` and defines *what* gets written to
 | `title` | string | — | Display label shown in the Save section of the analysis UI. |
 | `varTitle` | string | — | Column header written to the spreadsheet. |
 | `varDescription` | string | — | Tooltip or description for the column in the spreadsheet. |
-| `measureType` | string | `continuous` | Variable type for the new column. One of `continuous`, `nominal`, `ordinal`, or `id`. |
+| `measureType` | string | `continuous` | Variable type for the new column. One of `continuous`, `nominal`, or `ordinal`. |
 | `clearWith` | list | `*` | List of option names whose change invalidates this output. Defaults to `*` (cleared by any option change). |
 | `items` | integer or expression | `1` | Number of output columns to produce. Defaults to `1`. For multi-column output, set to the number of columns or an R expression evaluated against the options (e.g. `(length(factors))`). |
 
@@ -31,12 +31,12 @@ All methods are accessed via `self$results$name`, where `name` matches the `name
 | Method | Description |
 |--------|-------------|
 | `setRowNums(rowNums)` | Sets which spreadsheet rows to write to. **Must be `rownames(data)`, not `1:nrow(data)`** — see important note below. |
-| `setValues(values, index, key)` | Sets the vector of values for the column. For a single output (`items: 1`) pass a plain vector. For multi-output use `index` (integer position) or `key` (name) to target a specific column. |
+| `setValues(values, key, index)` | Sets the vector of values for the column. For a single output (`items: 1`) pass a plain vector. For multi-output use `key=` (name) or `index=` (integer position) to target a specific column. |
 | `isFilled(key)` | Returns `TRUE` if this output has already been populated in the current run. |
 | `isNotFilled(key)` | Returns `TRUE` if this output has **not** yet been populated. Use as a guard to avoid redundant computation. |
 | `set(keys, titles, descriptions, measureTypes)` | Configures all columns at once. Each argument is a vector with one entry per column. Convenient for dynamic multi-column output where the number of columns depends on the data or options. |
-| `setTitle(title, index, key)` | Overrides `varTitle` at runtime for a single column. |
-| `setDescription(desc, index, key)` | Overrides `varDescription` at runtime for a single column. |
+| `setTitle(title, index)` | Overrides `varTitle` at runtime for a single column. |
+| `setDescription(description, index)` | Overrides `varDescription` at runtime for a single column. |
 
 **Note on `key` and `index`:** These parameters are only relevant when `items > 1` (multi-column output). For the default single-output case (`items: 1`) you can omit them entirely — e.g. `self$results$myOutput$setValues(myVector)` is sufficient.
 
