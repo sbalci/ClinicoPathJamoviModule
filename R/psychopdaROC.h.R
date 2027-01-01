@@ -2333,7 +2333,7 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "psychopdaROC",
-                version = c(1,2,3),
+                version = c(1,2,4),
                 options = options,
                 results = psychopdaROCResults$new(options=options),
                 data = data,

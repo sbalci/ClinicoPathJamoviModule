@@ -2589,7 +2589,7 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "enhancedROC",
-                version = c(1,2,3),
+                version = c(1,2,4),
                 options = options,
                 results = enhancedROCResults$new(options=options),
                 data = data,

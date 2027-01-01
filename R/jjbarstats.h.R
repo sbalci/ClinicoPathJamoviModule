@@ -383,7 +383,7 @@ jjbarstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjbarstats",
-                version = c(1,2,3),
+                version = c(1,2,4),
                 options = options,
                 results = jjbarstatsResults$new(options=options),
                 data = data,

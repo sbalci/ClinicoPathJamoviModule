@@ -700,7 +700,7 @@ jjsegmentedtotalbarBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjsegmentedtotalbar",
-                version = c(1,2,3),
+                version = c(1,2,4),
                 options = options,
                 results = jjsegmentedtotalbarResults$new(options=options),
                 data = data,

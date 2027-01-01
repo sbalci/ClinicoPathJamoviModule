@@ -4,7 +4,7 @@ title: Delayed-Entry Cox Regression
 menuGroup: SurvivalT
 menuSubgroup: ClinicoPath Survival
 menuSubtitle: Cox regression with explicit entry and exit times
-version: '1.2.3'
+version: '1.2.4'
 jas: '1.2'
 
 description:
