@@ -65,7 +65,7 @@ test_that("decisioncompare warns when a positive level is reversed, and only the
     # J = -0.05: within sampling variation, so no serious warning, but no "high sensitivity" label
     weak <- md_compare(rep(c("pos", "neg", "pos", "neg"), c(36, 4, 57, 3)), md_B)
     expect_false(.native_notice_has(weak, pattern = "worse than chance"))
-    expect_true(any(grepl("add up to less than 100%", weak$comparisonTable$asDF$test, fixed = TRUE)))
+    expect_true(any(grepl("add up to less than 100%", weak$comparisonTable$getCell(rowKey = "test_1_interp", col = "test")$footnotes, fixed = TRUE)))
 })
 
 test_that("decisioncompare discloses a corrected likelihood ratio and blanks one-class predictive values", {

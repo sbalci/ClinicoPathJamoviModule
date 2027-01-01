@@ -56,10 +56,12 @@ test_that("single-variable MCAR guidance directs users to the guarded multivaria
   r <- .cpd_quality_run("checkdata", d, var = "x", mcarTest = TRUE, showPatterns = TRUE)
   patterns <- r$patterns$asDF
   explanation <- patterns$description[grepl("MCAR", patterns$pattern, ignore.case = TRUE)]
+  note <- r$patterns$notes$mcar$note
   expect_length(explanation, 1L)
-  expect_match(explanation, "Multi-Variable Visual Quality", fixed = TRUE)
-  expect_match(explanation, "Missing value analysis", fixed = TRUE)
-  expect_match(gsub("[[:space:]]+", " ", r$qualityText$content), explanation, fixed = TRUE)
+  expect_match(explanation, "Little's test is multivariate", fixed = TRUE)
+  expect_match(note, "Multi-Variable Visual Quality", fixed = TRUE)
+  expect_match(note, "Missing value analysis", fixed = TRUE)
+  expect_match(gsub("[[:space:]]+", " ", r$qualityText$content), note, fixed = TRUE)
   expect_no_match(r$qualityText$content, "naniar::mcar_test", fixed = TRUE)
 })
 

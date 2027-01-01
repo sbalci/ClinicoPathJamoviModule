@@ -97,10 +97,11 @@ test_that("benford: the marginal MAD band gives one verdict in the Assessment ro
 
   r <- benford(data = data.frame(v = vals), var = "v", digits = 1)
   row <- .rel_bf_row(r, "Assessment")
+  note <- r$summary$notes$assessment$note
   expect_identical(row$value, "Departure detected")
-  expect_false(grepl("marginally acceptable conformity to Benford", row$interpretation, fixed = TRUE))
-  expect_match(row$interpretation, "reports as a departure", fixed = TRUE)
-  expect_match(row$interpretation, sprintf("p = %.4f", p_chi), fixed = TRUE)
+  expect_false(grepl("marginally acceptable conformity to Benford", note, fixed = TRUE))
+  expect_match(note, "reports as a departure", fixed = TRUE)
+  expect_match(note, sprintf("p = %.4f", p_chi), fixed = TRUE)
 })
 
 test_that("benford: 1-digit analysis is not advised to switch to 1-digit analysis", {
@@ -129,7 +130,7 @@ test_that("benford: an expected count below one is not printed as 1.00", {
   expect_lt(min_expected, 1)
   expect_identical(sprintf("%.2f", min_expected), "1.00")   # what plain rounding prints
   r <- benford(data = data.frame(x = x), var = "x", digits = 2)
-  txt <- .rel_bf_row(r, "Assessment")$interpretation
+  txt <- r$summary$notes$assessment$note
   expect_match(txt, "expected counts below one", fixed = TRUE)
   expect_match(txt, "smallest expected count is 0.99", fixed = TRUE)
   expect_false(any(grepl("expected count is 1.00", .rel_notices(r)$text, fixed = TRUE)))

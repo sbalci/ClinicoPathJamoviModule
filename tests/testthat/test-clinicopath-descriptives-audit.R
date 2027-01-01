@@ -1657,7 +1657,8 @@ test_that("Turkish summaries and ggvenn warnings retain the counts and statistic
            var4true = "1", var5true = "1", show_ggvenn = TRUE)
   expect_true(a$results$plotGgvenn$visible)
   previous <- ggplot2::last_plot()
-  grDevices::pdf(NULL)
+  tmp_png <- tempfile(fileext = ".png")
+  grDevices::png(tmp_png)
   tryCatch({
     ggplot2::set_last_plot(NULL)
     expect_true(a$.createImage(".plotGgvenn", a$results$plotGgvenn))
@@ -1671,6 +1672,7 @@ test_that("Turkish summaries and ggvenn warnings retain the counts and statistic
     expect_match(bullets[4], "4 veya daha az", fixed = TRUE)
   }, finally = {
     grDevices::dev.off()
+    unlink(tmp_png)
     ggplot2::set_last_plot(previous)
   })
 })
@@ -2014,7 +2016,7 @@ test_that("Benford keeps sparse statistics descriptive and exports typed rows", 
   expect_match(s$value[3], "977.63", fixed = TRUE)
   expect_match(s$interpretation[3], "0.0345", fixed = TRUE)
   expect_identical(s$value[6], "Limited evidence")
-  expect_match(s$interpretation[6], "expected count")
+  expect_match(r$summary$notes$assessment$note, "expected count")
   expect_match(r$reportSentence$content, "Limited evidence")
   expect_match(r$text$content, "descriptive only")
   expect_false(grepl("Departure detected", r$reportSentence$content, fixed = TRUE))
