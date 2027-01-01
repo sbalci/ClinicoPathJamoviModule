@@ -435,17 +435,17 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `name`="value", 
                         `title`="Value", 
                         `type`="number", 
-                        `format`="zto,pc:2"),
+                        `format`="pc"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
                         `type`="number", 
-                        `format`="zto,pc:2"),
+                        `format`="pc"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
                         `type`="number", 
-                        `format`="zto,pc:2"),
+                        `format`="pc"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Interpretation", 
@@ -494,18 +494,15 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Significance", 
@@ -533,22 +530,20 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto,pc:2"),
+                        `format`="pc"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto,pc:2"),
+                        `format`="pc"),
                     list(
                         `name`="youden_index", 
                         `title`="Youden Index", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="criterion_value", 
                         `title`="Criterion Value", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="postTestProbabilities",
@@ -562,18 +557,15 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     list(
                         `name`="prevalence", 
                         `title`="Prior Probability (%)", 
-                        `type`="number", 
-                        `format`="zto,pc:1"),
+                        `type`="number"),
                     list(
                         `name`="positive_test_post", 
                         `title`="Post-test if Positive (%)", 
-                        `type`="number", 
-                        `format`="zto,pc:1"),
+                        `type`="number"),
                     list(
                         `name`="negative_test_post", 
                         `title`="Post-test if Negative (%)", 
-                        `type`="number", 
-                        `format`="zto,pc:1"),
+                        `type`="number"),
                     list(
                         `name`="clinical_utility", 
                         `title`="Clinical Utility", 
@@ -594,18 +586,15 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
@@ -628,18 +617,15 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     list(
                         `name`="lr_positive", 
                         `title`="LR+", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="lr_negative", 
                         `title`="LR-", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="dor", 
                         `title`="DOR", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="sample_size", 
                         `title`="N", 
@@ -661,8 +647,7 @@ likelihoodratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 

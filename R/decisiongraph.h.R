@@ -632,23 +632,19 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="expectedCost", 
                         `title`="Expected Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="expectedUtility", 
                         `title`="Expected Utility", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="icer", 
                         `title`="ICER", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="netBenefit", 
                         `title`="Net Benefit", 
-                        `type`="number", 
-                        `format`="currency"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="nodeTable",
@@ -671,17 +667,15 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="probability", 
                         `title`="Probability", 
                         `type`="number", 
-                        `format`="zto3"),
+                        `format`="zto"),
                     list(
                         `name`="cost", 
                         `title`="Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="utility", 
                         `title`="Utility", 
-                        `type`="number", 
-                        `format`="zto3"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="tornadoplot",
@@ -704,33 +698,27 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="baseValue", 
                         `title`="Base Value", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="lowValue", 
                         `title`="Low Value", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="highValue", 
                         `title`="High Value", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="lowResult", 
                         `title`="Low Result", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="highResult", 
                         `title`="High Result", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="range", 
                         `title`="Range", 
-                        `type`="number", 
-                        `format`="currency"))))
+                        `type`="number"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text1",
@@ -760,17 +748,15 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="transitionProb", 
                         `title`="Transition Probability", 
                         `type`="number", 
-                        `format`="zto3"),
+                        `format`="zto"),
                     list(
                         `name`="annualCost", 
                         `title`="Annual Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="annualUtility", 
                         `title`="Annual Utility", 
-                        `type`="number", 
-                        `format`="zto3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="markovCohortTable",
@@ -800,13 +786,11 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="cumulativeCost", 
                         `title`="Cumulative Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="cumulativeUtility", 
                         `title`="Cumulative Utility", 
-                        `type`="number", 
-                        `format`="zto3"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="markovPlot",
@@ -829,23 +813,19 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="expectedCost", 
                         `title`="Expected Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="expectedUtility", 
                         `title`="Expected Utility", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="nmb", 
                         `title`="Net Monetary Benefit", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="icer", 
                         `title`="ICER", 
-                        `type`="number", 
-                        `format`="sf3"),
+                        `type`="number"),
                     list(
                         `name`="rank", 
                         `title`="Rank", 
@@ -877,28 +857,23 @@ decisiongraphResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="cost", 
                         `title`="Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="utility", 
                         `title`="Utility", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="incrementalCost", 
                         `title`="Incremental Cost", 
-                        `type`="number", 
-                        `format`="currency"),
+                        `type`="number"),
                     list(
                         `name`="incrementalUtility", 
                         `title`="Incremental Utility", 
-                        `type`="number", 
-                        `format`="zto3"),
+                        `type`="number"),
                     list(
                         `name`="icer", 
                         `title`="ICER", 
-                        `type`="number", 
-                        `format`="sf3"),
+                        `type`="number"),
                     list(
                         `name`="dominated", 
                         `title`="Dominated", 

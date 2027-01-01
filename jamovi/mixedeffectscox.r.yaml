@@ -94,7 +94,7 @@ items:
         - name: proportion
           title: Proportion of Total
           type: number
-          format: zto,pc
+          format: pc
         - name: icc
           title: ICC
           type: number

@@ -120,11 +120,11 @@ items:
           - name: efficiency
             title: "Efficiency"
             type: number
-            format: zto,pc
+            format: pc
           - name: breakdown_point
             title: "Breakdown Point"
             type: number
-            format: zto,pc
+            format: pc
 
     - name: robustnessInfo
       title: Robustness Information
@@ -157,7 +157,7 @@ items:
           - name: relative_efficiency
             title: "Relative Efficiency"
             type: number
-            format: zto,pc
+            format: pc
 
     - name: outlierTable
       title: Identified Outliers

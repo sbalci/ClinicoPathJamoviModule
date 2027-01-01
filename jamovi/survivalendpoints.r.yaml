@@ -65,7 +65,6 @@ items:
       - name: pfs_time
         title: PFS Time
         type: number
-        format: dp:2
         visible: (calculatePFS)
       - name: pfs_event
         title: PFS Event
@@ -74,7 +73,6 @@ items:
       - name: os_time
         title: OS Time
         type: number
-        format: dp:2
         visible: (calculateOS)
       - name: os_event
         title: OS Event
@@ -83,7 +81,6 @@ items:
       - name: ttp_time
         title: TTP Time
         type: number
-        format: dp:2
         visible: (calculateTTP)
       - name: ttp_event
         title: TTP Event
@@ -92,7 +89,6 @@ items:
       - name: dor_time
         title: DOR Time
         type: number
-        format: dp:2
         visible: (calculateDOR)
       - name: dor_event
         title: DOR Event
@@ -101,7 +97,6 @@ items:
       - name: tot_time
         title: Time on Treatment
         type: number
-        format: dp:2
         visible: (calculateTOT)
 
   - name: summaryStats
@@ -130,15 +125,12 @@ items:
       - name: median_time
         title: Median Time
         type: number
-        format: dp:2
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:2
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:2
 
   - name: eventRates
     title: Event Rates and Censoring
@@ -161,11 +153,9 @@ items:
       - name: event_rate
         title: Event Rate (%)
         type: number
-        format: dp:1
       - name: censoring_rate
         title: Censoring Rate (%)
         type: number
-        format: dp:1
 
   - name: milestoneTable
     title: Milestone Survival Analysis
@@ -183,19 +173,18 @@ items:
       - name: milestone
         title: Milestone Time
         type: number
-        format: dp:1
       - name: survival_prob
         title: Survival Probability
         type: number
-        format: dp:3
+        format: zto
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:3
+        format: zto
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:3
+        format: zto
       - name: n_at_risk
         title: N at Risk
         type: integer

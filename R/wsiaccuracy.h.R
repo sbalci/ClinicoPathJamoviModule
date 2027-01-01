@@ -548,7 +548,7 @@ wsiaccuracyBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "wsiaccuracy",
-                version = c(1,1,7),
+                version = c(1,2,3),
                 options = options,
                 results = wsiaccuracyResults$new(options=options),
                 data = data,

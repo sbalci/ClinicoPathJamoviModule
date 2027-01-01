@@ -645,7 +645,7 @@ surveysurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="event_rate", 
                         `title`="Event Rate", 
                         `type`="number", 
-                        `format`="proportion"),
+                        `format`="zto"),
                     list(
                         `name`="se", 
                         `title`="SE", 
@@ -655,13 +655,13 @@ surveysurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `title`="Lower", 
                         `superTitle`="95% CI", 
                         `type`="number", 
-                        `format`="proportion"),
+                        `format`="zto"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper", 
                         `superTitle`="95% CI", 
                         `type`="number", 
-                        `format`="proportion")),
+                        `format`="zto")),
                 clearWith=list(
                     "subpopulation",
                     "weights",

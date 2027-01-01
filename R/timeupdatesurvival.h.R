@@ -265,18 +265,15 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="coefficient", 
                         `title`="Coefficient", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standard_error", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -284,13 +281,12 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="z_value", 
                         `title`="z-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="cumulativeCoefficients",
@@ -308,23 +304,19 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="time_point", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="cumulative_coefficient", 
                         `title`="Cumulative Coefficient", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="dynamicPredictions",
@@ -342,23 +334,20 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="current_time", 
                         `title`="Current Time", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="prediction_time", 
                         `title`="Prediction Time", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="survival_probability", 
                         `title`="Survival Probability", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="hazard_ratio", 
                         `title`="Current Hazard Ratio", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="risk_category", 
                         `title`="Risk Category", 
@@ -380,13 +369,12 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="test_statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="conclusion", 
                         `title`="Conclusion", 
@@ -408,28 +396,24 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="log_likelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="aic", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="bic", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="deviance", 
                         `title`="Deviance", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value vs Cox", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="residualAnalysis",
@@ -447,28 +431,24 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="std_deviation", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="skewness", 
                         `title`="Skewness", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="kurtosis", 
                         `title`="Kurtosis", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="normality_test", 
                         `title`="Normality p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="goodnessOfFit",
@@ -486,13 +466,12 @@ timeupdatesurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

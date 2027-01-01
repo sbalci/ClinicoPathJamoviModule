@@ -191,8 +191,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="statistic", 
                         `title`="Q Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -201,7 +200,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 
@@ -227,8 +226,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -258,8 +256,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="percentage", 
                         `title`="Percentage", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="clinical_meaning", 
                         `title`="Clinical Interpretation", 
@@ -282,18 +279,17 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mcnemar_statistic", 
                         `title`="McNemar \u03C7\u00B2", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value_raw", 
                         `title`="Raw p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="p_value_adjusted", 
                         `title`="Adjusted p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 
@@ -301,8 +297,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="effect_size", 
                         `title`="Effect Size", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="marginalFrequencies",
@@ -328,7 +323,7 @@ cochranqResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="proportion_positive", 
                         `title`="Proportion Positive", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="confidence_interval", 
                         `title`="CI for Proportion", 

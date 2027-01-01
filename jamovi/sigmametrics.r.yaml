@@ -43,7 +43,6 @@ items:
         - name: sigma_value
           title: 'Sigma Value'
           type: number
-          format: zto:2
         - name: sigma_level
           title: 'Sigma Level'
           type: text
@@ -53,11 +52,9 @@ items:
         - name: defect_rate_ppm
           title: 'Defect Rate (ppm)'
           type: number
-          format: zto:0
         - name: yield_percentage
           title: 'Process Yield (%)'
           type: number
-          format: zto:2
 
     - name: processCapability
       title: 'Process Capability Analysis'
@@ -75,22 +72,18 @@ items:
         - name: cp
           title: 'Cp'
           type: number
-          format: zto:3
         - name: cpk
           title: 'Cpk'
           type: number
-          format: zto:3
         - name: cpp
           title: 'Cpp'
           type: number
-          format: zto:3
         - name: capability_status
           title: 'Capability Status'
           type: text
         - name: process_shift
           title: 'Process Shift'
           type: number
-          format: zto:3
 
     - name: qualityGoalIndex
       title: 'Quality Goal Index (QGI) Analysis'
@@ -109,15 +102,12 @@ items:
         - name: bias_qgi
           title: 'Bias QGI'
           type: number
-          format: zto:2
         - name: precision_qgi
           title: 'Precision QGI'
           type: number
-          format: zto:2
         - name: total_qgi
           title: 'Total QGI'
           type: number
-          format: zto:2
         - name: qgi_interpretation
           title: 'QGI Interpretation'
           type: text
@@ -137,11 +127,9 @@ items:
         - name: defect_rate
           title: 'Defect Rate (ppm)'
           type: number
-          format: zto:0
         - name: process_yield
           title: 'Process Yield (%)'
           type: number
-          format: zto:2
         - name: performance_class
           title: 'Performance Class'
           type: text
@@ -165,11 +153,9 @@ items:
         - name: observed_value
           title: 'Observed Value'
           type: number
-          format: zto:3
         - name: acceptance_limit
           title: 'Acceptance Limit'
           type: number
-          format: zto:3
         - name: status
           title: 'Status'
           type: text
@@ -245,11 +231,9 @@ items:
         - name: current_rate_ppm
           title: 'Current Rate (ppm)'
           type: number
-          format: zto:0
         - name: target_rate_ppm
           title: 'Target Rate (ppm)'
           type: number
-          format: zto:0
         - name: monthly_volume
           title: 'Expected Monthly Errors'
           type: integer
@@ -275,15 +259,12 @@ items:
         - name: current_sigma_cost
           title: 'Current Sigma Cost ($)'
           type: number
-          format: zto:0
         - name: six_sigma_cost
           title: '6 Sigma Cost ($)'
           type: number
-          format: zto:0
         - name: cost_savings
           title: 'Potential Savings ($)'
           type: number
-          format: zto:0
         - name: roi_months
           title: 'ROI Timeframe (months)'
           type: integer

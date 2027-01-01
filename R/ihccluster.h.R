@@ -806,7 +806,7 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="percent", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="zto,pc"))))
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="silhouetteStats",
@@ -1129,7 +1129,7 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="purity", 
                         `title`="Purity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="avg_silhouette", 
                         `title`="Avg Silhouette", 
@@ -1202,27 +1202,27 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="ppv", 
                         `title`="PPV", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="npv", 
                         `title`="NPV", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="accuracy", 
                         `title`="Accuracy", 
                         `type`="number", 
-                        `format`="zto,pc")),
+                        `format`="pc")),
                 clearWith=list(
                     "catVars",
                     "contVars",
@@ -1249,17 +1249,17 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="ppv", 
                         `title`="PPV", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="performance_score", 
                         `title`="Performance Score", 
@@ -1532,7 +1532,7 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="pct_reduction", 
                         `title`="% Reduction", 
                         `type`="number", 
-                        `format`="zto,pc")),
+                        `format`="pc")),
                 clearWith=list(
                     "catVars",
                     "contVars",
@@ -1695,7 +1695,7 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="concordance", 
                         `title`="Concordance", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="kappa", 
                         `title`="Cohen's Kappa", 
@@ -1732,7 +1732,7 @@ ihcclusterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="percent", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="zto,pc")),
+                        `format`="pc")),
                 clearWith=list(
                     "spatialCompartment",
                     "catVars",

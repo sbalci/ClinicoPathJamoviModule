@@ -147,7 +147,7 @@ items:
           - name: event_rate
             title: "Event Rate"
             type: number
-            format: zto,pc
+            format: pc
           - name: imbalance_ratio
             title: "Imbalance Ratio"
             type: number

@@ -46,7 +46,6 @@ items:
       - name: assessmentTime
         title: Assessment
         type: number
-        format: dp:1
       - name: lesionId
         title: Lesion ID
         type: text
@@ -56,7 +55,6 @@ items:
       - name: diameter
         title: Diameter (mm)
         type: number
-        format: dp:1
       - name: organ
         title: Organ
         type: text
@@ -80,19 +78,15 @@ items:
       - name: assessmentTime
         title: Assessment Time
         type: number
-        format: dp:1
       - name: targetSum
         title: Target Sum (mm)
         type: number
-        format: dp:1
       - name: changeFromBaseline
         title: Change from Baseline (%)
         type: number
-        format: dp:1
       - name: changeFromNadir
         title: Change from Nadir (%)
         type: number
-        format: dp:1
       - name: numTargetLesions
         title: N Target Lesions
         type: integer
@@ -120,7 +114,6 @@ items:
       - name: assessmentTime
         title: Assessment Time
         type: number
-        format: dp:1
       - name: targetResponse
         title: Target Response
         type: text
@@ -155,18 +148,15 @@ items:
       - name: timeToResponse
         title: Time to Response
         type: number
-        format: dp:1
       - name: confirmed
         title: Confirmed
         type: text
       - name: nadirSum
         title: Nadir Sum (mm)
         type: number
-        format: dp:1
       - name: bestPercentChange
         title: Best % Change
         type: number
-        format: dp:1
 
   - name: summaryStats
     title: Response Distribution
@@ -185,15 +175,12 @@ items:
       - name: percent
         title: Percent
         type: number
-        format: dp:1
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:1
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:1
 
   - name: efficacyMetrics
     title: Efficacy Metrics
@@ -209,7 +196,6 @@ items:
       - name: value
         title: Value (%)
         type: number
-        format: dp:1
       - name: 'n'
         title: N
         type: integer
@@ -219,11 +205,9 @@ items:
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:1
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:1
 
   - name: lesionPlot
     title: Individual Lesion Trajectories
@@ -278,27 +262,21 @@ items:
       - name: CR
         title: CR (%)
         type: number
-        format: dp:1
       - name: PR
         title: PR (%)
         type: number
-        format: dp:1
       - name: SD
         title: SD (%)
         type: number
-        format: dp:1
       - name: PD
         title: PD (%)
         type: number
-        format: dp:1
       - name: ORR
         title: ORR (%)
         type: number
-        format: dp:1
       - name: DCR
         title: DCR (%)
         type: number
-        format: dp:1
 
   - name: clinicalInterpretation
     title: Clinical Interpretation

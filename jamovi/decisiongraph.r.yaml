@@ -41,19 +41,15 @@ items:
         - name: expectedCost
           title: Expected Cost
           type: number
-          format: currency
         - name: expectedUtility
           title: Expected Utility
           type: number
-          format: zto3
         - name: icer
           title: ICER
           type: number
-          format: currency
         - name: netBenefit
           title: Net Benefit
           type: number
-          format: currency
 
     - name: nodeTable
       title: Node Details
@@ -72,15 +68,13 @@ items:
         - name: probability
           title: Probability
           type: number
-          format: zto3
+          format: zto
         - name: cost
           title: Cost
           type: number
-          format: currency
         - name: utility
           title: Utility
           type: number
-          format: zto3
 
     - name: tornadoplot
       title: Tornado Diagram
@@ -103,27 +97,21 @@ items:
         - name: baseValue
           title: Base Value
           type: number
-          format: zto3
         - name: lowValue
           title: Low Value
           type: number
-          format: zto3
         - name: highValue
           title: High Value
           type: number
-          format: zto3
         - name: lowResult
           title: Low Result
           type: number
-          format: currency
         - name: highResult
           title: High Result
           type: number
-          format: currency
         - name: range
           title: Range
           type: number
-          format: currency
 
     - name: text1
       title: Clinical Analysis Guide
@@ -150,15 +138,13 @@ items:
         - name: transitionProb
           title: Transition Probability
           type: number
-          format: zto3
+          format: zto
         - name: annualCost
           title: Annual Cost
           type: number
-          format: currency
         - name: annualUtility
           title: Annual Utility
           type: number
-          format: zto3
 
     - name: markovCohortTable
       title: Markov Cohort Analysis
@@ -184,11 +170,9 @@ items:
         - name: cumulativeCost
           title: Cumulative Cost
           type: number
-          format: currency
         - name: cumulativeUtility
           title: Cumulative Utility
           type: number
-          format: zto3
 
     - name: markovPlot
       title: Markov State Transitions
@@ -211,19 +195,15 @@ items:
         - name: expectedCost
           title: Expected Cost
           type: number
-          format: currency
         - name: expectedUtility
           title: Expected Utility
           type: number
-          format: zto3
         - name: nmb
           title: Net Monetary Benefit
           type: number
-          format: currency
         - name: icer
           title: ICER
           type: number
-          format: sf3
         - name: rank
           title: Rank
           type: integer
@@ -252,23 +232,18 @@ items:
         - name: cost
           title: Cost
           type: number
-          format: currency
         - name: utility
           title: Utility
           type: number
-          format: zto3
         - name: incrementalCost
           title: Incremental Cost
           type: number
-          format: currency
         - name: incrementalUtility
           title: Incremental Utility
           type: number
-          format: zto3
         - name: icer
           title: ICER
           type: number
-          format: sf3
         - name: dominated
           title: Dominated
           type: text

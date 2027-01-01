@@ -193,38 +193,32 @@ ihcdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="cutpoint", 
                         `title`="Cutpoint", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="sensitivity", 
                         `title`="Sensitivity (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="ppv", 
                         `title`="PPV (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="npv", 
                         `title`="NPV (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="accuracy", 
                         `title`="Accuracy (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="auc", 
                         `title`="AUC", 
                         `type`="number", 
-                        `format`="zto:3"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="differentialResults",
@@ -250,8 +244,7 @@ ihcdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="confidence", 
                         `title`="Confidence (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="cluster", 
                         `title`="Cluster", 
@@ -297,18 +290,15 @@ ihcdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="sensitivity", 
                         `title`="Sensitivity (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="accuracy", 
                         `title`="Accuracy (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="recommendation", 
                         `title`="Recommendation", 

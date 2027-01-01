@@ -32,15 +32,12 @@ items:
         - name: silhouette_avg
           title: Avg Silhouette
           type: number
-          format: zto:3
         - name: within_ss
           title: Within SS
           type: number
-          format: zto:1
         - name: gap_statistic
           title: Gap Statistic
           type: number
-          format: zto:3
         - name: recommendation
           title: Recommendation
           type: text
@@ -65,7 +62,6 @@ items:
         - name: silhouette_improvement
           title: Silhouette Δ
           type: number
-          format: zto:3
         - name: selected_markers
           title: Selected Markers
           type: text
@@ -84,15 +80,12 @@ items:
         - name: eigenvalue
           title: Eigenvalue
           type: number
-          format: zto:3
         - name: variance_explained
           title: Variance %
           type: number
-          format: zto:1
         - name: cumulative_variance
           title: Cumulative %
           type: number
-          format: zto:1
 
     - name: pcaLoadings
       title: PCA Loadings Matrix
@@ -108,15 +101,12 @@ items:
         - name: pc1
           title: PC1
           type: number
-          format: zto:3
         - name: pc2
           title: PC2
           type: number
-          format: zto:3
         - name: pc3
           title: PC3
           type: number
-          format: zto:3
 
     - name: validationMetrics
       title: Cluster Validation Metrics
@@ -132,7 +122,6 @@ items:
         - name: value
           title: Value
           type: number
-          format: zto:3
         - name: interpretation
           title: Interpretation
           type: text
@@ -155,14 +144,12 @@ items:
         - name: consensus_score
           title: Consensus Score
           type: number
-          format: zto:3
         - name: stability
           title: Stability
           type: text
         - name: frequency
           title: Selection Frequency
           type: number
-          format: zto:1
 
     - name: optimalKPlot
       title: Optimal K Selection Plot

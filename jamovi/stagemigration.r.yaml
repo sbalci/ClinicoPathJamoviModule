@@ -2516,23 +2516,18 @@ items:
           - name: RMST_Months
             title: "RMST"
             type: number
-            format: sf:4
           - name: RMST_SE
             title: "SE"
             type: number
-            format: sf:3
           - name: RMST_CI_Lower
             title: "CI Lower"
             type: number
-            format: sf:4
           - name: RMST_CI_Upper
             title: "CI Upper"
             type: number
-            format: sf:4
           - name: Median_Survival
             title: "Median Survival"
             type: number
-            format: sf:4
 
     # RMST Comparison Table
     - name: rmstComparison
@@ -2661,7 +2656,6 @@ items:
           - name: Optimal_Cutpoint
             title: "Optimal Cut-point"
             type: number
-            format: dp:3
           - name: P_Value
             title: "P-value"
             type: number
@@ -2673,11 +2667,9 @@ items:
           - name: Log_Rank_Statistic
             title: "Log-rank χ²"
             type: number
-            format: dp:3
           - name: Hazard_Ratio
             title: "Hazard Ratio"
             type: number
-            format: dp:3
           - name: HR_CI
             title: "95% CI"
             type: text
@@ -2740,15 +2732,12 @@ items:
           - name: Event_Rate
             title: "Event Rate (%)"
             type: number
-            format: dp:1
           - name: Median_Survival
             title: "Median Survival"
             type: number
-            format: dp:1
           - name: Hazard_Ratio
             title: "Hazard Ratio"
             type: number
-            format: dp:3
           - name: HR_CI
             title: "95% CI"
             type: text
@@ -2779,7 +2768,6 @@ items:
           - name: Mean_SHAP_Value
             title: "Mean |SHAP|"
             type: number
-            format: dp:4
           - name: Importance_Rank
             title: "Rank"
             type: integer
@@ -2795,7 +2783,6 @@ items:
           - name: Interaction_Score
             title: "Interaction Score"
             type: number
-            format: dp:3
           - name: Stability
             title: "Stability"
             type: text
@@ -2822,7 +2809,6 @@ items:
           - name: Predicted_Risk
             title: "Predicted Risk"
             type: number
-            format: dp:3
           - name: Risk_Category
             title: "Risk Category"
             type: text
@@ -2832,21 +2818,18 @@ items:
           - name: SHAP_Value_1
             title: "SHAP Value 1"
             type: number
-            format: dp:4
           - name: Top_Feature_2
             title: "Top Feature 2"
             type: text
           - name: SHAP_Value_2
             title: "SHAP Value 2"
             type: number
-            format: dp:4
           - name: Top_Feature_3
             title: "Top Feature 3"
             type: text
           - name: SHAP_Value_3
             title: "SHAP Value 3"
             type: number
-            format: dp:4
           - name: Clinical_Interpretation
             title: "Clinical Interpretation"
             type: text
@@ -2870,7 +2853,6 @@ items:
           - name: Interaction_Strength
             title: "Interaction Strength"
             type: number
-            format: dp:4
           - name: Interaction_Rank
             title: "Rank"
             type: integer
@@ -2883,7 +2865,6 @@ items:
           - name: Population_Frequency
             title: "Frequency (%)"
             type: number
-            format: dp:1
 
     # SHAP Summary Statistics Table
     - name: shapSummaryStats
@@ -2932,15 +2913,12 @@ items:
           - name: SHR
             title: "Subdistribution HR"
             type: number
-            format: dp:3
           - name: SHR_Lower
             title: "SHR Lower CI"
             type: number
-            format: dp:3
           - name: SHR_Upper
             title: "SHR Upper CI"
             type: number
-            format: dp:3
           - name: P_Value
             title: "p-value"
             type: number
@@ -2948,15 +2926,12 @@ items:
           - name: Cumulative_Incidence_12m
             title: "CIF 12m (%)"
             type: number
-            format: dp:1
           - name: Cumulative_Incidence_24m
             title: "CIF 24m (%)"
             type: number
-            format: dp:1
           - name: Cumulative_Incidence_60m
             title: "CIF 60m (%)"
             type: number
-            format: dp:1
           - name: Clinical_Significance
             title: "Clinical Significance"
             type: text
@@ -2988,15 +2963,12 @@ items:
           - name: HR
             title: "Hazard Ratio"
             type: number
-            format: dp:3
           - name: HR_Lower
             title: "HR Lower CI"
             type: number
-            format: dp:3
           - name: HR_Upper
             title: "HR Upper CI"
             type: number
-            format: dp:3
           - name: P_Value
             title: "p-value"
             type: number
@@ -3030,31 +3002,24 @@ items:
           - name: Original_System_CIF
             title: "Original CIF (%)"
             type: number
-            format: dp:1
           - name: Original_System_CI_Lower
             title: "Original Lower CI"
             type: number
-            format: dp:1
           - name: Original_System_CI_Upper
             title: "Original Upper CI"
             type: number
-            format: dp:1
           - name: New_System_CIF
             title: "New CIF (%)"
             type: number
-            format: dp:1
           - name: New_System_CI_Lower
             title: "New Lower CI"
             type: number
-            format: dp:1
           - name: New_System_CI_Upper
             title: "New Upper CI"
             type: number
-            format: dp:1
           - name: Difference
             title: "Difference (%)"
             type: number
-            format: dp:1
           - name: Gray_Test_P
             title: "Gray Test p-value"
             type: number
@@ -3081,31 +3046,30 @@ items:
           - name: Original_CIndex
             title: "Original C-Index"
             type: number
-            format: dp:4
+            format: zto
           - name: Original_CI_Lower
             title: "Original Lower CI"
             type: number
-            format: dp:4
+            format: zto
           - name: Original_CI_Upper
             title: "Original Upper CI"
             type: number
-            format: dp:4
+            format: zto
           - name: New_CIndex
             title: "New C-Index"
             type: number
-            format: dp:4
+            format: zto
           - name: New_CI_Lower
             title: "New Lower CI"
             type: number
-            format: dp:4
+            format: zto
           - name: New_CI_Upper
             title: "New Upper CI"
             type: number
-            format: dp:4
+            format: zto
           - name: Improvement
             title: "Improvement"
             type: number
-            format: dp:4
           - name: P_Value
             title: "p-value"
             type: number
@@ -3176,15 +3140,12 @@ items:
           - name: Hazard_Rate
             title: "Hazard Rate"
             type: number
-            format: dp:4
           - name: HR_Lower
             title: "HR Lower CI"
             type: number
-            format: dp:4
           - name: HR_Upper
             title: "HR Upper CI"
             type: number
-            format: dp:4
           - name: P_Value
             title: "p-value"
             type: number
@@ -3222,31 +3183,24 @@ items:
           - name: Original_Probability
             title: "Original Prob (%)"
             type: number
-            format: dp:1
           - name: Original_CI_Lower
             title: "Original Lower CI"
             type: number
-            format: dp:1
           - name: Original_CI_Upper
             title: "Original Upper CI"
             type: number
-            format: dp:1
           - name: New_Probability
             title: "New Prob (%)"
             type: number
-            format: dp:1
           - name: New_CI_Lower
             title: "New Lower CI"
             type: number
-            format: dp:1
           - name: New_CI_Upper
             title: "New Upper CI"
             type: number
-            format: dp:1
           - name: Probability_Difference
             title: "Difference (%)"
             type: number
-            format: dp:1
           - name: Statistical_Test
             title: "Test p-value"
             type: number
@@ -3278,15 +3232,12 @@ items:
           - name: Occupancy_Probability
             title: "Occupancy Prob (%)"
             type: number
-            format: dp:1
           - name: CI_Lower
             title: "Lower CI"
             type: number
-            format: dp:1
           - name: CI_Upper
             title: "Upper CI"
             type: number
-            format: dp:1
           - name: Prediction_Quality
             title: "Prediction Quality"
             type: text
@@ -3377,7 +3328,6 @@ items:
           - name: Importance_Score
             title: "Importance Score"
             type: number
-            format: dp:4
           - name: Importance_Rank
             title: "Rank"
             type: integer
@@ -3421,23 +3371,22 @@ items:
           - name: C_Index
             title: "C-Index"
             type: number
-            format: dp:4
+            format: zto
           - name: C_Index_CI_Lower
             title: "C-Index Lower CI"
             type: number
-            format: dp:4
+            format: zto
           - name: C_Index_CI_Upper
             title: "C-Index Upper CI"
             type: number
-            format: dp:4
+            format: zto
           - name: OOB_Error
             title: "OOB Error Rate"
             type: number
-            format: dp:4
           - name: Brier_Score
             title: "Integrated Brier Score"
             type: number
-            format: dp:4
+            format: zto
           - name: Model_Complexity
             title: "Model Complexity"
             type: text
@@ -3470,15 +3419,12 @@ items:
           - name: Survival_Probability
             title: "Survival Prob (%)"
             type: number
-            format: dp:1
           - name: Prediction_CI_Lower
             title: "Prediction Lower CI"
             type: number
-            format: dp:1
           - name: Prediction_CI_Upper
             title: "Prediction Upper CI"
             type: number
-            format: dp:1
           - name: Risk_Category
             title: "Risk Category"
             type: text
@@ -3507,26 +3453,21 @@ items:
           - name: Cox_Original
             title: "Cox Original"
             type: number
-            format: dp:4
           - name: Cox_New
             title: "Cox New"
             type: number
-            format: dp:4
           - name: Forest_Original
             title: "Forest Original"
             type: number
-            format: dp:4
           - name: Forest_New
             title: "Forest New"
             type: number
-            format: dp:4
           - name: Best_Method
             title: "Best Method"
             type: text
           - name: Improvement
             title: "Improvement"
             type: number
-            format: dp:4
           - name: Statistical_Significance
             title: "Significance"
             type: text
@@ -3622,19 +3563,18 @@ items:
           - name: Cure_Fraction
             title: "Cure Fraction"
             type: number
-            format: dp:4
+            format: zto
           - name: CF_Lower_CI
             title: "95% CI Lower"
             type: number
-            format: dp:4
+            format: zto
           - name: CF_Upper_CI
             title: "95% CI Upper"
             type: number
-            format: dp:4
+            format: zto
           - name: Median_Survival_Susceptible
             title: "Median Survival (Susceptible)"
             type: number
-            format: dp:2
           - name: Model_Type
             title: "Model Type"
             type: text
@@ -3665,27 +3605,22 @@ items:
           - name: Log_Likelihood
             title: "Log-Likelihood"
             type: number
-            format: dp:2
           - name: AIC
             title: "AIC"
             type: number
-            format: dp:2
           - name: BIC
             title: "BIC"
             type: number
-            format: dp:2
           - name: Overall_Cure_Fraction
             title: "Overall Cure Fraction"
             type: number
-            format: dp:4
+            format: zto
           - name: Shape_Parameter
             title: "Shape Parameter"
             type: number
-            format: dp:4
           - name: Scale_Parameter
             title: "Scale Parameter"
             type: number
-            format: dp:4
           - name: Goodness_of_Fit_p
             title: "GoF p-value"
             type: number
@@ -3714,11 +3649,9 @@ items:
           - name: Difference
             title: "Difference"
             type: number
-            format: dp:4
           - name: LR_Test_Statistic
             title: "LR Test Statistic"
             type: number
-            format: dp:4
           - name: p_value
             title: "p-value"
             type: number
@@ -3784,31 +3717,25 @@ items:
           - name: Original_Estimate
             title: "Original Estimate"
             type: number
-            format: dp:4
           - name: Bootstrap_Mean
             title: "Bootstrap Mean"
             type: number
-            format: dp:4
           - name: Bootstrap_SD
             title: "Bootstrap SD"
             type: number
-            format: dp:4
           - name: Bootstrap_Lower_CI
             title: "Bootstrap 95% CI Lower"
             type: number
-            format: dp:4
           - name: Bootstrap_Upper_CI
             title: "Bootstrap 95% CI Upper"
             type: number
-            format: dp:4
           - name: Bias
             title: "Bias"
             type: number
-            format: dp:4
           - name: Coverage_Probability
             title: "Coverage"
             type: number
-            format: dp:4
+            format: zto
 
     # Cure Analysis Summary
     - name: cureAnalysisSummary
@@ -4708,18 +4635,16 @@ items:
         - name: AverageClusterSize
           title: "Average Cluster Size"
           type: number
-          format: dp:1
         - name: TotalObservations
           title: "Total Observations"
           type: integer
         - name: FrailtyVariance
           title: "Frailty Variance"
           type: number
-          format: dp:4
         - name: ICC
           title: "Intracluster Correlation"
           type: number
-          format: dp:3
+          format: zto
         - name: Interpretation
           title: "Clinical Interpretation"
           type: text
@@ -4745,26 +4670,22 @@ items:
         - name: LogLikelihood
           title: "Log-Likelihood"
           type: number
-          format: dp:2
         - name: AIC
           title: "AIC"
           type: number
-          format: dp:1
         - name: BIC
           title: "BIC"
           type: number
-          format: dp:1
         - name: FrailtyVariance
           title: "Frailty Variance"
           type: number
-          format: dp:4
         - name: HeterogeneityTest
           title: "Heterogeneity Test P-value"
           type: text
         - name: ConcordanceIndex
           title: "C-index (Cluster-Adjusted)"
           type: number
-          format: dp:3
+          format: zto
         - name: Improvement
           title: "Improvement"
           type: text
@@ -4787,19 +4708,15 @@ items:
         - name: OldStaging
           title: "Original Staging"
           type: number
-          format: dp:4
         - name: NewStaging
           title: "New Staging"
           type: number
-          format: dp:4
         - name: Difference
           title: "Difference"
           type: number
-          format: dp:4
         - name: PercentChange
           title: "% Change"
           type: number
-          format: dp:1
         - name: Significance
           title: "Statistical Significance"
           type: text
@@ -4828,26 +4745,23 @@ items:
         - name: EventRate
           title: "Event Rate (%)"
           type: number
-          format: dp:1
         - name: OldStaging_Cindex
           title: "Original C-index"
           type: number
-          format: dp:3
+          format: zto
         - name: NewStaging_Cindex
           title: "New C-index"
           type: number
-          format: dp:3
+          format: zto
         - name: CindexImprovement
           title: "C-index Improvement"
           type: number
-          format: dp:3
         - name: PValue
           title: "P-value"
           type: text
         - name: ClusterEffect
           title: "Cluster Effect Size"
           type: number
-          format: dp:3
         - name: Consistency
           title: "Consistency Rating"
           type: text
@@ -4871,31 +4785,24 @@ items:
         - name: OriginalEstimate
           title: "Original Estimate"
           type: number
-          format: dp:4
         - name: BootstrapMean
           title: "Bootstrap Mean"
           type: number
-          format: dp:4
         - name: BootstrapSE
           title: "Bootstrap SE"
           type: number
-          format: dp:4
         - name: LowerCI
           title: "95% CI Lower"
           type: number
-          format: dp:4
         - name: UpperCI
           title: "95% CI Upper"
           type: number
-          format: dp:4
         - name: BiasEstimate
           title: "Bias Estimate"
           type: number
-          format: dp:4
         - name: CoverageRate
           title: "Coverage Rate (%)"
           type: number
-          format: dp:1
         - name: Stability
           title: "Parameter Stability"
           type: text
@@ -4924,7 +4831,6 @@ items:
         - name: TestStatistic
           title: "Test Statistic"
           type: number
-          format: dp:3
         - name: PValue
           title: "P-value"
           type: text
@@ -4992,14 +4898,13 @@ items:
         - name: Prevalence
           title: "Disease Prevalence"
           type: number
-          format: dp:3
+          format: zto
         - name: ThresholdRange
           title: "Risk Threshold Range"
           type: text
         - name: TreatmentEffect
           title: "Treatment Effect (HR)"
           type: number
-          format: dp:2
         - name: CostPerIntervention
           title: "Cost Per Intervention ($)"
           type: integer
@@ -5024,31 +4929,28 @@ items:
         - name: RiskThreshold
           title: "Risk Threshold (%)"
           type: number
-          format: dp:1
         - name: Sensitivity
           title: "Sensitivity"
           type: number
-          format: dp:3
+          format: zto
         - name: Specificity
           title: "Specificity"
           type: number
-          format: dp:3
+          format: zto
         - name: PPV
           title: "Positive Predictive Value"
           type: number
-          format: dp:3
+          format: zto
         - name: NPV
           title: "Negative Predictive Value"
           type: number
-          format: dp:3
+          format: zto
         - name: NetBenefit
           title: "Net Benefit"
           type: number
-          format: dp:4
         - name: ClinicalUtilityIndex
           title: "Clinical Utility Index"
           type: number
-          format: dp:3
         - name: Interpretation
           title: "Interpretation"
           type: text
@@ -5071,27 +4973,21 @@ items:
         - name: RiskThreshold
           title: "Risk Threshold (%)"
           type: number
-          format: dp:1
         - name: NNT
           title: "Number Needed to Treat"
           type: number
-          format: dp:1
         - name: NNH
           title: "Number Needed to Harm"
           type: number
-          format: dp:1
         - name: NNT_LowerCI
           title: "NNT 95% CI Lower"
           type: number
-          format: dp:1
         - name: NNT_UpperCI
           title: "NNT 95% CI Upper"
           type: number
-          format: dp:1
         - name: TreatmentBenefit
           title: "Treatment Benefit (%)"
           type: number
-          format: dp:2
         - name: CostPerQALY
           title: "Cost Per QALY ($)"
           type: integer
@@ -5116,31 +5012,24 @@ items:
         - name: RiskThreshold
           title: "Risk Threshold (%)"
           type: number
-          format: dp:1
         - name: OldStaging_NetBenefit
           title: "Original Net Benefit"
           type: number
-          format: dp:4
         - name: NewStaging_NetBenefit
           title: "New Net Benefit"
           type: number
-          format: dp:4
         - name: NetBenefitDifference
           title: "Net Benefit Difference"
           type: number
-          format: dp:4
         - name: PercentImprovement
           title: "% Improvement"
           type: number
-          format: dp:1
         - name: TreatAll_NetBenefit
           title: "Treat All Net Benefit"
           type: number
-          format: dp:4
         - name: TreatNone_NetBenefit
           title: "Treat None Net Benefit"
           type: number
-          format: dp:4
         - name: OptimalStrategy
           title: "Optimal Strategy"
           type: text
@@ -5168,23 +5057,19 @@ items:
         - name: Prevalence
           title: "Event Rate at Time"
           type: number
-          format: dp:3
+          format: zto
         - name: OptimalThreshold
           title: "Optimal Threshold (%)"
           type: number
-          format: dp:1
         - name: MaxNetBenefit
           title: "Maximum Net Benefit"
           type: number
-          format: dp:4
         - name: ClinicalUtilityIndex
           title: "Clinical Utility Index"
           type: number
-          format: dp:3
         - name: NNT_Optimal
           title: "NNT at Optimal Threshold"
           type: number
-          format: dp:1
         - name: UtilityTrend
           title: "Utility Trend"
           type: text
@@ -5213,27 +5098,21 @@ items:
         - name: OriginalEstimate
           title: "Original Estimate"
           type: number
-          format: dp:4
         - name: BootstrapMean
           title: "Bootstrap Mean"
           type: number
-          format: dp:4
         - name: BootstrapSE
           title: "Bootstrap SE"
           type: number
-          format: dp:4
         - name: LowerCI
           title: "95% CI Lower"
           type: number
-          format: dp:4
         - name: UpperCI
           title: "95% CI Upper"
           type: number
-          format: dp:4
         - name: BiasEstimate
           title: "Bias Estimate"
           type: number
-          format: dp:4
         - name: Stability
           title: "Metric Stability"
           type: text

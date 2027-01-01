@@ -395,13 +395,11 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="effect_size", 
                         `title`="Effect Size", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standard_error", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -409,8 +407,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="weight", 
                         `title`="Weight (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="sample_size", 
                         `title`="n", 
@@ -433,13 +430,11 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="pooled_effect", 
                         `title`="Pooled Effect", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standard_error", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -447,13 +442,12 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="z_value", 
                         `title`="z-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="prediction_interval", 
                         `title`="Prediction Interval", 
@@ -477,8 +471,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -487,7 +480,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -509,13 +502,12 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -545,8 +537,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="pooled_effect", 
                         `title`="Pooled Effect", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -554,13 +545,12 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="heterogeneity_i2", 
                         `title`="I\u00B2 (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="metaRegressionResults",
@@ -578,13 +568,11 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="coefficient", 
                         `title`="Coefficient", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standard_error", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -592,18 +580,17 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="t_value", 
                         `title`="t-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="r_squared", 
                         `title`="R\u00B2", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="diagnosticAccuracyResults",
@@ -621,8 +608,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="pooled_estimate", 
                         `title`="Pooled Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -652,8 +638,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="effect_estimate", 
                         `title`="Effect Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_interval", 
                         `title`="Credible Interval", 
@@ -662,7 +647,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="probability_best", 
                         `title`="P(Best)", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="ranking", 
                         `title`="Ranking", 
@@ -687,8 +672,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="pooled_effect", 
                         `title`="Pooled Effect", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -696,8 +680,7 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="i2_change", 
                         `title`="\u0394 I\u00B2", 
-                        `type`="number", 
-                        `format`="zto:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="outlierAnalysis",
@@ -714,18 +697,15 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="standardized_residual", 
                         `title`="Std. Residual", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="leverage", 
                         `title`="Leverage", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="cooks_distance", 
                         `title`="Cook's Distance", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="outlier_flag", 
                         `title`="Outlier", 
@@ -747,23 +727,19 @@ metaanalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="log_likelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="aic", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="bic", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="deviance", 
                         `title`="Deviance", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="forestPlot",

@@ -39,15 +39,12 @@ items:
         - name: estimate
           title: Estimate
           type: number
-          format: zto,dp:3
         - name: ci_lower
           title: Lower CI
           type: number
-          format: zto,dp:3
         - name: ci_upper
           title: Upper CI
           type: number
-          format: zto,dp:3
         - name: sample_size
           title: N
           type: integer
@@ -57,7 +54,6 @@ items:
         - name: weight
           title: Weight (%)
           type: number
-          format: zto,dp:1
       clearWith:
         - study_labels
         - estimates

@@ -38,14 +38,13 @@ items:
         - name: statistic
           title: 'Q Statistic'
           type: number
-          format: zto:4
         - name: df
           title: 'df'
           type: integer
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text
@@ -68,7 +67,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -94,7 +92,6 @@ items:
         - name: percentage
           title: 'Percentage'
           type: number
-          format: zto:2
         - name: clinical_meaning
           title: 'Clinical Interpretation'
           type: text
@@ -115,22 +112,20 @@ items:
         - name: mcnemar_statistic
           title: 'McNemar χ²'
           type: number
-          format: zto:4
         - name: p_value_raw
           title: 'Raw p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: p_value_adjusted
           title: 'Adjusted p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text
         - name: effect_size
           title: 'Effect Size'
           type: number
-          format: zto:4
 
     - name: marginalFrequencies
       title: 'Marginal Frequencies'
@@ -152,7 +147,7 @@ items:
         - name: proportion_positive
           title: 'Proportion Positive'
           type: number
-          format: zto:4
+          format: zto
         - name: confidence_interval
           title: 'CI for Proportion'
           type: text

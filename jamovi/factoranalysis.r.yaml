@@ -31,7 +31,7 @@ items:
                 - name: pValue
                   title: 'p'
                   type: number
-                  format: zto;pvalue
+                  format: zto,pvalue
                 - name: result
                   title: 'Result'
                   type: text
@@ -210,7 +210,7 @@ items:
                 - name: pValue
                   title: 'p'
                   type: number
-                  format: zto;pvalue
+                  format: zto,pvalue
                 - name: result
                   title: 'Result'
                   type: text

@@ -362,7 +362,8 @@ test_that("a run that returns early leaves no plot state behind", {
     live <- er_private(outcome = "status", positiveClass = "pos", predictors = "m1")
     live$p$.run()
     expect_false(is.null(er_img(live, "rocCurvePlot")$state))
-    live$p$.predictors <- NULL                                       # simulate the missing-variables early return
+    selection <- live$o$option("predictors")                         # simulate a real deselection
+    selection$value <- NULL
     live$p$.run()
     expect_null(er_img(live, "rocCurvePlot")$state)
 })

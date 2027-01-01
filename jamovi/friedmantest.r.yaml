@@ -45,23 +45,18 @@ items:
         - name: median
           title: 'Median'
           type: number
-          format: zto:3
         - name: q1
           title: 'Q1'
           type: number
-          format: zto:3
         - name: q3
           title: 'Q3'
           type: number
-          format: zto:3
         - name: iqr
           title: 'IQR'
           type: number
-          format: zto:3
         - name: mean_rank
           title: 'Mean Rank'
           type: number
-          format: zto:2
 
     - name: friedmanTest
       title: 'Friedman Test Results'
@@ -77,14 +72,13 @@ items:
         - name: statistic
           title: 'Chi-square'
           type: number
-          format: zto:4
         - name: df
           title: 'df'
           type: integer
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text
@@ -108,7 +102,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -132,19 +125,15 @@ items:
         - name: mean_rank
           title: 'Mean Rank'
           type: number
-          format: zto:2
         - name: rank_sum
           title: 'Rank Sum'
           type: number
-          format: zto:1
         - name: expected_rank
           title: 'Expected Rank'
           type: number
-          format: zto:2
         - name: deviation
           title: 'Deviation'
           type: number
-          format: zto:2
 
     - name: pairwiseComparisons
       title: 'Post-hoc Pairwise Comparisons'
@@ -164,26 +153,23 @@ items:
         - name: mean_rank_diff
           title: 'Mean Rank Difference'
           type: number
-          format: zto:2
         - name: test_statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value_raw
           title: 'Raw p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: p_value_adjusted
           title: 'Adjusted p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text
         - name: effect_size
           title: 'Effect Size'
           type: number
-          format: zto:3
 
     - name: assumptionAssessment
       title: 'Assumption Assessment'

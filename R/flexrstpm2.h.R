@@ -824,13 +824,11 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standard_error", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -838,18 +836,16 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="z_value", 
                         `title`="z-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="hazard_ratio", 
                         `title`="Hazard Ratio", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Interpretation", 
@@ -903,13 +899,12 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="survival_probability", 
                         `title`="Survival Probability", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -917,13 +912,11 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="hazard_rate", 
                         `title`="Hazard Rate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="hazard_ratio", 
                         `title`="Hazard Ratio", 
                         `type`="number", 
-                        `format`="zto:4", 
                         `visible`="(covariates)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -978,8 +971,7 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time_ratio", 
                         `title`="Time Ratio", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -988,7 +980,7 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -1042,28 +1034,23 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="observed_survival", 
                         `title`="Observed Survival", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="expected_survival", 
                         `title`="Expected Survival", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="relative_survival", 
                         `title`="Relative Survival", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="excess_mortality", 
                         `title`="Excess Mortality Rate", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="modelComparison",
@@ -1121,23 +1108,20 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="log_likelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="aic", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="bic", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="likelihood_ratio_test", 
                         `title`="LR Test p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="goodnessOfFitTests",
@@ -1191,13 +1175,12 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="conclusion", 
                         `title`="Conclusion", 
@@ -1251,13 +1234,11 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="hazard_rate", 
                         `title`="Hazard Rate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="hazard_confidence_interval", 
                         `title`="Hazard CI", 
@@ -1315,18 +1296,15 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="first_derivative", 
                         `title`="First Derivative", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="second_derivative", 
                         `title`="Second Derivative", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="acceleration_pattern", 
                         `title`="Acceleration Pattern", 
@@ -1384,23 +1362,19 @@ flexrstpm2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="original_estimate", 
                         `title`="Original", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="bootstrap_mean", 
                         `title`="Bootstrap Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="bootstrap_se", 
                         `title`="Bootstrap SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="bias", 
                         `title`="Bias", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="percentile_ci", 
                         `title`="Percentile CI", 

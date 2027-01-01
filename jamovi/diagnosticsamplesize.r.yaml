@@ -182,15 +182,12 @@ items:
       - name: positives
         title: Independent positives
         type: number
-        format: dp:6
       - name: lower
         title: Exact lower confidence bound
         type: number
-        format: dp:6
       - name: total
         title: Expected recruitment at supplied prevalence
         type: number
-        format: dp:6
 
 refs:
     - ClinicoPathJamoviModule

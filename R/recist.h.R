@@ -347,8 +347,7 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="assessmentTime", 
                         `title`="Assessment", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="lesionId", 
                         `title`="Lesion ID", 
@@ -360,8 +359,7 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="diameter", 
                         `title`="Diameter (mm)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="organ", 
                         `title`="Organ", 
@@ -388,23 +386,19 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="assessmentTime", 
                         `title`="Assessment Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="targetSum", 
                         `title`="Target Sum (mm)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="changeFromBaseline", 
                         `title`="Change from Baseline (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="changeFromNadir", 
                         `title`="Change from Nadir (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="numTargetLesions", 
                         `title`="N Target Lesions", 
@@ -436,8 +430,7 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="assessmentTime", 
                         `title`="Assessment Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="targetResponse", 
                         `title`="Target Response", 
@@ -479,8 +472,7 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="timeToResponse", 
                         `title`="Time to Response", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="confirmed", 
                         `title`="Confirmed", 
@@ -488,13 +480,11 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="nadirSum", 
                         `title`="Nadir Sum (mm)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="bestPercentChange", 
                         `title`="Best % Change", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="summaryStats",
@@ -515,18 +505,15 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="percent", 
                         `title`="Percent", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="efficacyMetrics",
@@ -543,8 +530,7 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="n", 
                         `title`="N", 
@@ -556,13 +542,11 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="lesionPlot",
@@ -619,33 +603,27 @@ recistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="CR", 
                         `title`="CR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="PR", 
                         `title`="PR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="SD", 
                         `title`="SD (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="PD", 
                         `title`="PD (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ORR", 
                         `title`="ORR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="DCR", 
                         `title`="DCR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="clinicalInterpretation",

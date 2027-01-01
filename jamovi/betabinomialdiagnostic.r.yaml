@@ -26,27 +26,22 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower_ci
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper_ci
           title: 'Upper CI'
           type: number
-          format: zto:4
         - name: z_value
           title: 'Z-value'
           type: number
-          format: zto:3
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: overdispersionParameters
       title: 'Overdispersion Parameters'
@@ -63,19 +58,15 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower_ci
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper_ci
           title: 'Upper CI'
           type: number
-          format: zto:4
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -96,22 +87,19 @@ items:
         - name: statistic_value
           title: 'Statistic'
           type: number
-          format: zto:3
         - name: df
           title: 'df'
           type: integer
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: tau_squared
           title: 'τ²'
           type: number
-          format: zto:4
         - name: i_squared
           title: 'I²'
           type: number
-          format: zto:1
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -138,27 +126,27 @@ items:
         - name: sensitivity
           title: 'Sensitivity'
           type: number
-          format: zto:4
+          format: zto
         - name: specificity
           title: 'Specificity'
           type: number
-          format: zto:4
+          format: zto
         - name: sensitivity_ci_lower
           title: 'Sens Lower'
           type: number
-          format: zto:4
+          format: zto
         - name: sensitivity_ci_upper
           title: 'Sens Upper'
           type: number
-          format: zto:4
+          format: zto
         - name: specificity_ci_lower
           title: 'Spec Lower'
           type: number
-          format: zto:4
+          format: zto
         - name: specificity_ci_upper
           title: 'Spec Upper'
           type: number
-          format: zto:4
+          format: zto
 
     - name: pooledEstimates
       title: 'Pooled Diagnostic Accuracy'
@@ -176,28 +164,22 @@ items:
         - name: estimate
           title: 'Pooled Estimate'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower_ci
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper_ci
           title: 'Upper CI'
           type: number
-          format: zto:4
         - name: prediction_lower
           title: 'Pred Lower'
           type: number
-          format: zto:4
           visible: (prediction_intervals)
         - name: prediction_upper
           title: 'Pred Upper'
           type: number
-          format: zto:4
           visible: (prediction_intervals)
 
     - name: correlationResults
@@ -215,23 +197,19 @@ items:
         - name: correlation
           title: 'Correlation'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower_ci
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper_ci
           title: 'Upper CI'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: convergenceDiagnostics
       title: 'MCMC Convergence Diagnostics'
@@ -248,18 +226,15 @@ items:
         - name: rhat
           title: 'R̂'
           type: number
-          format: zto:4
         - name: effective_n
           title: 'Effective N'
           type: integer
         - name: mcmc_se
           title: 'MCMC SE'
           type: number
-          format: zto:6
         - name: geweke_z
           title: 'Geweke Z'
           type: number
-          format: zto:3
         - name: convergence_status
           title: 'Status'
           type: text
@@ -282,19 +257,18 @@ items:
         - name: pooled_sensitivity
           title: 'Pooled Sensitivity'
           type: number
-          format: zto:4
+          format: zto
         - name: pooled_specificity
           title: 'Pooled Specificity'
           type: number
-          format: zto:4
+          format: zto
         - name: q_between
           title: 'Q-between'
           type: number
-          format: zto:3
         - name: p_between
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: influenceAnalysis
       title: 'Influence Analysis'
@@ -311,15 +285,12 @@ items:
         - name: cook_distance
           title: "Cook's D"
           type: number
-          format: zto:4
         - name: dffits
           title: 'DFFITS'
           type: number
-          format: zto:4
         - name: leverage
           title: 'Leverage'
           type: number
-          format: zto:4
         - name: influence_flag
           title: 'Influential'
           type: text
@@ -338,11 +309,10 @@ items:
         - name: statistic
           title: 'Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text

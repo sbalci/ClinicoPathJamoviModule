@@ -65,7 +65,7 @@ items:
           - name: percent
             title: Percentage
             type: number
-            format: zto,pc
+            format: pc
 
     - name: silhouetteStats
       title: Silhouette Statistics
@@ -335,7 +335,7 @@ items:
           - name: purity
             title: Purity
             type: number
-            format: zto,pc
+            format: pc
           - name: avg_silhouette
             title: Avg Silhouette
             type: number
@@ -398,23 +398,23 @@ items:
           - name: sensitivity
             title: Sensitivity
             type: number
-            format: zto,pc
+            format: pc
           - name: specificity
             title: Specificity
             type: number
-            format: zto,pc
+            format: pc
           - name: ppv
             title: PPV
             type: number
-            format: zto,pc
+            format: pc
           - name: npv
             title: NPV
             type: number
-            format: zto,pc
+            format: pc
           - name: accuracy
             title: Accuracy
             type: number
-            format: zto,pc
+            format: pc
       clearWith:
           - catVars
           - contVars
@@ -438,15 +438,15 @@ items:
           - name: sensitivity
             title: Sensitivity
             type: number
-            format: zto,pc
+            format: pc
           - name: specificity
             title: Specificity
             type: number
-            format: zto,pc
+            format: pc
           - name: ppv
             title: PPV
             type: number
-            format: zto,pc
+            format: pc
           - name: performance_score
             title: Performance Score
             type: number
@@ -696,7 +696,7 @@ items:
           - name: pct_reduction
             title: '% Reduction'
             type: number
-            format: zto,pc
+            format: pc
       clearWith:
           - catVars
           - contVars
@@ -845,7 +845,7 @@ items:
           - name: concordance
             title: Concordance
             type: number
-            format: zto,pc
+            format: pc
           - name: kappa
             title: Cohen's Kappa
             type: number
@@ -876,7 +876,7 @@ items:
           - name: percent
             title: Percentage
             type: number
-            format: zto,pc
+            format: pc
       clearWith:
           - spatialCompartment
           - catVars

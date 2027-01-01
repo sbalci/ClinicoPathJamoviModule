@@ -433,18 +433,15 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="statistic", 
                         `title`="Z", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="p", 
                         `title`="p", 
@@ -453,18 +450,15 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="conf_low", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="conf_high", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="hr", 
                         `title`="HR", 
-                        `type`="number", 
-                        `format`="dp:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="time_varying_effects",
@@ -487,8 +481,7 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="chisq", 
                         `title`="Chi-square", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -520,8 +513,7 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="landmark_time", 
                         `title`="Landmark Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="n_at_risk", 
                         `title`="N at Risk", 
@@ -533,23 +525,19 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="hr", 
                         `title`="HR", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="conf_low", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="conf_high", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
@@ -574,8 +562,7 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="variable", 
                         `title`="Variable", 
@@ -584,32 +571,31 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="auc", 
                         `title`="AUC", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="auc_lower", 
                         `title`="AUC Lower CI", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="auc_upper", 
                         `title`="AUC Upper CI", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="optimal_cutpoint", 
                         `title`="Optimal Cutpoint", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="dp:3"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="model_comparison",
@@ -632,18 +618,15 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="metric_value", 
                         `title`="Metric Value", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="improvement", 
                         `title`="Improvement", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
@@ -667,33 +650,30 @@ timedependentResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="time_point", 
                         `title`="Time Point", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="apparent_auc", 
                         `title`="Apparent AUC", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="optimism", 
                         `title`="Optimism", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="corrected_auc", 
                         `title`="Corrected AUC", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="cv_auc", 
                         `title`="CV AUC", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="cv_se", 
                         `title`="CV SE", 
-                        `type`="number", 
-                        `format`="dp:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="time_varying_plot",

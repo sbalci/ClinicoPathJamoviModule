@@ -58,7 +58,7 @@ items:
         - name: conditional_prob
           title: 'Conditional Probability'
           type: number
-          format: zto:4
+          format: zto
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -90,19 +90,17 @@ items:
         - name: unconditional_prob
           title: 'Unconditional'
           type: number
-          format: zto:4
+          format: zto
         - name: conditional_prob
           title: 'Conditional'
           type: number
-          format: zto:4
+          format: zto
         - name: improvement
           title: 'Improvement'
           type: number
-          format: zto:4
         - name: improvement_percent
           title: 'Improvement (%)'
           type: number
-          format: zto:1
 
     - name: dynamicPredictionTable
       title: 'Dynamic Prediction Results'
@@ -117,15 +115,13 @@ items:
         - name: patient_time
           title: 'Patient Survival Time'
           type: number
-          format: zto:2
         - name: prediction_time
           title: 'Prediction Horizon'
           type: number
-          format: zto:2
         - name: dynamic_probability
           title: 'Dynamic Probability'
           type: number
-          format: zto:4
+          format: zto
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -146,7 +142,6 @@ items:
         - name: landmark_time
           title: 'Landmark Time'
           type: number
-          format: zto:2
         - name: patients_at_landmark
           title: 'Patients at Landmark'
           type: integer
@@ -156,7 +151,7 @@ items:
         - name: landmark_survival
           title: 'Survival from Landmark'
           type: number
-          format: zto:4
+          format: zto
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -176,15 +171,12 @@ items:
         - name: log_likelihood
           title: 'Log-Likelihood'
           type: number
-          format: zto:2
         - name: aic
           title: 'AIC'
           type: number
-          format: zto:2
         - name: bic
           title: 'BIC'
           type: number
-          format: zto:2
         - name: parameters
           title: 'Parameters'
           type: text
@@ -205,11 +197,10 @@ items:
         - name: test_statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text

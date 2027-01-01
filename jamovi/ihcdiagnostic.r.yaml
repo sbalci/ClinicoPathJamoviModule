@@ -39,31 +39,25 @@ items:
         - name: cutpoint
           title: Cutpoint
           type: number
-          format: zto:2
         - name: sensitivity
           title: Sensitivity (%)
           type: number
-          format: zto:1
         - name: specificity
           title: Specificity (%)
           type: number
-          format: zto:1
         - name: ppv
           title: PPV (%)
           type: number
-          format: zto:1
         - name: npv
           title: NPV (%)
           type: number
-          format: zto:1
         - name: accuracy
           title: Accuracy (%)
           type: number
-          format: zto:1
         - name: auc
           title: AUC
           type: number
-          format: zto:3
+          format: zto
 
     - name: differentialResults
       title: Differential Diagnosis Results
@@ -86,7 +80,6 @@ items:
         - name: confidence
           title: Confidence (%)
           type: number
-          format: zto:1
         - name: cluster
           title: Cluster
           type: integer
@@ -126,15 +119,12 @@ items:
         - name: sensitivity
           title: Sensitivity (%)
           type: number
-          format: zto:1
         - name: specificity
           title: Specificity (%)
           type: number
-          format: zto:1
         - name: accuracy
           title: Accuracy (%)
           type: number
-          format: zto:1
         - name: recommendation
           title: Recommendation
           type: text

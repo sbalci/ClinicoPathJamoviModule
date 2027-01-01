@@ -23,15 +23,12 @@ items:
         - name: pps_score
           title: PPS Score
           type: number
-          format: zto,dp:4
         - name: baseline_score
           title: Baseline Score
           type: number
-          format: zto,dp:4
         - name: model_score
           title: Model Score
           type: number
-          format: zto,dp:4
         - name: cross_validation
           title: CV Method
           type: text
@@ -55,15 +52,12 @@ items:
         - name: pps_score
           title: PPS Score
           type: number
-          format: zto,dp:4
         - name: correlation
           title: Correlation
           type: number
-          format: zto,dp:4
         - name: pps_advantage
           title: PPS Advantage
           type: number
-          format: zto,dp:4
       clearWith:
         - analysis_type
         - target_var

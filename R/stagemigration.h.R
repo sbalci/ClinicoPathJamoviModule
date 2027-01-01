@@ -5191,28 +5191,23 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="RMST_Months", 
                         `title`="RMST", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="RMST_SE", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="sf:3"),
+                        `type`="number"),
                     list(
                         `name`="RMST_CI_Lower", 
                         `title`="CI Lower", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="RMST_CI_Upper", 
                         `title`="CI Upper", 
-                        `type`="number", 
-                        `format`="sf:4"),
+                        `type`="number"),
                     list(
                         `name`="Median_Survival", 
                         `title`="Median Survival", 
-                        `type`="number", 
-                        `format`="sf:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="rmstComparison",
@@ -5353,8 +5348,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Optimal_Cutpoint", 
                         `title`="Optimal Cut-point", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="P_Value", 
                         `title`="P-value", 
@@ -5368,13 +5362,11 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Log_Rank_Statistic", 
                         `title`="Log-rank \u03C7\u00B2", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="Hazard_Ratio", 
                         `title`="Hazard Ratio", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="HR_CI", 
                         `title`="95% CI", 
@@ -5446,18 +5438,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Event_Rate", 
                         `title`="Event Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Median_Survival", 
                         `title`="Median Survival", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Hazard_Ratio", 
                         `title`="Hazard Ratio", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="HR_CI", 
                         `title`="95% CI", 
@@ -5490,8 +5479,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Mean_SHAP_Value", 
                         `title`="Mean |SHAP|", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Importance_Rank", 
                         `title`="Rank", 
@@ -5511,8 +5499,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Interaction_Score", 
                         `title`="Interaction Score", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="Stability", 
                         `title`="Stability", 
@@ -5541,8 +5528,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Predicted_Risk", 
                         `title`="Predicted Risk", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="Risk_Category", 
                         `title`="Risk Category", 
@@ -5554,8 +5540,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="SHAP_Value_1", 
                         `title`="SHAP Value 1", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Top_Feature_2", 
                         `title`="Top Feature 2", 
@@ -5563,8 +5548,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="SHAP_Value_2", 
                         `title`="SHAP Value 2", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Top_Feature_3", 
                         `title`="Top Feature 3", 
@@ -5572,8 +5556,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="SHAP_Value_3", 
                         `title`="SHAP Value 3", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Clinical_Interpretation", 
                         `title`="Clinical Interpretation", 
@@ -5599,8 +5582,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Interaction_Strength", 
                         `title`="Interaction Strength", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Interaction_Rank", 
                         `title`="Rank", 
@@ -5616,8 +5598,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Population_Frequency", 
                         `title`="Frequency (%)", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="shapSummaryStats",
@@ -5667,18 +5648,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="SHR", 
                         `title`="Subdistribution HR", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="SHR_Lower", 
                         `title`="SHR Lower CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="SHR_Upper", 
                         `title`="SHR Upper CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="P_Value", 
                         `title`="p-value", 
@@ -5687,18 +5665,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Cumulative_Incidence_12m", 
                         `title`="CIF 12m (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Cumulative_Incidence_24m", 
                         `title`="CIF 24m (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Cumulative_Incidence_60m", 
                         `title`="CIF 60m (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Clinical_Significance", 
                         `title`="Clinical Significance", 
@@ -5733,18 +5708,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="HR", 
                         `title`="Hazard Ratio", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="HR_Lower", 
                         `title`="HR Lower CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="HR_Upper", 
                         `title`="HR Upper CI", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="P_Value", 
                         `title`="p-value", 
@@ -5781,38 +5753,31 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Original_System_CIF", 
                         `title`="Original CIF (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Original_System_CI_Lower", 
                         `title`="Original Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Original_System_CI_Upper", 
                         `title`="Original Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_System_CIF", 
                         `title`="New CIF (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_System_CI_Lower", 
                         `title`="New Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_System_CI_Upper", 
                         `title`="New Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Difference", 
                         `title`="Difference (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Gray_Test_P", 
                         `title`="Gray Test p-value", 
@@ -5841,37 +5806,36 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="Original_CIndex", 
                         `title`="Original C-Index", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Original_CI_Lower", 
                         `title`="Original Lower CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Original_CI_Upper", 
                         `title`="Original Upper CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="New_CIndex", 
                         `title`="New C-Index", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="New_CI_Lower", 
                         `title`="New Lower CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="New_CI_Upper", 
                         `title`="New Upper CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Improvement", 
                         `title`="Improvement", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="P_Value", 
                         `title`="p-value", 
@@ -5949,18 +5913,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Hazard_Rate", 
                         `title`="Hazard Rate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="HR_Lower", 
                         `title`="HR Lower CI", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="HR_Upper", 
                         `title`="HR Upper CI", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="P_Value", 
                         `title`="p-value", 
@@ -6003,38 +5964,31 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Original_Probability", 
                         `title`="Original Prob (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Original_CI_Lower", 
                         `title`="Original Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Original_CI_Upper", 
                         `title`="Original Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_Probability", 
                         `title`="New Prob (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_CI_Lower", 
                         `title`="New Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="New_CI_Upper", 
                         `title`="New Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Probability_Difference", 
                         `title`="Difference (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Statistical_Test", 
                         `title`="Test p-value", 
@@ -6069,18 +6023,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Occupancy_Probability", 
                         `title`="Occupancy Prob (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="CI_Lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="CI_Upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Prediction_Quality", 
                         `title`="Prediction Quality", 
@@ -6180,8 +6131,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Importance_Score", 
                         `title`="Importance Score", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Importance_Rank", 
                         `title`="Rank", 
@@ -6233,27 +6183,26 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="C_Index", 
                         `title`="C-Index", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="C_Index_CI_Lower", 
                         `title`="C-Index Lower CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="C_Index_CI_Upper", 
                         `title`="C-Index Upper CI", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="OOB_Error", 
                         `title`="OOB Error Rate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Brier_Score", 
                         `title`="Integrated Brier Score", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Model_Complexity", 
                         `title`="Model Complexity", 
@@ -6290,18 +6239,15 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Survival_Probability", 
                         `title`="Survival Prob (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Prediction_CI_Lower", 
                         `title`="Prediction Lower CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Prediction_CI_Upper", 
                         `title`="Prediction Upper CI", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Risk_Category", 
                         `title`="Risk Category", 
@@ -6333,23 +6279,19 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Cox_Original", 
                         `title`="Cox Original", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Cox_New", 
                         `title`="Cox New", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Forest_Original", 
                         `title`="Forest Original", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Forest_New", 
                         `title`="Forest New", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Best_Method", 
                         `title`="Best Method", 
@@ -6357,8 +6299,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Improvement", 
                         `title`="Improvement", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Statistical_Significance", 
                         `title`="Significance", 
@@ -6465,22 +6406,21 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="Cure_Fraction", 
                         `title`="Cure Fraction", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="CF_Lower_CI", 
                         `title`="95% CI Lower", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="CF_Upper_CI", 
                         `title`="95% CI Upper", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Median_Survival_Susceptible", 
                         `title`="Median Survival (Susceptible)", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="Model_Type", 
                         `title`="Model Type", 
@@ -6515,33 +6455,28 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Log_Likelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="AIC", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="BIC", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="Overall_Cure_Fraction", 
                         `title`="Overall Cure Fraction", 
                         `type`="number", 
-                        `format`="dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="Shape_Parameter", 
                         `title`="Shape Parameter", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Scale_Parameter", 
                         `title`="Scale Parameter", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Goodness_of_Fit_p", 
                         `title`="GoF p-value", 
@@ -6573,13 +6508,11 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Difference", 
                         `title`="Difference", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="LR_Test_Statistic", 
                         `title`="LR Test Statistic", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
@@ -6655,38 +6588,32 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="Original_Estimate", 
                         `title`="Original Estimate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Bootstrap_Mean", 
                         `title`="Bootstrap Mean", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Bootstrap_SD", 
                         `title`="Bootstrap SD", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Bootstrap_Lower_CI", 
                         `title`="Bootstrap 95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Bootstrap_Upper_CI", 
                         `title`="Bootstrap 95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Bias", 
                         `title`="Bias", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Coverage_Probability", 
                         `title`="Coverage", 
                         `type`="number", 
-                        `format`="dp:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="cureAnalysisSummary",
@@ -7749,8 +7676,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="AverageClusterSize", 
                         `title`="Average Cluster Size", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="TotalObservations", 
                         `title`="Total Observations", 
@@ -7758,13 +7684,12 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="FrailtyVariance", 
                         `title`="Frailty Variance", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="ICC", 
                         `title`="Intracluster Correlation", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="Interpretation", 
                         `title`="Clinical Interpretation", 
@@ -7793,23 +7718,19 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="LogLikelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="AIC", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="BIC", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="FrailtyVariance", 
                         `title`="Frailty Variance", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="HeterogeneityTest", 
                         `title`="Heterogeneity Test P-value", 
@@ -7818,7 +7739,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="ConcordanceIndex", 
                         `title`="C-index (Cluster-Adjusted)", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="Improvement", 
                         `title`="Improvement", 
@@ -7843,23 +7764,19 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="OldStaging", 
                         `title`="Original Staging", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="NewStaging", 
                         `title`="New Staging", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Difference", 
                         `title`="Difference", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="PercentChange", 
                         `title`="% Change", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Significance", 
                         `title`="Statistical Significance", 
@@ -7892,23 +7809,21 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="EventRate", 
                         `title`="Event Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="OldStaging_Cindex", 
                         `title`="Original C-index", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="NewStaging_Cindex", 
                         `title`="New C-index", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="CindexImprovement", 
                         `title`="C-index Improvement", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="PValue", 
                         `title`="P-value", 
@@ -7916,8 +7831,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="ClusterEffect", 
                         `title`="Cluster Effect Size", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="Consistency", 
                         `title`="Consistency Rating", 
@@ -7943,38 +7857,31 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="OriginalEstimate", 
                         `title`="Original Estimate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BootstrapMean", 
                         `title`="Bootstrap Mean", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BootstrapSE", 
                         `title`="Bootstrap SE", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="LowerCI", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="UpperCI", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BiasEstimate", 
                         `title`="Bias Estimate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="CoverageRate", 
                         `title`="Coverage Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Stability", 
                         `title`="Parameter Stability", 
@@ -8007,8 +7914,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="TestStatistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="PValue", 
                         `title`="P-value", 
@@ -8090,7 +7996,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="Prevalence", 
                         `title`="Disease Prevalence", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="ThresholdRange", 
                         `title`="Risk Threshold Range", 
@@ -8098,8 +8004,7 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="TreatmentEffect", 
                         `title`="Treatment Effect (HR)", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="CostPerIntervention", 
                         `title`="Cost Per Intervention ($)", 
@@ -8127,38 +8032,35 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="RiskThreshold", 
                         `title`="Risk Threshold (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="Sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="Specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="PPV", 
                         `title`="Positive Predictive Value", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="NPV", 
                         `title`="Negative Predictive Value", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="NetBenefit", 
                         `title`="Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="ClinicalUtilityIndex", 
                         `title`="Clinical Utility Index", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="Interpretation", 
                         `title`="Interpretation", 
@@ -8183,33 +8085,27 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="RiskThreshold", 
                         `title`="Risk Threshold (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="NNT", 
                         `title`="Number Needed to Treat", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="NNH", 
                         `title`="Number Needed to Harm", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="NNT_LowerCI", 
                         `title`="NNT 95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="NNT_UpperCI", 
                         `title`="NNT 95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="TreatmentBenefit", 
                         `title`="Treatment Benefit (%)", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="CostPerQALY", 
                         `title`="Cost Per QALY ($)", 
@@ -8237,38 +8133,31 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="RiskThreshold", 
                         `title`="Risk Threshold (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="OldStaging_NetBenefit", 
                         `title`="Original Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="NewStaging_NetBenefit", 
                         `title`="New Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="NetBenefitDifference", 
                         `title`="Net Benefit Difference", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="PercentImprovement", 
                         `title`="% Improvement", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="TreatAll_NetBenefit", 
                         `title`="Treat All Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="TreatNone_NetBenefit", 
                         `title`="Treat None Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="OptimalStrategy", 
                         `title`="Optimal Strategy", 
@@ -8301,27 +8190,23 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                         `name`="Prevalence", 
                         `title`="Event Rate at Time", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="OptimalThreshold", 
                         `title`="Optimal Threshold (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="MaxNetBenefit", 
                         `title`="Maximum Net Benefit", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="ClinicalUtilityIndex", 
                         `title`="Clinical Utility Index", 
-                        `type`="number", 
-                        `format`="dp:3"),
+                        `type`="number"),
                     list(
                         `name`="NNT_Optimal", 
                         `title`="NNT at Optimal Threshold", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="UtilityTrend", 
                         `title`="Utility Trend", 
@@ -8354,33 +8239,27 @@ stagemigrationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     list(
                         `name`="OriginalEstimate", 
                         `title`="Original Estimate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BootstrapMean", 
                         `title`="Bootstrap Mean", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BootstrapSE", 
                         `title`="Bootstrap SE", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="LowerCI", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="UpperCI", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="BiasEstimate", 
                         `title`="Bias Estimate", 
-                        `type`="number", 
-                        `format`="dp:4"),
+                        `type`="number"),
                     list(
                         `name`="Stability", 
                         `title`="Metric Stability", 

@@ -307,28 +307,23 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="center_line", 
                         `title`="Center Line (CL)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_control_limit", 
                         `title`="Upper Control Limit (UCL)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_control_limit", 
                         `title`="Lower Control Limit (LCL)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_warning_limit", 
                         `title`="Upper Warning Limit (UWL)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_warning_limit", 
                         `title`="Lower Warning Limit (LWL)", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="violationSummary",
@@ -351,8 +346,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="violation_rate", 
                         `title`="Violation Rate (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="first_violation", 
                         `title`="First Violation (Run)", 
@@ -382,8 +376,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="measurement_value", 
                         `title`="Measurement Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="violation_type", 
                         `title`="Violation Type", 
@@ -425,8 +418,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="slope", 
                         `title`="Slope", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="significance", 
                         `title`="Statistical Significance", 
@@ -448,8 +440,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="shift_magnitude", 
                         `title`="Shift Magnitude", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="shift_direction", 
                         `title`="Direction", 
@@ -457,13 +448,11 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="before_mean", 
                         `title`="Mean Before", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="after_mean", 
                         `title`="Mean After", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="statistical_test", 
                         `title`="Statistical Test", 
@@ -472,7 +461,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="performanceMetrics",
@@ -490,8 +479,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -517,8 +505,7 @@ labcontrolchartsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

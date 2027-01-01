@@ -43,26 +43,22 @@ items:
         - name: time_point
           title: 'Time Point'
           type: number
-          format: zto:3
         - name: coefficient
           title: 'Coefficient'
           type: number
-          format: zto:4
         - name: standard_error
           title: 'SE'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: z_value
           title: 'z-value'
           type: number
-          format: zto:3
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: cumulativeCoefficients
       title: 'Cumulative Regression Functions'
@@ -79,19 +75,15 @@ items:
         - name: time_point
           title: 'Time'
           type: number
-          format: zto:3
         - name: cumulative_coefficient
           title: 'Cumulative Coefficient'
           type: number
-          format: zto:4
         - name: confidence_lower
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: confidence_upper
           title: 'Upper CI'
           type: number
-          format: zto:4
 
     - name: dynamicPredictions
       title: 'Dynamic Survival Predictions'
@@ -108,19 +100,16 @@ items:
         - name: current_time
           title: 'Current Time'
           type: number
-          format: zto:2
         - name: prediction_time
           title: 'Prediction Time'
           type: number
-          format: zto:2
         - name: survival_probability
           title: 'Survival Probability'
           type: number
-          format: zto:4
+          format: zto
         - name: hazard_ratio
           title: 'Current Hazard Ratio'
           type: number
-          format: zto:4
         - name: risk_category
           title: 'Risk Category'
           type: text
@@ -140,11 +129,10 @@ items:
         - name: test_statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: conclusion
           title: 'Conclusion'
           type: text
@@ -164,23 +152,19 @@ items:
         - name: log_likelihood
           title: 'Log-Likelihood'
           type: number
-          format: zto:2
         - name: aic
           title: 'AIC'
           type: number
-          format: zto:2
         - name: bic
           title: 'BIC'
           type: number
-          format: zto:2
         - name: deviance
           title: 'Deviance'
           type: number
-          format: zto:2
         - name: p_value
           title: 'p-value vs Cox'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: residualAnalysis
       title: 'Residual Analysis'
@@ -197,23 +181,19 @@ items:
         - name: mean
           title: 'Mean'
           type: number
-          format: zto:4
         - name: std_deviation
           title: 'SD'
           type: number
-          format: zto:4
         - name: skewness
           title: 'Skewness'
           type: number
-          format: zto:4
         - name: kurtosis
           title: 'Kurtosis'
           type: number
-          format: zto:4
         - name: normality_test
           title: 'Normality p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: goodnessOfFit
       title: 'Goodness of Fit Statistics'
@@ -230,11 +210,10 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text

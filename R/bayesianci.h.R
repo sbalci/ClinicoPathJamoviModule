@@ -388,13 +388,11 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean", 
                         `title`="Prior Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="variance", 
                         `title`="Prior Variance", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="posteriorSummary",
@@ -422,28 +420,23 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean", 
                         `title`="Posterior Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Posterior Median", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="mode", 
                         `title`="Posterior Mode", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="Posterior SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se_mean", 
                         `title`="SE of Mean", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="credibleIntervals",
@@ -475,18 +468,15 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="lower_bound", 
                         `title`="Lower Bound", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_bound", 
                         `title`="Upper Bound", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="width", 
                         `title`="Interval Width", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -521,23 +511,20 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="lower_hpd", 
                         `title`="HPD Lower", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_hpd", 
                         `title`="HPD Upper", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="hpd_width", 
                         `title`="HPD Width", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="coverage_prob", 
                         `title`="Coverage Probability", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="comparisonTable",
@@ -564,28 +551,23 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="bayesian_lower", 
                         `title`="Bayesian Lower", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="bayesian_upper", 
                         `title`="Bayesian Upper", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="frequentist_lower", 
                         `title`="Frequentist Lower", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="frequentist_upper", 
                         `title`="Frequentist Upper", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="width_difference", 
                         `title`="Width Difference", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation_difference", 
                         `title`="Interpretation Difference", 
@@ -608,8 +590,7 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="rhat", 
                         `title`="R-hat", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="eff_sample_size", 
                         `title`="Effective Sample Size", 
@@ -649,23 +630,19 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="posterior_mean", 
                         `title`="Posterior Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_lower", 
                         `title`="Credible Lower", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_upper", 
                         `title`="Credible Upper", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="sensitivity_measure", 
                         `title`="Sensitivity Measure", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="robustness_assessment", 
                         `title`="Robustness Assessment", 
@@ -692,13 +669,11 @@ bayesianciResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="posterior_change", 
                         `title`="Posterior Change (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="interval_change", 
                         `title`="Interval Width Change (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="robustness_rating", 
                         `title`="Robustness Rating", 

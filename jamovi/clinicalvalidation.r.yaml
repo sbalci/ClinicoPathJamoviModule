@@ -40,15 +40,12 @@ items:
         - name: estimate
           title: Estimate
           type: number
-          format: zto,p:.3
         - name: lower_ci
           title: Lower 95% CI
           type: number
-          format: zto,p:.3
         - name: upper_ci
           title: Upper 95% CI
           type: number
-          format: zto,p:.3
         - name: interpretation
           title: Clinical Interpretation
           type: text
@@ -69,23 +66,18 @@ items:
         - name: original
           title: Original
           type: number
-          format: zto,p:.3
         - name: bias
           title: Bias
           type: number
-          format: zto,p:.4
         - name: bias_corrected
           title: Bias-Corrected
           type: number
-          format: zto,p:.3
         - name: percentile_ci_lower
           title: Percentile CI Lower
           type: number
-          format: zto,p:.3
         - name: percentile_ci_upper
           title: Percentile CI Upper
           type: number
-          format: zto,p:.3
 
     - name: calibrationtable
       title: Model Calibration Assessment
@@ -104,11 +96,10 @@ items:
         - name: statistic
           title: Test Statistic
           type: number
-          format: zto,p:.3
         - name: p_value
           title: p-value
           type: number
-          format: zto,p:.4
+          format: zto,pvalue
         - name: interpretation
           title: Interpretation
           type: text
@@ -128,7 +119,6 @@ items:
         - name: value
           title: Value
           type: number
-          format: zto,p:.4
         - name: interpretation
           title: Clinical Meaning
           type: text
@@ -149,19 +139,19 @@ items:
         - name: auc
           title: AUC
           type: number
-          format: zto,p:.3
+          format: zto
         - name: accuracy
           title: Accuracy
           type: number
-          format: zto,p:.3
+          format: zto
         - name: sensitivity
           title: Sensitivity
           type: number
-          format: zto,p:.3
+          format: zto
         - name: specificity
           title: Specificity
           type: number
-          format: zto,p:.3
+          format: zto
         - name: rank
           title: Rank
           type: integer
@@ -181,19 +171,15 @@ items:
         - name: threshold
           title: Decision Threshold
           type: number
-          format: zto,p:.3
         - name: expected_cost
           title: Expected Cost per Patient
           type: number
-          format: zto,p:.2
         - name: cost_reduction
           title: Cost Reduction vs. Treat-All
           type: number
-          format: zto,p:.2
         - name: net_benefit
           title: Net Benefit
           type: number
-          format: zto,p:.4
 
     - name: validationcurves
       title: Validation Learning Curves

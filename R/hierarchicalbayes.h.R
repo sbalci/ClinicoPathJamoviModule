@@ -407,22 +407,21 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="dor", 
                         `title`="DOR", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="prevalence", 
                         `title`="Prevalence", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pooledEstimates",
@@ -440,34 +439,28 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="posterior_mean", 
                         `title`="Post. Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="posterior_sd", 
                         `title`="Post. SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_lower", 
                         `title`="Lower CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_upper", 
                         `title`="Upper CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="prediction_lower", 
                         `title`="Pred Lower", 
                         `type`="number", 
-                        `format`="zto:4", 
                         `visible`="(prediction_interval)"),
                     list(
                         `name`="prediction_upper", 
                         `title`="Pred Upper", 
                         `type`="number", 
-                        `format`="zto:4", 
                         `visible`="(prediction_interval)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -486,28 +479,23 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="posterior_mean", 
                         `title`="Post. Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="posterior_sd", 
                         `title`="Post. SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_lower", 
                         `title`="Lower CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_upper", 
                         `title`="Upper CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="rhat", 
                         `title`="R\u0302", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="ess_bulk", 
                         `title`="ESS Bulk", 
@@ -529,23 +517,19 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="tau_squared", 
                         `title`="\u03C4\u00B2", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="tau_squared_lower", 
                         `title`="\u03C4\u00B2 Lower", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="tau_squared_upper", 
                         `title`="\u03C4\u00B2 Upper", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="i_squared", 
                         `title`="I\u00B2", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -567,28 +551,24 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="posterior_mean", 
                         `title`="Post. Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="posterior_sd", 
                         `title`="Post. SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_lower", 
                         `title`="Lower CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_upper", 
                         `title`="Upper CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="prob_positive", 
                         `title`="P(\u03C1 > 0)", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="metaRegressionResults",
@@ -610,28 +590,24 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="coefficient", 
                         `title`="Coefficient", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="coefficient_sd", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_lower", 
                         `title`="Lower CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="credible_upper", 
                         `title`="Upper CrI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="prob_direction", 
                         `title`="P(Direction)", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="outlierAnalysis",
@@ -648,28 +624,24 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="mahalanobis_distance", 
                         `title`="Mahalanobis D", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="leverage", 
                         `title`="Leverage", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="influence_sensitivity", 
                         `title`="Influence (Sens)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="influence_specificity", 
                         `title`="Influence (Spec)", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="outlier_probability", 
                         `title`="P(Outlier)", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="outlier_flag", 
                         `title`="Outlier", 
@@ -691,8 +663,7 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="rhat", 
                         `title`="R\u0302", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="ess_bulk", 
                         `title`="ESS Bulk", 
@@ -704,8 +675,7 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="mcmc_se", 
                         `title`="MCMC SE", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="convergence_status", 
                         `title`="Status", 
@@ -727,13 +697,11 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="description", 
                         `title`="Description", 
@@ -754,23 +722,20 @@ hierarchicalbayesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="observed", 
                         `title`="Observed", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="predicted_mean", 
                         `title`="Pred. Mean", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="predicted_sd", 
                         `title`="Pred. SD", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="bayesian_p", 
                         `title`="Bayesian p", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

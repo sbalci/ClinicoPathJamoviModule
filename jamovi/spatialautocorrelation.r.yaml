@@ -42,23 +42,19 @@ items:
         - name: observed
           title: 'Observed'
           type: number
-          format: zto:6
         - name: expected
           title: 'Expected'
           type: number
-          format: zto:6
         - name: variance
           title: 'Variance'
           type: number
-          format: zto:8
         - name: z_score
           title: 'Z-score'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:6
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -79,11 +75,10 @@ items:
         - name: local_moran
           title: 'Local Moran'
           type: number
-          format: zto:6
         - name: local_pvalue
           title: 'Local p-value'
           type: number
-          format: zto:6
+          format: zto,pvalue
         - name: cluster_type
           title: 'Cluster Type'
           type: text
@@ -115,11 +110,9 @@ items:
         - name: mean_value
           title: 'Mean Value'
           type: number
-          format: zto:4
         - name: local_moran
           title: 'Local Moran'
           type: number
-          format: zto:4
         - name: significance_level
           title: 'Significance Level'
           type: text
@@ -145,14 +138,12 @@ items:
         - name: intensity
           title: 'Intensity Score'
           type: number
-          format: zto:4
         - name: confidence_level
           title: 'Confidence Level'
           type: text
         - name: area_coverage
           title: 'Area Coverage (%)'
           type: number
-          format: zto:2
         - name: statistical_significance
           title: 'Statistical Significance'
           type: text
@@ -175,18 +166,15 @@ items:
         - name: mean_autocorr
           title: 'Mean Autocorrelation'
           type: number
-          format: zto:4
         - name: regime_size
           title: 'Size (locations)'
           type: integer
         - name: homogeneity_measure
           title: 'Homogeneity Measure'
           type: number
-          format: zto:4
         - name: boundary_strength
           title: 'Boundary Strength'
           type: number
-          format: zto:4
 
     - name: robustnessAnalysis
       title: 'Robustness Analysis'
@@ -203,19 +191,17 @@ items:
         - name: morans_i
           title: "Moran's I"
           type: number
-          format: zto:6
         - name: gearys_c
           title: "Geary's C"
           type: number
-          format: zto:6
         - name: p_value_moran
           title: 'p-value (Moran)'
           type: number
-          format: zto:6
+          format: zto,pvalue
         - name: p_value_geary
           title: 'p-value (Geary)'
           type: number
-          format: zto:6
+          format: zto,pvalue
         - name: consistency_rating
           title: 'Consistency Rating'
           type: text
@@ -235,15 +221,13 @@ items:
         - name: morans_i
           title: "Moran's I"
           type: number
-          format: zto:6
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:6
+          format: zto,pvalue
         - name: change_from_baseline
           title: 'Change from Baseline'
           type: number
-          format: zto:6
         - name: trend_direction
           title: 'Trend Direction'
           type: text

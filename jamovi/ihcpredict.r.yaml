@@ -122,14 +122,14 @@ items:
           - name: panel_ppv
             title: Panel PPV
             type: number
-            format: zto,pc
+            format: pc
           - name: assigned_cluster
             title: Assigned Cluster
             type: text
           - name: cluster_purity
             title: Cluster Purity
             type: number
-            format: zto,pc
+            format: pc
           - name: distance_to_centroid
             title: Distance to Centroid
             type: number

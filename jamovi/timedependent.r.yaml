@@ -47,15 +47,12 @@ items:
           - name: estimate
             title: Estimate
             type: number
-            format: dp:3
           - name: se
             title: SE
             type: number
-            format: dp:3
           - name: statistic
             title: Z
             type: number
-            format: dp:3
           - name: p
             title: p
             type: number
@@ -63,15 +60,12 @@ items:
           - name: conf_low
             title: Lower CI
             type: number
-            format: dp:3
           - name: conf_high
             title: Upper CI
             type: number
-            format: dp:3
           - name: hr
             title: HR
             type: number
-            format: dp:3
 
     - name: time_varying_effects
       title: Time-Varying Coefficients Test
@@ -93,7 +87,6 @@ items:
           - name: chisq
             title: Chi-square
             type: number
-            format: dp:3
           - name: df
             title: df
             type: integer
@@ -122,7 +115,6 @@ items:
           - name: landmark_time
             title: Landmark Time
             type: number
-            format: dp:1
           - name: n_at_risk
             title: N at Risk
             type: integer
@@ -132,19 +124,15 @@ items:
           - name: estimate
             title: Estimate
             type: number
-            format: dp:3
           - name: hr
             title: HR
             type: number
-            format: dp:3
           - name: conf_low
             title: Lower CI
             type: number
-            format: dp:3
           - name: conf_high
             title: Upper CI
             type: number
-            format: dp:3
           - name: p_value
             title: p-value
             type: number
@@ -168,34 +156,32 @@ items:
           - name: time_point
             title: Time Point
             type: number
-            format: dp:1
           - name: variable
             title: Variable
             type: text
           - name: auc
             title: AUC
             type: number
-            format: dp:3
+            format: zto
           - name: auc_lower
             title: AUC Lower CI
             type: number
-            format: dp:3
+            format: zto
           - name: auc_upper
             title: AUC Upper CI
             type: number
-            format: dp:3
+            format: zto
           - name: optimal_cutpoint
             title: Optimal Cutpoint
             type: number
-            format: dp:3
           - name: sensitivity
             title: Sensitivity
             type: number
-            format: dp:3
+            format: zto
           - name: specificity
             title: Specificity
             type: number
-            format: dp:3
+            format: zto
 
     - name: model_comparison
       title: Model Comparison
@@ -217,15 +203,12 @@ items:
           - name: metric_value
             title: Metric Value
             type: number
-            format: dp:4
           - name: se
             title: SE
             type: number
-            format: dp:4
           - name: improvement
             title: Improvement
             type: number
-            format: dp:4
           - name: p_value
             title: p-value
             type: number
@@ -248,27 +231,24 @@ items:
           - name: time_point
             title: Time Point
             type: number
-            format: dp:1
           - name: apparent_auc
             title: Apparent AUC
             type: number
-            format: dp:3
+            format: zto
           - name: optimism
             title: Optimism
             type: number
-            format: dp:3
           - name: corrected_auc
             title: Corrected AUC
             type: number
-            format: dp:3
+            format: zto
           - name: cv_auc
             title: CV AUC
             type: number
-            format: dp:3
+            format: zto
           - name: cv_se
             title: CV SE
             type: number
-            format: dp:3
 
     # Plots
     - name: time_varying_plot

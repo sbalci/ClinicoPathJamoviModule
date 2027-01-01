@@ -260,7 +260,7 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="conditional_prob", 
                         `title`="Conditional Probability", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -298,22 +298,20 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="unconditional_prob", 
                         `title`="Unconditional", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="conditional_prob", 
                         `title`="Conditional", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="improvement", 
                         `title`="Improvement", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="improvement_percent", 
                         `title`="Improvement (%)", 
-                        `type`="number", 
-                        `format`="zto:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="dynamicPredictionTable",
@@ -328,18 +326,16 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="patient_time", 
                         `title`="Patient Survival Time", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="prediction_time", 
                         `title`="Prediction Horizon", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="dynamic_probability", 
                         `title`="Dynamic Probability", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -362,8 +358,7 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="landmark_time", 
                         `title`="Landmark Time", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="patients_at_landmark", 
                         `title`="Patients at Landmark", 
@@ -376,7 +371,7 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="landmark_survival", 
                         `title`="Survival from Landmark", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -398,18 +393,15 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="log_likelihood", 
                         `title`="Log-Likelihood", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="aic", 
                         `title`="AIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="bic", 
                         `title`="BIC", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="parameters", 
                         `title`="Parameters", 
@@ -432,13 +424,12 @@ condsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="test_statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 

@@ -202,22 +202,21 @@ conditionalsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                         `name`="condprob", 
                         `title`="Conditional Survival", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="se", 
                         `title`="Standard Error", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower", 
                         `title`="Lower CI", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="upper", 
                         `title`="Upper CI", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="survplot",

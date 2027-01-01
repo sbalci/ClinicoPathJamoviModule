@@ -55,7 +55,7 @@ items:
           - name: OS_EventRate
             title: "OS Event %"
             type: number
-            format: zto,pc
+            format: pc
           - name: Median_PFS
             title: "Median PFS"
             type: number
@@ -66,7 +66,7 @@ items:
           - name: PFS_EventRate
             title: "PFS Event %"
             type: number
-            format: zto,pc
+            format: pc
 
     # ========================================
     # RMST Components (underlying calculations)
@@ -150,17 +150,17 @@ items:
           - name: TOX_Percent
             title: "TOX %"
             type: number
-            format: zto,pc
+            format: pc
             superTitle: "Proportion of Survival"
           - name: TWIST_Percent
             title: "TWiST %"
             type: number
-            format: zto,pc
+            format: pc
             superTitle: "Proportion of Survival"
           - name: REL_Percent
             title: "REL %"
             type: number
-            format: zto,pc
+            format: pc
             superTitle: "Proportion of Survival"
 
     # ========================================

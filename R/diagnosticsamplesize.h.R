@@ -381,18 +381,15 @@ diagnosticsamplesizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6
                     list(
                         `name`="positives", 
                         `title`="Independent positives", 
-                        `type`="number", 
-                        `format`="dp:6"),
+                        `type`="number"),
                     list(
                         `name`="lower", 
                         `title`="Exact lower confidence bound", 
-                        `type`="number", 
-                        `format`="dp:6"),
+                        `type`="number"),
                     list(
                         `name`="total", 
                         `title`="Expected recruitment at supplied prevalence", 
-                        `type`="number", 
-                        `format`="dp:6"))))}))
+                        `type`="number"))))}))
 
 diagnosticsamplesizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "diagnosticsamplesizeBase",

@@ -230,8 +230,7 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto,dp:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="fixedEffects",
@@ -261,18 +260,15 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="z", 
                         `title`="z", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="p", 
                         `title`="p", 
@@ -282,19 +278,16 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="or", 
                         `title`="OR", 
                         `type`="number", 
-                        `format`="zto,dp:3", 
                         `visible`="(oddsRatios && link:logit)"),
                     list(
                         `name`="ciLower", 
                         `title`="CI Lower", 
                         `type`="number", 
-                        `format`="zto,dp:3", 
                         `visible`="(confInt)"),
                     list(
                         `name`="ciUpper", 
                         `title`="CI Upper", 
                         `type`="number", 
-                        `format`="zto,dp:3", 
                         `visible`="(confInt)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -325,18 +318,15 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="z", 
                         `title`="z", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="p", 
                         `title`="p", 
@@ -371,13 +361,11 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="variance", 
                         `title`="Variance", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="nLevels", 
                         `title`="N Levels", 
@@ -411,8 +399,7 @@ ordinalmixedmodelResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="chisq", 
                         `title`="Chi-Square", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 

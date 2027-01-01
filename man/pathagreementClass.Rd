@@ -16,6 +16,7 @@ Krippendorff's alpha, diagnostic style clustering, and agreement visualization.
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-pathagreementClass-initialize}{\code{pathagreementClass$new()}}
     \item \href{#method-pathagreementClass-clone}{\code{pathagreementClass$clone()}}
   }
 }
@@ -49,9 +50,19 @@ Krippendorff's alpha, diagnostic style clustering, and agreement visualization.
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>pathagreementBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-pathagreementClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-pathagreementClass-initialize}{}}}
+\subsection{\code{pathagreementClass$new()}}{
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{pathagreementClass$new(options, ...)}
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-pathagreementClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-pathagreementClass-clone}{}}}

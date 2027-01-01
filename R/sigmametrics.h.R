@@ -300,8 +300,7 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="sigma_value", 
                         `title`="Sigma Value", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="sigma_level", 
                         `title`="Sigma Level", 
@@ -313,13 +312,11 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="defect_rate_ppm", 
                         `title`="Defect Rate (ppm)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="yield_percentage", 
                         `title`="Process Yield (%)", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="processCapability",
@@ -338,18 +335,15 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="cp", 
                         `title`="Cp", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="cpk", 
                         `title`="Cpk", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="cpp", 
                         `title`="Cpp", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="capability_status", 
                         `title`="Capability Status", 
@@ -357,8 +351,7 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="process_shift", 
                         `title`="Process Shift", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="qualityGoalIndex",
@@ -378,18 +371,15 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="bias_qgi", 
                         `title`="Bias QGI", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="precision_qgi", 
                         `title`="Precision QGI", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="total_qgi", 
                         `title`="Total QGI", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="qgi_interpretation", 
                         `title`="QGI Interpretation", 
@@ -411,13 +401,11 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="defect_rate", 
                         `title`="Defect Rate (ppm)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="process_yield", 
                         `title`="Process Yield (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="performance_class", 
                         `title`="Performance Class", 
@@ -444,13 +432,11 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="observed_value", 
                         `title`="Observed Value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="acceptance_limit", 
                         `title`="Acceptance Limit", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="status", 
                         `title`="Status", 
@@ -540,13 +526,11 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="current_rate_ppm", 
                         `title`="Current Rate (ppm)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="target_rate_ppm", 
                         `title`="Target Rate (ppm)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="monthly_volume", 
                         `title`="Expected Monthly Errors", 
@@ -576,18 +560,15 @@ sigmametricsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="current_sigma_cost", 
                         `title`="Current Sigma Cost ($)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="six_sigma_cost", 
                         `title`="6 Sigma Cost ($)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="cost_savings", 
                         `title`="Potential Savings ($)", 
-                        `type`="number", 
-                        `format`="zto:0"),
+                        `type`="number"),
                     list(
                         `name`="roi_months", 
                         `title`="ROI Timeframe (months)", 

@@ -455,7 +455,7 @@ coxphwResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="event_rate", 
                         `title`="Event Rate", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="imbalance_ratio", 
                         `title`="Imbalance Ratio", 

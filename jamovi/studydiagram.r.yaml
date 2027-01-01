@@ -50,7 +50,6 @@ items:
         - name: percent_retained
           title: "% Retained"
           type: number
-          format: zto,p
         - name: exclusion_reasons
           title: Exclusion Reasons
           type: text

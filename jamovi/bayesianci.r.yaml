@@ -61,11 +61,9 @@ items:
         - name: mean
           title: 'Prior Mean'
           type: number
-          format: zto:4
         - name: variance
           title: 'Prior Variance'
           type: number
-          format: zto:4
 
     - name: posteriorSummary
       title: 'Posterior Summary Statistics'
@@ -92,23 +90,18 @@ items:
         - name: mean
           title: 'Posterior Mean'
           type: number
-          format: zto:4
         - name: median
           title: 'Posterior Median'
           type: number
-          format: zto:4
         - name: mode
           title: 'Posterior Mode'
           type: number
-          format: zto:4
         - name: sd
           title: 'Posterior SD'
           type: number
-          format: zto:4
         - name: se_mean
           title: 'SE of Mean'
           type: number
-          format: zto:4
 
     - name: credibleIntervals
       title: 'Bayesian Credible Intervals'
@@ -138,15 +131,12 @@ items:
         - name: lower_bound
           title: 'Lower Bound'
           type: number
-          format: zto:4
         - name: upper_bound
           title: 'Upper Bound'
           type: number
-          format: zto:4
         - name: width
           title: 'Interval Width'
           type: number
-          format: zto:4
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -178,19 +168,16 @@ items:
         - name: lower_hpd
           title: 'HPD Lower'
           type: number
-          format: zto:4
         - name: upper_hpd
           title: 'HPD Upper'
           type: number
-          format: zto:4
         - name: hpd_width
           title: 'HPD Width'
           type: number
-          format: zto:4
         - name: coverage_prob
           title: 'Coverage Probability'
           type: number
-          format: zto:4
+          format: zto
 
     - name: comparisonTable
       title: 'Credible vs Confidence Intervals Comparison'
@@ -216,23 +203,18 @@ items:
         - name: bayesian_lower
           title: 'Bayesian Lower'
           type: number
-          format: zto:4
         - name: bayesian_upper
           title: 'Bayesian Upper'
           type: number
-          format: zto:4
         - name: frequentist_lower
           title: 'Frequentist Lower'
           type: number
-          format: zto:4
         - name: frequentist_upper
           title: 'Frequentist Upper'
           type: number
-          format: zto:4
         - name: width_difference
           title: 'Width Difference'
           type: number
-          format: zto:4
         - name: interpretation_difference
           title: 'Interpretation Difference'
           type: text
@@ -253,7 +235,6 @@ items:
         - name: rhat
           title: 'R-hat'
           type: number
-          format: zto:4
         - name: eff_sample_size
           title: 'Effective Sample Size'
           type: integer
@@ -287,19 +268,15 @@ items:
         - name: posterior_mean
           title: 'Posterior Mean'
           type: number
-          format: zto:4
         - name: credible_lower
           title: 'Credible Lower'
           type: number
-          format: zto:4
         - name: credible_upper
           title: 'Credible Upper'
           type: number
-          format: zto:4
         - name: sensitivity_measure
           title: 'Sensitivity Measure'
           type: number
-          format: zto:4
         - name: robustness_assessment
           title: 'Robustness Assessment'
           type: text
@@ -323,11 +300,9 @@ items:
         - name: posterior_change
           title: 'Posterior Change (%)'
           type: number
-          format: zto:2
         - name: interval_change
           title: 'Interval Width Change (%)'
           type: number
-          format: zto:2
         - name: robustness_rating
           title: 'Robustness Rating'
           type: text

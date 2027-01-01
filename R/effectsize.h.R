@@ -676,7 +676,7 @@ effectsizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                                     `name`="pValue", 
                                     `title`="p", 
                                     `type`="number", 
-                                    `format`="zto;pvalue"))))
+                                    `format`="zto,pvalue"))))
                         self$add(jmvcore::Table$new(
                             options=options,
                             name="assumptions",
@@ -699,7 +699,7 @@ effectsizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                                     `name`="pValue", 
                                     `title`="p", 
                                     `type`="number", 
-                                    `format`="zto;pvalue"),
+                                    `format`="zto,pvalue"),
                                 list(
                                     `name`="result", 
                                     `title`="Result", 

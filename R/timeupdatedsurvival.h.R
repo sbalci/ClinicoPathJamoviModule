@@ -228,33 +228,28 @@ timeupdatedsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="zvalue", 
                         `title`="Z-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="pvalue", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="timeVaryingEffects",
@@ -271,8 +266,7 @@ timeupdatedsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                     list(
                         `name`="timepoint", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="variable", 
                         `title`="Variable", 
@@ -280,23 +274,19 @@ timeupdatedsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                     list(
                         `name`="coefficient", 
                         `title`="Coefficient", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="survivalEstimates",
@@ -313,33 +303,30 @@ timeupdatedsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                     list(
                         `name`="time", 
                         `title`="Time", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="survival", 
                         `title`="Survival Probability", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower", 
                         `title`="Lower CI", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="upper", 
                         `title`="Upper CI", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="hazard", 
                         `title`="Hazard Rate", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="goodnessOfFit",
@@ -359,13 +346,12 @@ timeupdatedsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="pvalue", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

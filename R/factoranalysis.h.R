@@ -377,7 +377,7 @@ factoranalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                                     `name`="pValue", 
                                     `title`="p", 
                                     `type`="number", 
-                                    `format`="zto;pvalue"),
+                                    `format`="zto,pvalue"),
                                 list(
                                     `name`="result", 
                                     `title`="Result", 
@@ -556,7 +556,7 @@ factoranalysisResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                                     `name`="pValue", 
                                     `title`="p", 
                                     `type`="number", 
-                                    `format`="zto;pvalue"),
+                                    `format`="zto,pvalue"),
                                 list(
                                     `name`="result", 
                                     `title`="Result", 

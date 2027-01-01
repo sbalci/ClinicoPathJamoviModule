@@ -382,8 +382,7 @@ advancedimputationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="p_missing", 
                         `title`="%", 
-                        `type`="number", 
-                        `format`="zto:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="imputationMethodSummary",
@@ -435,7 +434,7 @@ advancedimputationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:pvalue"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="diagnosticPlot",

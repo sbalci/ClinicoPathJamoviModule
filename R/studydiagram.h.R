@@ -342,8 +342,7 @@ studydiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="percent_retained", 
                         `title`="% Retained", 
-                        `type`="number", 
-                        `format`="zto,p"),
+                        `type`="number"),
                     list(
                         `name`="exclusion_reasons", 
                         `title`="Exclusion Reasons", 

@@ -77,15 +77,12 @@ items:
           - name: estimate
             title: Estimate
             type: number
-            format: zto:4
           - name: lower_ci
             title: Lower CI
             type: number
-            format: zto:4
           - name: upper_ci
             title: Upper CI
             type: number
-            format: zto:4
           - name: interpretation
             title: Interpretation
             type: text

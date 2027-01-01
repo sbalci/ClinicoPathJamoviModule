@@ -479,7 +479,7 @@ ihcpredictResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="panel_ppv", 
                         `title`="Panel PPV", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="assigned_cluster", 
                         `title`="Assigned Cluster", 
@@ -488,7 +488,7 @@ ihcpredictResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="cluster_purity", 
                         `title`="Cluster Purity", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="distance_to_centroid", 
                         `title`="Distance to Centroid", 

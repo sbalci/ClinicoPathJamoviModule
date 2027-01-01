@@ -25,7 +25,6 @@ items:
         - name: p_missing
           title: '%'
           type: number
-          format: zto:1
 
     - name: imputationMethodSummary
       title: 'Imputation Model Summary'
@@ -69,7 +68,7 @@ items:
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:pvalue
+          format: zto,pvalue
 
     - name: diagnosticPlot
       title: 'Imputation Diagnostics'

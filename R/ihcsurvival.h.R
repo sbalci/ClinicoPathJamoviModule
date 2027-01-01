@@ -286,8 +286,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="median_survival", 
                         `title`="Median Survival", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="survival_95ci", 
                         `title`="95% CI", 
@@ -314,8 +313,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="hazard_ratio", 
                         `title`="Hazard Ratio", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="hr_95ci", 
                         `title`="95% CI", 
@@ -324,12 +322,12 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `name`="p_value", 
                         `title`="P-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="p_adjusted", 
                         `title`="Adjusted p", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Sig.", 
@@ -356,8 +354,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="hazard_ratio", 
                         `title`="Adjusted HR", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="hr_95ci", 
                         `title`="95% CI", 
@@ -366,7 +363,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `name`="p_value", 
                         `title`="P-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Sig.", 
@@ -389,18 +386,16 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="central_hr", 
                         `title`="Central HR", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="invasive_hr", 
                         `title`="Invasive HR", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="concordance", 
                         `title`="Concordance", 
                         `type`="number", 
-                        `format`="zto:3"),
+                        `format`="zto"),
                     list(
                         `name`="better_region", 
                         `title`="Better Predictor", 
@@ -428,7 +423,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `name`="survival_prob", 
                         `title`="Survival Probability", 
                         `type`="number", 
-                        `format`="zto:3"),
+                        `format`="zto"),
                     list(
                         `name`="survival_95ci", 
                         `title`="95% CI", 
@@ -450,8 +445,7 @@ ihcsurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

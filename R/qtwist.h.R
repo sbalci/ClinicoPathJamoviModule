@@ -535,7 +535,7 @@ qtwistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="OS_EventRate", 
                         `title`="OS Event %", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="Median_PFS", 
                         `title`="Median PFS", 
@@ -549,7 +549,7 @@ qtwistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="PFS_EventRate", 
                         `title`="PFS Event %", 
                         `type`="number", 
-                        `format`="zto,pc"))))
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="rmstComponents",
@@ -640,19 +640,19 @@ qtwistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="TOX_Percent", 
                         `title`="TOX %", 
                         `type`="number", 
-                        `format`="zto,pc", 
+                        `format`="pc", 
                         `superTitle`="Proportion of Survival"),
                     list(
                         `name`="TWIST_Percent", 
                         `title`="TWiST %", 
                         `type`="number", 
-                        `format`="zto,pc", 
+                        `format`="pc", 
                         `superTitle`="Proportion of Survival"),
                     list(
                         `name`="REL_Percent", 
                         `title`="REL %", 
                         `type`="number", 
-                        `format`="zto,pc", 
+                        `format`="pc", 
                         `superTitle`="Proportion of Survival"))))
             self$add(jmvcore::Table$new(
                 options=options,

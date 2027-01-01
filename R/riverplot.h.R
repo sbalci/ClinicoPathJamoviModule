@@ -582,7 +582,6 @@ riverplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="percentage", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="dp:1", 
                         `visible`="(showPercentages)"),
                     list(
                         `name`="weight", 
@@ -612,13 +611,11 @@ riverplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="percentage", 
                         `title`="Percentage", 
                         `type`="number", 
-                        `format`="dp:1", 
                         `visible`="(showPercentages)"),
                     list(
                         `name`="cumulative", 
                         `title`="Cumulative %", 
                         `type`="number", 
-                        `format`="dp:1", 
                         `visible`="(showPercentages)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -638,7 +635,7 @@ riverplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="probability", 
                         `title`="Probability", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="count", 
                         `title`="Count", 

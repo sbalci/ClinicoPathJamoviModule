@@ -2414,13 +2414,16 @@ test_that("zto is used for p-values and for Cramer's V only", {
   visit <- function(item, path) {
     for (col in item$columns) if (grepl("zto", paste(col$format, collapse = ""))) {
       expect_true(col$format %in% c("zto,pvalue", "zto"), info = path)
-      if (identical(col$format, "zto")) used <<- c(used, paste(path, col$name))
+      if (own && identical(col$format, "zto")) used <<- c(used, paste(path, col$name))
     }
     if (!is.null(item$template)) visit(item$template, path)
     if (is.null(names(item$items))) for (child in item$items) if (is.list(child)) visit(child, path)
   }
-  for (file in list.files(dir, "[.]r[.]yaml$", full.names = TRUE))
+  for (file in list.files(dir, "[.]r[.]yaml$", full.names = TRUE)) {
+    # The umbrella also holds the analyses of other modules, where a kappa or an AUC takes zto.
+    own <- any(readLines(sub("[.]r[.]yaml$", ".a.yaml", file), warn = FALSE) == "menuGroup: JJStatsPlot")
     visit(yaml::read_yaml(file), basename(file))
+  }
   expect_identical(used, "jjsegmentedtotalbar.r.yaml cramers_v")
 })
 

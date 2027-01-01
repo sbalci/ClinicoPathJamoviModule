@@ -262,18 +262,15 @@ jppsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="pps_score", 
                         `title`="PPS Score", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="baseline_score", 
                         `title`="Baseline Score", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="model_score", 
                         `title`="Model Score", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="cross_validation", 
                         `title`="CV Method", 
@@ -299,18 +296,15 @@ jppsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="pps_score", 
                         `title`="PPS Score", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="correlation", 
                         `title`="Correlation", 
-                        `type`="number", 
-                        `format`="zto,dp:4"),
+                        `type`="number"),
                     list(
                         `name`="pps_advantage", 
                         `title`="PPS Advantage", 
-                        `type`="number", 
-                        `format`="zto,dp:4")),
+                        `type`="number")),
                 clearWith=list(
                     "analysis_type",
                     "target_var",

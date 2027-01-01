@@ -277,7 +277,7 @@ items:
         - name: event_rate
           title: "Event Rate"
           type: number
-          format: proportion
+          format: zto
         - name: se
           title: "SE"
           type: number
@@ -285,12 +285,12 @@ items:
           title: "Lower"
           superTitle: "95% CI"
           type: number
-          format: proportion
+          format: zto
         - name: ci_upper
           title: "Upper"
           superTitle: "95% CI"
           type: number
-          format: proportion
+          format: zto
       clearWith:
         - subpopulation
         - weights

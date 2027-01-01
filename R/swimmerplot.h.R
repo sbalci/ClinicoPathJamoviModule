@@ -51,7 +51,7 @@ swimmerplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             exportSummary = FALSE, ...) {
 
             super$initialize(
-                package = "ClinicoPath",
+                package="ClinicoPath",
                 name="swimmerplot",
                 requiresData=TRUE,
                 ...)

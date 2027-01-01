@@ -205,8 +205,7 @@ ihcbasicResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="percentage", 
                         `title`="%", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="pattern", 
                         `title`="Expression Pattern", 
@@ -226,18 +225,15 @@ ihcbasicResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean", 
                         `title`="Mean H-Score", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="range", 
                         `title`="Range", 
@@ -259,8 +255,7 @@ ihcbasicResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="avg_width", 
                         `title`="Avg Silhouette Width", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Quality", 
@@ -283,7 +278,7 @@ ihcbasicResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="p_value", 
                         `title`="P-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Sig.", 

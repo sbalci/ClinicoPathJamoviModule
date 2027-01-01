@@ -48,7 +48,7 @@ items:
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:pvalue
+          format: zto,pvalue
         - name: odds_ratio
           title: 'Odds Ratio'
           type: number

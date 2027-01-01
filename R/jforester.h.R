@@ -378,18 +378,15 @@ jforesterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="sample_size", 
                         `title`="N", 
@@ -401,8 +398,7 @@ jforesterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="weight", 
                         `title`="Weight (%)", 
-                        `type`="number", 
-                        `format`="zto,dp:1")),
+                        `type`="number")),
                 clearWith=list(
                     "study_labels",
                     "estimates",

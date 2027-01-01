@@ -20,19 +20,18 @@ items:
         - name: icc_value
           title: ICC
           type: number
-          format: zto,dp:4
+          format: zto
         - name: ci_lower
           title: Lower CI
           type: number
-          format: zto,dp:4
+          format: zto
         - name: ci_upper
           title: Upper CI
           type: number
-          format: zto,dp:4
+          format: zto
         - name: f_value
           title: F
           type: number
-          format: zto,dp:3
         - name: df1
           title: df1
           type: integer
@@ -42,7 +41,7 @@ items:
         - name: p_value
           title: p
           type: number
-          format: zto,dp:4
+          format: zto,pvalue
       clearWith:
         - vars
         - icc_type
@@ -74,19 +73,15 @@ items:
         - name: mean
           title: Mean
           type: number
-          format: zto,dp:3
         - name: sd
           title: SD
           type: number
-          format: zto,dp:3
         - name: min
           title: Min
           type: number
-          format: zto,dp:3
         - name: max
           title: Max
           type: number
-          format: zto,dp:3
         - name: missing
           title: Missing
           type: integer

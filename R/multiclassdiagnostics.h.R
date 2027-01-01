@@ -240,7 +240,7 @@ multiclassdiagnosticsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R
                         `name`="auc", 
                         `title`="AUC", 
                         `type`="number", 
-                        `format`="zto(3)"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="overallMetrics",
@@ -289,7 +289,7 @@ multiclassdiagnosticsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto(3)"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="deLongResults",
@@ -308,7 +308,7 @@ multiclassdiagnosticsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto(3)"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="mcnemarResults",
@@ -331,7 +331,7 @@ multiclassdiagnosticsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto(3)"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="rocPlot",

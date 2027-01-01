@@ -51,7 +51,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto,dp:3
 
     - name: fixedEffects
       title: 'Fixed Effects'
@@ -80,15 +79,12 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto,dp:4
         - name: se
           title: 'SE'
           type: number
-          format: zto,dp:4
         - name: z
           title: 'z'
           type: number
-          format: zto,dp:3
         - name: p
           title: 'p'
           type: number
@@ -96,17 +92,14 @@ items:
         - name: or
           title: 'OR'
           type: number
-          format: zto,dp:3
           visible: (oddsRatios && link:logit)
         - name: ciLower
           title: 'CI Lower'
           type: number
-          format: zto,dp:3
           visible: (confInt)
         - name: ciUpper
           title: 'CI Upper'
           type: number
-          format: zto,dp:3
           visible: (confInt)
 
     - name: thresholds
@@ -136,15 +129,12 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto,dp:4
         - name: se
           title: 'SE'
           type: number
-          format: zto,dp:4
         - name: z
           title: 'z'
           type: number
-          format: zto,dp:3
         - name: p
           title: 'p'
           type: number
@@ -177,11 +167,9 @@ items:
         - name: variance
           title: 'Variance'
           type: number
-          format: zto,dp:4
         - name: sd
           title: 'SD'
           type: number
-          format: zto,dp:4
         - name: nLevels
           title: 'N Levels'
           type: integer
@@ -213,7 +201,6 @@ items:
         - name: chisq
           title: 'Chi-Square'
           type: number
-          format: zto,dp:3
         - name: df
           title: 'df'
           type: integer

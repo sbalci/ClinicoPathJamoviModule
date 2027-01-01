@@ -45,11 +45,9 @@ items:
         - name: expected_rank
           title: 'Expected Rank'
           type: number
-          format: zto:1
         - name: trend_weight
           title: 'Trend Weight'
           type: number
-          format: zto:2
 
     - name: descriptiveStats
       title: 'Descriptive Statistics by Condition'
@@ -70,23 +68,18 @@ items:
         - name: median
           title: 'Median'
           type: number
-          format: zto:3
         - name: mean
           title: 'Mean'
           type: number
-          format: zto:3
         - name: sd
           title: 'SD'
           type: number
-          format: zto:3
         - name: iqr
           title: 'IQR'
           type: number
-          format: zto:3
         - name: mean_rank
           title: 'Mean Rank'
           type: number
-          format: zto:2
 
     - name: pageTrendTest
       title: 'Page''s Trend Test Results'
@@ -103,23 +96,19 @@ items:
         - name: statistic
           title: 'L Statistic'
           type: number
-          format: zto:4
         - name: expected_value
           title: 'Expected L'
           type: number
-          format: zto:4
         - name: variance
           title: 'Variance'
           type: number
-          format: zto:4
         - name: standardized
           title: 'Standardized L'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: significance
           title: 'Significance'
           type: text
@@ -143,7 +132,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -168,15 +156,12 @@ items:
         - name: mean_rank
           title: 'Observed Mean Rank'
           type: number
-          format: zto:2
         - name: expected_rank
           title: 'Expected Rank'
           type: number
-          format: zto:2
         - name: rank_contribution
           title: 'Rank Contribution to L'
           type: number
-          format: zto:2
         - name: trend_alignment
           title: 'Trend Alignment'
           type: text
@@ -197,14 +182,13 @@ items:
         - name: statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: df
           title: 'df'
           type: integer
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: power_advantage
           title: 'Power Advantage'
           type: text

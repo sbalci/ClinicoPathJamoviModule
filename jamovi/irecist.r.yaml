@@ -55,19 +55,15 @@ items:
       - name: assessmentTime
         title: Assessment Time
         type: number
-        format: dp:1
       - name: targetSum
         title: Target Sum (mm)
         type: number
-        format: dp:1
       - name: changeFromBaseline
         title: Change from Baseline (%)
         type: number
-        format: dp:1
       - name: changeFromNadir
         title: Change from Nadir (%)
         type: number
-        format: dp:1
       - name: newLesions
         title: New Lesions
         type: text
@@ -102,7 +98,6 @@ items:
       - name: timeToResponse
         title: Time to Response
         type: number
-        format: dp:1
       - name: confirmed
         title: Confirmed
         type: text
@@ -112,7 +107,6 @@ items:
       - name: timeToCPD
         title: Time to iCPD
         type: number
-        format: dp:1
 
   - name: summaryStats
     title: Summary Statistics
@@ -134,15 +128,12 @@ items:
       - name: percent
         title: Percent
         type: number
-        format: dp:1
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:1
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:1
 
   - name: efficacyMetrics
     title: Efficacy Metrics
@@ -160,7 +151,6 @@ items:
       - name: value
         title: Value
         type: number
-        format: dp:1
       - name: 'n'
         title: N
         type: integer
@@ -170,11 +160,9 @@ items:
       - name: ci_lower
         title: 95% CI Lower
         type: number
-        format: dp:1
       - name: ci_upper
         title: 95% CI Upper
         type: number
-        format: dp:1
 
   - name: pseudoprogressionTable
     title: Pseudoprogression Analysis
@@ -191,11 +179,9 @@ items:
       - name: iupdTime
         title: iUPD Time
         type: number
-        format: dp:1
       - name: confirmationTime
         title: Confirmation Time
         type: number
-        format: dp:1
       - name: outcome
         title: Outcome
         type: text
@@ -285,31 +271,24 @@ items:
       - name: iCR
         title: iCR (%)
         type: number
-        format: dp:1
       - name: iPR
         title: iPR (%)
         type: number
-        format: dp:1
       - name: iSD
         title: iSD (%)
         type: number
-        format: dp:1
       - name: iCPD
         title: iCPD (%)
         type: number
-        format: dp:1
       - name: orr
         title: ORR (%)
         type: number
-        format: dp:1
       - name: dcr
         title: DCR (%)
         type: number
-        format: dp:1
       - name: pseudoprogression_rate
         title: Pseudoprogression Rate (%)
         type: number
-        format: dp:1
 
   - name: clinicalInterpretation
     title: Clinical Interpretation

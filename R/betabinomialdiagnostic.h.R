@@ -350,33 +350,28 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_ci", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_ci", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="z_value", 
                         `title`="Z-value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="overdispersionParameters",
@@ -394,23 +389,19 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_ci", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_ci", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -433,8 +424,7 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="statistic_value", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -443,17 +433,15 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="tau_squared", 
                         `title`="\u03C4\u00B2", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="i_squared", 
                         `title`="I\u00B2", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -485,32 +473,32 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="sensitivity_ci_lower", 
                         `title`="Sens Lower", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="sensitivity_ci_upper", 
                         `title`="Sens Upper", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="specificity_ci_lower", 
                         `title`="Spec Lower", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="specificity_ci_upper", 
                         `title`="Spec Upper", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pooledEstimates",
@@ -529,34 +517,28 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="estimate", 
                         `title`="Pooled Estimate", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_ci", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_ci", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="prediction_lower", 
                         `title`="Pred Lower", 
                         `type`="number", 
-                        `format`="zto:4", 
                         `visible`="(prediction_intervals)"),
                     list(
                         `name`="prediction_upper", 
                         `title`="Pred Upper", 
                         `type`="number", 
-                        `format`="zto:4", 
                         `visible`="(prediction_intervals)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -575,28 +557,24 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="correlation", 
                         `title`="Correlation", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="se", 
                         `title`="SE", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="lower_ci", 
                         `title`="Lower CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="upper_ci", 
                         `title`="Upper CI", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="convergenceDiagnostics",
@@ -614,8 +592,7 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="rhat", 
                         `title`="R\u0302", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="effective_n", 
                         `title`="Effective N", 
@@ -623,13 +600,11 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="mcmc_se", 
                         `title`="MCMC SE", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="geweke_z", 
                         `title`="Geweke Z", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="convergence_status", 
                         `title`="Status", 
@@ -656,22 +631,21 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                         `name`="pooled_sensitivity", 
                         `title`="Pooled Sensitivity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="pooled_specificity", 
                         `title`="Pooled Specificity", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto"),
                     list(
                         `name`="q_between", 
                         `title`="Q-between", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="p_between", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"))))
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="influenceAnalysis",
@@ -689,18 +663,15 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="cook_distance", 
                         `title`="Cook's D", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="dffits", 
                         `title`="DFFITS", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="leverage", 
                         `title`="Leverage", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="influence_flag", 
                         `title`="Influential", 
@@ -721,13 +692,12 @@ betabinomialdiagnosticResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="statistic", 
                         `title`="Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 

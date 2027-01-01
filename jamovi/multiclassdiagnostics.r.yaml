@@ -51,7 +51,7 @@ items:
         - name: auc
           title: AUC
           type: number
-          format: zto(3)
+          format: zto
 
     - name: overallMetrics
       title: Overall Performance Metrics
@@ -91,7 +91,7 @@ items:
         - name: p_value
           title: p-value
           type: number
-          format: zto(3)
+          format: zto,pvalue
 
     - name: deLongResults
       title: DeLong Test Results
@@ -107,7 +107,7 @@ items:
         - name: p_value
           title: p-value
           type: number
-          format: zto(3)
+          format: zto,pvalue
 
     - name: mcnemarResults
       title: McNemar Test Results
@@ -126,7 +126,7 @@ items:
         - name: p_value
           title: p-value
           type: number
-          format: zto(3)
+          format: zto,pvalue
 
     - name: rocPlot
       title: ROC Curves

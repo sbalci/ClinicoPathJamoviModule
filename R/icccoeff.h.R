@@ -177,22 +177,21 @@ icccoeffResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="icc_value", 
                         `title`="ICC", 
                         `type`="number", 
-                        `format`="zto,dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="ci_lower", 
                         `title`="Lower CI", 
                         `type`="number", 
-                        `format`="zto,dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="ci_upper", 
                         `title`="Upper CI", 
                         `type`="number", 
-                        `format`="zto,dp:4"),
+                        `format`="zto"),
                     list(
                         `name`="f_value", 
                         `title`="F", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="df1", 
                         `title`="df1", 
@@ -205,7 +204,7 @@ icccoeffResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="p_value", 
                         `title`="p", 
                         `type`="number", 
-                        `format`="zto,dp:4")),
+                        `format`="zto,pvalue")),
                 clearWith=list(
                     "vars",
                     "icc_type",
@@ -239,23 +238,19 @@ icccoeffResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="min", 
                         `title`="Min", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="max", 
                         `title`="Max", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="missing", 
                         `title`="Missing", 

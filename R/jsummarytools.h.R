@@ -413,18 +413,15 @@ jsummarytoolsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="pct_valid", 
                         `title`="% Valid", 
-                        `type`="number", 
-                        `format`="zto,dp:2"),
+                        `type`="number"),
                     list(
                         `name`="pct_total", 
                         `title`="% Total", 
-                        `type`="number", 
-                        `format`="zto,dp:2"),
+                        `type`="number"),
                     list(
                         `name`="pct_cum", 
                         `title`="% Cumulative", 
-                        `type`="number", 
-                        `format`="zto,dp:2")),
+                        `type`="number")),
                 clearWith=list(
                     "vars",
                     "include_cumulative",
@@ -442,68 +439,55 @@ jsummarytoolsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="std_dev", 
                         `title`="Std.Dev", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="min", 
                         `title`="Min", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="q1", 
                         `title`="Q1", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="q3", 
                         `title`="Q3", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="max", 
                         `title`="Max", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="mad", 
                         `title`="MAD", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="iqr", 
                         `title`="IQR", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="cv", 
                         `title`="CV", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="skewness", 
                         `title`="Skewness", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="se_skewness", 
                         `title`="SE.Skewness", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="kurtosis", 
                         `title`="Kurtosis", 
-                        `type`="number", 
-                        `format`="zto,dp:3"),
+                        `type`="number"),
                     list(
                         `name`="n_valid", 
                         `title`="N.Valid", 
@@ -511,8 +495,7 @@ jsummarytoolsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="pct_valid", 
                         `title`="Pct.Valid", 
-                        `type`="number", 
-                        `format`="zto,dp:1")),
+                        `type`="number")),
                 clearWith=list(
                     "vars",
                     "stats_to_include",

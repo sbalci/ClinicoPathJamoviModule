@@ -336,28 +336,24 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="observed", 
                         `title`="Observed", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="expected", 
                         `title`="Expected", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="variance", 
                         `title`="Variance", 
-                        `type`="number", 
-                        `format`="zto:8"),
+                        `type`="number"),
                     list(
                         `name`="z_score", 
                         `title`="Z-score", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:6"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -380,13 +376,12 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="local_moran", 
                         `title`="Local Moran", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="local_pvalue", 
                         `title`="Local p-value", 
                         `type`="number", 
-                        `format`="zto:6"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="cluster_type", 
                         `title`="Cluster Type", 
@@ -424,13 +419,11 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="mean_value", 
                         `title`="Mean Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="local_moran", 
                         `title`="Local Moran", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="significance_level", 
                         `title`="Significance Level", 
@@ -460,8 +453,7 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="intensity", 
                         `title`="Intensity Score", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_level", 
                         `title`="Confidence Level", 
@@ -469,8 +461,7 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="area_coverage", 
                         `title`="Area Coverage (%)", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="statistical_significance", 
                         `title`="Statistical Significance", 
@@ -496,8 +487,7 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="mean_autocorr", 
                         `title`="Mean Autocorrelation", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="regime_size", 
                         `title`="Size (locations)", 
@@ -505,13 +495,11 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="homogeneity_measure", 
                         `title`="Homogeneity Measure", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="boundary_strength", 
                         `title`="Boundary Strength", 
-                        `type`="number", 
-                        `format`="zto:4"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="robustnessAnalysis",
@@ -529,23 +517,21 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="morans_i", 
                         `title`="Moran's I", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="gearys_c", 
                         `title`="Geary's C", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="p_value_moran", 
                         `title`="p-value (Moran)", 
                         `type`="number", 
-                        `format`="zto:6"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="p_value_geary", 
                         `title`="p-value (Geary)", 
                         `type`="number", 
-                        `format`="zto:6"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="consistency_rating", 
                         `title`="Consistency Rating", 
@@ -567,18 +553,16 @@ spatialautocorrelationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) 
                     list(
                         `name`="morans_i", 
                         `title`="Moran's I", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:6"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="change_from_baseline", 
                         `title`="Change from Baseline", 
-                        `type`="number", 
-                        `format`="zto:6"),
+                        `type`="number"),
                     list(
                         `name`="trend_direction", 
                         `title`="Trend Direction", 

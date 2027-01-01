@@ -226,7 +226,6 @@ items:
         - name: mdg
           title: Mean Decrease Gini
           type: number
-          format: zto,p:.3
         - name: clinical_significance
           title: Clinical Significance
           type: text
@@ -250,15 +249,12 @@ items:
         - name: contribution_positive
           title: Contribution to Positive Class
           type: number
-          format: zto,p:.3
         - name: contribution_negative
           title: Contribution to Negative Class
           type: number
-          format: zto,p:.3
         - name: net_contribution
           title: Net Contribution
           type: number
-          format: zto,p:.3
 
     - name: survivalintegration
       title: Survival Integration Results

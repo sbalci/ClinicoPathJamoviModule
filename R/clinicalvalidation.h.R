@@ -490,18 +490,15 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="estimate", 
                         `title`="Estimate", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="lower_ci", 
                         `title`="Lower 95% CI", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="upper_ci", 
                         `title`="Upper 95% CI", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Interpretation", 
@@ -524,28 +521,23 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="original", 
                         `title`="Original", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="bias", 
                         `title`="Bias", 
-                        `type`="number", 
-                        `format`="zto,p:.4"),
+                        `type`="number"),
                     list(
                         `name`="bias_corrected", 
                         `title`="Bias-Corrected", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="percentile_ci_lower", 
                         `title`="Percentile CI Lower", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="percentile_ci_upper", 
                         `title`="Percentile CI Upper", 
-                        `type`="number", 
-                        `format`="zto,p:.3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="calibrationtable",
@@ -565,13 +557,12 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto,p:.4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -593,8 +584,7 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto,p:.4"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Clinical Meaning", 
@@ -618,22 +608,22 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                         `name`="auc", 
                         `title`="AUC", 
                         `type`="number", 
-                        `format`="zto,p:.3"),
+                        `format`="zto"),
                     list(
                         `name`="accuracy", 
                         `title`="Accuracy", 
                         `type`="number", 
-                        `format`="zto,p:.3"),
+                        `format`="zto"),
                     list(
                         `name`="sensitivity", 
                         `title`="Sensitivity", 
                         `type`="number", 
-                        `format`="zto,p:.3"),
+                        `format`="zto"),
                     list(
                         `name`="specificity", 
                         `title`="Specificity", 
                         `type`="number", 
-                        `format`="zto,p:.3"),
+                        `format`="zto"),
                     list(
                         `name`="rank", 
                         `title`="Rank", 
@@ -654,23 +644,19 @@ clinicalvalidationResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     list(
                         `name`="threshold", 
                         `title`="Decision Threshold", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="expected_cost", 
                         `title`="Expected Cost per Patient", 
-                        `type`="number", 
-                        `format`="zto,p:.2"),
+                        `type`="number"),
                     list(
                         `name`="cost_reduction", 
                         `title`="Cost Reduction vs. Treat-All", 
-                        `type`="number", 
-                        `format`="zto,p:.2"),
+                        `type`="number"),
                     list(
                         `name`="net_benefit", 
                         `title`="Net Benefit", 
-                        `type`="number", 
-                        `format`="zto,p:.4"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="validationcurves",

@@ -26,27 +26,22 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: zvalue
           title: 'Z-value'
           type: number
-          format: zto:3
         - name: pvalue
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: lower
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper
           title: 'Upper CI'
           type: number
-          format: zto:4
 
     - name: timeVaryingEffects
       title: 'Time-Varying Effects'
@@ -63,26 +58,21 @@ items:
         - name: timepoint
           title: 'Time'
           type: number
-          format: zto:1
         - name: variable
           title: 'Variable'
           type: text
         - name: coefficient
           title: 'Coefficient'
           type: number
-          format: zto:4
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower
           title: 'Lower CI'
           type: number
-          format: zto:4
         - name: upper
           title: 'Upper CI'
           type: number
-          format: zto:4
 
     - name: survivalEstimates
       title: 'Time-Updated Survival Estimates'
@@ -99,27 +89,24 @@ items:
         - name: time
           title: 'Time'
           type: number
-          format: zto:1
         - name: survival
           title: 'Survival Probability'
           type: number
-          format: zto:4
+          format: zto
         - name: se
           title: 'SE'
           type: number
-          format: zto:4
         - name: lower
           title: 'Lower CI'
           type: number
-          format: zto:4
+          format: zto
         - name: upper
           title: 'Upper CI'
           type: number
-          format: zto:4
+          format: zto
         - name: hazard
           title: 'Hazard Rate'
           type: number
-          format: zto:4
 
     - name: goodnessOfFit
       title: 'Goodness-of-Fit Tests'
@@ -138,11 +125,10 @@ items:
         - name: statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: pvalue
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text

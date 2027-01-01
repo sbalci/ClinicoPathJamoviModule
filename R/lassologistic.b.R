@@ -199,6 +199,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             # Empty what a previous run filled: a saved result can be restored before an incomplete
             # selection is run.
             .clearResults = function() {
+                private$.clearPredictions()
                 .renderNativeNotices(self, list())   # hide an earlier run's notice banners
                 for (nm in c("summaryText", "lassoExplanation",
                              "methodologyNotes", "clinicalGuidance"))

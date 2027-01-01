@@ -38,19 +38,18 @@ items:
         - name: condprob
           title: 'Conditional Survival'
           type: number
-          format: zto:4
+          format: zto
         - name: se
           title: 'Standard Error'
           type: number
-          format: zto:4
         - name: lower
           title: 'Lower CI'
           type: number
-          format: zto:4
+          format: zto
         - name: upper
           title: 'Upper CI'
           type: number
-          format: zto:4
+          format: zto
 
     - name: survplot
       title: 'Conditional Survival Plot'

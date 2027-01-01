@@ -459,7 +459,7 @@ mixedeffectscoxResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `name`="proportion", 
                         `title`="Proportion of Total", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="icc", 
                         `title`="ICC", 

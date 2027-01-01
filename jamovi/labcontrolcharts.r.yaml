@@ -41,23 +41,18 @@ items:
         - name: center_line
           title: 'Center Line (CL)'
           type: number
-          format: zto:4
         - name: upper_control_limit
           title: 'Upper Control Limit (UCL)'
           type: number
-          format: zto:4
         - name: lower_control_limit
           title: 'Lower Control Limit (LCL)'
           type: number
-          format: zto:4
         - name: upper_warning_limit
           title: 'Upper Warning Limit (UWL)'
           type: number
-          format: zto:4
         - name: lower_warning_limit
           title: 'Lower Warning Limit (LWL)'
           type: number
-          format: zto:4
 
     - name: violationSummary
       title: 'Control Rule Violations Summary'
@@ -78,7 +73,6 @@ items:
         - name: violation_rate
           title: 'Violation Rate (%)'
           type: number
-          format: zto:2
         - name: first_violation
           title: 'First Violation (Run)'
           type: integer
@@ -104,7 +98,6 @@ items:
         - name: measurement_value
           title: 'Measurement Value'
           type: number
-          format: zto:4
         - name: violation_type
           title: 'Violation Type'
           type: text
@@ -139,7 +132,6 @@ items:
         - name: slope
           title: 'Slope'
           type: number
-          format: zto:6
         - name: significance
           title: 'Statistical Significance'
           type: text
@@ -159,25 +151,22 @@ items:
         - name: shift_magnitude
           title: 'Shift Magnitude'
           type: number
-          format: zto:4
         - name: shift_direction
           title: 'Direction'
           type: text
         - name: before_mean
           title: 'Mean Before'
           type: number
-          format: zto:4
         - name: after_mean
           title: 'Mean After'
           type: number
-          format: zto:4
         - name: statistical_test
           title: 'Statistical Test'
           type: text
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: performanceMetrics
       title: 'Control Chart Performance Metrics'
@@ -194,7 +183,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:2
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -217,7 +205,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: interpretation
           title: 'Interpretation'
           type: text

@@ -31,7 +31,6 @@ items:
         - name: value
           title: Value
           type: number
-          format: zto:2
         - name: category
           title: Category
           type: text
@@ -52,15 +51,12 @@ items:
         - name: mean_expression
           title: Mean Expression
           type: number
-          format: zto:2
         - name: median_expression
           title: Median Expression
           type: number
-          format: zto:2
         - name: positive_cases
           title: Positive Cases (%)
           type: number
-          format: zto:1
         - name: density_category
           title: Density Category
           type: text
@@ -80,11 +76,9 @@ items:
         - name: positive_rate
           title: Positivity Rate (%)
           type: number
-          format: zto:1
         - name: composite_score
           title: Composite Score
           type: number
-          format: zto:2
         - name: predicted_response
           title: Predicted Response
           type: text
@@ -105,18 +99,15 @@ items:
         - name: contexture_score
           title: Contexture Score
           type: number
-          format: zto:2
         - name: immune_classification
           title: Immune Class
           type: text
         - name: cd8_score
           title: CD8+ Score
           type: number
-          format: zto:2
         - name: cd45ro_score
           title: CD45RO+ Score
           type: number
-          format: zto:2
         - name: prognosis_prediction
           title: Prognostic Category
           type: text
@@ -136,15 +127,12 @@ items:
         - name: moran_i
           title: Moran's I
           type: number
-          format: zto:3
         - name: clustering_index
           title: Clustering Index
           type: number
-          format: zto:3
         - name: nearest_neighbor_distance
           title: Mean NN Distance
           type: number
-          format: zto:2
         - name: spatial_pattern
           title: Spatial Pattern
           type: text
@@ -165,14 +153,12 @@ items:
         - name: immune_density
           title: Immune Density
           type: number
-          format: zto:2
         - name: dominant_population
           title: Dominant Population
           type: text
         - name: diversity_index
           title: Diversity Index
           type: number
-          format: zto:3
 
     - name: diversityResults
       title: Immune Diversity Metrics
@@ -187,15 +173,12 @@ items:
         - name: shannon_diversity
           title: Shannon Index
           type: number
-          format: zto:3
         - name: simpson_diversity
           title: Simpson Index
           type: number
-          format: zto:3
         - name: evenness
           title: Evenness
           type: number
-          format: zto:3
         - name: richness
           title: Species Richness
           type: integer
@@ -205,11 +188,9 @@ items:
         - name: brillouin_diversity
           title: Brillouin Index
           type: number
-          format: zto:3
         - name: berger_parker_dominance
           title: Berger-Parker Index
           type: number
-          format: zto:3
 
     - name: tilMethodResults
       title: TIL Method-Specific Results
@@ -225,7 +206,6 @@ items:
         - name: value
           title: Value
           type: number
-          format: zto:2
         - name: reference_range
           title: Reference Range
           type: text

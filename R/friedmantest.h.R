@@ -233,28 +233,23 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="q1", 
                         `title`="Q1", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="q3", 
                         `title`="Q3", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="iqr", 
                         `title`="IQR", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="mean_rank", 
                         `title`="Mean Rank", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="friedmanTest",
@@ -270,8 +265,7 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="statistic", 
                         `title`="Chi-square", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -280,7 +274,7 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 
@@ -307,8 +301,7 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -335,23 +328,19 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="mean_rank", 
                         `title`="Mean Rank", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="rank_sum", 
                         `title`="Rank Sum", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="expected_rank", 
                         `title`="Expected Rank", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="deviation", 
                         `title`="Deviation", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pairwiseComparisons",
@@ -372,23 +361,21 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="mean_rank_diff", 
                         `title`="Mean Rank Difference", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="test_statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value_raw", 
                         `title`="Raw p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="p_value_adjusted", 
                         `title`="Adjusted p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 
@@ -396,8 +383,7 @@ friedmantestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="effect_size", 
                         `title`="Effect Size", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="assumptionAssessment",

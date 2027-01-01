@@ -262,8 +262,7 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="category", 
                         `title`="Category", 
@@ -287,18 +286,15 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="mean_expression", 
                         `title`="Mean Expression", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="median_expression", 
                         `title`="Median Expression", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="positive_cases", 
                         `title`="Positive Cases (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="density_category", 
                         `title`="Density Category", 
@@ -320,13 +316,11 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="positive_rate", 
                         `title`="Positivity Rate (%)", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="composite_score", 
                         `title`="Composite Score", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="predicted_response", 
                         `title`="Predicted Response", 
@@ -350,8 +344,7 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="contexture_score", 
                         `title`="Contexture Score", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="immune_classification", 
                         `title`="Immune Class", 
@@ -359,13 +352,11 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="cd8_score", 
                         `title`="CD8+ Score", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="cd45ro_score", 
                         `title`="CD45RO+ Score", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="prognosis_prediction", 
                         `title`="Prognostic Category", 
@@ -387,18 +378,15 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="moran_i", 
                         `title`="Moran's I", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="clustering_index", 
                         `title`="Clustering Index", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="nearest_neighbor_distance", 
                         `title`="Mean NN Distance", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="spatial_pattern", 
                         `title`="Spatial Pattern", 
@@ -422,8 +410,7 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="immune_density", 
                         `title`="Immune Density", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="dominant_population", 
                         `title`="Dominant Population", 
@@ -431,8 +418,7 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="diversity_index", 
                         `title`="Diversity Index", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="diversityResults",
@@ -448,18 +434,15 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="shannon_diversity", 
                         `title`="Shannon Index", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="simpson_diversity", 
                         `title`="Simpson Index", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="evenness", 
                         `title`="Evenness", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="richness", 
                         `title`="Species Richness", 
@@ -471,13 +454,11 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="brillouin_diversity", 
                         `title`="Brillouin Index", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="berger_parker_dominance", 
                         `title`="Berger-Parker Index", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="tilMethodResults",
@@ -494,8 +475,7 @@ ihcimmuneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="reference_range", 
                         `title`="Reference Range", 

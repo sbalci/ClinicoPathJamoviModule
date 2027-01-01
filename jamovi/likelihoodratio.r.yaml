@@ -25,15 +25,15 @@ items:
           - name: value
             title: Value
             type: number
-            format: zto,pc:2
+            format: pc
           - name: ci_lower
             title: 95% CI Lower
             type: number
-            format: zto,pc:2
+            format: pc
           - name: ci_upper
             title: 95% CI Upper
             type: number
-            format: zto,pc:2
+            format: pc
           - name: interpretation
             title: Clinical Interpretation
             type: text
@@ -76,15 +76,12 @@ items:
           - name: value
             title: Value
             type: number
-            format: zto:3
           - name: ci_lower
             title: 95% CI Lower
             type: number
-            format: zto:3
           - name: ci_upper  
             title: 95% CI Upper
             type: number
-            format: zto:3
           - name: interpretation
             title: Clinical Significance
             type: text
@@ -108,19 +105,17 @@ items:
           - name: sensitivity
             title: Sensitivity
             type: number
-            format: zto,pc:2
+            format: pc
           - name: specificity
             title: Specificity
             type: number  
-            format: zto,pc:2
+            format: pc
           - name: youden_index
             title: Youden Index
             type: number
-            format: zto:3
           - name: criterion_value
             title: Criterion Value
             type: number
-            format: zto:3
 
     - name: postTestProbabilities
       title: Post-test Probabilities
@@ -134,15 +129,12 @@ items:
           - name: prevalence
             title: Prior Probability (%)
             type: number
-            format: zto,pc:1
           - name: positive_test_post
             title: Post-test if Positive (%)
             type: number
-            format: zto,pc:1
           - name: negative_test_post
             title: Post-test if Negative (%)
             type: number
-            format: zto,pc:1
           - name: clinical_utility
             title: Clinical Utility
             type: text
@@ -161,15 +153,12 @@ items:
           - name: value
             title: Value
             type: number
-            format: zto:2
           - name: ci_lower
             title: 95% CI Lower
             type: number
-            format: zto:2
           - name: ci_upper
             title: 95% CI Upper
             type: number
-            format: zto:2
           - name: p_value
             title: p-value
             type: number
@@ -190,15 +179,12 @@ items:
           - name: lr_positive
             title: LR+
             type: number
-            format: zto:2
           - name: lr_negative
             title: LR-
             type: number
-            format: zto:2
           - name: dor
             title: DOR
             type: number
-            format: zto:2
           - name: sample_size
             title: N
             type: integer
@@ -218,7 +204,6 @@ items:
           - name: statistic
             title: Test Statistic
             type: number
-            format: zto:3
           - name: df
             title: df
             type: integer

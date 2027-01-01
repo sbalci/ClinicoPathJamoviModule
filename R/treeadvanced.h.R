@@ -807,8 +807,7 @@ treeadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="mdg", 
                         `title`="Mean Decrease Gini", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="clinical_significance", 
                         `title`="Clinical Significance", 
@@ -835,18 +834,15 @@ treeadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     list(
                         `name`="contribution_positive", 
                         `title`="Contribution to Positive Class", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="contribution_negative", 
                         `title`="Contribution to Negative Class", 
-                        `type`="number", 
-                        `format`="zto,p:.3"),
+                        `type`="number"),
                     list(
                         `name`="net_contribution", 
                         `title`="Net Contribution", 
-                        `type`="number", 
-                        `format`="zto,p:.3"))))
+                        `type`="number"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="survivalintegration",

@@ -25,18 +25,15 @@ items:
         - name: effect_size
           title: 'Effect Size'
           type: number
-          format: zto:4
         - name: standard_error
           title: 'SE'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: weight
           title: 'Weight (%)'
           type: number
-          format: zto:2
         - name: sample_size
           title: 'n'
           type: integer
@@ -57,22 +54,19 @@ items:
         - name: pooled_effect
           title: 'Pooled Effect'
           type: number
-          format: zto:4
         - name: standard_error
           title: 'SE'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: z_value
           title: 'z-value'
           type: number
-          format: zto:3
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: prediction_interval
           title: 'Prediction Interval'
           type: text
@@ -94,14 +88,13 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -121,11 +114,10 @@ items:
         - name: statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -151,18 +143,16 @@ items:
         - name: pooled_effect
           title: 'Pooled Effect'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: heterogeneity_i2
           title: 'I² (%)'
           type: number
-          format: zto:1
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
 
     - name: metaRegressionResults
       title: 'Meta-Regression Results'
@@ -179,26 +169,23 @@ items:
         - name: coefficient
           title: 'Coefficient'
           type: number
-          format: zto:4
         - name: standard_error
           title: 'SE'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: t_value
           title: 't-value'
           type: number
-          format: zto:3
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: r_squared
           title: 'R²'
           type: number
-          format: zto:4
+          format: zto
 
     - name: diagnosticAccuracyResults
       title: 'Diagnostic Test Accuracy Meta-Analysis'
@@ -215,7 +202,6 @@ items:
         - name: pooled_estimate
           title: 'Pooled Estimate'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -241,14 +227,13 @@ items:
         - name: effect_estimate
           title: 'Effect Estimate'
           type: number
-          format: zto:4
         - name: credible_interval
           title: 'Credible Interval'
           type: text
         - name: probability_best
           title: 'P(Best)'
           type: number
-          format: zto:4
+          format: zto
         - name: ranking
           title: 'Ranking'
           type: text
@@ -270,14 +255,12 @@ items:
         - name: pooled_effect
           title: 'Pooled Effect'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: i2_change
           title: 'Δ I²'
           type: number
-          format: zto:1
 
     - name: outlierAnalysis
       title: 'Outlier Detection'
@@ -293,15 +276,12 @@ items:
         - name: standardized_residual
           title: 'Std. Residual'
           type: number
-          format: zto:3
         - name: leverage
           title: 'Leverage'
           type: number
-          format: zto:4
         - name: cooks_distance
           title: "Cook's Distance"
           type: number
-          format: zto:4
         - name: outlier_flag
           title: 'Outlier'
           type: text
@@ -321,19 +301,15 @@ items:
         - name: log_likelihood
           title: 'Log-Likelihood'
           type: number
-          format: zto:2
         - name: aic
           title: 'AIC'
           type: number
-          format: zto:2
         - name: bic
           title: 'BIC'
           type: number
-          format: zto:2
         - name: deviance
           title: 'Deviance'
           type: number
-          format: zto:2
 
     - name: forestPlot
       title: 'Forest Plot'

@@ -28,6 +28,7 @@ analyses:
       analysis does not stratify by group or compute p-values, confidence
       intervals or standardized mean differences. Each row is treated as one
       case; check for repeated records before interpreting counts as patients.
+    category: analyses
   - title: Summary of Continuous Variables
     name: summarydata
     ns: ClinicoPath
@@ -40,6 +41,7 @@ analyses:
       distribution plots for continuous variables, with optional Type-1
       distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x
       IQR outlier screening, and draft statistical summary sentences.
+    category: analyses
   - title: Summary of Categorical Variables
     name: reportcat
     ns: ClinicoPath
@@ -52,6 +54,7 @@ analyses:
       Sentences for each variable, a clinical interpretation, report sentences,
       guidance and a styled table are optional. Dataset weights are applied when
       present.
+    category: analyses
   - title: Benford Analysis
     name: benford
     ns: ClinicoPath
@@ -169,6 +172,7 @@ analyses:
       independent observations (dataset weights are not applied; clustered
       multi-core or repeated-measure data require patient-level aggregation or
       mixed-effects models).
+    category: analyses
   - title: 'Treatment Response: Patient-Level Burden'
     name: waterfall
     ns: ClinicoPath
@@ -4646,7 +4650,7 @@ analyses:
     name: enhancedROC
     ns: ClinicoPath
     category: analyses
-    menuGroup: meddecide
+    menuGroup: meddecideT
     menuSubgroup: ROC
     menuTitle: Clinical ROC Analysis
     menuSubtitle: Clinical ROC analysis with diagnostic metrics and optimal cutoffs
@@ -5537,7 +5541,7 @@ analyses:
     name: lassologistic
     ns: ClinicoPath
     category: analyses
-    menuGroup: meddecide
+    menuGroup: meddecideT
     menuSubgroup: Prediction Models
     menuTitle: LASSO Logistic
     menuSubtitle: Penalized feature selection for binary classification

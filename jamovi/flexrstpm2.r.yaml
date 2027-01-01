@@ -375,26 +375,22 @@ items:
   - name: estimate
     title: Estimate
     type: number
-    format: zto:4
   - name: standard_error
     title: SE
     type: number
-    format: zto:4
   - name: confidence_interval
     title: Confidence Interval
     type: text
   - name: z_value
     title: z-value
     type: number
-    format: zto:3
   - name: p_value
     title: p-value
     type: number
-    format: zto:4
+    format: zto,pvalue
   - name: hazard_ratio
     title: Hazard Ratio
     type: number
-    format: zto:4
   - name: interpretation
     title: Clinical Interpretation
     type: text
@@ -446,22 +442,19 @@ items:
   - name: time_point
     title: Time Point
     type: number
-    format: zto:2
   - name: survival_probability
     title: Survival Probability
     type: number
-    format: zto:4
+    format: zto
   - name: confidence_interval
     title: Confidence Interval
     type: text
   - name: hazard_rate
     title: Hazard Rate
     type: number
-    format: zto:4
   - name: hazard_ratio
     title: Hazard Ratio
     type: number
-    format: zto:4
     visible: (covariates)
 - name: timeRatioAnalysis
   title: Time Ratio Analysis
@@ -514,14 +507,13 @@ items:
   - name: time_ratio
     title: Time Ratio
     type: number
-    format: zto:4
   - name: confidence_interval
     title: Confidence Interval
     type: text
   - name: p_value
     title: p-value
     type: number
-    format: zto:4
+    format: zto,pvalue
   - name: interpretation
     title: Interpretation
     type: text
@@ -573,23 +565,18 @@ items:
   - name: time_point
     title: Time Point
     type: number
-    format: zto:2
   - name: observed_survival
     title: Observed Survival
     type: number
-    format: zto:4
   - name: expected_survival
     title: Expected Survival
     type: number
-    format: zto:4
   - name: relative_survival
     title: Relative Survival
     type: number
-    format: zto:4
   - name: excess_mortality
     title: Excess Mortality Rate
     type: number
-    format: zto:4
 - name: modelComparison
   title: Model Comparison
   type: Table
@@ -644,19 +631,16 @@ items:
   - name: log_likelihood
     title: Log-Likelihood
     type: number
-    format: zto:2
   - name: aic
     title: AIC
     type: number
-    format: zto:2
   - name: bic
     title: BIC
     type: number
-    format: zto:2
   - name: likelihood_ratio_test
     title: LR Test p-value
     type: number
-    format: zto:4
+    format: zto,pvalue
 - name: goodnessOfFitTests
   title: Goodness of Fit Tests
   type: Table
@@ -708,11 +692,10 @@ items:
   - name: statistic
     title: Test Statistic
     type: number
-    format: zto:4
   - name: p_value
     title: p-value
     type: number
-    format: zto:4
+    format: zto,pvalue
   - name: conclusion
     title: Conclusion
     type: text
@@ -764,11 +747,9 @@ items:
   - name: time_point
     title: Time Point
     type: number
-    format: zto:2
   - name: hazard_rate
     title: Hazard Rate
     type: number
-    format: zto:4
   - name: hazard_confidence_interval
     title: Hazard CI
     type: text
@@ -823,15 +804,12 @@ items:
   - name: time_point
     title: Time Point
     type: number
-    format: zto:2
   - name: first_derivative
     title: First Derivative
     type: number
-    format: zto:4
   - name: second_derivative
     title: Second Derivative
     type: number
-    format: zto:4
   - name: acceleration_pattern
     title: Acceleration Pattern
     type: text
@@ -886,19 +864,15 @@ items:
   - name: original_estimate
     title: Original
     type: number
-    format: zto:4
   - name: bootstrap_mean
     title: Bootstrap Mean
     type: number
-    format: zto:4
   - name: bootstrap_se
     title: Bootstrap SE
     type: number
-    format: zto:4
   - name: bias
     title: Bias
     type: number
-    format: zto:4
   - name: percentile_ci
     title: Percentile CI
     type: text

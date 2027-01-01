@@ -24,7 +24,6 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: interpretation
           title: 'Interpretation'
           type: text
@@ -45,15 +44,12 @@ items:
         - name: center_line
           title: 'Center Line'
           type: number
-          format: zto:4
         - name: lower_control_limit
           title: 'LCL'
           type: number
-          format: zto:4
         - name: upper_control_limit
           title: 'UCL'
           type: number
-          format: zto:4
         - name: out_of_control_points
           title: 'Out of Control'
           type: integer
@@ -77,11 +73,9 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: sigma_level
           title: 'Sigma Level'
           type: number
-          format: zto:2
         - name: quality_rating
           title: 'Quality Rating'
           type: text
@@ -105,14 +99,12 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
         - name: specification_limit
           title: 'Specification'
           type: number
-          format: zto:4
         - name: meets_criteria
           title: 'Meets Criteria'
           type: text
@@ -133,15 +125,12 @@ items:
         - name: variance
           title: 'Variance'
           type: number
-          format: zto:6
         - name: standard_deviation
           title: 'Standard Deviation'
           type: number
-          format: zto:4
         - name: coefficient_variation
           title: 'CV (%)'
           type: number
-          format: zto:2
         - name: degrees_freedom
           title: 'df'
           type: integer
@@ -165,11 +154,9 @@ items:
         - name: lower_limit
           title: 'Lower Limit'
           type: number
-          format: zto:4
         - name: upper_limit
           title: 'Upper Limit'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'CI for Limits'
           type: text
@@ -193,11 +180,9 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: z_score
           title: 'Z-Score'
           type: number
-          format: zto:3
         - name: performance_flag
           title: 'Performance'
           type: text
@@ -243,11 +228,10 @@ items:
         - name: statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: trend_direction
           title: 'Trend Direction'
           type: text
@@ -271,7 +255,6 @@ items:
         - name: estimate
           title: 'Estimate'
           type: number
-          format: zto:4
         - name: confidence_interval
           title: 'Confidence Interval'
           type: text
@@ -294,15 +277,13 @@ items:
         - name: value
           title: 'Value'
           type: number
-          format: zto:4
         - name: test_statistic
           title: 'Test Statistic'
           type: number
-          format: zto:4
         - name: p_value
           title: 'p-value'
           type: number
-          format: zto:4
+          format: zto,pvalue
         - name: outlier_flag
           title: 'Outlier'
           type: text

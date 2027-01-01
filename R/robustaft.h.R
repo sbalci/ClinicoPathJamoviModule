@@ -471,12 +471,12 @@ robustaftResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="efficiency", 
                         `title`="Efficiency", 
                         `type`="number", 
-                        `format`="zto,pc"),
+                        `format`="pc"),
                     list(
                         `name`="breakdown_point", 
                         `title`="Breakdown Point", 
                         `type`="number", 
-                        `format`="zto,pc"))))
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="robustnessInfo",
@@ -515,7 +515,7 @@ robustaftResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="relative_efficiency", 
                         `title`="Relative Efficiency", 
                         `type`="number", 
-                        `format`="zto,pc"))))
+                        `format`="pc"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="outlierTable",

@@ -329,7 +329,6 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="pfs_time", 
                         `title`="PFS Time", 
                         `type`="number", 
-                        `format`="dp:2", 
                         `visible`="(calculatePFS)"),
                     list(
                         `name`="pfs_event", 
@@ -340,7 +339,6 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="os_time", 
                         `title`="OS Time", 
                         `type`="number", 
-                        `format`="dp:2", 
                         `visible`="(calculateOS)"),
                     list(
                         `name`="os_event", 
@@ -351,7 +349,6 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="ttp_time", 
                         `title`="TTP Time", 
                         `type`="number", 
-                        `format`="dp:2", 
                         `visible`="(calculateTTP)"),
                     list(
                         `name`="ttp_event", 
@@ -362,7 +359,6 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="dor_time", 
                         `title`="DOR Time", 
                         `type`="number", 
-                        `format`="dp:2", 
                         `visible`="(calculateDOR)"),
                     list(
                         `name`="dor_event", 
@@ -373,7 +369,6 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                         `name`="tot_time", 
                         `title`="Time on Treatment", 
                         `type`="number", 
-                        `format`="dp:2", 
                         `visible`="(calculateTOT)"))))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -406,18 +401,15 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="median_time", 
                         `title`="Median Time", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:2"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="eventRates",
@@ -443,13 +435,11 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="event_rate", 
                         `title`="Event Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="censoring_rate", 
                         `title`="Censoring Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="milestoneTable",
@@ -468,23 +458,22 @@ survivalendpointsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                     list(
                         `name`="milestone", 
                         `title`="Milestone Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="survival_prob", 
                         `title`="Survival Probability", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
                         `type`="number", 
-                        `format`="dp:3"),
+                        `format`="zto"),
                     list(
                         `name`="n_at_risk", 
                         `title`="N at Risk", 

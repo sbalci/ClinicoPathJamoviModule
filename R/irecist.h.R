@@ -396,23 +396,19 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="assessmentTime", 
                         `title`="Assessment Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="targetSum", 
                         `title`="Target Sum (mm)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="changeFromBaseline", 
                         `title`="Change from Baseline (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="changeFromNadir", 
                         `title`="Change from Nadir (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="newLesions", 
                         `title`="New Lesions", 
@@ -453,8 +449,7 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="timeToResponse", 
                         `title`="Time to Response", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="confirmed", 
                         `title`="Confirmed", 
@@ -466,8 +461,7 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="timeToCPD", 
                         `title`="Time to iCPD", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="summaryStats",
@@ -491,18 +485,15 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="percent", 
                         `title`="Percent", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="efficacyMetrics",
@@ -521,8 +512,7 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="n", 
                         `title`="N", 
@@ -534,13 +524,11 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="ci_lower", 
                         `title`="95% CI Lower", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="ci_upper", 
                         `title`="95% CI Upper", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pseudoprogressionTable",
@@ -558,13 +546,11 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="iupdTime", 
                         `title`="iUPD Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="confirmationTime", 
                         `title`="Confirmation Time", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="outcome", 
                         `title`="Outcome", 
@@ -658,38 +644,31 @@ irecistResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="iCR", 
                         `title`="iCR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="iPR", 
                         `title`="iPR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="iSD", 
                         `title`="iSD (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="iCPD", 
                         `title`="iCPD (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="orr", 
                         `title`="ORR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="dcr", 
                         `title`="DCR (%)", 
-                        `type`="number", 
-                        `format`="dp:1"),
+                        `type`="number"),
                     list(
                         `name`="pseudoprogression_rate", 
                         `title`="Pseudoprogression Rate (%)", 
-                        `type`="number", 
-                        `format`="dp:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="clinicalInterpretation",

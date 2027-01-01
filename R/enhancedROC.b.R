@@ -561,6 +561,11 @@ enhancedROCClass <- R6::R6Class(
         .clearPrevious = function() {
             for (nm in c("analysisSummary", "clinicalReport", "methodsExplanation", "clinicalInterpretationGuide"))
                 self$results$results$get(nm)$setContent("<div></div>")
+            # This fixed row is not rebuilt by .layRows(). A pending selection has no current
+            # binary population, so none of its previous counts, rates or advice can remain.
+            self$results$results$imbalanceMetrics$setRow(rowNo = 1, values = list(
+                n_positive = "", n_negative = "", ratio = "", prevalence = "", prc_baseline = "",
+                imbalance_severity = "", recommendation = ""))
             private$.clearPlotStates()
             private$.layRows()
         },
@@ -587,6 +592,10 @@ enhancedROCClass <- R6::R6Class(
         },
         # The state one run leaves in this reused object.
         .resetRunState = function() {
+            # Public R callers can change options and run this initialized object again.
+            # Read the current selections rather than the names cached by its first .init().
+            private$.outcome <- self$options$outcome
+            private$.predictors <- self$options$predictors
             private$.instructionsHtml <- private$.getInstructions()
             private$.presetConfig <- NULL
             private$.presetNoticeShown <- FALSE

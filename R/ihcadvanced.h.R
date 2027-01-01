@@ -193,18 +193,15 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="silhouette_avg", 
                         `title`="Avg Silhouette", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="within_ss", 
                         `title`="Within SS", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="gap_statistic", 
                         `title`="Gap Statistic", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="recommendation", 
                         `title`="Recommendation", 
@@ -233,8 +230,7 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="silhouette_improvement", 
                         `title`="Silhouette \u0394", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="selected_markers", 
                         `title`="Selected Markers", 
@@ -255,18 +251,15 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="eigenvalue", 
                         `title`="Eigenvalue", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="variance_explained", 
                         `title`="Variance %", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="cumulative_variance", 
                         `title`="Cumulative %", 
-                        `type`="number", 
-                        `format`="zto:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pcaLoadings",
@@ -283,18 +276,15 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="pc1", 
                         `title`="PC1", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="pc2", 
                         `title`="PC2", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="pc3", 
                         `title`="PC3", 
-                        `type`="number", 
-                        `format`="zto:3"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="validationMetrics",
@@ -311,8 +301,7 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="interpretation", 
                         `title`="Interpretation", 
@@ -338,8 +327,7 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="consensus_score", 
                         `title`="Consensus Score", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="stability", 
                         `title`="Stability", 
@@ -347,8 +335,7 @@ ihcadvancedResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     list(
                         `name`="frequency", 
                         `title`="Selection Frequency", 
-                        `type`="number", 
-                        `format`="zto:1"))))
+                        `type`="number"))))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="optimalKPlot",

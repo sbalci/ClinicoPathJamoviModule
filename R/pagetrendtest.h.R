@@ -228,13 +228,11 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="expected_rank", 
                         `title`="Expected Rank", 
-                        `type`="number", 
-                        `format`="zto:1"),
+                        `type`="number"),
                     list(
                         `name`="trend_weight", 
                         `title`="Trend Weight", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="descriptiveStats",
@@ -257,28 +255,23 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="median", 
                         `title`="Median", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="mean", 
                         `title`="Mean", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="sd", 
                         `title`="SD", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="iqr", 
                         `title`="IQR", 
-                        `type`="number", 
-                        `format`="zto:3"),
+                        `type`="number"),
                     list(
                         `name`="mean_rank", 
                         `title`="Mean Rank", 
-                        `type`="number", 
-                        `format`="zto:2"))))
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="pageTrendTest",
@@ -295,28 +288,24 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="statistic", 
                         `title`="L Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="expected_value", 
                         `title`="Expected L", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="variance", 
                         `title`="Variance", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="standardized", 
                         `title`="Standardized L", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="significance", 
                         `title`="Significance", 
@@ -343,8 +332,7 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="value", 
                         `title`="Value", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="confidence_interval", 
                         `title`="Confidence Interval", 
@@ -372,18 +360,15 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="mean_rank", 
                         `title`="Observed Mean Rank", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="expected_rank", 
                         `title`="Expected Rank", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="rank_contribution", 
                         `title`="Rank Contribution to L", 
-                        `type`="number", 
-                        `format`="zto:2"),
+                        `type`="number"),
                     list(
                         `name`="trend_alignment", 
                         `title`="Trend Alignment", 
@@ -406,8 +391,7 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="statistic", 
                         `title`="Test Statistic", 
-                        `type`="number", 
-                        `format`="zto:4"),
+                        `type`="number"),
                     list(
                         `name`="df", 
                         `title`="df", 
@@ -416,7 +400,7 @@ pagetrendtestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="p_value", 
                         `title`="p-value", 
                         `type`="number", 
-                        `format`="zto:4"),
+                        `format`="zto,pvalue"),
                     list(
                         `name`="power_advantage", 
                         `title`="Power Advantage", 
