@@ -14,7 +14,7 @@ hs_run <- function(...) {
     a$.__enclos_env__$private$.run()
     a
 }
-todo_of <- function(a) a$results$todo$content
+notes_of <- function(a) .native_notice_text(a)   # native notices: plain text, no markup
 
 
 test_that("gghistostats' `type` selects a one-sample location test, not a normality test", {
@@ -68,7 +68,7 @@ test_that("a subtitle testing against zero is disclosed, however it arose", {
     # test.value is only forwarded when enableOneSampleTest is on -- so with that switch off
     # the test silently uses ggstatsplot's default null of 0. On cholesterol ~ N(5.2, 0.9)
     # that yields t(79) = 58.42, p = 9e-67, Hedges' g = 6.47: true, and meaningless.
-    warned <- function(a) grepl("testing against zero", todo_of(a), fixed = TRUE)
+    warned <- function(a) grepl("testing against zero", notes_of(a), fixed = TRUE)
 
     expect_true(warned(hs_run(resultssubtitle = TRUE, enableOneSampleTest = FALSE)))
     expect_true(warned(hs_run(resultssubtitle = TRUE, enableOneSampleTest = TRUE, testValue = 0)))
@@ -83,19 +83,18 @@ test_that("a subtitle testing against zero is disclosed, however it arose", {
     # assertions must change with it.
     # the message must name the test, and explain where the 0 came from
     a <- hs_run(resultssubtitle = TRUE, enableOneSampleTest = FALSE)
-    expect_match(todo_of(a), "<strong>one-sample t-test</strong>", fixed = TRUE)
-    expect_match(todo_of(a), "'Custom null value' is switched off", fixed = TRUE)
+    expect_match(notes_of(a), "is a one-sample t-test asking", fixed = TRUE)
+    expect_match(notes_of(a), "'Custom null value' is switched off", fixed = TRUE)
     # and must NOT repeat the old advice, which steered the user into the silent-null state
-    expect_false(grepl("uncheck 'Enable One-Sample Test'", todo_of(a), fixed = TRUE))
-    expect_match(todo_of(a), "Switch off <strong>Statistical results</strong>", fixed = TRUE)
+    expect_false(grepl("uncheck 'Enable One-Sample Test'", notes_of(a), fixed = TRUE))
+    expect_match(notes_of(a), "Switch off Statistical results for", fixed = TRUE)
 })
 
 
 test_that("the named test tracks the chosen statistic", {
     named <- function(ty) {
         a <- hs_run(resultssubtitle = TRUE, typestatistics = ty)
-        m <- regmatches(todo_of(a), regexpr("<strong>one-sample [^<]+", todo_of(a)))
-        sub("<strong>one-sample ", "", m)
+        regmatches(notes_of(a), regexpr("(?<=is a one-sample ).+?(?= asking whether)", notes_of(a), perl = TRUE))
     }
     expect_equal(named("parametric"),    "t-test")
     expect_equal(named("nonparametric"), "Wilcoxon signed-rank test")
@@ -109,7 +108,7 @@ test_that("no clinical preset switches on the test against zero", {
     # every preset plot (guaranteed significant for a positive measurement). They no longer
     # touch the subtitle, so the zero-null disclosure has nothing to warn about.
     for (p in c("lab_values", "biomarkers", "patient_chars", "pathology_scores"))
-        expect_false(grepl("testing against zero", todo_of(hs_run(clinicalPreset = p)), fixed = TRUE),
+        expect_false(grepl("testing against zero", notes_of(hs_run(clinicalPreset = p)), fixed = TRUE),
                      info = p)
 })
 

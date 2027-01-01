@@ -94,7 +94,7 @@ test_that("jjhistostats handles constant variables", {
       dep = "constant_var"
     )
   )
-  expect_match(res$todo$content, "constant|zero variability|no variability", ignore.case = TRUE)
+  expect_match(.native_notice_text(res), "constant|zero variability|no variability", ignore.case = TRUE)
 })
 
 test_that("jjhistostats handles near-constant variables", {

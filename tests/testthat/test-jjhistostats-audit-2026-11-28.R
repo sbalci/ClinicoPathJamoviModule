@@ -27,7 +27,7 @@ test_that("an underflowed p-value is printed as a bound, not as 2.23e-308", {
 
 test_that("a constant variable is not called guaranteed significant", {
     res <- jjhistostats(data = data.frame(x = rep(5, 30)), dep = "x", resultssubtitle = TRUE)
-    expect_false(grepl("guaranteed to be significant", hs_txt(res$todo$content), fixed = TRUE))
+    expect_false(grepl("guaranteed to be significant", hs_txt(.native_notice_text(res)), fixed = TRUE))
 })
 
 test_that("the preset events file no longer sets the subtitle or the test value", {

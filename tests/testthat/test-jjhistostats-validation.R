@@ -438,10 +438,10 @@ test_that("C17: grouped plot2 handles an all-NA subgroup cleanly without opaque 
   expect_null(val_capture_image(r$plot2)$error)
 })
 
-test_that("C19: missing values in grvar are disclosed in todo warnings", {
+test_that("C19: missing values in grvar are disclosed in a notice", {
   d <- data.frame(v = 1:30, g = factor(c(rep("A", 12), rep("B", 12), rep(NA, 6))))
   r <- suppressWarnings(ClinicoPath::jjhistostats(data = d, dep = "v", grvar = "g", resultssubtitle = TRUE))
-  expect_match(r$todo$content, "missing|excluded", ignore.case = TRUE)
+  expect_match(.native_notice_text(r), "missing|excluded", ignore.case = TRUE)
 })
 
 test_that("C14: robust trim disclosure reports floor(tr * n_used), not round(tr * nrow(data))", {
@@ -450,7 +450,7 @@ test_that("C14: robust trim disclosure reports floor(tr * n_used), not round(tr 
     data = d, dep = "v", typestatistics = "robust", resultssubtitle = TRUE,
     enableOneSampleTest = TRUE, testValue = 12, trimlevel = 0.2
   ))
-  expect_match(r$todo$content, "4 of 24", fixed = TRUE)
+  expect_match(.native_notice_text(r), "4 of 24", fixed = TRUE)
 })
 
 test_that("C19 & C20: bf.message warnings and Random seed caption fire only when BF/RNG actually runs", {
@@ -461,8 +461,8 @@ test_that("C19 & C20: bf.message warnings and Random seed caption fire only when
     data = d, dep = "v", typestatistics = "nonparametric",
     resultssubtitle = TRUE, bfMessage = TRUE, caption = "MY CAP", originaltheme = TRUE
   ))
-  expect_false(grepl("Your caption was not used", r_np$todo$content, fixed = TRUE))
-  expect_false(grepl("Bayes factor prior:", r_np$todo$content, fixed = TRUE))
+  expect_false(grepl("Your caption was not used", .native_notice_text(r_np), fixed = TRUE))
+  expect_false(grepl("Bayes factor prior:", .native_notice_text(r_np), fixed = TRUE))
 
   r_nosub <- suppressWarnings(ClinicoPath::jjhistostats(
     data = d, dep = "v", typestatistics = "parametric",
@@ -588,7 +588,7 @@ test_that("IR-JJHIST-04: robust mode refuses cleanly when trimmed core has zero 
     sub_txt <- paste(deparse(sub, width.cutoff = 500), collapse = " ")
     expect_false(any(val_quoted_nums(sub) %in% c("Inf", "-Inf", "NaN")))
     expect_match(sub_txt, "zero Winsorized variance|unavailable", ignore.case = TRUE)
-    expect_match(r$todo$content, "zero Winsorized variance|degenerate", ignore.case = TRUE)
+    expect_match(.native_notice_text(r), "zero Winsorized variance|degenerate", ignore.case = TRUE)
   }
 })
 
@@ -662,8 +662,8 @@ test_that("IR-JJHIST-08 & IR-JJHIST-09: unused factor levels, addNA levels, and 
   r <- suppressWarnings(ClinicoPath::jjhistostats(
     data = d, dep = "v", grvar = "g", resultssubtitle = TRUE, originaltheme = TRUE
   ))
-  expect_match(r$todo$content, "LooksBig", fixed = TRUE)
-  expect_false(grepl("Unused", r$todo$content, fixed = TRUE))
+  expect_match(.native_notice_text(r), "LooksBig", fixed = TRUE)
+  expect_false(grepl("Unused", .native_notice_text(r), fixed = TRUE))
   expect_null(val_capture_image(r$plot2)$error)
 })
 
@@ -693,7 +693,7 @@ test_that("IR-JJHIST-13, IR-JJHIST-14, IR-JJHIST-15, IR-JJHIST-16: warnings, see
     data = d0, dep = "v", resultssubtitle = TRUE,
     enableOneSampleTest = TRUE, testValue = 0
   ))
-  expect_false(grepl("switched off", r0$todo$content, fixed = TRUE))
+  expect_false(grepl("switched off", .native_notice_text(r0), fixed = TRUE))
 
   # IR-JJHIST-14: constant data with robust/bayes must not stamp Random seed caption
   d_const <- data.frame(v = rep(5, 15))
@@ -716,8 +716,8 @@ test_that("IR-JJHIST-13, IR-JJHIST-14, IR-JJHIST-15, IR-JJHIST-16: warnings, see
     data = d_ties, dep = "v", typestatistics = "nonparametric",
     resultssubtitle = TRUE, enableOneSampleTest = TRUE, testValue = 5
   ))
-  expect_match(r_ties$todo$content, "pseudomedian", ignore.case = TRUE)
-  expect_match(r_ties$todo$content, "8 of 15 observations", fixed = TRUE)
+  expect_match(.native_notice_text(r_ties), "pseudomedian", ignore.case = TRUE)
+  expect_match(.native_notice_text(r_ties), "8 of 15 observations", fixed = TRUE)
 })
 
 # ===========================================================================

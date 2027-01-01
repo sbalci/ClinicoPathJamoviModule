@@ -1,6 +1,7 @@
 # Regressions for the residual-review findings on jjhistostats.
 # Each test asserts what the USER SEES (rendered panel text / raised message),
-# not the internal mechanism.
+# not the internal mechanism. Messages are native notices; the To Do panel holds only the
+# welcome text shown before a variable is chosen.
 
 run_analysis <- function(data, ...) {
     o <- do.call(ClinicoPath:::jjhistostatsOptions$new, list(...))
@@ -21,16 +22,16 @@ test_that("the To Do panel never shows the internal progress message", {
     # producing no warnings the user was left reading
     # "Preparing histogram analysis options..." as the final result.
     a <- run_analysis(quiet_data(), dep = "v", resultssubtitle = FALSE)
-    todo <- a$results$todo$content
-    expect_false(grepl("Preparing histogram analysis options", todo, fixed = TRUE))
-    expect_false(grepl("Processing data for histogram analysis", todo, fixed = TRUE))
-    expect_match(todo, "You have selected to make a histogram")
+    expect_panel_quiet <- function() {
+        expect_false(a$results$todo$visible)
+        expect_identical(a$results$todo$content, "")
+        expect_identical(.native_notice_text(a), "")
+    }
+    expect_panel_quiet()
 
     # and it survives a plot render, which calls the same cached helpers
     a$.__enclos_env__$private$.plot(image = NULL, ggtheme = NULL, theme = NULL)
-    todo2 <- a$results$todo$content
-    expect_false(grepl("Preparing histogram analysis options", todo2, fixed = TRUE))
-    expect_match(todo2, "You have selected to make a histogram")
+    expect_panel_quiet()
 })
 
 
@@ -70,31 +71,31 @@ test_that("labels that are discarded are reported instead of silently dropped", 
     d <- quiet_data()
 
     # subtitle is overwritten by ggstatsplot whenever Statistical Results is on
-    todo <- run_analysis(d, dep = "v", subtitle = "MY SUBTITLE",
-                         resultssubtitle = TRUE)$results$todo$content
-    expect_match(todo, "subtitle was not used")
+    notes <- .native_notice_text(run_analysis(d, dep = "v", subtitle = "MY SUBTITLE",
+                         resultssubtitle = TRUE))
+    expect_match(notes, "subtitle was not used")
 
     # ... and is honoured (so unreported) when Statistical Results is off
-    todo <- run_analysis(d, dep = "v", subtitle = "MY SUBTITLE",
-                         resultssubtitle = FALSE)$results$todo$content
-    expect_false(grepl("subtitle was not used", todo, fixed = TRUE))
+    notes <- .native_notice_text(run_analysis(d, dep = "v", subtitle = "MY SUBTITLE",
+                         resultssubtitle = FALSE))
+    expect_false(grepl("subtitle was not used", notes, fixed = TRUE))
 
     # title/xlab are replaced per panel with more than one variable selected
     d2 <- data.frame(v = seq(-100, 100, length.out = 200),
                      w = seq(-50, 50, length.out = 200))
-    todo <- run_analysis(d2, dep = c("v", "w"), title = "MY TITLE", xlab = "MY XLAB",
-                         resultssubtitle = FALSE)$results$todo$content
-    expect_match(todo, "title was not used")
-    expect_match(todo, "X-axis label was not used")
+    notes <- .native_notice_text(run_analysis(d2, dep = c("v", "w"), title = "MY TITLE", xlab = "MY XLAB",
+                         resultssubtitle = FALSE))
+    expect_match(notes, "title was not used")
+    expect_match(notes, "X-axis label was not used")
 
-    todo <- run_analysis(d, dep = "v", title = "MY TITLE", xlab = "MY XLAB",
-                         resultssubtitle = FALSE)$results$todo$content
-    expect_false(grepl("was not used", todo, fixed = TRUE))
+    notes <- .native_notice_text(run_analysis(d, dep = "v", title = "MY TITLE", xlab = "MY XLAB",
+                         resultssubtitle = FALSE))
+    expect_false(grepl("was not used", notes, fixed = TRUE))
 
     # caption: ggstatsplot writes the Bayes factor into the CAPTION slot for every
     # non-Bayesian test, so bf.message silently overwrote a user caption. This was the
     # one member of the set with no warning.
-    cap <- function(...) run_analysis(d, dep = "v", caption = "MY CAPTION", ...)$results$todo$content
+    cap <- function(...) .native_notice_text(run_analysis(d, dep = "v", caption = "MY CAPTION", ...))
     expect_match(cap(resultssubtitle = TRUE, bfMessage = TRUE), "caption was not used")
 
     # ...and every combination that leaves the caption alone stays quiet
@@ -131,10 +132,10 @@ test_that("degenerate bin widths and self-grouping are refused with a readable m
 
 
 test_that("a constant variable says the histogram panel will be empty", {
-    todo <- run_analysis(data.frame(v = rep(50, 60)), dep = "v",
-                         resultssubtitle = FALSE)$results$todo$content
-    expect_match(todo, "constant values")
-    expect_match(todo, "will be empty")
+    notes <- .native_notice_text(run_analysis(data.frame(v = rep(50, 60)), dep = "v",
+                         resultssubtitle = FALSE))
+    expect_match(notes, "constant values")
+    expect_match(notes, "will be empty")
 })
 
 
@@ -171,22 +172,22 @@ test_that("a parametric test on non-normal data is flagged in the default config
     set.seed(42)
     skewed <- data.frame(w = rlnorm(120, 1, 0.4))   # Shapiro-Wilk p = 3.4e-06
     a <- run_analysis(skewed, dep = "w", resultssubtitle = TRUE, typestatistics = "parametric")
-    todo <- a$results$todo$content
-    expect_match(todo, "not normally distributed")
-    expect_match(todo, "Wilcoxon")   # the message must name the remedy
+    notes <- .native_notice_text(a)
+    expect_match(notes, "not normally distributed")
+    expect_match(notes, "Wilcoxon")   # the message must name the remedy
 
     # silent when the reported test makes no normality assumption
     b <- run_analysis(skewed, dep = "w", resultssubtitle = TRUE, typestatistics = "nonparametric")
-    expect_false(grepl("not normally distributed", b$results$todo$content))
+    expect_false(grepl("not normally distributed", .native_notice_text(b)))
 
     # silent when no test is being reported at all
     d <- run_analysis(skewed, dep = "w", resultssubtitle = FALSE, typestatistics = "parametric")
-    expect_false(grepl("not normally distributed", d$results$todo$content))
+    expect_false(grepl("not normally distributed", .native_notice_text(d)))
 
     # silent on a variable that passes
     normal <- data.frame(v = qnorm(seq(0.005, 0.995, length.out = 120), 5.2, 0.9))
     e <- run_analysis(normal, dep = "v", resultssubtitle = TRUE, typestatistics = "parametric")
-    expect_false(grepl("not normally distributed", e$results$todo$content))
+    expect_false(grepl("not normally distributed", .native_notice_text(e)))
 })
 
 test_that("the analytic n is stated whenever rows are dropped as missing", {
@@ -196,12 +197,12 @@ test_that("the analytic n is stated whenever rows are dropped as missing", {
     # hundred rows with some missingness - reported nothing.
     d <- data.frame(v = c(rep(NA_real_, 37), seq(1, 83)))
     a <- run_analysis(d, dep = "v", resultssubtitle = TRUE)
-    expect_match(a$results$todo$content, "n = 83 of 120")
-    expect_match(a$results$todo$content, "30.8% missing", fixed = TRUE)
+    expect_match(.native_notice_text(a), "n = 83 of 120")
+    expect_match(.native_notice_text(a), "30.8% missing", fixed = TRUE)
 
     # and stays quiet when the column is complete
     b <- run_analysis(data.frame(v = seq(1, 120)), dep = "v", resultssubtitle = TRUE)
-    expect_false(grepl("were excluded", b$results$todo$content))
+    expect_false(grepl("were excluded", .native_notice_text(b)))
 })
 
 test_that("clinical warnings are ordered by severity, not by code position", {
@@ -211,9 +212,9 @@ test_that("clinical warnings are ordered by severity, not by code position", {
     set.seed(1)
     d <- data.frame(w = c(rlnorm(100, 1, 0.4), 400, 500, 600))  # outliers + skew + all > 0
     a <- run_analysis(d, dep = "w", resultssubtitle = TRUE, typestatistics = "parametric")
-    todo <- a$results$todo$content
-    p_zero    <- regexpr("testing against zero", todo, fixed = TRUE)
-    p_outlier <- regexpr("scaled MAD from the median", todo, fixed = TRUE)
+    notes <- .native_notice_text(a)
+    p_zero    <- regexpr("testing against zero", notes, fixed = TRUE)
+    p_outlier <- regexpr("scaled MAD from the median", notes, fixed = TRUE)
     expect_gt(p_zero, 0)
     expect_gt(p_outlier, 0)
     expect_lt(p_zero, p_outlier)
