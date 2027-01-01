@@ -293,6 +293,7 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   noted <- character()
   env$private$.addAnalysisNote <- function(msg, ...) noted <<- c(noted, msg)
   env$private$.renderAnalysisNotes <- function(...) NULL
+  env$.renderNativeNotices <- function(...) NULL  # not visible from here in an installed package
   env$.jjPValueNearCutoff <- .audit_a_util(".jjPValueNearCutoff")
   env$.safeCellText <- .audit_a_util(".safeCellText")
   env$.safeNoteText <- .audit_a_util(".safeNoteText")

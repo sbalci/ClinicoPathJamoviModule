@@ -21,7 +21,8 @@ g2_render <- function(image, fn = ".plot") {
 g2_plot_failed <- function(p) {
   if (is.null(p)) return(TRUE)
   labs <- unlist(lapply(seq_along(p$layers), function(i) {
-    ld <- tryCatch(ggplot2::layer_data(p, i), error = function(e) NULL)
+    # ggplot2 warns that the violin leaves out a group of one; that is expected here.
+    ld <- tryCatch(suppressWarnings(ggplot2::layer_data(p, i)), error = function(e) NULL)
     if (!is.null(ld) && "label" %in% names(ld)) as.character(ld$label) else character()
   }))
   any(grepl("could not be drawn", labs, fixed = TRUE))
