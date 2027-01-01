@@ -2261,7 +2261,8 @@ test_that("an enhancedROC run that stops at validation leaves the earlier result
   expect_match(before$report, "sensitivity", fixed = TRUE)
   expect_false(is.null(before$plot))
   p <- a$.__enclos_env__$private
-  p$.predictors <- "y"                                # the outcome as its own predictor: validation stops the run
+  predictors <- a$options$option("predictors")
+  predictors$value <- "y"                             # the outcome as its own predictor: validation stops the run
   expect_error(suppressWarnings(p$.run()))
   expect_identical(seen(), before)
 })
