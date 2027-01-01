@@ -34,6 +34,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Readers are chosen by variable box, not typed. Until 1.2.3 these five options were text boxes, so
             # analyses saved before then hold "" for "not chosen", which jamovi rejects as an unknown column.
             # Read "" as empty.
+            #' @description
+            #' Create a new \code{pathagreementClass} analysis instance.
+            #' @param options A \code{pathagreementOptions} object specifying analysis options.
+            #' @param ... Additional arguments passed to \code{super$initialize()}.
             initialize = function(options, ...) {
                 for (name in .paReaderNameOptions) {
                     option <- options$option(name)

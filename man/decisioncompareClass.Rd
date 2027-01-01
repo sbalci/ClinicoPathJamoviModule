@@ -55,9 +55,17 @@ Compare Medical Decision Tests
 \if{html}{\out{<a id="method-decisioncompareClass-initialize"></a>}}
 \if{latex}{\out{\hypertarget{method-decisioncompareClass-initialize}{}}}
 \subsection{\code{decisioncompareClass$new()}}{
+  Create a new \code{decisioncompareClass} analysis instance.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{decisioncompareClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{Arguments passed to \code{super$initialize()}.}
+    }
     \if{html}{\out{</div>}}
   }
 }

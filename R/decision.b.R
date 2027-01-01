@@ -21,6 +21,9 @@ decisionClass <- if (requireNamespace("jmvcore"))
         "decisionClass",
         inherit = decisionBase,
         public = list(
+            #' @description
+            #' Create a new \code{decisionClass} analysis instance.
+            #' @param ... Arguments passed to \code{super$initialize()}.
             initialize = function(...) {
                 super$initialize(...)
                 private$.typed_context <- .dvRestoreContextMenus(self$options,

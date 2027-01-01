@@ -65,9 +65,17 @@ false-negative cases.
 \if{html}{\out{<a id="method-decisionClass-initialize"></a>}}
 \if{latex}{\out{\hypertarget{method-decisionClass-initialize}{}}}
 \subsection{\code{decisionClass$new()}}{
+  Create a new \code{decisionClass} analysis instance.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{decisionClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{Arguments passed to \code{super$initialize()}.}
+    }
     \if{html}{\out{</div>}}
   }
 }

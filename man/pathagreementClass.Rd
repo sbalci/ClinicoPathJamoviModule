@@ -56,9 +56,18 @@ Krippendorff's alpha, diagnostic style clustering, and agreement visualization.
 \if{html}{\out{<a id="method-pathagreementClass-initialize"></a>}}
 \if{latex}{\out{\hypertarget{method-pathagreementClass-initialize}{}}}
 \subsection{\code{pathagreementClass$new()}}{
+  Create a new \code{pathagreementClass} analysis instance.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{pathagreementClass$new(options, ...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{options}}{A \code{pathagreementOptions} object specifying analysis options.}
+      \item{\code{...}}{Additional arguments passed to \code{super$initialize()}.}
+    }
     \if{html}{\out{</div>}}
   }
 }

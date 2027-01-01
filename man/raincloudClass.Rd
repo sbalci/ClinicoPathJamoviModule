@@ -55,9 +55,17 @@ Raincloud Plot for Distribution Visualization
 \if{html}{\out{<a id="method-raincloudClass-initialize"></a>}}
 \if{latex}{\out{\hypertarget{method-raincloudClass-initialize}{}}}
 \subsection{\code{raincloudClass$new()}}{
+  Create a new \code{raincloudClass} analysis instance.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{raincloudClass$new(...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{...}}{Arguments passed to \code{super$initialize()}.}
+    }
     \if{html}{\out{</div>}}
   }
 }

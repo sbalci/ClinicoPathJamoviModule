@@ -1619,6 +1619,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
     public = list(
         # The list dividers are no longer choices. Files and scripts that saved one still open: it becomes what
         # it drew before the options are checked.
+        #' @description
+        #' Create a new \code{raincloudClass} analysis instance.
+        #' @param ... Arguments passed to \code{super$initialize()}.
         initialize = function(...) {
             super$initialize(...)
             for (retired in list(c("color_palette", "separator_prism", "default"),
