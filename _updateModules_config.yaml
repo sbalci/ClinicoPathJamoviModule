@@ -31,6 +31,39 @@
 # Rscript -e "jmvtools::prepare()"
 # Rscript -e "devtools::document()"
 
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R ClinicoPathDescriptives
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathDescriptives
+# Rscript -e "devtools::check()"
+
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R jjstatsplot
+# cd /Users/serdarbalci/Documents/GitHub/jjstatsplot
+# Rscript -e "devtools::check()"
+
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R jsurvival
+# cd /Users/serdarbalci/Documents/GitHub/jsurvival
+# Rscript -e "devtools::check()"
+
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R OncoPath
+# cd /Users/serdarbalci/Documents/GitHub/OncoPath
+# Rscript -e "devtools::check()"
+
+
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R meddecide
+# cd /Users/serdarbalci/Documents/GitHub/meddecide
+# Rscript -e "devtools::check()"
+
+
+# cd /Users/serdarbalci/Documents/GitHub/ClinicoPathJamoviModule
+# Rscript _updateModules.R JamoviTest
+# cd /Users/serdarbalci/Documents/GitHub/JamoviTest
+# Rscript -e "devtools::check()"
+
+
 
 # Rscript -e "jmvtools::prepare()"
 # Rscript -e "jmvtools::prepare(home = '/Applications/jamovi.app')"

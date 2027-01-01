@@ -4650,7 +4650,7 @@ analyses:
     name: enhancedROC
     ns: ClinicoPath
     category: analyses
-    menuGroup: meddecideT
+    menuGroup: meddecide
     menuSubgroup: ROC
     menuTitle: Clinical ROC Analysis
     menuSubtitle: Clinical ROC analysis with diagnostic metrics and optimal cutoffs
@@ -5541,7 +5541,7 @@ analyses:
     name: lassologistic
     ns: ClinicoPath
     category: analyses
-    menuGroup: meddecideT
+    menuGroup: meddecide
     menuSubgroup: Prediction Models
     menuTitle: LASSO Logistic
     menuSubtitle: Penalized feature selection for binary classification
