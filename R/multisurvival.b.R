@@ -1623,17 +1623,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       # The name each column gets in the analysis.
       .cleanNames = function(mydata) {
         original_names <- names(mydata)
-        mydata <- janitor::clean_names(mydata)
-        # Protect source variables whose cleaned names match temporary columns.
-        # Otherwise mytime/myoutcome collide in the joins, row_names becomes an
-        # accidental patient-ID predictor, and fgid is overwritten by finegray.
-        reserved <- c("row_names", "mytime", "myoutcome", "fgid",
-                      "fgstart", "fgstop", "fgstatus", "fgwt",
-                      "if", "else", "repeat", "while", "function", "for", "in",
-                      "next", "break", "true", "false", "null", "inf", "nan", "na")
-        names(mydata) <- make.unique(
-          c(reserved, names(mydata)), sep = "_"
-        )[-seq_along(reserved)]
+        # toB64() names start with a capital X, so no source column can take the name of a
+        # temporary column (mytime, row_names, fgid), an R keyword, or a column finalfit
+        # makes for itself (n, value, label: a stage called "N" left the table empty).
+        names(mydata) <- jmvcore::toB64(original_names)
         predictors <- which(original_names %in% c(self$options$explanatory, self$options$contexpl))
         .coxPredictorNames(mydata, predictors)
       },
@@ -1696,9 +1689,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         mydata_cleaned <- try({
           stats::setNames(mydata, private$.cleanNames(mydata))
         }, silent = TRUE)
-
-        # mydata <- mydata %>% janitor::clean_names()
-
 
         if (inherits(mydata_cleaned, "try-error")) {
           jmvcore::reject(paste0(
@@ -4876,7 +4866,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         plot3 <- tryCatch({
           if (any(grepl("strata(", attr(stats::terms(cox_model), "term.labels"), fixed = TRUE)))
             stop(.("the survminer style cannot draw a stratified model; choose the finalfit plot style"), call. = FALSE)
-          .quietly(survminer::ggforest(model = cox_model, data = mydata))
+          private$.ggforestNames(.quietly(survminer::ggforest(model = cox_model, data = mydata)),
+                                 private$.displayNames(plotData))
         }, error = function(e) {
           grid::grid.newpage()
           grid::grid.text(
@@ -5089,7 +5080,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         thefactor <- jmvcore::constructFormula(terms = myexplanatory)
 
 
-        title2 <- paste(.displayTerm(myexplanatory, private$.displayNames(plotData)), collapse = " + ")
+        shown_names <- .displayTerm(myexplanatory, private$.displayNames(plotData))
+        title2 <- paste(shown_names, collapse = " + ")
+        # survfit() names its curves the same way, with the model's variable names.
+        curves <- levels(survival::strata(stats::setNames(mydata[myexplanatory], shown_names), shortlabel = FALSE))
 
         plotKM <- .quietly(mydata %>%
           finalfit::surv_plot(
@@ -5100,6 +5094,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             pval = self$options$pplot,
             pval.method	= self$options$pplot,
             legend = 'top',
+            legend.labs = curves,
             break.time.by = private$.plotBy(),
             xlim = c(0, private$.plotEndTime()),
             title = .fmt(.("Survival curves for {variables}"), variables = title2),
@@ -6565,6 +6560,20 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       private$.forestNeedsScientific(model)
     }
       ,
+    # ggforest() returns a finished drawing labelled with the model's variable names; put the
+    # user's names in their place.
+    .ggforestNames = function(plot, display) {
+      relabel <- function(grob) {
+        known <- which(grob$label %in% names(display))
+        if (length(known)) grob$label[known] <- display[grob$label[known]]
+        for (part in c("grobs", "children"))
+          for (i in seq_along(grob[[part]])) grob[[part]][[i]] <- relabel(grob[[part]][[i]])
+        grob
+      }
+      plot$layers[[1]]$geom_params$grob <- relabel(plot$layers[[1]]$geom_params$grob)
+      plot
+    }
+      ,
     .forestNeedsScientific = function(model) {
       ci <- summary(model)$conf.int
       if (is.null(ci)) return(FALSE)
@@ -6667,7 +6676,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     #
     # The rows of summary(coxph)$coefficients are DESIGN-MATRIX columns, not
     # variables: "stageIV" is level IV of `stage` measured against `stage`'s
-    # reference level, and janitor::clean_names() has already renamed the column
+    # reference level, and .cleanNames() has already renamed the column
     # the clinician actually chose. Printing that string raw produced
     # "For stageIV ... 653.4 % increase in hazard for each unit increase in
     # stageIV" -- a per-unit slope claim about a contrast that has no units,
@@ -6838,7 +6847,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       )
 
       # Render variable + level from the fitted object, never the raw
-      # coefficient string. mydata_labelled carries janitor's cleaned name ->
+      # coefficient string. mydata_labelled carries the encoded name ->
       # the clinician's original column name for EVERY column, so strata and
       # interaction components are covered too.
       display <- private$.displayNames(results)

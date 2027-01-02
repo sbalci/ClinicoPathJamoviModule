@@ -1,3 +1,19 @@
+## Unreleased — jsurvival (2027-01-02)
+
+- Multivariable Survival, Survival Analysis, Survival Analysis for Continuous Variable and Odds Ratio:
+  a variable may now have any name. A variable called `N`, `Value`, `Label`, `All` or `Terms`, among
+  others, left the hazard ratio table empty or stopped the analysis. A continuous variable called
+  `value_mean_total` or `value_sd_total` was shown with a standard deviation of 0.0; its hazard or
+  odds ratio was correct.
+- Survival Analysis: when a group has no events, its hazard ratio cannot be estimated and is left out. This did
+  not happen if the variable name had a capital letter, a space or a symbol: `Grade` showed a hazard ratio close to 0
+  with p = 0.997, and `grade` did not. The name no longer matters.
+
+## Unreleased — ClinicoPathDescriptives (2027-01-02)
+
+- Cross Tables: a variable may now have any name. In the Arsenal style a variable whose name began with
+  `terms` stopped the analysis, and so did a grouping variable called `variable` in the gtsummary style.
+
 ## Unreleased — ClinicoPathDescriptives 1.2.0 release review (2026-12-21)
 
 Every Exploration analysis was run against independent calculations, and the nine example files

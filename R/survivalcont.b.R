@@ -725,25 +725,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             ,
             .getData = function() {
                 # The cleaned <-> original name mapping below is one-to-one:
-                # janitor::clean_names() de-duplicates collisions with numeric
-                # suffixes ("Age (yrs)", "Age yrs", "age.yrs" -> age_yrs,
-                # age_yrs_2, age_yrs_3), and data.frame names are already unique,
-                # so `all_labels == <original>` always matches exactly one column.
+                # jmvcore::toB64() encodes each name, and data.frame names are already
+                # unique, so `all_labels == <original>` always matches exactly one column.
                 mydata <- self$data
 
                 original_names <- names(mydata)
-                # Reserve internal column names and R reserved words before cleaning user
-                # names. A source column named row_names (or an R keyword like `in` / `for`)
-                # then receives a numeric suffix (e.g. `in_2`) and remains a valid identifier.
-                internal_names <- c(
-                    "row_names", "start", "end", "interval", "mytime", "myoutcome",
-                    "myfactor", "rmst_groups", "risk_groups", "test_groups",
-                    "if", "else", "repeat", "while", "function", "for", "in",
-                    "next", "break", "true", "false", "null", "inf", "nan", "na"
-                )
-                names(mydata) <- janitor::make_clean_names(
-                    c(internal_names, original_names)
-                )[-seq_along(internal_names)]
+                # Encoded names start with a capital X: no source column can take the name of
+                # a working column here (row_names, mytime), an R keyword, or a working column
+                # inside finalfit (all, dependent, value_mean).
+                names(mydata) <- jmvcore::toB64(original_names)
                 corrected_labels <- setNames(original_names, names(mydata))
                 mydata$row_names <- .survivalRowIds(mydata)
 
@@ -3066,6 +3056,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     data = res.cat,
                     xlab = private$.timeAxisLabel(),
                     legend.title = if (!is.null(self$options$contexpl) && nzchar(self$options$contexpl)) self$options$contexpl else as.character(mycontexpl),
+                    legend.labs = .stripPrefix(names(fit$strata), paste0(mycontexpl, "=")),
                     break.time.by = private$.plotBy(),
                     xlim = c(0, private$.plotEndTime()),
                     ylim = private$.plotYLim(),
@@ -3136,6 +3127,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     ylab = .("Cumulative Events"),
                     legend = "top",
                     legend.title = title2,
+                    legend.labs = .stripPrefix(names(fit$strata), paste0(mycontexpl, "=")),
                     break.time.by = private$.plotBy(),
                     xlim = c(0, private$.plotEndTime()),
                     ylim = private$.plotYLim(),
@@ -3209,6 +3201,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     ylab = .("Cumulative Hazard"),
                     legend = "top",
                     legend.title = title2,
+                    legend.labs = .stripPrefix(names(fit$strata), paste0(mycontexpl, "=")),
                     break.time.by = private$.plotBy(),
                     xlim = c(0, private$.plotEndTime()),
                     # For cumulative hazard, use NULL to allow auto-scaling beyond 1.0
@@ -4927,8 +4920,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 sm <- summary(fit)$coefficients
                 ci <- summary(fit)$conf.int
-                # rownames() carry the janitor-cleaned column name, so a predictor
-                # the user selected as "Ki-67 index" was tabulated as "ki_67_index".
+                # rownames() carry the encoded column name, so a predictor
+                # the user selected as "Ki-67 index" would be tabulated in its encoded form.
                 term_labels <- vapply(rownames(sm), function(nm) {
                     orig <- labelled$all_labels[[nm]]
                     if (is.null(orig)) nm else as.character(orig)
@@ -5019,6 +5012,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         ylab = "log(-log(Survival))",
                         title = .pasteT(.("Log-Log Plot for {contexpl}"), contexpl = self$options$contexpl),
                         legend.title = self$options$contexpl,
+                        legend.labs = .stripPrefix(names(fit$strata), paste0(mycontexpl, "=")),
                         risk.table = FALSE,
                         conf.int = FALSE
                     ))
@@ -5029,7 +5023,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     surv_data <- data.frame(
                         time = fit$time,
                         surv = fit$surv,
-                        strata = rep(names(fit$strata), fit$strata)
+                        strata = rep(.stripPrefix(names(fit$strata), paste0(mycontexpl, "=")), fit$strata)
                     )
 
                     # Remove zero survival values for log transformation

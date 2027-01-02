@@ -64,8 +64,8 @@
 NULL
 
 # Helper function to escape variable names with special characters.
-# Defensive only: the sole caller passes names that janitor::clean_names() has
-# already reduced to [a-z0-9_] in .labelData(), so nothing matches the pattern
+# Defensive only: the sole caller passes names that jmvcore::toB64() has already
+# reduced to [A-Za-z0-9._] in .labelData(), so nothing matches the pattern
 # below in practice and the formula never carries a backticked term. Kept so a
 # future change to the name-cleaning step cannot silently produce an invalid
 # formula. Use it ONLY when building formula text - never as a data[[]] key,
@@ -145,8 +145,8 @@ NULL
     return(unname(original_name))
 }
 
-# Helper function to validate variable names. janitor::clean_names() already
-# de-duplicates, so the duplicate check is defensive. Names with spaces or
+# Helper function to validate variable names. jmvcore::toB64() gives different
+# names different codes, so the duplicate check is defensive. Names with spaces or
 # punctuation round-trip correctly through the label mapping and are NOT
 # reported: a warning the user cannot act on is noise.
 .validateCrosstableVariableNames <- function(original_names, cleaned_names) {
@@ -433,23 +433,11 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 }
                 original_names <- names(mydata)
 
-                # Clean variable names using janitor
-                mydata <- mydata %>% janitor::clean_names()
-
-                # Guard against R reserved words (e.g., "Repeat" -> "repeat",
-                # "Function" -> "function", "In" -> "in"), which cause arsenal
-                # formula parsing and finalfit joins to fail (parity with oddsratio).
-                r_reserved <- c("if", "else", "repeat", "while", "function", "for",
-                                "in", "next", "break", "TRUE", "FALSE", "NULL",
-                                "Inf", "NaN", "NA", "NA_integer_", "NA_real_",
-                                "NA_complex_", "NA_character_")
-                nm_clean <- names(mydata)
-                bad_res <- nm_clean %in% r_reserved
-                if (any(bad_res)) {
-                    nm_clean[bad_res] <- paste0(nm_clean[bad_res], "_var")
-                    nm_clean <- make.unique(nm_clean, sep = "_")
-                    names(mydata) <- nm_clean
-                }
+                # Encoded names, as in jmv, so that no variable can be taken for something
+                # of R or of a table engine: arsenal::tableby() reads `terms` from its data
+                # and gtsummary refuses a grouping variable called `variable`. The user's
+                # names come back from the labels below.
+                names(mydata) <- jmvcore::toB64(original_names)
 
                 cleaned_names <- names(mydata)
 

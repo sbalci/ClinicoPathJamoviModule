@@ -454,9 +454,10 @@ tidy-data conversion preserves row names; keep an explicit ID vector where neces
     # Create working copy
     clean_data <- raw_data
     
-    # Clean variable names for R compatibility
+    # Encode variable names. Not janitor::clean_names(): it turns "N" into "n" and "Value" into
+    # "value", which are working columns inside finalfit, and it needs a list of reserved words.
     original_names <- names(clean_data)
-    clean_data <- clean_data %>% janitor::clean_names()
+    names(clean_data) <- jmvcore::toB64(original_names)
     
     # Maintain variable labels for reference
     name_mapping <- setNames(original_names, names(clean_data))

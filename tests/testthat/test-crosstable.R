@@ -237,10 +237,10 @@ test_that("crosstable SMD uses the same exclusion set as the main table", {
 })
 
 test_that("variable names with spaces, punctuation and Unicode survive the name-cleaning round trip", {
-  # .labelData() runs janitor::clean_names() and maps the cleaned names back to
+  # .labelData() encodes the names with jmvcore::toB64() and maps them back to
   # the originals through labelled::var_label(). A regression there shows up
-  # either as a "could not be matched" rejection or as cleaned names (ki_67,
-  # tumor_grade) leaking into the rendered table in place of the user's labels.
+  # either as a "could not be matched" rejection or as encoded names leaking
+  # into the rendered table in place of the user's labels.
   set.seed(1)
   ki67  <- "Ki-67 (%)"
   grade <- "Tumor Grade"
@@ -268,7 +268,7 @@ test_that("variable names with spaces, punctuation and Unicode survive the name-
     expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(out, "Ki-67", fixed = TRUE, info = sty)
     expect_match(out, grade, fixed = TRUE, info = sty)
-    expect_false(grepl("ki_67|tumor_grade|grosse_cm|sex_at_birth", out), info = sty)
+    for (encoded in jmvcore::toB64(names(d))) expect_no_match(out, encoded, fixed = TRUE, info = sty)
   }
 })
 

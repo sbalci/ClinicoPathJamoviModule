@@ -180,7 +180,7 @@ test_that("F3: a per-unit OR too large to print says so, and gives the OR per SD
   g <- glm(y ~ frac, binomial, d)
   per_sd <- exp(coef(g)[["frac"]] * sd(d$frac))
   expect_match(rr_notices(res, "INFO"), sprintf("units) is %.3g", per_sd), fixed = TRUE)
-  expect_identical(res$plot$state$excludedFitIds, "frac")
+  expect_identical(res$plot$state$excludedFitIds, jmvcore::toB64("frac"))
   expect_identical(res$plot$state$extremeLabels, "frac")
   expect_length(res$plot$state$excludedLabels, 0L)
 })
@@ -218,20 +218,27 @@ test_that("F3: Firth tables are never flagged", {
 
 # ---- F2 / F10 configuration --------------------------------------------------
 
-test_that("F2: variables sharing a coefficient name are refused, naming both", {
+test_that("F2: a factor level and a variable that spell the same name keep their own odds ratios", {
+  # `grade` level 2 and a column `grade2` shared the coefficient name "grade2", so they were refused.
+  # The models now use encoded names and the two cannot meet.
   set.seed(10)
   n <- 200
   d <- data.frame(y = factor(rbinom(n, 1, .4), labels = c("N", "Y")),
                   grade = factor(sample(1:3, n, TRUE)), grade2 = round(rnorm(n, 50, 10)))
+  marker <- stats::setNames(d, c("y", "grade", "marker"))
   for (firth in c(FALSE, TRUE)) {
-    expect_error(rr_or(d, c("grade", "grade2"), usePenalized = firth),
-                 "same model term name.*grade, grade2")
+    expected <- rr_or(marker, c("grade", "marker"), usePenalized = firth)$fittedTable$asDF
+    for (name in c("grade2", "grade1")) {   # grade1: the reference level
+      names(d)[3] <- name
+      table <- rr_or(d, c("grade", name), usePenalized = firth)$fittedTable$asDF
+      expect_true(name %in% table$variable)
+      table$variable[table$variable %in% name] <- "marker"
+      expect_equal(table, expected, info = paste(name, firth))
+    }
   }
-  # the reference level joins on the same name
-  names(d)[3] <- "grade1"
-  expect_error(rr_or(d, c("grade", "grade1")), "same model term name")
-  names(d)[3] <- "marker"
-  expect_identical(nrow(rr_table(rr_or(d, c("grade", "marker")))), 5L)
+  fit <- stats::glm(y ~ grade + marker, stats::binomial, marker)
+  expect_equal(rr_or(marker, c("grade", "marker"))$fittedTable$asDF$multi_or[c(2, 3)],
+               unname(exp(stats::coef(fit)[2:3])), tolerance = 1e-6)
 })
 
 test_that("F10: aliased predictors are refused with a reason", {

@@ -270,7 +270,7 @@ test_that("multisurvival fits the HR table from the hierarchical model when only
     interactions = list(c("sexf", "ecog", "age")))
   tab <- res$fittedTable$asDF
   terms <- as.character(tab$variable)
-  for (tm in c("ecogECOG1+:age", "sexfFemale:age", "sexfFemale:ecogECOG1+"))
+  for (tm in c("ecog: ECOG1+ * age", "sexf: Female * age", "sexf: Female * ecog: ECOG1+"))
     expect_true(tm %in% terms, info = tm)
   # The main-effect HR is the one from the hierarchical Cox fit (sexf * ecog * age).
   fit <- survival::coxph(survival::Surv(time, status2 == "Dead") ~ sexf * ecog * age, data = d)

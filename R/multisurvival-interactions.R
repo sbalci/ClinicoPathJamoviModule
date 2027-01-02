@@ -21,7 +21,7 @@
     unique(c(nm[i], paste0(nm[i], lv)))
   })
   if (anyDuplicated(unlist(keys, use.names = FALSE))) {
-    # The capital letters cannot occur in janitor's lower-case cleaned names.
+    # The encoded names (jmvcore::toB64) start with X, so these cannot equal one.
     # A terminator keeps even the keys for columns 1 and 10 prefix-free.
     nm[predictors] <- paste0("coxTerm", seq_along(predictors), "X")
   }

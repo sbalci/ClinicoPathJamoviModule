@@ -16,7 +16,7 @@
 #'   \item Sensitivity and specificity analysis for binary predictors
 #' }
 #'
-#' The function automatically cleans variable names using janitor::clean_names()
+#' The function encodes variable names with jmvcore::toB64() for the models
 #' and preserves original variable labels for display. The regression uses
 #' complete cases for the selected outcome and explanatory variables only.
 #'
@@ -167,7 +167,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             super$.finalize()
         },
 
-        # Map janitor-cleaned variable names back to the names the user selected.
+        # Map encoded variable names back to the names the user selected.
         #
         # Look the name up in `all_labels` (cleaned -> original) rather than
         # indexing `self$options$explanatory` by position:
@@ -676,21 +676,10 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 original_names <- names(mydata)
 
-                # Clean variable names
-                mydata <- janitor::clean_names(mydata)
-
-                # Guard against R reserved words (e.g., "Repeat" -> "repeat", "Function" -> "function",
-                # "In" -> "in"), which cause finalfit joins, rms::lrm, and unquoted indexing to fail.
-                r_reserved <- c("if", "else", "repeat", "while", "function", "for", "in", "next", "break",
-                                "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
-                                "NA_integer_", "NA_real_", "NA_complex_", "NA_character_")
-                nm_clean <- names(mydata)
-                bad_res <- nm_clean %in% r_reserved
-                if (any(bad_res)) {
-                    nm_clean[bad_res] <- paste0(nm_clean[bad_res], "_var")
-                    nm_clean <- make.unique(nm_clean, sep = "_")
-                    names(mydata) <- nm_clean
-                }
+                # Encoded names are valid identifiers that start with a capital X, so no variable
+                # can take the name of an R keyword (rms::lrm fails on those) or of a working
+                # column inside finalfit (n, value, label: a stage called "N" stopped the analysis).
+                names(mydata) <- jmvcore::toB64(original_names)
 
                 # Now apply the labels to the cleaned names.
                 # Since the variable names have been cleaned, you must match the labels to the cleaned names.
@@ -2407,7 +2396,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Restore the user's variable names on the nomogram's axes.
         #
-        # The model is deliberately fitted on the janitor-CLEANED names: rms is
+        # The model is deliberately fitted on the ENCODED names: rms is
         # not merely fussy about non-syntactic names, it fails outright --
         # rms::lrm() on a frame whose columns are "New Test"/"Rater 1" dies with
         # "subscript out of bounds", so fitting on the original names would trade
@@ -2588,7 +2577,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                     # finalfit::or_plot() both string-parses `dependent`/`explanatory`
                     # into a formula AND uses them as dplyr select() keys, so they
-                    # must be the syntactic janitor-cleaned names: an original name
+                    # must be the syntactic encoded names: an original name
                     # containing a space fails to parse, and backtick-quoting it
                     # fails the column lookup. Display names come from the variable
                     # labels, which or_plot honours via ff_label -- re-attach them
@@ -2926,7 +2915,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Restore the outcome's name in the first COLUMN HEADER.
             #
             # finalfit writes that header as paste0(dependent_label_prefix, <name>)
-            # -- the prefix defaults to "Dependent: " -- from the janitor-cleaned
+            # -- the prefix defaults to "Dependent: " -- from the encoded
             # name, because the "label" attribute set in .run() does not survive
             # complete-case row subsetting. .fitFirthModel() reproduces the same
             # header shape for the Firth path, and both paths route through here,

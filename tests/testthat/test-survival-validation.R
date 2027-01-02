@@ -132,8 +132,8 @@ test_that("survival preserves literal NA labels, order and caller data", {
   expect_equal(sum(actual$medianTable$asDF$records),117)
   expect_setequal(as.character(actual$medianTable$asDF$factor),c("B","A","NA"))
   # Ordered becomes plain, or contr.poly gives unlabelled .L/.Q model rows; the order stays.
-  expect_false(is.ordered(.sv_validation_clean(actual)$grp))
-  expect_equal(levels(.sv_validation_clean(actual)$grp), c("B", "NA", "A"))
+  expect_false(is.ordered(.sv_validation_clean(actual)[[jmvcore::toB64("grp")]]))
+  expect_equal(levels(.sv_validation_clean(actual)[[jmvcore::toB64("grp")]]), c("B", "NA", "A"))
   expect_identical(d,original)
 })
 

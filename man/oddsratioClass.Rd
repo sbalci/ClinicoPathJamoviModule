@@ -23,7 +23,7 @@ The function performs the following analyses:
 \item Sensitivity and specificity analysis for binary predictors
 }
 
-The function automatically cleans variable names using janitor::clean_names()
+The function encodes variable names with jmvcore::toB64() for the models
 and preserves original variable labels for display. The regression uses
 complete cases for the selected outcome and explanatory variables only.
 }

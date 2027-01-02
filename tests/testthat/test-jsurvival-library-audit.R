@@ -855,6 +855,15 @@ testthat::test_that("adjusted curves invalidate on every stratification control"
   testthat::expect_true(isTRUE(ok));ggplot2::last_plot()
 }
 
+# A coefficient name as multisurvival's model spells it: "armB" -> toB64("arm") with "B".
+rows_audit_term <- function(term, vars = c("arm", "stage", "sex", "site", "age", "marker")) {
+  one <- function(part) {
+    var <- vars[startsWith(part, vars)]
+    paste0(jmvcore::toB64(var), substring(part, nchar(var) + 1L))
+  }
+  vapply(strsplit(term, ":", fixed = TRUE), function(x) paste(vapply(x, one, ""), collapse = ":"), "")
+}
+
 testthat::test_that('both interaction forest styles retain conditional rows and ratio-of-HR meaning',{
   d<-.fr_data()
   for(style in c('t1','t3')) {
@@ -869,13 +878,13 @@ testthat::test_that('both interaction forest styles retain conditional rows and 
     if(!has)next
     fit<-survival::coxph(survival::Surv(time,event)~arm+stage+age+marker+arm:age,d)
     cf<-stats::coef(fit);se<-sqrt(diag(stats::vcov(fit)));z<-stats::qnorm(.975)
-    testthat::expect_equal(p$data$term,names(cf),info=style)
+    testthat::expect_equal(p$data$term,rows_audit_term(names(cf)),info=style)
     testthat::expect_equal(p$data$estimate,unname(exp(cf)),tolerance=1e-10,info=style)
     testthat::expect_equal(p$data$lower,unname(exp(cf-z*se)),tolerance=1e-10,info=style)
     testthat::expect_equal(p$data$upper,unname(exp(cf+z*se)),tolerance=1e-10,info=style)
-    testthat::expect_match(p$data$label[match('armTreated',p$data$term)],'age = 0',fixed=TRUE)
-    testthat::expect_match(p$data$label[match('age',p$data$term)],'arm = Control',fixed=TRUE)
-    testthat::expect_match(p$data$label[match('armTreated:age',p$data$term)],'ratio of hazard ratios',fixed=TRUE)
+    testthat::expect_match(p$data$label[match(rows_audit_term('armTreated'),p$data$term)],'age = 0',fixed=TRUE)
+    testthat::expect_match(p$data$label[match(rows_audit_term('age'),p$data$term)],'arm = Control',fixed=TRUE)
+    testthat::expect_match(p$data$label[match(rows_audit_term('armTreated:age'),p$data$term)],'ratio of hazard ratios',fixed=TRUE)
   }
 })
 
@@ -2006,22 +2015,22 @@ test_that("multisurvival lays out its result rows before .run()", {
   expect_equal(lengths(laid_out), c(fittedTable = 2 + 4 + 1, survMetricsTable = 1 + 3 * 2 + 1, personTimeTable = 1 + 6 + 3,
     cox_phTable = 4, riskScoreTable = 4, adjustedSurvTable = 4 * 3, adjustedMedianTable = 4, adjustedCoxTable = 1 + 3 + 1,
     adjustedCoxPHTable = 4, modelContributionTable = 3))
-  expect_identical(rows_audit_cell(a, "adjustedCoxTable", "armB", "Variable")$value, "arm: B (vs A)")
+  expect_identical(rows_audit_cell(a, "adjustedCoxTable", rows_audit_term("armB"), "Variable")$value, "arm: B (vs A)")
   rerun_audit_run(a, d)
   expect_identical(rows_audit_keys(a, tables), laid_out)
 
   # The values belong to the row they are in.
   fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ sex + arm + age, data = droplevels(d))
-  expect_equal(rows_audit_cell(a, "adjustedCoxTable", "armC", "hr")$value, exp(stats::coef(fit)[["armC"]]))
+  expect_equal(rows_audit_cell(a, "adjustedCoxTable", rows_audit_term("armC"), "hr")$value, exp(stats::coef(fit)[["armC"]]))
   expect_equal(rows_audit_cell(a, "fittedTable", "6", "multi_hr")$value, exp(stats::coef(fit)[["armC"]]))
   expect_equal(rows_audit_cell(a, "adjustedMedianTable", "C", "records")$value, sum(d$arm == "C"))
-  expect_equal(rows_audit_cell(a, "modelContributionTable", "arm", "aic")$value,
+  expect_equal(rows_audit_cell(a, "modelContributionTable", rows_audit_term("arm"), "aic")$value,
                stats::AIC(survival::coxph(survival::Surv(time, status == "Dead") ~ sex + age, data = d)))
   expect_equal(rows_audit_cell(a, "survMetricsTable", "c", "value")$value, unname(summary(fit)$concordance[1]))
 
   # A level nobody has, and a time nobody was followed to: blank cells, never NA, with the reason.
   rows_audit_blank(a, "fittedTable", "5", "multi_hr", "No patients remain")
-  rows_audit_blank(a, "adjustedCoxTable", "armNone", "hr", "No patients remain")
+  rows_audit_blank(a, "adjustedCoxTable", rows_audit_term("armNone"), "hr", "No patients remain")
   rows_audit_blank(a, "adjustedMedianTable", "None", "records", "No patients remain")
   rows_audit_blank(a, "adjustedSurvTable", "None|6", "surv", "No patients remain")
   rows_audit_blank(a, "adjustedSurvTable", "B|900", "surv", "Beyond the observed follow-up")
@@ -2031,8 +2040,8 @@ test_that("multisurvival lays out its result rows before .run()", {
   no_a <- transform(d, arm = replace(arm, arm == "A", NA))
   rerun_audit_run(a, no_a)
   expect_equal(lengths(rows_audit_keys(a, tables)), lengths(laid_out))
-  expect_identical(rows_audit_cell(a, "adjustedCoxTable", "armA", "Variable")$value, "arm: A (vs B)")
-  rows_audit_blank(a, "adjustedCoxTable", "armA", "hr", "No patients remain")
+  expect_identical(rows_audit_cell(a, "adjustedCoxTable", rows_audit_term("armA"), "Variable")$value, "arm: A (vs B)")
+  rows_audit_blank(a, "adjustedCoxTable", rows_audit_term("armA"), "hr", "No patients remain")
   fresh <- make(no_a)
   rerun_audit_run(fresh, no_a)
   expect_identical(rerun_audit_seen(a)[tables], rerun_audit_seen(fresh)[tables])
@@ -2050,7 +2059,7 @@ test_that("multisurvival lays out its result rows before .run()", {
   x <- make(txt[0, ])
   expect_equal(x$results$adjustedCoxTable$rowCount, 0)
   rerun_audit_run(x, txt)
-  expect_identical(x$results$adjustedCoxTable$rowKeys, as.list(names(stats::coef(fit))))
+  expect_identical(x$results$adjustedCoxTable$rowKeys, as.list(rows_audit_term(names(stats::coef(fit)))))
 })
 
 test_that("multisurvival lays out interaction, Fine-Gray and nomogram rows before .run()", {
@@ -2071,11 +2080,11 @@ test_that("multisurvival lays out interaction, Fine-Gray and nomogram rows befor
   expect_equal(lengths(laid_out), c(fittedTable = 7 + 3, interactionTest = 3, subgroupHR = 4))
   rerun_audit_run(a, d)
   expect_identical(rows_audit_keys(a, tables), laid_out)
-  rows_audit_blank(a, "interactionTest", "sexM:armNone", "hr", "No patients remain")
-  rows_audit_blank(a, "subgroupHR", "sex|arm|None|M", "hr", "No patients remain")
+  rows_audit_blank(a, "interactionTest", rows_audit_term("sexM:armNone"), "hr", "No patients remain")
+  rows_audit_blank(a, "subgroupHR", paste0(rows_audit_term("sex"), "|", rows_audit_term("arm"), "|None|M"), "hr", "No patients remain")
   fit <- survival::coxph(survival::Surv(time, status == "Dead") ~ sex * arm + age, data = droplevels(d))
-  expect_equal(rows_audit_cell(a, "interactionTest", "sexM:armC", "hr")$value, exp(stats::coef(fit)[["sexM:armC"]]))
-  expect_equal(rows_audit_cell(a, "subgroupHR", "sex|arm|A|M", "hr")$value, exp(stats::coef(fit)[["sexM"]]))
+  expect_equal(rows_audit_cell(a, "interactionTest", rows_audit_term("sexM:armC"), "hr")$value, exp(stats::coef(fit)[["sexM:armC"]]))
+  expect_equal(rows_audit_cell(a, "subgroupHR", paste0(rows_audit_term("sex"), "|", rows_audit_term("arm"), "|A|M"), "hr")$value, exp(stats::coef(fit)[["sexM"]]))
 
   cr <- transform(d, status = factor(ifelse(status == "Alive", "Censored", ifelse(seq_len(n) %% 4 == 0, "Competing", "Event")),
                                      levels = c("Censored", "Event", "Competing")))
@@ -2281,7 +2290,7 @@ test_that("interaction, stratified and aliased rows of the multisurvival table g
     unlist(a$results$fittedTable$rowKeys)[if (is.null(level)) grepl(label, cells("variable"), fixed = TRUE) else cells("level") == level]
   }
   crossed <- make(explanatory = c("arm", "site"), interactions = list(c("arm", "site")))
-  key <- row(crossed, "armB:siteN"); if (!length(key)) key <- row(crossed, "armB:siteS")
+  key <- row(crossed, "arm: B * site: N"); if (!length(key)) key <- row(crossed, "arm: B * site: S")
   rows_audit_blank(crossed, "fittedTable", key[1], "uni_hr", "multivariable model only")
   expect_type(rerun_audit_cell(crossed$results$fittedTable, key[1], "multi_hr"), "double")
 
@@ -2306,10 +2315,10 @@ test_that("the adjusted multisurvival tables hold numbers", {
   average <- mean(summary(survival::survfit(fit, newdata = transform(d, arm = factor("B", levels(arm)))), times = 12)$surv)
   expect_equal(rerun_audit_cell(a$results$adjustedSurvTable, "B|12", "surv"), average, tolerance = 1e-8)
   cox <- a$results$adjustedCoxTable
-  expect_equal(vapply(c("hr", "lower", "upper"), function(col) rerun_audit_cell(cox, "armB", col), 0, USE.NAMES = FALSE),
+  expect_equal(vapply(c("hr", "lower", "upper"), function(col) rerun_audit_cell(cox, rows_audit_term("armB"), col), 0, USE.NAMES = FALSE),
                unname(summary(fit)$conf.int["armB", c(1, 3, 4)]), tolerance = 1e-10)
   expect_false(cox$getColumn("HR")$visible)
-  expect_match(rerun_audit_cell(cox, "armB", "HR"), sprintf("%.2f (", exp(stats::coef(fit)[["armB"]])), fixed = TRUE)
+  expect_match(rerun_audit_cell(cox, rows_audit_term("armB"), "HR"), sprintf("%.2f (", exp(stats::coef(fit)[["armB"]])), fixed = TRUE)
   expect_identical(cox$getColumn("hr")$title, "HR")
   fine_gray <- rerun_audit_object("multisurvival", d, elapsedtime = "time", outcome = "code", outcomeLevel = "Event",
     explanatory = "arm", contexpl = "age", ac = TRUE, ac_summary = TRUE, adjexplanatory = "arm")$results
@@ -2710,7 +2719,7 @@ test_that("oddsratio leaves the cells of a withheld odds ratio blank and says wh
   two <- data.frame(y = factor(sample(c("no", "yes"), 80, TRUE)), x = stats::rnorm(80), z = stats::rnorm(80))
   real <- logistf::logistf
   testthat::local_mocked_bindings(logistf = function(formula, ...)
-    if (identical(all.vars(formula)[-1], "z")) stop("planted") else real(formula, ...), .package = "logistf")
+    if (identical(all.vars(formula)[-1], jmvcore::toB64("z"))) stop("planted") else real(formula, ...), .package = "logistf")
   a <- make(two, c("x", "z"), usePenalized = TRUE)
   blank(a, "2", "uni", "The univariable Firth model could not be fitted")
   expect_true(all(is.finite(unlist(a$results$fittedTable$asDF[2, c("multi_or", "multi_lower", "multi_upper", "multi_p")]))))

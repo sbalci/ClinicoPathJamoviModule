@@ -727,13 +727,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
             labels <- setNames(original_names, original_names)
 
-            mydata <- mydata %>% janitor::clean_names()
-            for (key in c("row_names", "source_row_index", "start", "end")) {
-                if (key %in% names(mydata)) {
-                    reserved <- tail(make.unique(c(names(mydata), key)), 1)
-                    names(mydata)[names(mydata) == key] <- reserved
-                }
-            }
+            # Encoded names start with a capital X: no source column can take the name of a
+            # working column here (row_names, start) or inside finalfit (n, value, label).
+            names(mydata) <- jmvcore::toB64(original_names)
 
             corrected_labels <-
                 setNames(original_names, names(mydata))
@@ -2611,6 +2607,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 # own < 5 distinct values rule to the shared column, so every
                 # engine below (the convergence probe, the stratified re-fit,
                 # cox.zph, the age-adjusted models) fits exactly this coding.
+                # finalfit prints a column's label where there is one. The rows are matched by the
+                # column's own name below (.blankCoxLevels()), so it gets no label here; the name
+                # the user typed is put back at the end.
+                for (v in names(mydata)) attr(mydata[[v]], "label") <- NULL
                 tCox <- suppressWarnings(.finalfitTable(
                     .data = mydata,
                     dependent = myformula,

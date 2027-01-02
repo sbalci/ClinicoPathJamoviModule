@@ -94,7 +94,7 @@ test_that("I-MEDIUM: .cleandata() returns the raw interval for every row, separa
 
   # Analysis time: rows below the landmark are gone and times are shifted.
   expect_equal(nrow(results$cleanData), 4)
-  expect_equal(sort(results$cleanData$time), c(2, 5, 7, 9))
+  expect_equal(sort(results$cleanData[[jmvcore::toB64("time")]]), c(2, 5, 7, 9))
 
   # Exported time: one row per input row, unshifted, NA where time is missing.
   # BEFORE: the export copied cleanData$CalculatedTime (4 rows, shifted).

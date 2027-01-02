@@ -98,11 +98,19 @@ test_that("collision-safe coefficient IDs remain internal in PH and forest plots
   on.exit(grDevices::dev.off(), add = TRUE)
   private <- m$.__enclos_env__$private
   expect_true(private$.plot3(m$results$plot3, ggplot2::theme_minimal(), list(palette = "jmv")))
-  plotted <- ggplot2::last_plot()$data
+  # ggforest() is a finished drawing: read the text it shows, one vector per column.
+  texts <- list()
+  walk <- function(grob) {
+    if (!is.null(grob$label)) texts[[length(texts) + 1L]] <<- as.character(grob$label)
+    for (part in c("grobs", "children")) for (child in grob[[part]]) walk(child)
+  }
+  walk(ggplot2::last_plot()$layers[[1]]$geom_params$grob)
+  variable <- Find(function(x) "stage2" %in% x, texts)
+  estimate <- Find(function(x) "reference" %in% x, texts)
   ref <- survival::coxph(survival::Surv(time, status) ~ stage + stage2 + bio, d)
-  expect_equal(plotted$estimate, unname(exp(stats::coef(ref))), tolerance = 1e-9)
-  expect_match(plotted$label[1], "stage: 2", fixed = TRUE)
-  expect_match(plotted$label[3], "stage2 (per 1-unit increase)", fixed = TRUE)
+  expect_setequal(variable, c("stage", "", "stage2", "bio"))
+  expect_equal(as.numeric(estimate[match(c("stage2", "bio"), variable)]),
+               unname(exp(stats::coef(ref)[3:4])), tolerance = 0.01)   # by position: "stage2" is also a level of stage
 })
 
 test_that("ties go to the lower risk group and only displayed group names are translated", {

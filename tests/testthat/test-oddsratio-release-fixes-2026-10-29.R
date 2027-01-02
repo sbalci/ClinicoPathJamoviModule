@@ -127,7 +127,7 @@ test_that("forest plot omits terms the table marks not estimable and captions th
     expect_identical(a$results$fittedTable$getCell(rowNo = g3, col = col)$value, "")
   expect_match(.footnotes(a$results$fittedTable), "Not estimable", fixed = TRUE)
   st <- a$results$plot$state
-  expect_identical(st$excludedFitIds, "gradeG3")
+  expect_identical(st$excludedFitIds, paste0(jmvcore::toB64("grade"), "G3"))
   expect_match(st$excludedLabels, "G3", fixed = TRUE)
 
   captured <- new.env()
@@ -141,8 +141,8 @@ test_that("forest plot omits terms the table marks not estimable and captions th
   on.exit(grDevices::dev.off(), add = TRUE)
   ok <- suppressWarnings(a$.__enclos_env__$private$.plot(a$results$plot, ggtheme = NULL, theme = NULL))
   expect_true(isTRUE(ok))
-  expect_false("gradeG3" %in% as.character(captured$factorlist$fit_id))
-  expect_true(all(c("gradeG1", "gradeG2", "age") %in% as.character(captured$factorlist$fit_id)))
+  expect_false(paste0(jmvcore::toB64("grade"), "G3") %in% as.character(captured$factorlist$fit_id))
+  expect_true(all(c(paste0(jmvcore::toB64("grade"), c("G1", "G2")), jmvcore::toB64("age")) %in% as.character(captured$factorlist$fit_id)))
   caps <- unlist(lapply(captured$plot_opts, function(o) if (inherits(o, c("labels", "ggplot2::labels"))) o$caption))
   expect_match(gsub("\n", " ", paste(caps, collapse = " ")), "Not shown (odds ratio not estimable)", fixed = TRUE)
 })

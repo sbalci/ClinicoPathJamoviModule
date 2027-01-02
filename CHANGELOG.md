@@ -5,6 +5,40 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2027-01-02 — a covariate named "N" emptied the Cox table
+
+### A cleaned name met a column of the package it was passed to
+
+- **Failure mode.** `janitor::clean_names()` turned `N` and `Value` into `n` and `value`, which
+  `finalfit::summary_factorlist()` uses for its own columns. `multisurvival` lost its hazard ratio table;
+  `survival` and `oddsratio` stopped completely. `terms`, `label`, `all`, `explanatory` and `dependent` did the same.
+  A numeric covariate named `value_mean_total` or `value_sd_total` was worse: the table appeared with SD 0.0 and no
+  message (the hazard ratios were right).
+- **Detection signal.** Running a published model whose nodal stage column was called `N`. The name tests used spaces and
+  punctuation, never a short ordinary word.
+- **Prevention rule.** Encode names with `jmvcore::toB64()` and show the user's name from the label. Do not keep a list of
+  reserved names: each list here had been extended after a bug and was still incomplete. To check an analysis, run it twice
+  with one column renamed and compare the whole table, because an error is not the only way to fail.
+
+### The same class in crosstable, from two other packages
+
+- **Failure mode.** `arsenal::tableby()` calls `stats::terms()` on a data frame, which reads `x$terms`: the user's column.
+  `$` also matches partial names, so `Terms of use` failed too. gtsummary refuses a grouping variable called `variable`.
+- **Detection signal.** The rename sweep, run for every style and every role. A first pass left out the hmisc style.
+- **Prevention rule.** Encode once, where the names are cleaned (`.labelData()`), not inside the branch of one engine.
+- **Security.** `toB64()` gives only letters, digits, `.` and `_`, so a typed name cannot reach a formula as code. The name
+  put back for display is still the user's text: escape it in Html and keep the `<` guard in cells. The two
+  `*-column-name*` test files run names that are code and markup.
+
+### A zero-event hazard ratio was hidden for `grade` and shown for `Grade`
+
+- **Failure mode.** In `survival`, `.blankCoxLevels()` looked for the cleaned name in a finalfit table that prints the
+  variable's label. The two agreed only when the user's name was already clean, so `Grade` kept a hazard ratio of
+  2.4e-09 with p = 0.997.
+- **Detection signal.** Encoding every name made the two differ for every variable, and an existing test failed.
+- **Prevention rule.** Match table rows on the internal name, and add the label only for display. Test with a name that
+  cleaning would change.
+
 ## 2027-01-01, evening — leftovers of the jsurvival review
 
 ### A deleted helper still had a caller

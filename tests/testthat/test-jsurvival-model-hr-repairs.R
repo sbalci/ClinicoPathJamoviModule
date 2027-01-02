@@ -181,6 +181,6 @@ test_that("Cox scale warnings leave true aliases distinct and forests label thei
   plot <- p$.interactionForestPlot(p$.cox_model(), p$.cleandata(),
                                    ggplot2::theme_bw(), list())
   labels <- plot$scales$get_scales("y")$labels
-  expect_match(unname(labels["x"]), ">1e+308", fixed = TRUE)
-  expect_match(unname(labels["zC:siteSW"]), "Not estimable")
+  expect_match(unname(labels[jmvcore::toB64("x")]), ">1e+308", fixed = TRUE)
+  expect_match(unname(labels[paste0(jmvcore::toB64("z"), "C:", jmvcore::toB64("site"), "SW")]), "Not estimable")
 })

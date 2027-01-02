@@ -150,7 +150,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Cross Tables",
                 refs=list(
                     "ClinicoPathJamoviModule",
-                    "janitor",
                     "arsenal",
                     "finalfit",
                     "gtsummary",

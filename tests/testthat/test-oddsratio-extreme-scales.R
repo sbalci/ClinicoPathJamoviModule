@@ -32,7 +32,7 @@ test_that("tiny odds ratios are distinguished from ordinary limits rounded to ze
       expect_true(is.finite(ordinary$fittedTable$asDF[[col]][1]))
     }
     if (!firth) {
-      expect_identical(extreme$plot$state$excludedFitIds, "frac")
+      expect_identical(extreme$plot$state$excludedFitIds, jmvcore::toB64("frac"))
       expect_identical(extreme$plot$state$extremeLabels, "frac")
       expect_length(ordinary$plot$state$excludedFitIds, 0L)
     }
