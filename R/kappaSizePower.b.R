@@ -621,7 +621,26 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             lambda <- stats::uniroot(
                 function(l) stats::pchisq(crit, 1, ncp = l) - (1 - power),
                 c(0, 100), tol = 1e-12)$root
-            result$N <- lambda / sum((P1 - P0)^2 / P0)
+            difference <- P1 - P0
+            if (outcome >= 3L) {
+                # Subtract the Dirichlet product factors analytically. Subtracting two
+                # almost equal complete cells can move ceiling(N) by a subject at large N.
+                agree_difference <- vapply(props, function(pj) {
+                    prob0 <- pj
+                    change <- 0
+                    for (j in seq_len(raters - 1L)) {
+                        den0 <- 1 + (j - 1) * kappa0
+                        den1 <- 1 + (j - 1) * kappa1
+                        ratio1 <- (pj + (j - pj) * kappa1) / den1
+                        step <- j * (1 - pj) * (kappa1 - kappa0) / (den0 * den1)
+                        change <- change * ratio1 + prob0 * step
+                        prob0 <- prob0 * (pj + (j - pj) * kappa0) / den0
+                    }
+                    change
+                }, numeric(1))
+                difference <- c(-sum(agree_difference), agree_difference)
+            }
+            result$N <- lambda / sum(difference^2 / P0)
             # Only a proportion small enough to underflow a cell (props "1e-200") gets here.
             if (!isTRUE(is.finite(result$N) && result$N > 0))
                 jmvcore::reject(
