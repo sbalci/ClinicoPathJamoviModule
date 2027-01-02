@@ -20,6 +20,7 @@
 #'         applies depends on the table style and on whether means or medians are shown)
 #'   \item Multiple testing correction (Bonferroni, Holm, BH, BY)
 #'   \item Standardized mean differences (SMD) balance table for two-group cohorts
+#'   \item Cochran-Armitage test for trend of two-category variables across ordered groups
 #'   \item Plain-language summary sentence naming tests applied and significant variables
 #'   \item Variable name safety (handles spaces, special characters, and R reserved words)
 #'   \item Data quality validation warnings (sample size, expected counts, skewness, unequal variances)
@@ -54,6 +55,9 @@
 #'            Bonferroni/Holm or q < 0.05 for BH/BY under a gtsummary p-value adjustment).
 #'
 #' @param styledTable Logical. If TRUE, adds the styled HTML version below the jamovi table.
+#'
+#' @param trendTest Logical. If TRUE, adds a Cochran-Armitage test for trend for each
+#'            two-category variable. Requires an ordered grouping factor with three or more groups.
 #'
 #' @return A results object whose main table is a jamovi Table in the selected style.
 #'
@@ -537,15 +541,16 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
             # .init ----
             .init = function() {
-                # The SMD table carries one row per selected variable, which is
-                # fully determined by the options. Build that structure here so the
+                # The SMD and trend tables carry one row per selected variable, which
+                # is fully determined by the options. Build that structure here so a
                 # table does not appear empty and then restructure on every run;
-                # .populateSMD() fills the computed cells with setRow().
+                # .populateSMD() and .populateTrend() fill the computed cells with setRow().
                 # Row keys are the ORIGINAL variable names, which is what
                 # .crosstableDisplayName() resolves the cleaned names back to.
-                tab <- self$results$smdTable
-                tab$deleteRows()
-                if (isTRUE(self$options$showSMD)) {
+                for (item in c("smdTable", "trendTable")) {
+                    tab <- self$results[[item]]
+                    tab$deleteRows()
+                    if (!isTRUE(if (item == "smdTable") self$options$showSMD else self$options$trendTest)) next
                     for (v in unique(self$options$vars)) {
                         key <- unname(as.character(v))
                         tab$addRow(rowKey = key, values = list(variable = private$.cellText(key)))
@@ -820,8 +825,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     if (isTRUE(self$options$showSMD))
                         tab$setRow(rowKey = unname(as.character(key)), values = list(
                             vtype = NULL, smd = NULL, absSMD = NULL, balance = NULL))
+                    if (isTRUE(self$options$trendTest))
+                        self$results$trendTable$setRow(rowKey = unname(as.character(key)), values = list(
+                            level = NULL, direction = NULL, statistic = NULL, df = NULL, p = NULL))
                 }
                 tab$setNote("smd", NULL)
+                for (key in names(self$results$trendTable$notes)) self$results$trendTable$setNote(key, NULL)
             },
 
             # Restored options can bypass their UI types before syntax is serialized.
@@ -1270,6 +1279,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         group = mygroup,
                         name_mapping = original_names_mapping
                     )
+
+                # Cochran-Armitage test for trend (style-independent)
+                if (isTRUE(self$options$trendTest))
+                    private$.populateTrend(mydata, smd_vars, mygroup, original_names_mapping)
 
                 # Copy-ready plain-language summary
                 if (isTRUE(self$options$showSummary)) {
@@ -2539,6 +2552,71 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     )
                 }
                 tab$setNote("smd", base_note, init = FALSE)
+            },
+
+            # Cochran-Armitage test for trend: does the proportion of the second category of a
+            # two-category variable change linearly over the ordered groups?
+            .populateTrend = function(data, vars, group, name_mapping = NULL) {
+                tab <- self$results$trendTable
+                for (key in tab$rowKeys)
+                    tab$setRow(rowKey = key, values = list(
+                        level = "", direction = "", statistic = "", df = "", p = ""))
+
+                g <- data[[group]]
+                if (!is.ordered(g)) {
+                    tab$setNote("trend",
+                        .("The trend test needs groups with a natural order, such as grade or stage. Set the measure type of the grouping variable to Ordinal (in R, use an ordered factor) and check the order of its levels."),
+                        init = FALSE)
+                    return()
+                }
+                g <- droplevels(g)
+                if (nlevels(g) < 3L) {
+                    tab$setNote("trend",
+                        .("The trend test needs at least three groups. With two groups, use the p-value in the cross table."),
+                        init = FALSE)
+                    return()
+                }
+
+                tested <- 0L
+                sparse <- character()
+                for (v in vars) {
+                    private$.checkpoint()
+                    x <- data[[v]]
+                    if (!.crosstableIsCategorical(x)) next
+                    counts <- table(g, droplevels(as.factor(x)))
+                    n <- rowSums(counts)
+                    if (ncol(counts) != 2L || sum(n > 0) < 3L) next
+                    # A group without data for this variable leaves the test; the others keep their scores.
+                    score <- which(n > 0)
+                    counts <- counts[score, , drop = FALSE]
+                    n <- n[score]
+                    test <- stats::prop.trend.test(counts[, 2L], n, score = score)
+                    slope <- sum((score - sum(n * score) / sum(n)) * counts[, 2L])
+                    expected <- outer(n, colSums(counts)) / sum(n)
+                    display_name <- .crosstableDisplayName(v, name_mapping)
+                    if (any(expected < 1) || mean(expected < 5) > 0.2)
+                        sparse <- c(sparse, .rocLabel(display_name, note = TRUE))
+                    level <- colnames(counts)[2L]
+                    tab$setRow(rowKey = display_name, values = list(
+                        level = if (nzchar(trimws(level))) private$.cellText(level) else .("Recorded blank"),
+                        direction = if (abs(slope) < 1e-8) .("none")
+                                    else if (slope > 0) .("increasing") else .("decreasing"),
+                        statistic = unname(test$statistic), df = 1L, p = test$p.value))
+                    tested <- tested + 1L
+                }
+
+                if (tested > 0L)
+                    tab$setNote("trend",
+                        .("Two-sided Cochran-Armitage test for a linear trend in the proportion of the category counted. Groups are scored 1, 2, 3 and so on in the order of their levels, so neighboring groups are treated as equally far apart. A large p-value does not exclude a pattern that rises and then falls."),
+                        init = FALSE)
+                if (length(sparse))
+                    tab$setNote("sparse", .fmt(
+                        .("Expected counts are low for {variables}, so the p-value is approximate and should be read with caution."),
+                        variables = paste(sparse, collapse = ", ")), init = FALSE)
+                if (tested > 1L)
+                    tab$setNote("multiple", .("The p-values of the trend test are not adjusted for multiple testing."), init = FALSE)
+                if (tested < length(tab$rowKeys))
+                    tab$setNote("blank", .("A blank row means that the variable could not be tested: the trend test needs a variable with exactly two categories and data in at least three groups."), init = FALSE)
             },
 
             .smdContinuous = function(x1, x2) {

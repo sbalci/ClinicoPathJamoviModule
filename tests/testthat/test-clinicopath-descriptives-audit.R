@@ -3992,8 +3992,12 @@ test_that("Styled table is the last option, off, under the table style, and no t
   packages <- "arsenal|gtsummary|tangram|finalfit|janitor|kableExtra|Hmisc|'?tableone'? (package|style)|\\(tableone\\)"
   for (name in c("crosstable", "tableone")) {
     a <- read_definition(name, "a")
-    last <- a$options[[length(a$options)]]
-    expect_identical(last[c("name", "title", "type", "default")],
+    # An option added later goes behind it, so that positional arguments keep their place.
+    later <- if (identical(name, "crosstable")) "trendTest" else character()
+    names_a <- vapply(a$options, function(o) o$name, "")
+    at <- match("styledTable", names_a)
+    expect_identical(names_a[-seq_len(at)], later)
+    expect_identical(a$options[[at]][c("name", "title", "type", "default")],
                      list(name = "styledTable", title = "Styled table", type = "Bool", default = FALSE))
     u <- readLines(file.path(audit_root, "jamovi", paste0(name, ".u.yaml")), warn = FALSE)
     controls <- sub(".*name: ", "", grep("^ +(- )?name: ", u, value = TRUE))

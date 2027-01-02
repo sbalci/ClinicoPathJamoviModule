@@ -15,7 +15,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             p_adjust = "none",
             showSMD = FALSE,
             showSummary = FALSE,
-            styledTable = FALSE, ...) {
+            styledTable = FALSE,
+            trendTest = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -87,6 +88,10 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "styledTable",
                 styledTable,
                 default=FALSE)
+            private$..trendTest <- jmvcore::OptionBool$new(
+                "trendTest",
+                trendTest,
+                default=FALSE)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..group)
@@ -98,6 +103,7 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..showSMD)
             self$.addOption(private$..showSummary)
             self$.addOption(private$..styledTable)
+            self$.addOption(private$..trendTest)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -109,7 +115,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         p_adjust = function() private$..p_adjust$value,
         showSMD = function() private$..showSMD$value,
         showSummary = function() private$..showSummary$value,
-        styledTable = function() private$..styledTable$value),
+        styledTable = function() private$..styledTable$value,
+        trendTest = function() private$..trendTest$value),
     private = list(
         ..vars = NA,
         ..group = NA,
@@ -120,7 +127,8 @@ crosstableOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..p_adjust = NA,
         ..showSMD = NA,
         ..showSummary = NA,
-        ..styledTable = NA)
+        ..styledTable = NA,
+        ..trendTest = NA)
 )
 
 crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -140,6 +148,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         summary = function() private$.items[["summary"]],
         qvalueExplanation = function() private$.items[["qvalueExplanation"]],
         smdTable = function() private$.items[["smdTable"]],
+        trendTable = function() private$.items[["trendTable"]],
         notes = function() private$.items[["notes"]]),
     private = list(),
     public=list(
@@ -438,6 +447,45 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="balance", 
                         `title`="Balance", 
                         `type`="text"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="trendTable",
+                title="Trend Across Ordered Groups (Cochran-Armitage)",
+                visible="(length(vars) > 0 && length(group) > 0 && trendTest)",
+                refs=list(
+                    "cochran1954",
+                    "armitage1955"),
+                clearWith=list(
+                    "vars",
+                    "group",
+                    "trendTest",
+                    "excl"),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="level", 
+                        `title`="Category counted", 
+                        `type`="text"),
+                    list(
+                        `name`="direction", 
+                        `title`="Direction", 
+                        `type`="text"),
+                    list(
+                        `name`="statistic", 
+                        `title`="\u03C7\u00B2", 
+                        `type`="number"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="integer"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notes",
@@ -460,7 +508,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "crosstable",
-                version = c(1,2,4),
+                version = c(1,2,5),
                 options = options,
                 results = crosstableResults$new(options=options),
                 data = data,
@@ -482,12 +530,12 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), 
 #' optional multiple-testing correction in Publication-ready style 
 #' (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted 
-#' two-group standardized mean differences, plain-language summaries, and 
-#' data-quality warnings. The result is a jamovi table; a styled version of 
-#' the same table can be added below it. Runs unweighted per row assuming 
-#' independent observations (dataset weights are not applied; clustered 
-#' multi-core or repeated-measure data require patient-level aggregation or 
-#' mixed-effects models).
+#' two-group standardized mean differences, a Cochran-Armitage test for trend 
+#' across ordered groups, plain-language summaries, and data-quality warnings. 
+#' The result is a jamovi table; a styled version of the same table can be 
+#' added below it. Runs unweighted per row assuming independent observations 
+#' (dataset weights are not applied; clustered multi-core or repeated-measure 
+#' data require patient-level aggregation or mixed-effects models).
 #' 
 #'
 #' @examples
@@ -539,6 +587,10 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param styledTable Add the styled version of the table below the jamovi
 #'   table, in the layout of the chosen style. It holds the same values with a
 #'   fixed number format.
+#' @param trendTest Add a table with the Cochran-Armitage test for trend for
+#'   each variable that has exactly two categories. The grouping variable must
+#'   be an ordered factor with at least three groups, which are given equally
+#'   spaced scores.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
@@ -554,6 +606,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$smdTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$trendTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$notes} \tab \tab \tab \tab \tab a preformatted \cr
 #' }
 #'
@@ -575,7 +628,8 @@ crosstable <- function(
     p_adjust = "none",
     showSMD = FALSE,
     showSummary = FALSE,
-    styledTable = FALSE) {
+    styledTable = FALSE,
+    trendTest = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("crosstable requires jmvcore to be installed (restart may be required)")
@@ -600,7 +654,8 @@ crosstable <- function(
         p_adjust = p_adjust,
         showSMD = showSMD,
         showSummary = showSummary,
-        styledTable = styledTable)
+        styledTable = styledTable,
+        trendTest = trendTest)
 
     analysis <- crosstableClass$new(
         options = options,

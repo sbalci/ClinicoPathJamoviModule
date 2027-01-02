@@ -1961,6 +1961,18 @@ refs:
         doi: 10.1093/biomet/37.3-4.256
         url: "https://doi.org/10.1093/biomet/37.3-4.256"
 
+    armitage1955:
+        type: article
+        author: Armitage, P.
+        year: 1955
+        title: "Tests for Linear Trends in Proportions and Frequencies"
+        publisher: Biometrics
+        volume: 11
+        issue: 3
+        pages: 375-386
+        doi: 10.2307/3001775
+        url: "https://doi.org/10.2307/3001775"
+
     cochran1954:
         type: article
         author: Cochran, W. G.

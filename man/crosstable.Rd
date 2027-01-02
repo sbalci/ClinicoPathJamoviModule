@@ -15,7 +15,8 @@ crosstable(
   p_adjust = "none",
   showSMD = FALSE,
   showSummary = FALSE,
-  styledTable = FALSE
+  styledTable = FALSE,
+  trendTest = FALSE
 )
 }
 \arguments{
@@ -69,6 +70,11 @@ style).}
 \item{styledTable}{Add the styled version of the table below the jamovi
 table, in the layout of the chosen style. It holds the same values with a
 fixed number format.}
+
+\item{trendTest}{Add a table with the Cochran-Armitage test for trend for
+each variable that has exactly two categories. The grouping variable must
+be an ordered factor with at least three groups, which are given equally
+spaced scores.}
 }
 \value{
 A results object containing:
@@ -86,6 +92,7 @@ A results object containing:
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$qvalueExplanation} \tab \tab \tab \tab \tab a html \cr
 \code{results$smdTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$trendTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$notes} \tab \tab \tab \tab \tab a preformatted \cr
 }
 
@@ -103,12 +110,12 @@ summary) with style-appropriate hypothesis tests (chi-square, Fisher's
 exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F),
 optional multiple-testing correction in Publication-ready style
 (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted
-two-group standardized mean differences, plain-language summaries, and
-data-quality warnings. The result is a jamovi table; a styled version of
-the same table can be added below it. Runs unweighted per row assuming
-independent observations (dataset weights are not applied; clustered
-multi-core or repeated-measure data require patient-level aggregation or
-mixed-effects models).
+two-group standardized mean differences, a Cochran-Armitage test for trend
+across ordered groups, plain-language summaries, and data-quality warnings.
+The result is a jamovi table; a styled version of the same table can be
+added below it. Runs unweighted per row assuming independent observations
+(dataset weights are not applied; clustered multi-core or repeated-measure
+data require patient-level aggregation or mixed-effects models).
 }
 \examples{
 \donttest{

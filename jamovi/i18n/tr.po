@@ -257904,3 +257904,45 @@ msgstr "<div style=\"max-width: 900px; font-family: sans-serif;\">\n<h3>Birlikte
 
 msgid "Disease prevalence (between 0 and 1)"
 msgstr "Hastalık prevalansı (0 ile 1 arasında)"
+
+msgid "Generate publication-ready cross tables comparing continuous and categorical variables across groups in six styles (Comprehensive comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Quartile summary) with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized mean differences, a Cochran-Armitage test for trend across ordered groups, plain-language summaries, and data-quality warnings. The result is a jamovi table; a styled version of the same table can be added below it. Runs unweighted per row assuming independent observations (dataset weights are not applied; clustered multi-core or repeated-measure data require patient-level aggregation or mixed-effects models)."
+msgstr "Sürekli ve kategorik değişkenleri gruplar arasında karşılaştıran yayına hazır çapraz tabloları altı stilde (Kapsamlı karşılaştırma, Klinik özet, Yayına hazır, NEJM, Lancet ve Çeyreklik özeti) oluşturur: stile uygun hipotez testleri (ki-kare, Fisher kesin, ANOVA, Kruskal-Wallis, Wilcoxon sıra toplamı ve sıra tabanlı F), Yayına hazır stilinde isteğe bağlı çoklu test düzeltmesi (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), ağırlıksız iki grup standartlaştırılmış ortalama farkları, sıralı gruplar boyunca Cochran-Armitage eğilim testi, düz dilde özetler ve veri kalitesi uyarıları. Sonuç bir jamovi tablosudur; aynı tablonun biçimlendirilmiş hali altına eklenebilir. Bağımsız gözlemler varsayılarak satır başına ağırlıksız çalışır (veri kümesi ağırlıkları uygulanmaz; kümelenmiş çok örnekli veya tekrarlı ölçüm verileri hasta düzeyinde birleştirme ya da karma etkiler modelleri gerektirir)."
+
+msgid "Trend across ordered groups"
+msgstr "Sıralı gruplar boyunca eğilim"
+
+msgid "Test whether the proportion of a two-category variable rises or falls steadily across the groups (Cochran-Armitage test). The grouping variable must be Ordinal and have at least three groups."
+msgstr "İki kategorili bir değişkenin oranının gruplar boyunca düzenli olarak artıp artmadığını veya azalıp azalmadığını test eder (Cochran-Armitage testi). Gruplama değişkeni Sıralı (Ordinal) olmalı ve en az üç grup içermelidir."
+
+msgid "Trend Across Ordered Groups (Cochran-Armitage)"
+msgstr "Sıralı Gruplar Boyunca Eğilim (Cochran-Armitage)"
+
+msgid "Category counted"
+msgstr "Sayılan kategori"
+
+msgid "χ²"
+msgstr "χ²"
+
+msgid "increasing"
+msgstr "artan"
+
+msgid "decreasing"
+msgstr "azalan"
+
+msgid "The trend test needs groups with a natural order, such as grade or stage. Set the measure type of the grouping variable to Ordinal (in R, use an ordered factor) and check the order of its levels."
+msgstr "Eğilim testi, derece veya evre gibi doğal sırası olan gruplar gerektirir. Gruplama değişkeninin ölçüm türünü Sıralı (Ordinal) olarak ayarlayın (R'de sıralı faktör kullanın) ve düzeylerinin sırasını kontrol edin."
+
+msgid "The trend test needs at least three groups. With two groups, use the p-value in the cross table."
+msgstr "Eğilim testi en az üç grup gerektirir. İki grup varsa çapraz tablodaki p-değerini kullanın."
+
+msgid "Two-sided Cochran-Armitage test for a linear trend in the proportion of the category counted. Groups are scored 1, 2, 3 and so on in the order of their levels, so neighboring groups are treated as equally far apart. A large p-value does not exclude a pattern that rises and then falls."
+msgstr "Sayılan kategorinin oranındaki doğrusal eğilim için iki yönlü Cochran-Armitage testi. Gruplara düzeylerinin sırasına göre 1, 2, 3 ve devamı şeklinde puan verilir; bu nedenle komşu gruplar arasındaki uzaklık eşit kabul edilir. Büyük bir p-değeri, önce artan sonra azalan bir örüntüyü dışlamaz."
+
+msgid "Expected counts are low for {variables}, so the p-value is approximate and should be read with caution."
+msgstr "{variables} için beklenen sayılar düşüktür; bu nedenle p-değeri yaklaşıktır ve dikkatle yorumlanmalıdır."
+
+msgid "The p-values of the trend test are not adjusted for multiple testing."
+msgstr "Eğilim testinin p-değerleri çoklu test için düzeltilmemiştir."
+
+msgid "A blank row means that the variable could not be tested: the trend test needs a variable with exactly two categories and data in at least three groups."
+msgstr "Boş bir satır, değişkenin test edilemediği anlamına gelir: eğilim testi tam olarak iki kategorili ve en az üç grupta verisi olan bir değişken gerektirir."

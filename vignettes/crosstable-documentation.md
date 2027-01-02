@@ -34,6 +34,7 @@
 | `p_adjust` | `List` | `none` | Multiple-testing correction (`none`, `bonferroni`, `holm`, `BH`, `BY`; `gtsummary` only) |
 | `showSMD` | `Bool` | `false` | Unweighted standardized mean differences (balance) table for two-group cohorts |
 | `showSummary` | `Bool` | `false` | Copy-ready plain-language summary paragraph below the table |
+| `trendTest` | `Bool` | `false` | Cochran-Armitage test for trend of two-category variables across an Ordinal grouping variable with three or more groups |
 
 ## 3. Results Definition (`.r.yaml`)
 
@@ -52,6 +53,7 @@
 | `qvalueExplanation` | `Html` | `Multiple Testing Adjustment Explanation` | Dynamic (`gtsummary` with `p_adjust != "none"`) |
 | `testInformation` | `Html` | `Multiple Testing Adjustment Guide` | Dynamic (`gtsummary` with `p_adjust != "none"`) |
 | `smdTable` | `Table` | `Standardized Mean Differences (Balance)` | `(showSMD)` |
+| `trendTable` | `Table` | `Trend Across Ordered Groups (Cochran-Armitage)` | `(trendTest)` |
 | `notes` | `Preformatted` | `Notes` | Dynamic (`INFO` methodology & completion notes) |
 
 ## 4. Architecture & Data Flow Diagram

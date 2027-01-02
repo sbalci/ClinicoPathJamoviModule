@@ -13,6 +13,8 @@
 
 - Cross Tables: a variable may now have any name. In the Arsenal style a variable whose name began with
   `terms` stopped the analysis, and so did a grouping variable called `variable` in the gtsummary style.
+- Cross Tables: a new option, Trend across ordered groups, tests whether the proportion of a two-category variable
+  rises or falls steadily across an Ordinal grouping variable such as grade or stage (Cochran-Armitage test).
 
 ## Unreleased — ClinicoPathDescriptives 1.2.0 release review (2026-12-21)
 

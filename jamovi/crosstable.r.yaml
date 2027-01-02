@@ -260,6 +260,39 @@ items:
             title: "Balance"
             type: text
 
+    - name: trendTable
+      title: "Trend Across Ordered Groups (Cochran-Armitage)"
+      type: Table
+      visible: (length(vars) > 0 && length(group) > 0 && trendTest)
+      refs:
+          - cochran1954
+          - armitage1955
+      clearWith:
+          - vars
+          - group
+          - trendTest
+          - excl
+      columns:
+          - name: variable
+            title: "Variable"
+            type: text
+          - name: level
+            title: "Category counted"
+            type: text
+          - name: direction
+            title: "Direction"
+            type: text
+          - name: statistic
+            title: "\u03C7\u00B2"
+            type: number
+          - name: df
+            title: "df"
+            type: integer
+          - name: p
+            title: "p"
+            type: number
+            format: zto,pvalue
+
     - name: notes
       title: Notes
       type: Preformatted

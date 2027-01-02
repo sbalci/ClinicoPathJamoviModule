@@ -166,70 +166,22 @@ We ran the main analyses through the current working tree, using data rebuilt fr
 | Median survival | `survival` | ✅ | 30 months (19–168); hazard ratios withheld because there are fewer than 10 deaths |
 | Adjusted linear regression | jamovi core, Linear Regression | ✅ | Not needed in this module |
 | Yield per additional section | `pathsampling` (pending, unshipped) | 🟡 | Needs the first positive section for each case, which the article does not report |
-| Trend in proportions (Cochran–Armitage) | Only in drafts (`contTables`, `desctools`) | 🟡 | The `oddsratio` route above answers the same question |
+| Trend in proportions (Cochran–Armitage) | `crosstable` (`trendTest`) | ✅ | Added after this review. p = 0.10 with equally spaced hospital ranks; notes the low expected counts. |
 | Logistic model with hospital effect | `hierarchicalpathology` (draft) | 🟡 | Five hospitals are too few for a stable random effect |
 
 **To reproduce the review in jamovi:** `crosstable` for the group comparison, `jjscatterstats` for Figure 3, `oddsratio` on patient rows for the trend, then `survival` for the 14 cases.
 
 ## Gap analysis and roadmap
 
-**The shipped functions cover every analysis in the article.** There is one small optional addition.
-
-### Optional: trend test for ordered groups in `crosstable`
-
-- **Impact.** Rates across ordered categories (sections, grade, stage) are common in pathology papers.
-- **Closest function.** `crosstable`, which tests for any difference but not for a trend.
-- **Timing.** `crosstable` has uncommitted changes in the working tree. Wait until they are committed.
-
-`.a.yaml`
-
-```yaml
-    - name: trendTest
-      title: Trend test for ordered groups (Cochran-Armitage)
-      type: Bool
-      default: false
-```
-
-`.r.yaml`
-
-```yaml
-    - name: trendTable
-      title: Trend in Proportions
-      type: Table
-      visible: (trendTest)
-      clearWith: [vars, group, excl, trendTest]
-      columns:
-        - { name: variable, title: Variable, type: text }
-        - { name: statistic, title: "χ²", type: number }
-        - { name: df, title: df, type: integer }
-        - { name: p, title: p, type: number, format: "zto,pvalue" }
-```
-
-`.b.R` (only when the group is ordered and the variable has two levels)
-
-```r
-tab <- table(data[[group]], data[[var]])
-res <- stats::prop.trend.test(tab[, 2], rowSums(tab))
-```
-
-`.u.yaml`
-
-```yaml
-- type: CheckBox
-  name: trendTest
-```
-
-**Dependencies:** none. `stats` is enough.
+**The shipped functions cover every analysis in the article.** The one small gap, a trend test for ordered groups, was filled on 2027-01-02: `crosstable` now has the option "Trend across ordered groups" (`trendTest`).
 
 ## Test plan
 
-- **Reference values.** Site counts 0/21, 4/102, 3/64, 5/63, 2/24 with equally spaced scores give p = 0.1001. With log2(sections) as scores, p = 0.1139.
-- **Edge cases.** An unordered group, a variable with three levels, an empty group and a zero-event group must each give a clear message or a valid result.
+Covered by `tests/testthat/test-crosstable-trend.R`. Its main fixture is the site counts from Figure 3 (0/21, 4/102, 3/64, 5/63, 2/24; p = 0.1001 with equally spaced scores).
 
 ## Prioritized backlog
 
-1. Optional trend test in `crosstable` (low effort, medium value).
-2. Use this article as a worked example for `pathsampling` when it is prepared for release. It shows why the first positive section must be recorded.
+1. Use this article as a worked example for `pathsampling` when it is prepared for release. It shows why the first positive section must be recorded.
 
 ## Caveats
 

@@ -17,6 +17,7 @@
 | `p_adjust` | `ComboBox` (`p_adjust`, default `none`) | `self$options$p_adjust` | `tablestyle3`, `qvalueExplanation`, `testInformation`, `summary`, `notes` |
 | `showSMD` | `CheckBox` (`showSMD`, default `false`) | `self$options$showSMD` | `smdTable` |
 | `showSummary` | `CheckBox` (`showSummary`, default `false`) | `self$options$showSummary` | `summary` |
+| `trendTest` | `CheckBox` (`trendTest`, default `false`) | `self$options$trendTest` | `trendTable` |
 
 ## Verification Checklist
 

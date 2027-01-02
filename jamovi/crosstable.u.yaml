@@ -68,4 +68,9 @@ children:
         margin: large
         children:
           - type: CheckBox
+            name: trendTest
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CheckBox
             name: showSummary
